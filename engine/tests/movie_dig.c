@@ -61,7 +61,7 @@ void njSetVSyncFunction(void (*f)(void))
 void loader_poll_drive(void)
 {
 }
-Sint32 loader_must_read_file(char *name, void *to)
+int loader_must_read_file(char *name, void *to)
 {
     (void)name, (void)to;
     return 0;

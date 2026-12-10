@@ -62,6 +62,11 @@ engine-test: build/engine/abi/c build/engine/abi/c++ $(ENGINE_SH4) build/engine/
 	$(Q)build/engine/tests/runtime
 	@$(call status,engine,the runtime's core)
 
+# A test that compiles the game's C for the host includes ENGINE_GAME_HOST
+# ahead of it: on Windows, engine/tests/windows.h, which gives Ninja's
+# strupr a name the C runtime's doesn't take
+ENGINE_GAME_HOST := $(if $(WINDOWS),-include engine/tests/windows.h)
+
 # The game's side of the ABI's mode. engine-test builds the game's frame end,
 # src/system/pace.c, for the host, under NONMATCHING and with the Dreamcast
 # engine's sa_dc.h, and links it with engine/tests/pace.c, an engine of the
@@ -92,8 +97,8 @@ build/engine/tests/save: $(SAVE_TESTED) src/save/save.h src/save/card.h src/save
 		sdk/include/sg_xpt.h sdk/include/shinobi.h sdk/include/machine.h engine/dc/dreamcast.h engine/engine.mk \
 		$(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -DNONMATCHING -Isrc -idirafter sdk/include \
-		-o $@ $(SAVE_TESTED)
+	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -DNONMATCHING $(ENGINE_GAME_HOST) -Isrc \
+		-idirafter sdk/include -o $@ $(SAVE_TESTED)
 engine-test: engine-save
 engine-save: build/engine/tests/save
 	$(Q)build/engine/tests/save
@@ -171,8 +176,9 @@ build/engine/tests/present: engine/tests/present.c src/system/present.c src/syst
 		$(PRESENT_FADE_STUBS) $(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
-		-Wno-missing-field-initializers -Wno-unused-variable -DNONMATCHING -include engine/native/prelude.h \
-		-I$(ENGINE_INCLUDE) -Isrc -I. -Ibuild/stub/src -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
+		-Wno-missing-field-initializers -Wno-unused-variable -DNONMATCHING $(ENGINE_GAME_HOST) \
+		-include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -I. -Ibuild/stub/src -idirafter sdk/include -MD -MP \
+		-MF $@.d -o $@ $<
 -include build/engine/tests/present.d
 engine-test: engine-present
 engine-present: build/engine/tests/present
@@ -191,8 +197,8 @@ build/engine/tests/animal: engine/tests/animal.c src/animal/animal.c src/system/
 		engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-unused-variable \
-		-Wno-unused-parameter -DNONMATCHING -include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -I. \
-		-idirafter sdk/include -MD -MP -MF $@.d -o $@ $< -lm
+		-Wno-unused-parameter -DNONMATCHING $(ENGINE_GAME_HOST) -include engine/native/prelude.h -I$(ENGINE_INCLUDE) \
+		-Isrc -I. -idirafter sdk/include -MD -MP -MF $@.d -o $@ $< -lm
 -include build/engine/tests/animal.d
 engine-test: engine-animal
 engine-animal: build/engine/tests/animal
@@ -207,8 +213,9 @@ engine-animal: build/engine/tests/animal
 build/engine/tests/movie_dig: engine/tests/movie_dig.c src/progress/movie.c src/player/knuckles.h \
 		$(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -DNONMATCHING -include engine/native/prelude.h \
-		-I$(ENGINE_INCLUDE) -Isrc -Imodules -I. -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
+	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -DNONMATCHING $(ENGINE_GAME_HOST) \
+		-include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -Imodules -I. -idirafter sdk/include -MD -MP \
+		-MF $@.d -o $@ $<
 -include build/engine/tests/movie_dig.d
 engine-test: engine-movie-dig
 engine-movie-dig: build/engine/tests/movie_dig

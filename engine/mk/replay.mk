@@ -91,25 +91,27 @@ build/engine/sa1/%.o: engine/sa1/%.cpp $(REPLAY_DEPS)
 # textures' index over files the test writes under TMPDIR and removes. They
 # need neither Vulkan nor the disc
 REPLAY_TESTED := engine/pc/disc.cpp engine/pc/pvr.cpp engine/pc/ninja.cpp engine/pc/scene.cpp engine/sa1/basic.cpp
-build/engine/tests/replay: engine/tests/replay.cpp $(REPLAY_TESTED) $(REPLAY_DEPS)
+build/engine/tests/replay: engine/tests/replay.cpp engine/tests/host.h $(REPLAY_TESTED) $(REPLAY_DEPS)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(CXX) $(ENGINE_CXXFLAGS) -I$(ENGINE_INCLUDE) -Iengine/sa1 -Iengine/pc -o $@ $< $(REPLAY_TESTED)
 # and the PC backend's resources and pictures, with SA1's client feeding it,
 # over a raster of the test's own, which needs no device. Its client takes
-# textures from two files the test writes under TMPDIR and removes
+# textures from two files the test writes under TMPDIR and removes. On
+# Windows the backend's POSIX clocks come from winpthread
 PICTURES_TESTED := engine/pc/backend.cpp engine/pc/storage.cpp engine/sa1/client.cpp engine/sa1/basic.cpp \
 	engine/pc/scene.cpp engine/pc/world.cpp engine/pc/ninja.cpp engine/pc/pvr.cpp engine/pc/disc.cpp engine/pc/png.cpp \
 	engine/pc/sound.cpp engine/pc/dsp.cpp engine/runtime/engine.cpp
-build/engine/tests/pictures: engine/tests/pictures.cpp $(PICTURES_TESTED) $(REPLAY_DEPS)
+build/engine/tests/pictures: engine/tests/pictures.cpp engine/tests/host.h $(PICTURES_TESTED) $(REPLAY_DEPS)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(CXX) $(ENGINE_CXXFLAGS) -I$(ENGINE_INCLUDE) -Iengine/sa1 -Iengine/pc -Iengine/runtime -o $@ $< \
-		$(PICTURES_TESTED)
+		$(PICTURES_TESTED) $(if $(WINDOWS),-lwinpthread)
 # and the raster itself, over a device of the test's own: a library named as
 # Vulkan's loader is, which the test's run finds ahead of any other, on Linux
-# by LD_LIBRARY_PATH and on a Mac by DYLD_LIBRARY_PATH. It needs Vulkan's
+# by LD_LIBRARY_PATH, on a Mac by DYLD_LIBRARY_PATH, and on Windows beside the
+# test, where a program's DLLs are looked for first. It needs Vulkan's
 # headers and no Vulkan. The device reads no shader, so here each shader is
 # one word, and the test needs no glslang
-DEVICE_LOADER := build/engine/tests/vulkan/libvulkan.so.1
+DEVICE_LOADER := $(if $(WINDOWS),build/engine/tests/vulkan-1.dll,build/engine/tests/vulkan/libvulkan.so.1)
 DEVICE_WORDS := $(patsubst engine/pc/shaders/%,build/engine/tests/words/%.h,$(wildcard engine/pc/shaders/*))
 DEVICE_RUN := LD_LIBRARY_PATH=$(dir $(DEVICE_LOADER))$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH} \
 	DYLD_LIBRARY_PATH=$(dir $(DEVICE_LOADER))
@@ -119,12 +121,12 @@ build/engine/tests/words/%.h: engine/mk/replay.mk
 $(DEVICE_LOADER): engine/tests/vulkan.cpp engine/tests/vulkan.h $(VULKAN) $(VULKAN_FETCHED) engine/engine.mk \
 		engine/mk/replay.mk $(ENGINE_CXX)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CXX) $(ENGINE_CXXFLAGS) -fPIC -shared -Itools/vulkan/include -o $@ $<
+	$(Q)$(CXX) $(ENGINE_CXXFLAGS) $(if $(WINDOWS),,-fPIC) -shared -Itools/vulkan/include -o $@ $<
 build/engine/tests/device: engine/tests/device.cpp engine/pc/raster.cpp engine/tests/vulkan.h $(DEVICE_LOADER) \
 		$(DEVICE_WORDS) $(REPLAY_DEPS) $(VULKAN) $(VULKAN_FETCHED)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(CXX) $(ENGINE_CXXFLAGS) -I$(ENGINE_INCLUDE) -Iengine/pc -Itools/vulkan/include -Ibuild/engine/tests/words \
-		-o $@ $< engine/pc/raster.cpp -ldl
+		-o $@ $< engine/pc/raster.cpp $(if $(WINDOWS),,-ldl)
 # and the blend list's resolve on the host: the shader's own text, less the
 # line that names GLSL's version, which the test reads as C++ over GLSL's
 # types as far as the shader uses them. It needs no device and no glslang

@@ -7,11 +7,15 @@
 # programs, so it needs no wibo, and WIBO is empty there by default
 WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(shell uname -s))
 # The PC game builds on Windows in MSYS2's CLANG64 shell (ENGINE.md#windows),
-# where cc is CLANG64's clang, a Windows program. The host's tools are POSIX
-# C, so there they build with MSYS2's own gcc, as in the MSYS shell
-ifneq ($(and $(WINDOWS),$(filter CLANG64,$(MSYSTEM)),$(filter default,$(origin CC))),)
-CC := /usr/bin/gcc
+# where cc is CLANG64's clang, a Windows program, and so is the engine's
+# host code, tests and all, with CLANG64's clang++ for its C++. The vendored
+# tools are POSIX C, so there they build with MSYS2's own gcc, as in the
+# MSYS shell; TOOL_CC is the compiler that builds them
+CLANG64 := $(and $(WINDOWS),$(filter CLANG64,$(MSYSTEM)))
+ifneq ($(and $(CLANG64),$(filter default,$(origin CXX))),)
+CXX := clang++
 endif
+TOOL_CC := $(if $(and $(CLANG64),$(filter default,$(origin CC))),/usr/bin/gcc,$(CC))
 ## WIBO=path: use this wibo instead of downloading one; empty on Windows, which runs SHC itself
 WIBO ?= $(if $(WINDOWS),,tools/wibo-i686)
 ## R10=dir: use this SHC v5.0r10 instead of downloading it
@@ -1289,10 +1293,10 @@ build/tools/vendored.ok: tools/SHA256SUMS $(VENDORED:%=tools/%) $(wildcard $(VEN
 HOSTFLAGS := -std=c99 -Wall -Wextra -Wpedantic -O2
 define host_cc
 $(Q)mkdir -p $(@D)
-$(Q)$(CC) $(HOSTFLAGS) -o $@ tools/$*/$*.c $<
+$(Q)$(TOOL_CC) $(HOSTFLAGS) -o $@ tools/$*/$*.c $<
 endef
 ifneq ($(COMPILING)$(LINTING),)
-$(call record,build/tools/cc.id,$(CC))
+$(call record,build/tools/cc.id,$(TOOL_CC))
 $(call record,build/tools/host.cmd,$(HOSTFLAGS) $(value host_cc))
 endif
 $(VENDORED:%=build/%): build/%: tools/%/main.c $$(wildcard tools/$$*/*) build/tools/host.cmd build/tools/cc.id | \

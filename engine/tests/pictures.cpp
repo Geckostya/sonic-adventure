@@ -12,14 +12,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+/* minwindef.h's, which sa_light's fields take */
+#undef near
+#undef far
+#else
+#include <sys/mman.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
 #include <string>
 #include <vector>
+
+#include "host.h"
 
 #include "client.h"
 #include "raster.h"
@@ -264,7 +275,7 @@ constexpr uint32_t generation_of(sa_handle handle)
 
 alignas(32) uint8_t block[1 << 22];
 /* a client refused its end for good, which the process keeps */
-sa_pc_client *stays;
+[[maybe_unused]] sa_pc_client *stays;
 
 /* a mesh of one triangle, with normals, in SA_FORMAT_MESH's form */
 struct Triangle {
@@ -306,14 +317,22 @@ sa_result make(sa_engine *engine, uint32_t kind, uint32_t format,
 
 /* bytes a test lends, on pages of their own. after take_back a read of them
  * faults, so a read past their retirement shows */
+#ifdef _WIN32
+#define MAP_FAILED nullptr
+#endif
 struct Page {
     void *bytes = MAP_FAILED;
     size_t size = 0;
 
     Page(const void *from, size_t count) : size(count)
     {
+#ifdef _WIN32
+        bytes = VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT,
+                             PAGE_READWRITE);
+#else
         bytes = mmap(nullptr, size, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANON, -1, 0);
+#endif
         if (bytes != MAP_FAILED) {
             memcpy(bytes, from, size);
         }
@@ -323,10 +342,23 @@ struct Page {
     ~Page()
     {
         if (bytes != MAP_FAILED) {
+#ifdef _WIN32
+            VirtualFree(bytes, 0, MEM_RELEASE);
+#else
             munmap(bytes, size);
+#endif
         }
     }
+#ifdef _WIN32
+    bool take_back()
+    {
+        DWORD was;
+
+        return VirtualProtect(bytes, size, PAGE_NOACCESS, &was) != 0;
+    }
+#else
     bool take_back() { return mprotect(bytes, size, PROT_NONE) == 0; }
+#endif
 };
 
 /* the kinds of the next events, packed base 10, oldest first */
@@ -854,13 +886,10 @@ int textures_of(const std::string &root)
     return 0;
 }
 
-/* textures_of, over a disc made under TMPDIR or /tmp, and removed */
+/* textures_of, over a disc made under test_temporary_root's, and removed */
 int named_textures()
 {
-    const char *tmp = getenv("TMPDIR");
-    std::string made =
-        std::string(tmp != nullptr && *tmp != '\0' ? tmp : "/tmp") +
-        "/pictures.XXXXXX";
+    std::string made = std::string(test_temporary_root()) + "/pictures.XXXXXX";
 
     CHECK(mkdtemp(&made[0]) != nullptr);
     const std::string dir = made + "/SONICADV";

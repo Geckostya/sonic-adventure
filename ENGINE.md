@@ -226,11 +226,16 @@ pacman -S make python diffutils curl tar gzip gcc \
   mingw-w64-clang-x86_64-{clang,lld,llvm-tools,pkgconf,sdl3,glslang,vulkan-headers}
 make -j16 pc     # build/engine/native-windows/play.exe
 make play        # Emerald Coast, in a window
+make engine-test # the engine's tests, the slice's tools' among them
 ```
 
-CLANG64's clang, lld and glslang take the place of the llvm-mingw and glslang releases a Linux build fetches, and `play.exe` links SDL3 statically for its window and pads, so it needs no DLL beside it; Vulkan comes from the GPU driver's `vulkan-1.dll`. The host's POSIX tools build with MSYS2's own `gcc`. `NATIVE_HOST=windows` on Linux still cross-builds a headless `play.exe` with llvm-mingw.
+CMake builds the same game: `cmake --preset windows`, then `cmake --build --preset windows --target pc`, or `--target play`. The build goes through the preset, which puts MSYS2's UCRT64 tools on the path.
+
+CLANG64's clang, lld and glslang take the place of the llvm-mingw and glslang releases a Linux build fetches, and `play.exe` links SDL3 statically for its window and pads, so it needs no DLL beside it; Vulkan comes from the GPU driver's `vulkan-1.dll`. The vendored tools, POSIX C, build with MSYS2's own `gcc`, and the engine's host code and tests with CLANG64's `clang` and `clang++`. `NATIVE_HOST=windows` on Linux still cross-builds a headless `play.exe` with llvm-mingw.
 
 Two things differ from Linux. `play.exe` reads its own symbols from the PE file's COFF symbol table. And x64 Windows places an argument by its position whichever its class, where System V gives integers and floats registers of their own: a JSR of [`asm2c.py`](engine/tools/asm2c.py)'s C to the game's C goes through [`jsr.c`](engine/native/jsr.c), which places SHC's R4–R7, FR4–FR11 and stack words by the target's parameters, as [`signatures.py`](engine/tools/signatures.py) tables them from the slice's IR.
+
+The tests take Windows' own calls where Linux's differ: pages from `VirtualAlloc`, a process of the test's own where Linux forks, and the device test's Vulkan loader as `vulkan-1.dll` beside it. What Windows can't do, a file size limit, a POSIX context the host refuses, a domain past 4 GB, skips, and the symbols tests write PE files in place of ELF ones.
 
 ## PC rendering
 

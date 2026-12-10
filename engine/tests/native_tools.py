@@ -9,7 +9,7 @@ nothing; the shim's event aliases and its texture records, on textures a
 driver loads; gdfs.c, on a directory of files for a disc; card.c, on cards
 it writes and cards it is given; settings.c, on the directories an
 environment names; threads.c, under the game's own thread.c,
-on threads of the test's; symbols.c, on ELF files it writes; where the slice
+on threads of the test's; symbols.c, on ELF files it writes, or PE files on Windows; where the slice
 finds a static of the game's by name; and the runner's end of a run whose
 program lacks one. Ninja's motions, its camera's and a light's setters run as
 the slice builds them, on a tree, a camera, a light and keys of a driver's.
@@ -18,7 +18,6 @@ clang, and asm2c.py's the objects of play math that make
 engine-native-tools names in PLAY_MATH. The motions' need both, and a clang
 that compiles for x86."""
 import contextlib
-import errno
 import hashlib
 import io
 import math
@@ -36,6 +35,36 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# Windows, where the tests run under MSYS2's Python and its programs, the
+# slice's tools and the drivers the tests build, are Windows' own
+WINDOWS = sys.platform in ('msys', 'cygwin', 'win32')
+if sys.platform in ('msys', 'cygwin'):
+    # MSYS2 gives a Windows program each path it is passed in Windows' form,
+    # C:/msys64/tmp/... for /tmp/..., so the program names it so. What it
+    # says comes back here in MSYS2's form, as the tests name their paths
+    MSYS_ROOT = subprocess.run(['cygpath', '-m', '/'], stdout=subprocess.PIPE, text=True,
+                               check=True).stdout.strip().rstrip('/')
+
+    def msys_paths(text):
+        text = re.sub(re.escape(MSYS_ROOT) + r'(?=/)', '', text, flags=re.IGNORECASE)
+        return re.sub(r'(?<![A-Za-z0-9])([A-Za-z]):(?=/)', lambda m: '/' + m[1].lower(), text)
+
+    def msys_run(*args, _run=subprocess.run, **kwargs):
+        ran = _run(*args, **kwargs)
+        for name in ('stdout', 'stderr'):
+            if isinstance(getattr(ran, name, None), str):
+                setattr(ran, name, msys_paths(getattr(ran, name)))
+        return ran
+
+    subprocess.run = msys_run
+# asm2c.py's C, which a program of the tests' links, names jsr.c's bridge on
+# Windows, and the tests' programs take a bridge of their own
+JSR = [ROOT / 'engine/tests/jsr_none.c'] if WINDOWS else []
+# the slice's C keeps a pointer in 32 bits, so a program of the tests' lies
+# below 4 GB: on Linux at no PIE's base, and on Windows at play's, with no
+# relocations
+LOW = ['-Wl,--image-base=0x400000', '-Wl,--disable-dynamicbase'] if WINDOWS else ['-no-pie']
 sys.path.insert(0, str(ROOT / 'engine/tools'))
 import coff  # noqa: E402
 import marks  # noqa: E402
@@ -500,9 +529,9 @@ class Asm2c(unittest.TestCase):
             (path / 'driver.c').write_text(driver)
             subprocess.run([sys.executable, ROOT / 'engine/tools/asm2c.py', path / 'small.c', path / 'small.src',
                             path / 'inline.c'], check=True, capture_output=True)
-            subprocess.run([cc, '-std=gnu17', '-no-pie', '-w', '-I', ROOT / 'engine/native', '-I',
+            subprocess.run([cc, '-std=gnu17', *LOW, '-w', '-I', ROOT / 'engine/native', '-I',
                             ROOT / 'engine/numeric', '-o', path / 'small', path / 'driver.c', path / 'small.c',
-                            *(ROOT / name for name in math)], check=True)
+                            *(ROOT / name for name in math), *JSR], check=True)
             run = subprocess.run([path / 'small'], check=True, capture_output=True, text=True)
         return run.stdout.split()
 
@@ -511,10 +540,10 @@ class Asm2c(unittest.TestCase):
             path = Path(folder)
             subprocess.run([sys.executable, ROOT / 'engine/tools/asm2c.py', path / 'mesh.c',
                             ROOT / 'src/collision/mesh.src'], check=True)
-            subprocess.run(['clang', '-std=gnu17', '-fms-extensions', '-no-pie', '-w',
+            subprocess.run(['clang', '-std=gnu17', '-fms-extensions', *LOW, '-w',
                             '-I', ROOT / 'engine/native', '-I', ROOT / 'engine/numeric',
                             '-o', path / 'search', ROOT / 'engine/tests/native_mesh.c', path / 'mesh.c',
-                            *(ROOT / obj for obj in os.environ['PLAY_MATH'].split()), '-lm'], check=True)
+                            *(ROOT / obj for obj in os.environ['PLAY_MATH'].split()), *JSR, '-lm'], check=True)
             subprocess.run([path / 'search'], check=True)
 
     def test_a_source_runs_as_it_reads(self):
@@ -886,6 +915,8 @@ class Marks(unittest.TestCase):
                 Path(d, checkout, 'modules/m/b.h').write_text('int b;\n')
                 Path(d, checkout, 'linked').mkdir()
                 Path(d, checkout, 'linked/src').symlink_to('../src')
+                if dest == 'linked' and not Path(d, checkout, 'linked/src').is_symlink():
+                    self.skipTest('the host makes a copy for a link')
                 before = {path: path.read_bytes() for path in Path(d).rglob('*') if path.is_file()}
                 with inside(Path(d, checkout)), self.assertRaises(SystemExit) as failed:
                     tree(dest)
@@ -1138,7 +1169,7 @@ class Marks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'p.c').write_text(marks.addresses(program))
             Path(d, 'm.c').write_text(runner)
-            subprocess.run([os.environ.get('CC', 'cc'), '-w', '-no-pie', '-o', f'{d}/run', f'{d}/p.c', f'{d}/m.c'],
+            subprocess.run([os.environ.get('CC', 'cc'), '-w', *LOW, '-o', f'{d}/run', f'{d}/p.c', f'{d}/m.c'],
                            check=True)
             self.assertEqual(subprocess.run([f'{d}/run']).returncode, 0)
 
@@ -1203,7 +1234,7 @@ class Marks(unittest.TestCase):
             self.skipTest('no clang')
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'f.c').write_text(marks.mark(MESSAGES, marks.FILES))
-            subprocess.run(['clang', '-O2', '-fms-extensions', '-w', '-no-pie', '-o', f'{d}/run', f'{d}/f.c'],
+            subprocess.run(['clang', '-O2', '-fms-extensions', '-w', *LOW, '-o', f'{d}/run', f'{d}/f.c'],
                            check=True)
             self.assertEqual(subprocess.run([f'{d}/run']).returncode, 0)
 
@@ -1220,6 +1251,8 @@ class Marks(unittest.TestCase):
 # lies, read through script.h's structs
 MESSAGES = r"""
 #include <string.h>
+/* mingw's _mingw.h spells __ptr32 as nothing, for compilers that lack it */
+#undef __ptr32
 typedef short Sint16;
 typedef int Sint32;
 struct script_page {
@@ -1366,7 +1399,7 @@ class Refs(unittest.TestCase):
             subprocess.run(['clang', *flags, '-S', '-emit-llvm', '-Xclang', '-disable-llvm-passes', '-o', ir, source],
                            check=True)
             ir.write_text(refs.Pass().run(ir.read_text()))
-            subprocess.run(['clang', *flags, '-no-pie', '-o', program, ir], check=True)
+            subprocess.run(['clang', *flags, *LOW, '-o', program, ir], check=True)
             self.assertEqual(subprocess.run([program]).returncode, 0)
 
     def test_a_static_is_kept_by_name(self):
@@ -1628,6 +1661,7 @@ class Refs(unittest.TestCase):
             subprocess.run(['clang', *flags, '-S', '-o', assembly, ir], check=True)
             self.assertNotIn('memcpy', assembly.read_text())
 
+    @unittest.skipIf(WINDOWS, "Windows' slice links at the domain's 0 alone, as COFF keeps an image under 4 GB")
     def test_a_domain_above_4_gb_runs_and_refuses_what_lies_outside(self):
         if not shutil.which('clang'):
             self.skipTest('no clang')
@@ -1987,6 +2021,7 @@ class EventAliases(unittest.TestCase):
 DISC_DRIVER = r"""
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2229,7 +2264,11 @@ int main(int argc, char **argv)
         tell_fails = 1;
         printf("tell %d\n", gdFsOpen("tail.bin", NULL) != NULL);
         tell_fails = 1;
+        /* where a long holds 32 bits, as on Windows, ftell tells no size
+           past 2 GB, and fails as the last did */
+#if LONG_MAX > INT32_MAX
         told = (long)INT32_MAX + 1;
+#endif
         printf("large %d\n", gdFsOpen("tail.bin", NULL) != NULL);
         printf("streams %d\n", streams);
         printf("first %d\n", gdFsOpen("tail.bin", NULL) == &files[0]);
@@ -2376,6 +2415,7 @@ READ_ONCE = 'opened 3 folders, left 0 and 0 streams open'
 
 
 class Disc(unittest.TestCase):
+    maxDiff = None
     @classmethod
     def setUpClass(cls):
         tools = ROOT / 'engine/native'
@@ -2387,6 +2427,15 @@ class Disc(unittest.TestCase):
         cls.tool = built / 'disc'
         subprocess.run([compiler, '-std=gnu17', '-O1', f'-I{tools}', f'-I{ROOT / "engine/include"}', '-o', cls.tool,
                         built / 'driver.c'], check=True)
+        # the reasons the C runtime gdfs.c reports by gives each error, which another runtime, as Python's on
+        # MSYS2 is to Windows', may give in other words
+        (built / 'reasons.c').write_text('#include <errno.h>\n#include <stdio.h>\n#include <string.h>\n'
+                                         'int main(void)\n{\n' +
+                                         ''.join(f'    printf("{name} %s\\n", strerror({name}));\n'
+                                                 for name in ('EIO', 'ESPIPE', 'EOVERFLOW')) + '}\n')
+        subprocess.run([compiler, '-o', built / 'reasons', built / 'reasons.c'], check=True)
+        cls.reasons = dict(line.split(' ', 1) for line in subprocess.run(
+            [built / 'reasons'], check=True, capture_output=True, text=True).stdout.splitlines())
 
     @classmethod
     def tearDownClass(cls):
@@ -2484,11 +2533,11 @@ class Disc(unittest.TestCase):
                           self.cant_read('it ends before the size it opened with', 'big.bin')))
 
     def test_a_read_or_a_seek_the_host_fails_fails_the_read_and_the_next_reads_the_same_sectors(self):
-        for test, asks, error in ('error', 'request', errno.EIO), ('seek', 'read', errno.ESPIPE):
+        for test, asks, error in ('error', 'request', 'EIO'), ('seek', 'read', 'ESPIPE'):
             with self.subTest(test=test):
                 self.assertEqual(self.run_disc(test),
                                  (0, ['open 1', f'{asks} {GDD_ERR_MEDIA}', f'stat {GDD_STAT_ERR}', 'read 0 1 1 1',
-                                      f'stat {GDD_STAT_COMPLETE}'], self.cant_read(os.strerror(error))))
+                                      f'stat {GDD_STAT_COMPLETE}'], self.cant_read(self.reasons[error])))
 
     def test_a_file_s_failure_is_one_line_until_a_read_of_it_succeeds_whatever_handle_asks(self):
         # a handle opened again is idle, where its place's last read failed,
@@ -2496,20 +2545,21 @@ class Disc(unittest.TestCase):
         failed = [f'request {GDD_ERR_MEDIA}', f'stat {GDD_STAT_ERR}', f'open 1 stat {GDD_STAT_IDLE}']
         self.assertEqual(self.run_disc('retry'),
                          (0, ['open 1', *failed * 2, 'read 0 1 1 1', f'read {GDD_ERR_MEDIA}', 'none 0 1',
-                              f'stat {GDD_STAT_COMPLETE}'], self.cant_read(os.strerror(errno.EIO)) * 2))
+                              f'stat {GDD_STAT_COMPLETE}'], self.cant_read(self.reasons['EIO']) * 2))
 
     def test_a_read_that_fails_leaves_the_next_failure_its_own_reason(self):
         self.assertEqual(self.run_disc('stale'),
                          (0, ['open 1', f'read {GDD_ERR_MEDIA}', 'read 0 1', f'read {GDD_ERR_MEDIA}',
                               f'stat {GDD_STAT_ERR}', 'read 0 1'],
-                          self.cant_read(os.strerror(errno.EIO), 'long.bin') +
+                          self.cant_read(self.reasons['EIO'], 'long.bin') +
                           self.cant_read('it ends before the size it opened with', 'long.bin')))
 
     def test_a_file_the_host_wont_size_or_sizes_past_2_gb_doesnt_open_and_its_stream_closes(self):
         self.assertEqual(self.run_disc('size'),
                          (0, ['seek 0', 'tell 0', 'large 0', 'streams 0', 'first 1'],
-                          self.cant_read(os.strerror(errno.ESPIPE)) + self.cant_read(os.strerror(errno.EOVERFLOW)) +
-                          self.cant_read('it is larger than the 2 GB a handle counts')))
+                          self.cant_read(self.reasons['ESPIPE']) + self.cant_read(self.reasons['EOVERFLOW']) +
+                          self.cant_read(self.reasons['EOVERFLOW'] if WINDOWS else
+                                         'it is larger than the 2 GB a handle counts')))
 
     def test_a_disc_that_holds_each_file_as_the_build_read_it_is_the_build_s(self):
         self.assertEqual(self.run_disc('disc'), (0, ['differs 0', '', READ_ONCE], ''))
@@ -2552,7 +2602,7 @@ class Disc(unittest.TestCase):
         # the root's one file of the table is the first read
         self.assertEqual(self.run_disc('disc', '1'),
                          (0, ['differs 1', f"can't read 1ST_READ.BIN on the disc at {self.disc}: "
-                              f'{os.strerror(errno.EIO)}', READ_ONCE], ''))
+                              f'{self.reasons['EIO']}', READ_ONCE], ''))
 
 
 CARD_DRIVER = r"""
@@ -2561,7 +2611,15 @@ CARD_DRIVER = r"""
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__MINGW32__) || defined(_MSC_VER)
+/* Windows itself, where -D_WIN32 alone gives card.c's Windows on another
+ * host: no limit on a file's size, and a directory takes no mode */
+#define HOST_WINDOWS 1
+#include <direct.h>
+#define mkdir(path, mode) _mkdir(path)
+#else
 #include <sys/resource.h>
+#endif
 #include <sys/stat.h>
 #include "native.h"
 struct disk_info {
@@ -2653,7 +2711,9 @@ int main(int argc, char **argv)
     char data[1024] = {0};
     char name[16];
     struct disk_info info;
+#ifndef HOST_WINDOWS
     struct rlimit limit;
+#endif
 #ifdef STORED
     native_card_engine = (struct sa_engine *)&engine;
 #endif
@@ -2726,11 +2786,16 @@ int main(int argc, char **argv)
         } else if ((!strcmp(argv[i], "limit") || !strcmp(argv[i], "cut")) && i + 1 < argc) {
             /* limit BYTES: a write that would grow a file past BYTES fails, or past any size with none.
                cut BYTES: it ends the run where it stands */
+#ifdef HOST_WINDOWS
+            fprintf(stderr, "Windows limits no file's size\n");
+            return 2;
+#else
             getrlimit(RLIMIT_FSIZE, &limit);
             limit.rlim_cur = strcmp(argv[i + 1], "none") ? strtoul(argv[i + 1], NULL, 0) : limit.rlim_max;
             setrlimit(RLIMIT_FSIZE, &limit);
             signal(SIGXFSZ, argv[i][0] == 'c' ? SIG_DFL : SIG_IGN);
             i++;
+#endif
         } else if (!strcmp(argv[i], "shut")) {
             /* a directory takes the card's place, whose name no file can take from it */
             remove(argv[1]);
@@ -3195,6 +3260,7 @@ class Card(unittest.TestCase):
         self.assertEqual(self.commands('list', 'load', 'A', '0', '2', tool=tool),
                          ['file A 2', 'file C 1', 'free 197', 'loaded 0 10 11 238 238'])
 
+    @unittest.skipIf(WINDOWS, "Windows limits no file's size")
     def test_a_save_the_file_can_t_take_leaves_the_card_and_its_file(self):
         # the card's file stops at 64 KB, half a card
         for tool in (self.tool, self.windows):
@@ -3206,7 +3272,8 @@ class Card(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.path, ignore_errors=True)
         self.assertEqual(self.commands('shut', 'save', 'B', '3', '20', 'list', 'load', 'A', '0', '2'),
                          ['saved -192', 'file A 2', 'free 198', 'loaded 0 10 11 238 238'])
-        self.assertEqual((self.path.is_dir(), self.fresh.exists()), (True, False))
+        # on Windows itself the old card goes first, so the new one stays under its own name for adopted
+        self.assertEqual((self.path.is_dir(), self.fresh.exists()), (True, WINDOWS))
 
     def test_a_save_the_engine_s_storage_refuses_leaves_the_card_and_its_file(self):
         self.failed_writes(self.stored, ('fail', '2'), ('fail', '0'))
@@ -3215,6 +3282,7 @@ class Card(unittest.TestCase):
         self.refused(damaged, f"a damaged card at {self.path}: a file's chain doesn't end with the file: GAME_FILE",
                      self.stored)
 
+    @unittest.skipIf(WINDOWS, "Windows limits no file's size")
     def test_a_write_cut_short_leaves_the_old_card_at_its_path(self):
         for tool in (self.tool, self.windows):
             with self.subTest(tool=tool.name):
@@ -3240,8 +3308,9 @@ class Card(unittest.TestCase):
                 ran = subprocess.run([tool, self.path, 'list'], check=True, capture_output=True, text=True)
                 self.assertEqual((ran.stdout.splitlines()[-2:], ran.stderr), (['file GAME_FILE 2', 'free 198'], ''))
                 self.assertEqual((self.path.read_bytes(), self.fresh.exists()), (bytes(image), False))
-        # a host whose rename takes a card's place leaves no card that way, and none is there
-        for tool in (self.tool, self.stored):
+        # a host whose rename takes a card's place leaves no card that way, and none is there: on Windows
+        # itself, each tool is Windows'
+        for tool in () if WINDOWS else (self.tool, self.stored):
             with self.subTest(tool=tool.name):
                 self.path.unlink(missing_ok=True)
                 self.fresh.write_bytes(image)
@@ -3335,6 +3404,7 @@ class Settings(unittest.TestCase):
         return subprocess.run([tool or self.tool, str(data), 'name', str(size)], env=environment,
                               capture_output=True, text=True, check=True).stdout
 
+    @unittest.skipIf(WINDOWS, "the host's own places are Windows's there")
     def test_a_players_file_lies_under_xdgs_directory_or_else_home_s_and_nowhere_without_either(self):
         both = {'XDG_CONFIG_HOME': '/c', 'XDG_DATA_HOME': '/d', 'HOME': '/h'}
         self.assertEqual((self.place(0, **both), self.place(1, **both)),
@@ -3360,9 +3430,10 @@ class Settings(unittest.TestCase):
 
     def test_a_path_its_buffer_cant_hold_whole_is_no_place(self):
         # a path cut short would name another file, which the runner would read or card.c make
+        # on Windows itself, the host's own places are Windows's
         for tool, environment, whole in (
-                (self.tool, {'HOME': '/h'}, '/h/.config/sonic-adventure/name'),
-                (self.tool, {'XDG_CONFIG_HOME': '/c'}, '/c/sonic-adventure/name'),
+                *(() if WINDOWS else ((self.tool, {'HOME': '/h'}, '/h/.config/sonic-adventure/name'),
+                                      (self.tool, {'XDG_CONFIG_HOME': '/c'}, '/c/sonic-adventure/name'))),
                 (self.windows, {'APPDATA': APPDATA}, f'{APPDATA}\\sonic-adventure\\name')):
             with self.subTest(environment=environment):
                 self.assertEqual(self.place(0, len(whole) + 1, tool=tool, **environment), f'{whole}\n')
@@ -3373,8 +3444,25 @@ THREADS_DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/mman.h>
+#endif
 #include "native.h"
+
+/* the host's pages of size bytes at at where it has none there: on Linux
+ * elsewhere where it has, and on Windows none, which gives MAP_FAILED */
+static void *map_at(void *at, size_t size)
+{
+#ifdef _WIN32
+    void *pages = VirtualAlloc(at, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+
+    return pages ? pages : (void *)-1;
+#else
+    return mmap(at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+#endif
+}
 
 struct thread;
 void thread_init(void);
@@ -3405,7 +3493,7 @@ void heap_free(void *memory)
 /* the runner's: zeros at at, where the host has placed nothing */
 void native_map(void *at, size_t size, const char *what)
 {
-    if (mmap(at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) != at) {
+    if (map_at(at, size) != at) {
         fprintf(stderr, "sa1: can't map %s\n", what);
         exit(2);
     }
@@ -3640,7 +3728,9 @@ void sa1_main(void)
     puts("over");
 }
 
-/* the build names the driver's for threads.c's context calls, and these are the host's */
+/* the build names the driver's for threads.c's context calls, and these are the host's. Windows' threads.c
+ * makes its contexts itself, of a stack its place gives as fresh zeros */
+#ifndef _WIN32
 #undef makecontext
 #undef getcontext
 #undef swapcontext
@@ -3664,6 +3754,7 @@ int refused_getcontext(ucontext_t *context) { return is("make") ? -1 : getcontex
 int refused_swapcontext(ucontext_t *from, const ucontext_t *to) { return is("swap") ? -1 : swapcontext(from, to); }
 int refused_setcontext(const ucontext_t *to) { return is("jump") ? -1 : setcontext(to); }
 #endif
+#endif
 
 int main(int argc, char **argv)
 {
@@ -3674,7 +3765,7 @@ int main(int argc, char **argv)
     mode = argv[1];
     setvbuf(stdout, NULL, _IONBF, 0);
     if (is("taken")) {
-        if (mmap(held, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) != held) {
+        if (map_at(held, 0x10000) != held) {
             return 1;
         }
         held[0] = 0x5a;
@@ -3683,7 +3774,7 @@ int main(int argc, char **argv)
         native_threads_reserve();
     }
     if (is("later")) {
-        puts(mmap(held, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0) == held
+        puts(map_at(held, 0x10000) == held
                  ? "the host took a stack's place" : "the host's map fell elsewhere");
     }
     native_run_main(stack, sizeof stack);
@@ -3717,14 +3808,16 @@ class Threads(unittest.TestCase):
         cls.tool, cls.refuses = built / 'threads', built / 'refuses'
         # threads.c's makecontext is the driver's, which looks at the stack
         # before the host's own takes it
+        # On Windows the program lies below 4 GB, as a task's 32-bit words point at the root's stack
         build = [compiler, '-std=gnu17', '-O1', *host, '-Dmakecontext=looked_makecontext', f'-I{tools}',
-                 f'-I{ROOT / "engine/include"}']
+                 f'-I{ROOT / "engine/include"}', *(LOW if WINDOWS else [])]
         sources = [built / 'driver.c', tools / 'threads.c', built / 'thread.o']
         subprocess.run([*build, '-o', cls.tool, *sources], check=True)
         # A second build gives threads.c the driver's getcontext, swapcontext
-        # and setcontext, which fail when told to
+        # and setcontext, which fail when told to. Windows' threads.c calls none
         renamed = [f'-D{name}=refused_{name}' for name in ('getcontext', 'swapcontext', 'setcontext')]
-        subprocess.run([*build, '-DREFUSES', *renamed, '-o', cls.refuses, *sources], check=True)
+        if not WINDOWS:
+            subprocess.run([*build, '-DREFUSES', *renamed, '-o', cls.refuses, *sources], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -3787,6 +3880,7 @@ class Threads(unittest.TestCase):
     def test_a_thread_made_before_the_stacks_have_their_place_ends_the_run(self):
         self.assertEqual(self.run_threads('unplaced'), (2, [], "sa1: can't map a thread's stack\n"))
 
+    @unittest.skipIf(WINDOWS, "Windows' threads switch by a stack pointer, which the host can't refuse")
     def test_a_context_the_host_refuses_ends_the_run(self):
         self.assertEqual(self.run_threads('turns', tool=self.refuses)[1][-1], 'over')
         for mode, said, refused in (('make', [], "make a thread's context"), ('swap', [], 'switch threads'),
@@ -3932,6 +4026,22 @@ uint32_t native_disc_file_id(const char *name)
     return id;
 }
 /* the disc: T and an index names a file of that global index, and any other name none */
+/* a stream that reads size bytes, which Windows' C runtime gives as a file
+ * of its own, as it has no fmemopen */
+static FILE *bytes_file(void *bytes, size_t size)
+{
+#ifdef _WIN32
+    FILE *file = tmpfile();
+
+    if (file && (fwrite(bytes, 1, size, file) != size || fseek(file, 0, SEEK_SET))) {
+        fclose(file);
+        file = NULL;
+    }
+    return file;
+#else
+    return fmemopen(bytes, size, "rb");
+#endif
+}
 FILE *native_disc_file(const char *name)
 {
     static uint8_t head[32] = "GBIX";
@@ -3944,7 +4054,7 @@ FILE *native_disc_file(const char *name)
     width = WIDTH(index), height = HEIGHT(index);
     memcpy(head + 4, &bytes, 4), memcpy(head + 8, &index, 4), memcpy(head + 16, "PVRT", 4);
     memcpy(head + 28, &width, 2), memcpy(head + 30, &height, 2);
-    return fmemopen(head, sizeof head, "rb");
+    return bytes_file(head, sizeof head);
 }
 /* a PVM of count textures of indexes from index: an entry for each, of its number and what status gives of it, its
  * name under NAMED and its index under INDEXES, as Ninja's loader reads them, and then each one's PVRT */
@@ -4877,9 +4987,9 @@ def ninja_prints(case, driver, bodies, compiled):
             ir.write_text(refs.Pass().run(ir.read_text(), ir))
             subprocess.run(['clang', *flags, '-c', '-o', made, ir], check=True)
             objects.append(made)
-        subprocess.run(['clang', '-std=gnu17', '-no-pie', '-w', '-I', ROOT / 'engine/native', '-I',
+        subprocess.run(['clang', '-std=gnu17', *LOW, '-w', '-I', ROOT / 'engine/native', '-I',
                         ROOT / 'engine/numeric', '-o', path / 'driver', path / 'bodies.c', *objects,
-                        *(ROOT / name for name in math_objects), '-lm'], check=True)
+                        *(ROOT / name for name in math_objects), *JSR, '-lm'], check=True)
         ran = subprocess.run([path / 'driver'], check=True, capture_output=True, text=True)
     return [line.split() for line in ran.stdout.splitlines()]
 
@@ -5075,6 +5185,7 @@ def patched(whole, fields, more=b''):
     return bytes(out)
 
 
+@unittest.skipIf(WINDOWS, "symbols.c reads a PE file's COFF table on Windows, which PeSymbols tests")
 class Symbols(unittest.TestCase):
     # a function ahead of the object of its name, and one with no object of its name
     NAMED = [('other.c', FILE, 0, 0), ('task_levels', OBJECT, 0x601100, 4), ('calc', FUNC, 0x401100, 8),
@@ -5196,6 +5307,132 @@ class Symbols(unittest.TestCase):
             with self.subTest(what):
                 file.write_bytes(content)
                 self.assertEqual(self.run_symbols(file, 'calc', '0x401008'), [self.BARE, 'calc 0', '0x401008 none'])
+
+
+# a PE file's parts as pe_file writes them: COFF's classes of a symbol, and
+# the image's base, and its code's and its data's sections' addresses there
+EXTERNAL, STATIC, COFF_FILE = 2, 3, 103
+PE_BASE, PE_TEXT, PE_DATA = 0x400000, 0x1000, 0x201000
+# where pe_file's bytes hold its symbol table's offset, the table's count of
+# symbols, and the table itself
+PE_SYMBOLS, PE_COUNT, PE_TABLE = 0x4c, 0x50, 0x198
+
+
+def pe_file(symbols, table=True):
+    """a PE32+ file: its DOS header, its PE and COFF headers, an optional
+    header that gives its base, a code section and a data section, then its
+    COFF symbol table of symbols, each a name, a section by its number, a
+    value in it, a class and an aux record's bytes or None, and the table's
+    names last. a name of 8 bytes or fewer lies in its symbol, as COFF puts
+    it, and a longer one among the names. with no table, the COFF header
+    names none, as a stripped file's does"""
+    names, rows = b'', b''
+    for name, section, value, kind, aux in symbols:
+        if len(name) <= 8:
+            field = name.encode().ljust(8, b'\0')
+        else:
+            field = struct.pack('<II', 0, 4 + len(names))
+            names += name.encode() + b'\0'
+        rows += field + struct.pack('<IhHBB', value, section, 0, kind, aux is not None)
+        if aux is not None:
+            rows += aux.ljust(18, b'\0')
+    count = len(rows) // 18
+    optional = bytearray(240)
+    struct.pack_into('<HQ', optional, 0, 0x20b, 0)
+    struct.pack_into('<Q', optional, 24, PE_BASE)
+    sections = b''.join(struct.pack('<8sIIIIIIHHI', label, 0x1000, address, 0, 0, 0, 0, 0, 0, flags)
+                        for label, address, flags in ((b'.text', PE_TEXT, 0x60000020),
+                                                      (b'.data', PE_DATA, 0xc0000040)))
+    head = bytearray(0x40)
+    head[:2] = b'MZ'
+    struct.pack_into('<I', head, 0x3c, 0x40)
+    coff = struct.pack('<4sHHIIIHH', b'PE\0\0', 0x8664, 2, 0, PE_TABLE if table else 0, count if table else 0,
+                       len(optional), 0x22)
+    whole = bytes(head) + coff + bytes(optional) + sections
+    assert len(whole) == PE_TABLE
+    return whole + (rows + struct.pack('<I', 4 + len(names)) + names if table else b'')
+
+
+@unittest.skipUnless(WINDOWS, "symbols.c reads an ELF file's table off Windows, which Symbols tests")
+class PeSymbols(unittest.TestCase):
+    # a file's record, which no object is, then a function ahead of the object of its name, and one with no
+    # object of its name; two statics of one name, the first of which a name finds; and a section's name and an
+    # import's, which name nothing of the game's, and a name no section holds
+    NAMED = [('.file', -2, 0, COFF_FILE, b'task.c'), ('task_levels', 2, 0x200, STATIC, None),
+             ('calc', 1, 0x100, EXTERNAL, None), ('task_levels', 2, 0x100, STATIC, None),
+             ('calc', 2, 0, EXTERNAL, None), ('step', 1, 0, EXTERNAL, None), ('.data', 2, 0, STATIC, None),
+             ('__imp_puts', 2, 0x300, EXTERNAL, None), ('absent', 0, 0, EXTERNAL, None),
+             ('last', 2, 0x400, EXTERNAL, None)]
+    READ, UNREAD, BARE = 'read 0', 'read -1', 'read 1'
+
+    @classmethod
+    def setUpClass(cls):
+        tools = ROOT / 'engine/native'
+        cls.built = tempfile.TemporaryDirectory()
+        built = Path(cls.built.name)
+        (built / 'driver.c').write_text(SYMBOLS_DRIVER)
+        compiler = os.environ.get('CC') or shutil.which('clang') or 'cc'
+        cls.tool = built / 'symbols'
+        subprocess.run([compiler, '-std=gnu17', '-O1', f'-I{tools}', f'-I{ROOT / "engine/sa1"}',
+                        f'-I{ROOT / "engine/include"}', '-o', cls.tool, built / 'driver.c', tools / 'names.c'],
+                       check=True)
+        cls.kept, cls.stripped = built / 'kept', built / 'stripped'
+        cls.kept.write_bytes(pe_file(cls.NAMED))
+        cls.stripped.write_bytes(pe_file(cls.NAMED, table=False))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.built.cleanup()
+
+    def run_symbols(self, *args):
+        return subprocess.run([self.tool, *args], check=True, capture_output=True, text=True).stdout.splitlines()
+
+    def test_a_table_gives_each_object_by_name_the_first_static_first_and_each_function_by_address(self):
+        data, text = PE_BASE + PE_DATA, PE_BASE + PE_TEXT
+        self.assertEqual(self.run_symbols(self.kept, 'task_levels', '.file', '.data', '__imp_puts', 'absent',
+                                          f'{data + 0x10:#x}', f'{text + 8:#x}'),
+                         [self.READ, f'task_levels {data + 0x200:#x}', '.file 0', '.data 0', '__imp_puts 0',
+                          'absent 0', f'{data + 0x10:#x} calc', f'{text + 8:#x} step'])
+
+    def test_a_name_gives_its_object_and_no_function_of_that_name(self):
+        data, text = PE_BASE + PE_DATA, PE_BASE + PE_TEXT
+        self.assertEqual(self.run_symbols(self.kept, 'calc', f'{text + 0x100:#x}', 'step'),
+                         [self.READ, f'calc {data:#x}', f'{text + 0x100:#x} calc', 'step 0'])
+
+    def test_a_file_without_a_symbol_table_is_refused_each_time_and_a_table_after_it_is_read(self):
+        missing = Path(self.built.name) / 'missing'
+        self.assertEqual(self.run_symbols(missing, self.stripped, 'calc', self.stripped, self.kept, 'calc'),
+                         [self.UNREAD, self.BARE, 'calc 0', self.BARE, self.READ, f'calc {PE_BASE + PE_DATA:#x}'])
+
+    def test_a_refused_file_leaves_the_names_as_they_were(self):
+        self.assertEqual(self.run_symbols(self.kept, self.stripped, 'calc', f'{PE_BASE + PE_TEXT + 8:#x}'),
+                         [self.READ, self.BARE, f'calc {PE_BASE + PE_DATA:#x}', f'{PE_BASE + PE_TEXT + 8:#x} step'])
+
+    def test_a_file_that_ends_short_of_its_headers_its_table_or_its_names_is_refused(self):
+        whole = self.kept.read_bytes()
+        cut = Path(self.built.name) / 'cut'
+        for size in 0, 10, 0x40 + 23, PE_TABLE - 1, PE_TABLE + 18, len(whole) - 1:
+            with self.subTest(size=size):
+                cut.write_bytes(whole[:size])
+                self.assertEqual(self.run_symbols(cut, 'calc'), [self.BARE, 'calc 0'])
+        # and a table that counts more symbols than the file holds, or names that end in no NUL
+        for what, fields in (('more symbols', {(PE_COUNT, '<I'): 1000}),
+                             ('no NUL', {(len(whole) - 1, '<B'): ord('x')})):
+            with self.subTest(what):
+                cut.write_bytes(patched(whole, fields))
+                self.assertEqual(self.run_symbols(cut, 'calc'), [self.BARE, 'calc 0'])
+        cut.write_bytes(whole)
+        self.assertEqual(self.run_symbols(cut, 'calc'), [self.READ, f'calc {PE_BASE + PE_DATA:#x}'])
+
+    def test_a_programs_own_read_answers_alike_each_time_and_is_refused_once_stripped(self):
+        said = self.run_symbols('own', 'driver_object')
+        self.assertEqual(said[0], 'own 0 0')
+        self.assertNotEqual(said[1], 'driver_object 0')
+        if shutil.which('strip'):
+            stripped = Path(self.built.name) / 'own-stripped.exe'
+            subprocess.run(['strip', '-o', stripped, self.tool.with_suffix('.exe')], check=True)
+            self.assertEqual(subprocess.run([stripped, 'own', 'driver_object'], check=True, capture_output=True,
+                                            text=True).stdout.splitlines(), ['own 1 1', 'driver_object 0'])
 
 
 # what stands ahead of the runner's end_run, syBtExit and native_vsync, and a

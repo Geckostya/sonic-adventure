@@ -716,8 +716,11 @@ $(NATIVE_SA1_TEST_OBJ): build/engine/tests/sa1-obj/%.o: %.c $(wildcard engine/sa
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call native_ninja,-w)
 -include $(NATIVE_SA1_TEST_OBJ:.o=.d)
+# The game's records hold 32-bit pointers, so the test lies below 4 GB: on
+# Linux at no PIE's base, and on Windows at play's own, with no relocations
 build/engine/tests/sa1: $(NATIVE_SA1_TEST_OBJ) $(call play_math_reference,$(NATIVE_PLAY_MATH))
-	$(Q)$(NATIVE_CC) $(NATIVE_SA1_CFLAGS) -no-pie -o $@ $^ -lm
+	$(Q)$(NATIVE_CC) $(NATIVE_SA1_CFLAGS) $(if $(NATIVE_WINDOWS),-Wl$(comma)--image-base=0x400000 \
+		-Wl$(comma)--disable-dynamicbase,-no-pie) -o $@ $^ -lm
 engine-test: engine-sa1
 engine-sa1: build/engine/tests/sa1 build/engine/tests/pictures
 	$(Q)$< build/engine/tests/sa1.capture

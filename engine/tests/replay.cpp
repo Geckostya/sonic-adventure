@@ -7,10 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include <string>
 #include <vector>
+
+#include "host.h"
 
 #include "sa_capture.h"
 
@@ -648,14 +652,11 @@ bool write_file(const std::string &path, const std::vector<uint8_t> &bytes)
     return fclose(file) == 0 && wrote;
 }
 
-/* make a directory under TMPDIR or /tmp. it returns its path, or "" where
- * none can be made */
+/* make a directory under test_temporary_root's. it returns its path, or ""
+ * where none can be made */
 std::string temporary()
 {
-    const char *tmp = getenv("TMPDIR");
-    std::string made =
-        std::string(tmp != nullptr && *tmp != '\0' ? tmp : "/tmp") +
-        "/replay.XXXXXX";
+    std::string made = std::string(test_temporary_root()) + "/replay.XXXXXX";
 
     return mkdtemp(&made[0]) != nullptr ? made : "";
 }

@@ -14,7 +14,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+/* windows.h's names would meet the SDK's, so the test declares the one call
+ * it makes */
+__declspec(dllimport) void *__stdcall VirtualAlloc(void *at, size_t size,
+                                                    unsigned long type,
+                                                    unsigned long protect);
+#define MEM_COMMIT 0x1000
+#define MEM_RESERVE 0x2000
+#define PAGE_READWRITE 0x04
+#else
 #include <sys/mman.h>
+#endif
 
 #include "collision/world.h"
 #include "draw/sprite.h"
@@ -442,19 +453,27 @@ static void reset(void)
     xmtrx[14] = 10.0F;
 }
 
+/* pages of the test's own at address at, which nothing else holds */
+static int mapped(unsigned long at, size_t size)
+{
+#ifdef _WIN32
+    /* Windows starts the pages at the 64 KB boundary at or below at */
+    void *pages = VirtualAlloc((void *)(uintptr_t)at, size,
+                               MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    return pages != NULL && (uintptr_t)pages <= at;
+#else
+    return mmap((void *)at, size, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1,
+                0) != MAP_FAILED;
+#endif
+}
+
 static void setup(void)
 {
     /* njkm.c writes the store queue area, and QACR0 and QACR1 among the SH-4's
      * control registers. records.c reads the fog from the PVR's registers */
-    if (mmap((void *)0xe0000000UL, 0x4000000, PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1,
-             0) == MAP_FAILED ||
-        mmap((void *)0xff000000UL, 0x10000, PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1,
-             0) == MAP_FAILED ||
-        mmap((void *)0xa05f8000UL, 0x1000, PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1,
-             0) == MAP_FAILED) {
+    if (!mapped(0xe0000000UL, 0x4000000) || !mapped(0xff000000UL, 0x10000) ||
+        !mapped(0xa05f8000UL, 0x1000)) {
         perror("the test's registers");
         exit(2);
     }

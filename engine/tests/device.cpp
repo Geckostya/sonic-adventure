@@ -2,12 +2,22 @@
  * needs no Vulkan. the raster opens the test's library where it would open
  * Vulkan's loader. engine-test runs it. main returns 0, or says the line of
  * the first check that fails and returns 1 */
-#include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+/* minwindef.h's, which sa_light's fields take */
+#undef near
+#undef far
+#else
+#include <dlfcn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -460,17 +470,144 @@ const char *wrong(const Run &run)
     return words;
 }
 
+/* the ways through a raster that sweep runs, by the names it gives them */
+struct Through {
+    const char *name;
+    void (*through)(Run &);
+};
+const Through throughs[] = {
+    {"headless", headless},
+    {"a window fitted", fitted},
+    {"a window sized", sized},
+};
+
+/* a run of throughs[way] with its call k failing, or the device lost there,
+ * as a process of its own runs it: its exit status */
+int failed_run(size_t way, size_t k, const char *call, bool loss)
+{
+    char which[160];
+    Run run;
+    Run fresh;
+
+    snprintf(which, sizeof which, "device: %s, %s %s as call %zu",
+             throughs[way].name, call, loss ? "lost" : "failing", k + 1);
+    reset();
+    count();
+    run.loss = loss;
+    device->fail_nth = static_cast<uint32_t>(k + 1);
+    device->fail_result = loss ? VK_ERROR_DEVICE_LOST
+                          : strcmp(call, "vkMapMemory") == 0
+                              ? VK_ERROR_MEMORY_MAP_FAILED
+                              : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    throughs[way].through(run);
+    const char *left = wrong(run);
+
+    if (left == nullptr && device->failed == nullptr) {
+        left = "the call never came";
+    }
+    if (left != nullptr) {
+        fprintf(stderr, "%s: %s\n", which, left);
+        return 1;
+    }
+    reset();
+    after(fresh);
+    if (wrong(fresh) != nullptr) {
+        fprintf(stderr, "%s: a raster opened after it: %s\n", which,
+                wrong(fresh));
+        return 1;
+    }
+    return 0;
+}
+
+int unsettled_run();
+
+/* what a process of the test's own runs, from its arguments: a failed run,
+ * or unsettled's. it gives the process's exit status */
+int run_apart(const std::vector<std::string> &args)
+{
+    if (args.size() == 1 && args[0] == "unsettled") {
+        return unsettled_run();
+    }
+    if (args.size() == 5 && args[0] == "failed") {
+        return failed_run(strtoul(args[1].c_str(), nullptr, 10),
+                          strtoul(args[2].c_str(), nullptr, 10),
+                          args[3].c_str(), args[4] == "1");
+    }
+    fprintf(stderr, "device: no run apart is named so\n");
+    return 2;
+}
+
+/* run args in a process of their own, so one that dies takes no other with
+ * it, and give up on it after 30 seconds. it returns its exit status, or -1
+ * where it ran to no exit of its own, saying why under which. On Windows the
+ * test runs itself again, with --apart and args; elsewhere it forks */
+int apart(const char *which, const std::vector<std::string> &args)
+{
+    fflush(stderr);
+#ifdef _WIN32
+    char self[MAX_PATH];
+    std::string line;
+    STARTUPINFOA start{};
+    PROCESS_INFORMATION process{};
+    DWORD status = 0;
+
+    if (GetModuleFileNameA(nullptr, self, sizeof self) == 0) {
+        fprintf(stderr, "%s: no process to run it in\n", which);
+        return -1;
+    }
+    line = std::string("\"") + self + "\" --apart";
+    for (const std::string &arg : args) {
+        line += " \"" + arg + "\"";
+    }
+    start.cb = sizeof start;
+    if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, FALSE, 0,
+                        nullptr, nullptr, &start, &process)) {
+        fprintf(stderr, "%s: no process to run it in\n", which);
+        return -1;
+    }
+    if (WaitForSingleObject(process.hProcess, 30000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, INFINITE);
+        fprintf(stderr, "%s: the raster runs past 30 seconds\n", which);
+        status = static_cast<DWORD>(-1);
+    } else if (!GetExitCodeProcess(process.hProcess, &status)) {
+        status = static_cast<DWORD>(-1);
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return static_cast<int>(status);
+#else
+    int status = 0;
+    pid_t child = fork();
+
+    if (child == 0) {
+        alarm(30);
+        _exit(run_apart(args));
+    }
+    if (child < 0 || waitpid(child, &status, 0) != child) {
+        fprintf(stderr, "%s: no process to run it in\n", which);
+        return -1;
+    }
+    if (WIFSIGNALED(status)) {
+        fprintf(stderr, "%s: the raster dies of signal %d\n", which,
+                WTERMSIG(status));
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
 /* run through with no call failing, then once with each of its calls
  * failing. each failing run has a process of its own, so one that dies takes
  * no other with it. it returns the count of runs left wrong */
-int sweep(const char *name, void (*through)(Run &), bool loss)
+int sweep(size_t way, bool loss)
 {
+    const char *name = throughs[way].name;
     Run clean;
     int failures = 0;
 
     reset();
     count();
-    through(clean);
+    throughs[way].through(clean);
     if (wrong(clean) != nullptr) {
         fprintf(stderr, "device: %s, no call failing: %s\n", name,
                 wrong(clean));
@@ -480,54 +617,12 @@ int sweep(const char *name, void (*through)(Run &), bool loss)
 
     for (size_t k = 0; k < calls.size(); k++) {
         char which[160];
-        int status = 0;
 
         snprintf(which, sizeof which, "device: %s, %s %s as call %zu", name,
                  calls[k], loss ? "lost" : "failing", k + 1);
-        fflush(stderr);
-        pid_t child = fork();
-
-        if (child == 0) {
-            Run run;
-            Run fresh;
-
-            alarm(30);
-            reset();
-            count();
-            run.loss = loss;
-            device->fail_nth = static_cast<uint32_t>(k + 1);
-            device->fail_result = loss ? VK_ERROR_DEVICE_LOST
-                                  : strcmp(calls[k], "vkMapMemory") == 0
-                                      ? VK_ERROR_MEMORY_MAP_FAILED
-                                      : VK_ERROR_OUT_OF_DEVICE_MEMORY;
-            through(run);
-            const char *left = wrong(run);
-
-            if (left == nullptr && device->failed == nullptr) {
-                left = "the call never came";
-            }
-            if (left != nullptr) {
-                fprintf(stderr, "%s: %s\n", which, left);
-                _exit(1);
-            }
-            reset();
-            after(fresh);
-            if (wrong(fresh) != nullptr) {
-                fprintf(stderr, "%s: a raster opened after it: %s\n", which,
-                        wrong(fresh));
-                _exit(1);
-            }
-            _exit(0);
-        }
-        if (child < 0 || waitpid(child, &status, 0) != child) {
-            fprintf(stderr, "%s: no process to run it in\n", which);
-            return failures + 1;
-        }
-        if (WIFSIGNALED(status)) {
-            fprintf(stderr, "%s: the raster dies of signal %d\n", which,
-                    WTERMSIG(status));
-        }
-        failures += !WIFEXITED(status) || WEXITSTATUS(status) != 0;
+        failures += apart(which, {"failed", std::to_string(way),
+                                  std::to_string(k), calls[k],
+                                  loss ? "1" : "0"}) != 0;
     }
     return failures;
 }
@@ -1026,40 +1121,35 @@ int starved()
  * the raster made. what it may read includes a picture's buffers. the
  * raster's end then ends none of it, and gives up asking. this runs in a
  * process of its own, as what stays would count against every later raster */
+int unsettled_run()
+{
+    pc::PictureUniform picture{};
+    std::vector<pc::Vertex> vertices(3);
+    std::vector<pc::Batch> batches = {batch(0, 1, 0, 0, false)};
+    std::string why;
+    bool sent = false;
+
+    reset();
+    {
+        pc::Raster raster;
+        pc::RasterOptions options;
+
+        sent = raster.open(options, why) &&
+               raster.submit(0, picture, 0, vertices, batches, true, why);
+        device->fail_name = "vkDeviceWaitIdle";
+        device->fail_nth = 1;
+        device->fail_run = 1000;
+        device->fail_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
+    return sent && device->faults == 0 && device->live != 0 &&
+                   device->fail_nth == 1
+               ? 0
+               : 1;
+}
+
 int unsettled()
 {
-    int status = 0;
-
-    fflush(stderr);
-    pid_t child = fork();
-
-    if (child == 0) {
-        pc::PictureUniform picture{};
-        std::vector<pc::Vertex> vertices(3);
-        std::vector<pc::Batch> batches = {batch(0, 1, 0, 0, false)};
-        std::string why;
-        bool sent = false;
-
-        alarm(30);
-        reset();
-        {
-            pc::Raster raster;
-            pc::RasterOptions options;
-
-            sent = raster.open(options, why) &&
-                   raster.submit(0, picture, 0, vertices, batches, true, why);
-            device->fail_name = "vkDeviceWaitIdle";
-            device->fail_nth = 1;
-            device->fail_run = 1000;
-            device->fail_result = VK_ERROR_OUT_OF_HOST_MEMORY;
-        }
-        _exit(sent && device->faults == 0 && device->live != 0 &&
-                      device->fail_nth == 1
-                  ? 0
-                  : 1);
-    }
-    CHECK(child > 0 && waitpid(child, &status, 0) == child);
-    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(apart("device: unsettled", {"unsettled"}) == 0);
     return 0;
 }
 
@@ -1179,9 +1269,9 @@ int failing()
     int failures = 0;
 
     for (bool loss : {false, true}) {
-        failures += sweep("headless", headless, loss);
-        failures += sweep("a window fitted", fitted, loss);
-        failures += sweep("a window sized", sized, loss);
+        for (size_t way = 0; way < sizeof throughs / sizeof *throughs; way++) {
+            failures += sweep(way, loss);
+        }
     }
     if (failures != 0) {
         fprintf(stderr, "device: %d failing calls leave the raster wrong\n",
@@ -1193,19 +1283,39 @@ int failing()
 
 } // namespace
 
-int main()
+/* the test's own loader, which its run finds ahead of any other: on Windows
+ * beside the test, where a program's libraries are looked for first */
+#ifdef _WIN32
+#define LOADER "vulkan-1.dll"
+void *find_device()
 {
-    void *loader = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
-    auto find = reinterpret_cast<TestDevice *(*)(void)>(
-        loader != nullptr ? dlsym(loader, "test_device") : nullptr);
+    return reinterpret_cast<void *>(
+        GetProcAddress(LoadLibraryA(LOADER), "test_device"));
+}
+#else
+#define LOADER "libvulkan.so.1"
+void *find_device()
+{
+    void *loader = dlopen(LOADER, RTLD_NOW | RTLD_LOCAL);
+
+    return loader != nullptr ? dlsym(loader, "test_device") : nullptr;
+}
+#endif
+
+int main(int argc, char **argv)
+{
+    auto find = reinterpret_cast<TestDevice *(*)(void)>(find_device());
 
     if (find == nullptr) {
-        fprintf(stderr, "device: libvulkan.so.1 is not the test's own, which "
+        fprintf(stderr, "device: " LOADER " is not the test's own, which "
                         "make engine-test puts first where a loader is "
                         "looked for\n");
         return 1;
     }
     device = find();
+    if (argc > 1 && strcmp(argv[1], "--apart") == 0) {
+        return run_apart(std::vector<std::string>(argv + 2, argv + argc));
+    }
     int line = outgrown();
 
     if (line == 0) {
