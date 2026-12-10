@@ -210,6 +210,45 @@ set(SA_PRSKIT "build/prskit${CMAKE_EXECUTABLE_SUFFIX}")
 set(SA_GDI "build/gdi${CMAKE_EXECUTABLE_SUFFIX}")
 set(SA_SHCKIT_DEP shckit)
 set(SA_PRSKIT_DEP prskit)
+set(SA_GDI_DEP gdi)
+
+# ---------------------------------------------------------------------------
+# make dc's toolchain and SH4ZAM. SA_SH_ELF is dc.mk's SH_ELF: the GCC 16.2
+# toolchain for sh-elf, a path from the top of the tree or absolute. Its
+# default, tools/sh-elf, is the one cmake/toolchain.py builds, as make does
+set(SA_SH_ELF "tools/sh-elf" CACHE STRING "make dc's sh-elf toolchain, from the top of the tree or absolute")
+if(IS_ABSOLUTE "${SA_SH_ELF}")
+  set(SA_SH_ELF_GCC "${SA_SH_ELF}/bin/sh-elf-gcc${CMAKE_EXECUTABLE_SUFFIX}")
+else()
+  set(SA_SH_ELF_GCC "${S}/${SA_SH_ELF}/bin/sh-elf-gcc${CMAKE_EXECUTABLE_SUFFIX}")
+endif()
+set(SA_GCC ../cmake/gcc.py)
+if(SA_SH_ELF STREQUAL "tools/sh-elf" AND EXISTS "${SA_SH_ELF_GCC}")
+  # The toolchain the build makes has a receipt: refuse one built otherwise
+  execute_process(COMMAND "${SA_PYTHON}" cmake/toolchain.py --check WORKING_DIRECTORY "${S}"
+                  RESULT_VARIABLE SA_RECEIPT_RESULT)
+  if(NOT SA_RECEIPT_RESULT EQUAL 0)
+    message(FATAL_ERROR "tools/sh-elf: its request.txt names another build than cmake/toolchain.py's; "
+                        "remove tools/sh-elf, and the build makes it again")
+  endif()
+endif()
+if(SA_SH_ELF STREQUAL "tools/sh-elf")
+  add_custom_command(OUTPUT ${SA_SH_ELF_GCC}
+    DEPENDS ${S}/cmake/toolchain.py ${S}/tools/SHA256SUMS
+    COMMAND ${SA_PYTHON} ../cmake/toolchain.py
+    COMMENT "build tools/sh-elf" USES_TERMINAL VERBATIM)
+endif()
+# SH4ZAM's files, fetched and checked against tools/SHA256SUMS
+file(STRINGS ${S}/tools/SHA256SUMS SA_SH4ZAM_LINES REGEX "  tools/sh4zam/")
+set(SA_SH4ZAM_FILES "")
+foreach(line IN LISTS SA_SH4ZAM_LINES)
+  string(REGEX REPLACE "^[0-9a-f]+  " "" path "${line}")
+  list(APPEND SA_SH4ZAM_FILES ${S}/${path})
+endforeach()
+add_custom_command(OUTPUT ${S}/tools/sh4zam/fetched.txt ${SA_SH4ZAM_FILES}
+  DEPENDS ${S}/tools/SHA256SUMS
+  COMMAND ${SA_PYTHON} ../cmake/step.py --fetch-sh4zam
+  COMMENT "fetch tools/sh4zam" VERBATIM)
 
 # ---------------------------------------------------------------------------
 # The matching build's graph
@@ -294,6 +333,52 @@ add_custom_target(progress
 add_custom_target(review
   COMMAND ${SA_PYTHON} ${SA_STEP} tools/tags.py --review @@build/lists/c_files.txt @@build/lists/asm_src.txt
   WORKING_DIRECTORY ${B} VERBATIM)
+
+# make dc: build the port with GCC, every object and every image's link
+add_custom_target(dc DEPENDS ${SA_DC_OBJECTS} ${B}/dc/manifest.txt)
+# make dc-disc: a disc of the port, from orig/'s .gdi
+add_custom_target(dc-disc DEPENDS ${B}/dc/disc.stamp)
+# make dc-check: the port's objects that need no disc, and their sums
+add_custom_target(dc-check
+  COMMAND ${SA_PYTHON} ${SA_STEP} --status census config/1st_read/census.txt tools/census.py
+  DEPENDS ${B}/dc/imports.ok ${B}/dc/check.txt ${SA_READS} ${B}/dc/offsets.ok
+  WORKING_DIRECTORY ${B} VERBATIM)
+# make dc-order: lay config/1st_read/order.txt for the objects as built;
+# -DSA_SEARCH=ON or -DSA_PACK=ON asks for a search or a packed layout
+option(SA_SEARCH "make dc-order searches the whole block" OFF)
+option(SA_PACK "make dc-order packs the warm rows" OFF)
+set(SA_ORDER_FLAGS "")
+if(SA_SEARCH)
+  list(APPEND SA_ORDER_FLAGS --search)
+endif()
+if(SA_PACK)
+  list(APPEND SA_ORDER_FLAGS --pack)
+endif()
+add_custom_target(dc-order
+  COMMAND ${SA_PYTHON} ${SA_STEP} --mkdir build/dc/order ${SA_DC_SPEC_ORDER}
+  COMMAND ${SA_PYTHON} ${SA_STEP} --env "SH_ELF=${SA_SH_ELF}" tools/order.py ${SA_ORDER_FLAGS}
+          build/dc/order/spec.txt build/dc/order
+  DEPENDS ${SA_DC_ORDER_DEPS} WORKING_DIRECTORY ${B} VERBATIM)
+
+# make lint: the C's guards, tags and asm statements, the assembly, the turn
+# windows, and, where tools/llvm/ holds the pinned clang-format and
+# clang-tidy, the format and tidy
+if(SA_CLANG_TOOLS)
+  add_custom_target(lint DEPENDS ${SA_LINT})
+  # make format: format every C file in place
+  add_custom_target(format
+    COMMAND ${SA_PYTHON} ${SA_STEP} tools/llvm/bin/clang-format -i @@build/lists/lint_c.txt
+    WORKING_DIRECTORY ${B} VERBATIM)
+else()
+  add_custom_target(lint DEPENDS ${SA_LINT}
+    COMMAND ${CMAKE_COMMAND} -E echo
+            "lint: no format or tidy: the pinned clang-format and clang-tidy are x86-64 Linux and macOS wheels, which make lint installs in tools/llvm/"
+    VERBATIM)
+  add_custom_target(format
+    COMMAND ${CMAKE_COMMAND} -E echo
+            "format: the pinned clang-format is an x86-64 Linux and macOS wheel, which make format installs in tools/llvm/"
+    COMMAND ${CMAKE_COMMAND} -E false VERBATIM)
+endif()
 
 # make test: run the tests, and check the vendored tools' files
 add_custom_target(test

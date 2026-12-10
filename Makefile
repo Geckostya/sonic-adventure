@@ -54,7 +54,9 @@ endif
 # fetches or runs wibo or SHC, or writes a stamp of either: a rule that
 # depends on one stops make with the same message, which then names the
 # file the rule reached
-HOST     := $(shell uname -sm)
+# On Windows uname's system name holds the release, as MSYS_NT-10.0-26300,
+# which an update changes, so HOST names the environment's family alone
+HOST     := $(if $(WINDOWS),$(firstword $(subst _, ,$(WINDOWS))) $(shell uname -m),$(shell uname -sm))
 MACOS    := $(filter Darwin,$(firstword $(HOST)))
 RUNS_SHC := $(if $(MACOS),,yes)
 MATCHING_GOALS := all check progress relink shift offsets accept
