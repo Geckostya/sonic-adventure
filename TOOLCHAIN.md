@@ -190,7 +190,7 @@ asmsh assembles each source's text with `ASMFLAGS`: `-cpu=sh4 -endian=little`, `
 
 ## Running SHC
 
-SHC and R32's asmsh, lnk and cnvs are 32-bit Windows programs. The matching build runs them through `wibo-i686` (wibo 1.2.0) on x86 Linux ([Build](README.md#build)). `WIBO` names wibo itself; `R10`, `R26` and `R32` name the release directories. Each must hold `shc.exe`, and R32 must also hold `asmsh.exe`, `lnk.exe` and `cnvs.exe`, all lowercase. Make checks for those last three files only when it downloads the release, not when you supply `R32`.
+SHC and R32's asmsh, lnk and cnvs are 32-bit Windows programs. The matching build runs them through `wibo-i686` (wibo 1.2.0) on x86 Linux, and as they are on Windows under MSYS2, where `WIBO` is empty ([Build](README.md#build)). `WIBO` names wibo itself; `R10`, `R26` and `R32` name the release directories. Each must hold `shc.exe`, and R32 must also hold `asmsh.exe`, `lnk.exe` and `cnvs.exe`, all lowercase. Make checks for those last three files only when it downloads the release, not when you supply `R32`.
 
 - Each compile sets `SHC_LIB`, `SHC_INC` and `SHC_TMP`, the last a directory of the object's own under `build/tmp/`: R10 names its temporary files from its process id's digits, so compiles that share a directory can clash.
 - A command line past SHC's parameter buffer fails with error 3320, so the build passes SHC a `-sub=FILE` response file when compiling a stub to an object.

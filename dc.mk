@@ -87,6 +87,11 @@ SH_ELF_GCC := --target=sh-elf --enable-languages=c --with-newlib --without-heade
 # it holds each flag that shapes libgcc.a, and is one text in every checkout
 # of a host
 sh_elf_map = --with-debug-prefix-map=$1=.
+# MSYS2's stdio.h declares fputs_unlocked and fgets_unlocked only under
+# _GNU_SOURCE, which GCC's configure defines and some of its compiles don't
+# by the time they read stdio.h, so on Windows the configure takes them for
+# undeclared and GCC calls fputs and fgets
+SH_ELF_GCC_ENV := $(if $(WINDOWS),gcc_cv_have_decl_fputs_unlocked=no gcc_cv_have_decl_fgets_unlocked=no)
 SH_ELF_REQUEST := $(strip $(SH_ELF_SOURCES) $(shell awk '$$2 ~ "^tools/sh-elf.src/"' tools/SHA256SUMS) \
 	host $(HOST) binutils $(SH_ELF_BINUTILS) gcc $(SH_ELF_GCC) $(call sh_elf_map,CURDIR))
 ifneq ($(wildcard $(PINNED_GCC)),)
@@ -850,7 +855,7 @@ tools/sh-elf/bin/sh-elf-gcc:
 	$(Q)$(call sh_elf,binutils,../binutils/configure --prefix=$(SH_ELF_PREFIX) $(SH_ELF_BINUTILS))
 	$(Q)$(call sh_elf,binutils,$(SH_ELF_MAKE) MAKEINFO=true && $(SH_ELF_INSTALL) install MAKEINFO=true)
 	$(Q)$(call sh_elf,gcc,PATH=$(SH_ELF_PREFIX)/bin:$$PATH && export PATH && \
-		../gcc/configure --prefix=$(SH_ELF_PREFIX) $(SH_ELF_GCC) $(call sh_elf_map,$(call quoted,$(CURDIR))) && \
+		$(SH_ELF_GCC_ENV) ../gcc/configure --prefix=$(SH_ELF_PREFIX) $(SH_ELF_GCC) $(call sh_elf_map,$(call quoted,$(CURDIR))) && \
 		$(SH_ELF_MAKE) all-gcc configure-target-libgcc MAKEINFO=true && \
 		$(SH_ELF_MAKE) -C sh-elf/libgcc libgcc_tm.h && $(SH_ELF_MAKE) all-target-libgcc MAKEINFO=true && \
 		$(SH_ELF_INSTALL) install-gcc install-target-libgcc MAKEINFO=true)

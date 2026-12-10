@@ -3,15 +3,19 @@
 .DEFAULT_GOAL := all
 
 ## CC=command: use this C compiler instead of cc
-## WIBO=path: use this wibo instead of downloading one
-WIBO ?= tools/wibo-i686
+# Windows, under MSYS2, runs SHC and R32's tools itself: they are Windows
+# programs, so it needs no wibo, and WIBO is empty there by default
+WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(shell uname -s))
+## WIBO=path: use this wibo instead of downloading one; empty on Windows, which runs SHC itself
+WIBO ?= $(if $(WINDOWS),,tools/wibo-i686)
 ## R10=dir: use this SHC v5.0r10 instead of downloading it
 R10  ?= tools/shc-v5.0r10
 ## R26=dir: use this SHC v5.0r26 instead of downloading it
 R26  ?= tools/shc-v5.0r26
 ## R32=dir: use this SHC v5.0r32 instead of downloading it
 R32  ?= tools/shc-v5.0r32
-# tools/link.py and tools/relink.py run R32's asmsh, lnk and cnvs under wibo
+# tools/link.py and tools/relink.py run R32's asmsh, lnk and cnvs under wibo,
+# or, where WIBO is empty, as they are
 export WIBO R32
 ## SH_ELF=dir: use this sh-elf toolchain instead of building one
 SH_ELF ?= tools/sh-elf
@@ -386,8 +390,9 @@ verified = $(patsubst orig/%,build/verified/%.ok,$(filter orig/%,$1))
 # A tool's stamp holds the hashes of its files, so replacing one, or
 # pointing at another copy, rebuilds what it built. SHC runs under wibo, so a
 # release's stamps include wibo's; asmsh, lnk and cnvs are R32's, so what they
-# build depends on R32's stamp
-WIBO_ID := build/tools/wibo.id
+# build depends on R32's stamp. With no wibo, as on Windows, there is no
+# wibo stamp
+WIBO_ID := $(if $(WIBO),build/tools/wibo.id)
 R10_ID  := build/tools/r10.id $(WIBO_ID)
 R26_ID  := build/tools/r26.id $(WIBO_ID)
 R32_ID  := build/tools/r32.id $(WIBO_ID)
@@ -1295,7 +1300,9 @@ ifneq ($(RUNS_SHC),)
 # and by no stub's listing. So a make that compiles for them alone leaves
 # the four stamps as they are, and stops on no wibo or release that isn't
 # there
+ifneq ($(WIBO),)
 $(eval $(call stamp,wibo,$(WIBO),$(WIBO),$(SHC_GOALS)))
+endif
 $(eval $(call stamp,r10,$(R10)/shc.exe,$(R10)/*,$(SHC_GOALS)))
 $(eval $(call stamp,r26,$(R26)/shc.exe,$(R26)/*,$(SHC_GOALS)))
 $(eval $(call stamp,r32,$(R32)/shc.exe,$(R32)/*,$(SHC_GOALS)))

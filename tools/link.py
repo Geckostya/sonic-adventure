@@ -38,6 +38,7 @@ ranges keep.
 import argparse
 import contextlib
 import os
+import platform
 import re
 import signal
 import subprocess
@@ -51,7 +52,10 @@ from shc_object import references, section_table
 from tables import aligned, hexa, named
 from tool import content, fail, save, stoppable
 
-WIBO = os.environ.get('WIBO', 'tools/wibo-i686')
+# Windows, as MSYS2 or Cygwin names it, runs the tools themselves: they are
+# Windows programs. An empty WIBO, as the Makefile exports there, runs them
+# so on any host
+WIBO = os.environ.get('WIBO', '' if platform.system().startswith(('MSYS', 'MINGW', 'CYGWIN')) else 'tools/wibo-i686')
 R32 = Path(os.environ.get('R32', 'tools/shc-v5.0r32'))
 # seconds before run() takes a tool for hung and stops it, as the Makefile's
 # wibo does: a tool under wibo now and then deadlocks
@@ -105,8 +109,8 @@ def stop(tool):
 
 
 def run(*argv, stdin=None):
-    """Run the tool at argv[0] under wibo, with the rest of argv as its
-    arguments and stdin, if given, as its input.
+    """Run the tool at argv[0] under wibo, or as it is where WIBO is empty,
+    with the rest of argv as its arguments and stdin, if given, as its input.
 
     The run fails where wibo can't be run, and where the tool exits nonzero
     or writes a message. A tool that runs HUNG seconds is stopped, and the
@@ -115,11 +119,11 @@ def run(*argv, stdin=None):
     # In a session of its own, the tool and what it starts form a process
     # group, which stop() can end without signalling make's
     try:
-        tool = subprocess.Popen([WIBO, *map(str, argv)], stdin=None if stdin is None else subprocess.PIPE,
+        tool = subprocess.Popen([*filter(None, [WIBO]), *map(str, argv)], stdin=None if stdin is None else subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
                                 start_new_session=True)
     except OSError as error:
-        fail(f"{WIBO}: can't run it: {error.strerror}")
+        fail(f"{WIBO or argv[0]}: can't run it: {error.strerror}")
     with tool:
         try:
             output = tool.communicate(stdin, timeout=HUNG)[0]

@@ -51,6 +51,12 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
 
+On Windows, the matching build runs under [MSYS2](https://www.msys2.org/), with no WSL. SHC is a Windows program, so it runs as it is, without wibo. Install MSYS2, then, in its MSYS shell, the build's tools, and run `make` there:
+
+```sh
+pacman -S --needed make gcc python diffutils curl tar gzip
+```
+
 On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.81; Homebrew installs GNU make as `gmake`. Use `gmake` for the macOS goals listed above, from a native terminal rather than under Rosetta 2:
 
 ```sh
@@ -81,7 +87,7 @@ make play      # play the PC game in a window, from Emerald Coast's start
 
 `make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
 
-Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
+Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it on Linux; on Windows it runs as it is. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
 
 ## The port's features
 

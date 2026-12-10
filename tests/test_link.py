@@ -1,4 +1,5 @@
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -366,12 +367,13 @@ LINK = Path(link.__file__).resolve()
 class Wibo(unittest.TestCase):
     def test_is_the_wibo_the_makefile_fetches_where_the_environment_names_none(self):
         # make names wibo to link.py in WIBO, which the Makefile exports. Run without make, link.py takes the wibo
-        # make fetches where no setting names another
+        # make fetches where no setting names another, or none on Windows, which runs the tools itself
         env = {name: value for name, value in os.environ.items() if name != 'WIBO'}
         env['PYTHONPATH'] = str(LINK.parent)
         named = subprocess.run([sys.executable, '-B', '-c', 'import link\nprint(link.WIBO)\n'], env=env, check=True,
                                stdout=subprocess.PIPE, text=True).stdout
-        self.assertEqual(named, f'{WIBO}\n')
+        windows = platform.system().startswith(('MSYS', 'MINGW', 'CYGWIN'))
+        self.assertEqual(named, '\n' if windows else f'{WIBO}\n')
 
 
 # stand-ins for wibo: each starts a writer, which ignores TERM from its start and makes the file "written" a second
