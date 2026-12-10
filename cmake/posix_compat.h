@@ -3,7 +3,10 @@
  * POSIX calls they make onto the C runtime's, opens every file descriptor in
  * binary mode, as POSIX does, and gives struct stat the st_ctim that
  * tools/gdi reads. Windows has no status-change time, so st_ctim holds the
- * modification time, which a write to the file changes too */
+ * modification time, which a write to the file changes too. The C runtime
+ * gives every file st_ino 0, and tools/shckit takes two files of one st_dev
+ * and st_ino for one, so st_dev and st_ino hold the volume's serial number
+ * and the file's index, which name a file as POSIX's do */
 #ifndef POSIX_COMPAT_H
 #define POSIX_COMPAT_H
 #ifdef _WIN32
@@ -14,6 +17,8 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #ifndef O_NONBLOCK
 #define O_NONBLOCK 0
 #endif
@@ -39,13 +44,31 @@ static inline void posix_compat_fill(struct posix_compat_stat *out, const struct
     out->st_ctim.tv_nsec = 0;
 }
 
+/* the volume's serial number and the file's index, from its handle */
+static inline void posix_compat_identify(struct posix_compat_stat *out, HANDLE handle)
+{
+    BY_HANDLE_FILE_INFORMATION info;
+    if (handle != INVALID_HANDLE_VALUE && GetFileInformationByHandle(handle, &info)) {
+        out->st_dev = info.dwVolumeSerialNumber;
+        out->st_ino = ((unsigned long long)info.nFileIndexHigh << 32) | info.nFileIndexLow;
+    }
+}
+
 static inline int posix_compat_stat(const char *path, struct posix_compat_stat *out)
 {
     struct _stat64 in;
+    HANDLE handle;
     if (_stat64(path, &in) != 0) {
         return -1;
     }
     posix_compat_fill(out, &in);
+    /* FILE_FLAG_BACKUP_SEMANTICS opens a directory too */
+    handle = CreateFileA(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                         FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    posix_compat_identify(out, handle);
+    if (handle != INVALID_HANDLE_VALUE) {
+        CloseHandle(handle);
+    }
     return 0;
 }
 
@@ -56,6 +79,7 @@ static inline int posix_compat_fstat(int fd, struct posix_compat_stat *out)
         return -1;
     }
     posix_compat_fill(out, &in);
+    posix_compat_identify(out, (HANDLE)_get_osfhandle(fd));
     return 0;
 }
 

@@ -37,6 +37,7 @@ Options, done in this order:
 
 import hashlib
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -103,6 +104,10 @@ def ninja_depfile(sources, out):
                     prerequisites.append(path)
 
     def relative(path):
+        # a Windows compiler names its own headers C:/..., which MSYS's
+        # Python takes for a relative path; Ninja takes them as they are
+        if re.match(r'[A-Za-z]:[/\\]', path):
+            return path.replace('\\', '/').replace(' ', '\\ ')
         return Path(os.path.relpath(ROOT / path, build)).as_posix().replace(' ', '\\ ')
 
     text = f'{relative(target)}: {" ".join(map(relative, prerequisites))}\n'

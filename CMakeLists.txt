@@ -301,3 +301,6 @@ add_custom_target(test
           ${SA_PYTHON} -m unittest discover -s tests -q
   COMMAND ${SA_PYTHON} cmake/step.py tools/vendor.py --check
   WORKING_DIRECTORY ${S} USES_TERMINAL VERBATIM)
+
+# The PC game: cmake/pc.cmake
+include(cmake/pc.cmake)
