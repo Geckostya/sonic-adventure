@@ -1,6 +1,6 @@
 # Engine
 
-The Dreamcast and PC ports run *Sonic Adventure*'s C game code. `make` reconstructs SEGA's binaries byte for byte; `make dc` builds the Dreamcast port with GCC, and `make pc` builds the native PC game. A PSP backend and Windows build are planned.
+The Dreamcast and PC ports run *Sonic Adventure*'s C game code. `make` reconstructs SEGA's binaries byte for byte; `make dc` builds the Dreamcast port with GCC, and `make pc` builds the native PC game, on Linux or [Windows](#windows). A PSP backend is planned.
 
 The game keeps its tasks, collision, camera, animation and rules. The engine supplies input, storage, sound, resources and rendering: all five on PC, and rendering on Dreamcast, where the game keeps the Katana SDK for the rest.
 
@@ -216,6 +216,21 @@ Because overlays overlap in Dreamcast RAM, the native build links them separatel
 A run loads directly from the disc and uses local files for player settings and a VMU image (configurable on the command line; created and formatted automatically if missing), preserving original menus, save formats, progress and Chao data.
 
 `play` looks up certain game statics by name in its own symbol table, so `make pc` leaves it unstripped; a stripped binary or one missing a required symbol refuses to start and reports what's missing.
+
+### Windows
+
+On Windows, `make pc` builds `play.exe` natively in [MSYS2](https://www.msys2.org/)'s CLANG64 shell, with no WSL. Install MSYS2 in `C:\msys64`, open *MSYS2 CLANG64*, and install the build's tools and the PC game's:
+
+```sh
+pacman -S make python diffutils curl tar gzip gcc \
+  mingw-w64-clang-x86_64-{clang,lld,llvm-tools,pkgconf,sdl3,glslang,vulkan-headers}
+make -j16 pc     # build/engine/native-windows/play.exe
+make play        # Emerald Coast, in a window
+```
+
+CLANG64's clang, lld and glslang take the place of the llvm-mingw and glslang releases a Linux build fetches, and `play.exe` links SDL3 statically for its window and pads, so it needs no DLL beside it; Vulkan comes from the GPU driver's `vulkan-1.dll`. The host's POSIX tools build with MSYS2's own `gcc`. `NATIVE_HOST=windows` on Linux still cross-builds a headless `play.exe` with llvm-mingw.
+
+Two things differ from Linux. `play.exe` reads its own symbols from the PE file's COFF symbol table. And x64 Windows places an argument by its position whichever its class, where System V gives integers and floats registers of their own: a JSR of [`asm2c.py`](engine/tools/asm2c.py)'s C to the game's C goes through [`jsr.c`](engine/native/jsr.c), which places SHC's R4–R7, FR4–FR11 and stack words by the target's parameters, as [`signatures.py`](engine/tools/signatures.py) tables them from the slice's IR.
 
 ## PC rendering
 

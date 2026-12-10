@@ -6,6 +6,12 @@
 # Windows, under MSYS2, runs SHC and R32's tools itself: they are Windows
 # programs, so it needs no wibo, and WIBO is empty there by default
 WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(shell uname -s))
+# The PC game builds on Windows in MSYS2's CLANG64 shell (ENGINE.md#windows),
+# where cc is CLANG64's clang, a Windows program. The host's tools are POSIX
+# C, so there they build with MSYS2's own gcc, as in the MSYS shell
+ifneq ($(and $(WINDOWS),$(filter CLANG64,$(MSYSTEM)),$(filter default,$(origin CC))),)
+CC := /usr/bin/gcc
+endif
 ## WIBO=path: use this wibo instead of downloading one; empty on Windows, which runs SHC itself
 WIBO ?= $(if $(WINDOWS),,tools/wibo-i686)
 ## R10=dir: use this SHC v5.0r10 instead of downloading it
