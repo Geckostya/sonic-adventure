@@ -30,7 +30,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'cmake'), str(ROOT / 'tools')]
 
 import compilers as cc  # noqa: E402
-import images  # noqa: E402
 from graph import Graph, keep, tool_inline  # noqa: E402
 
 ROOTS = ['src', 'sdk', 'modules', 'events', 'loader']
@@ -157,28 +156,8 @@ def main(argv):
     passes = [*prelude, 'config/compilers.mk', *floats, 'engine/tools/marks.py', 'engine/tools/refs.py',
               NATIVE_STEP, marked]
 
-    # each image's content, from the disc, which the slice reads as make dc
-    # does. The Dreamcast port's graph, cmake/dc.py, writes these commands
-    # where it stands, and this one only where it doesn't
-    if not Path('cmake/dc.py').exists():
-        files = images.files()
-        confs = {Path(f).stem.lower(): f for f in (files[n] for n in images.binaries())}
-        confs.update({Path(f).stem.lower(): f for f in (files[n] for n in images.motions())})
-        links = [(path.parent.name, row[0]) for path in sorted(Path('config').glob('*/splits.txt'))
-                 for row in rows(path) if len(row) >= 4 and '/' in row[0]]
-        for c in gen_c:
-            conf = c.split('/')[2]
-            f = confs[conf]
-            dimg = f'build/gen/img/{Path(f).stem}.BIN' if f.endswith('.PRS') else f'orig/{f}'
-            verified = [f'build/verified/{dimg[len("orig/"):]}.ok'] if dimg.startswith('orig/') else []
-            bodies = sorted({f'build/gen/{re.sub(r"[.][a-z]+$", "", source)}/bodies.txt' for image, source in links
-                             if image == conf and source in body_c})
-            step([c, c[:-2] + '.txt', c[:-2] + '.ld', c[:-2] + '.bin', c[:-2] + '.d'],
-                 [dimg, *verified, '${SA_TABLES_' + conf + '}', f'config/{conf}/data.txt', 'tools/content.py',
-                  'tools/stages.py', 'tools/memory.py', 'tools/bodies.py', '${SA_DATA_TOOLS}', 'build/headers.txt',
-                  *bodies],
-                 ['--depfile', c[:-2] + '.d', c[:-2] + '.nd', 'tools/content.py', dimg, c], f'data {c}',
-                 depfile=c[:-2] + '.nd')
+    # each image's content, build/gen/<image>/content.c, which the slice
+    # reads as make dc does, comes from the Dreamcast port's graph, cmake/dc.py
 
     # the marked copy of the game's C
     step([marked, f'{tree}/overlaid.txt'], ['engine/tools/marks.py', 'engine/dc/dreamcast.h', *native_sources],
