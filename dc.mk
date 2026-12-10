@@ -89,9 +89,11 @@ SH_ELF_GCC := --target=sh-elf --enable-languages=c --with-newlib --without-heade
 sh_elf_map = --with-debug-prefix-map=$1=.
 # MSYS2's stdio.h declares fputs_unlocked and fgets_unlocked only under
 # _GNU_SOURCE, which GCC's configure defines and some of its compiles don't
-# by the time they read stdio.h, so on Windows the configure takes them for
-# undeclared and GCC calls fputs and fgets
-SH_ELF_GCC_ENV := $(if $(WINDOWS),gcc_cv_have_decl_fputs_unlocked=no gcc_cv_have_decl_fgets_unlocked=no)
+# by the time they read stdio.h, so on Windows the configure is told they
+# are undeclared, and GCC calls fputs and fgets. gcc/'s configure runs under
+# make all-gcc, so the settings go to the environment of both
+SH_ELF_GCC_ENV := $(if $(WINDOWS),gcc_cv_have_decl_fputs_unlocked=no gcc_cv_have_decl_fgets_unlocked=no && \
+	export gcc_cv_have_decl_fputs_unlocked gcc_cv_have_decl_fgets_unlocked &&)
 SH_ELF_REQUEST := $(strip $(SH_ELF_SOURCES) $(shell awk '$$2 ~ "^tools/sh-elf.src/"' tools/SHA256SUMS) \
 	host $(HOST) binutils $(SH_ELF_BINUTILS) gcc $(SH_ELF_GCC) $(call sh_elf_map,CURDIR))
 ifneq ($(wildcard $(PINNED_GCC)),)
@@ -122,7 +124,8 @@ $(eval $(call stamp,gcc,$(SH_ELF)/bin/sh-elf-gcc,$(SH_ELF)/bin/sh-elf-gcc $(SH_E
 # which has lost the program since, its removal, so that make builds it again
 LD_ID  := build/tools/ld.id
 LIBGCC := $(SH_ELF)/lib/gcc/sh-elf/*/libgcc.a
-LINK_TIME_TOOLS := lto1 lto-wrapper collect2 liblto_plugin.so
+# MSYS2's GCC names the plugin as a Cygwin DLL
+LINK_TIME_TOOLS := lto1 lto-wrapper collect2 $(if $(WINDOWS),cyglto_plugin.dll,liblto_plugin.so)
 ifneq ($(DC_GOALS),)
 ifneq ($(wildcard $(SH_ELF)/bin/sh-elf-gcc),)
 LINK_TIME_MISSING := $(strip $(foreach t,$(LINK_TIME_TOOLS),$(if $(wildcard $(SH_ELF)/libexec/gcc/sh-elf/*/$t),,$t)))

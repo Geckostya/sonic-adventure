@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'cmake'), str(ROOT / 'tools')]
 
 import compilers as cc  # noqa: E402
+import dc  # noqa: E402
 import images  # noqa: E402
 import tables  # noqa: E402
 
@@ -89,12 +90,17 @@ class Graph:
         self.lists = {}
 
     def place(self, path):
-        """path, from the top of the tree, as CMake names it."""
+        """path, from the top of the tree, as CMake names it: quoted where
+        it holds a space, a parenthesis or a semicolon."""
         if path.startswith('$'):
             return path
         if path.startswith('build/'):
-            return '${B}/' + path[len('build/'):]
-        return '${S}/' + path
+            path = '${B}/' + path[len('build/'):]
+        else:
+            path = '${S}/' + path
+        if any(c in path for c in ' ();"\\#'):
+            return '"' + path.replace('\\', '\\\\').replace('"', '\\"').replace(';', '\\;') + '"'
+        return path
 
     def listfile(self, name, items):
         """A list file under build/lists/, which step.py reads as @@FILE."""
@@ -114,7 +120,7 @@ class Graph:
             level += '='
         return f'[{level}[{arg}]{level}]'
 
-    def command(self, outputs, depends, argv, comment=None, depfile=None, script='step'):
+    def command(self, outputs, depends, argv, comment=None, depfile=None, script='step', more=()):
         lines = ['add_custom_command(OUTPUT']
         lines += [f'  {self.place(path)}' for path in outputs]
         if depends:
@@ -123,9 +129,13 @@ class Graph:
                       for path in dict.fromkeys(depends)]
         if depfile:
             lines.append(f' DEPFILE {self.place(depfile)}')
-        script = '${SA_STEP}' if script == 'step' else '${SA_SHC}'
+        script = {'step': '${SA_STEP}', 'shc': '${SA_SHC}', 'gcc': '${SA_GCC}'}[script]
         lines.append(f' COMMAND ${{SA_PYTHON}} {script}')
         lines += [f'  {self.quote(arg)}' for arg in argv]
+        for each in more:
+            # a further command, through step.py
+            lines.append(' COMMAND ${SA_PYTHON} ${SA_STEP}')
+            lines += [f'  {self.quote(arg)}' for arg in each]
         if comment:
             lines.append(f' COMMENT {self.quote(comment)}')
         lines.append(' VERBATIM)')
@@ -563,9 +573,67 @@ def main(argv):
     # the stub-includes goal, for clangd
     stub_includes = ['build/stub/zeros.stamp', *texts, *values]
 
+    # make dc's graph
+    gdis = sorted(p.as_posix() for p in Path('orig').glob('*.gdi'))
+    made = dc.emit(g, {**locals(), **{name: value for name, value in globals().items() if name.endswith('_INC')},
+                       'fail': fail, 'keep': keep, 'gdi': gdis[0] if len(gdis) == 1 else None,
+                       'table_files': table_files, 'c_files': find(ROOTS, '.c') + headers})
+
+    # make lint: the checks of the C, the engine's C and the assembly. The
+    # pinned clang-format and clang-tidy, which make installs in tools/llvm/
+    # on x86-64 Linux and macOS, check the format and tidy where they are
+    # there; elsewhere the lint is the other checks
+    engine_files = sorted(p.as_posix() for p in Path('engine').rglob('*')
+                          if p.suffix in ('.c', '.h', '.cpp') and p.is_file())
+    sources_files = find(ROOTS, '.c') + headers
+    lint_files = g.listfile('lint_files', sorted(sources_files + engine_files + asm_src))
+    keep('build/lint/files.txt', ' '.join(sorted(sources_files + engine_files + asm_src)) + '\n')
+    lint_c = g.listfile('lint_c', sources_files + engine_files)
+    lint_ok = []
+
+    def check(name, deps, argv, label, more=()):
+        ok = f'build/lint/{name}.ok'
+        g.command([ok], [*deps, 'build/lint/files.txt', lint_files], argv, label,
+                  more=[*more, ['--touch', ok]])
+        lint_ok.append(ok)
+
+    check('asm', ['${SA_ASM_SRC}', '${SA_SHCKIT_DEP}'], ['${SA_SHCKIT}', 'check', f'@@{g.listfile("asm_src", asm_src)}'],
+          f'shckit {len(asm_src)} files', more=[['${SA_SHCKIT}', 'lint', '@@build/lists/asm_src.txt']])
+    check('tags', ['${SA_LINT_FILES}', '${SA_ALL_TABLES}', 'tools/tags.py', 'tools/csource.py', 'tools/layout.py',
+                   '${SA_CONFIG_TOOLS}'], ['tools/tags.py', f'@@{lint_files}'],
+          f'tags {len(sources_files) + len(engine_files) + len(asm_src)} files')
+    check('guards', ['${SA_LINT_FILES}', 'tools/guards.py', 'tools/csource.py', 'tools/layout.py', 'tools/tool.py'],
+          ['tools/guards.py', f'@@{lint_c}'], f'guards {len(sources_files) + len(engine_files)} files')
+    check('asms', ['${SA_LINT_FILES}', 'config/asms.txt', 'tools/asms.py', 'tools/csource.py', 'tools/layout.py',
+                   'tools/tool.py'], ['tools/asms.py', f'@@{lint_c}'],
+          f'asms {len(sources_files) + len(engine_files)} files')
+    check('windows', ['${SA_LINT_FILES}', 'tools/windows.py', 'tools/tool.py'], ['tools/windows.py', '--check'],
+          'windows turn windows')
+    llvm = 'tools/llvm/bin'
+    clang_tools = Path(llvm, 'clang-format').exists() and Path(llvm, 'clang-tidy').exists()
+    if clang_tools:
+        check('format', ['${SA_LINT_FILES}', '.clang-format',
+                         *sorted(p.as_posix() for p in Path('engine').glob('.clang-format*')), f'{llvm}/clang-format'],
+              [f'{llvm}/clang-format', '--dry-run', '-Werror', f'@@{lint_c}'],
+              f'format {len(sources_files) + len(engine_files)} files')
+        configs = ['.clang-tidy', *sorted(p.as_posix() for r in ROOTS for p in Path(r).rglob('.clang-tidy'))]
+        for c in find(ROOTS, '.c'):
+            tidy = f'build/lint/{c}.tidy'
+            g.command([tidy], [c, 'compile_flags.txt', *configs, 'build/headers.txt', f'{llvm}/clang-tidy',
+                               'build/stub/zeros.stamp', *texts, *values],
+                      ['--depfile', f'build/lint/{c[:-2]}.c.d', f'{tidy}.nd', '--touch', tidy,
+                       f'{llvm}/clang-tidy', '--quiet',
+                       *[f'--extra-arg=-Xclang={a}' for a in ('-dependency-file', f'build/lint/{c[:-2]}.c.d',
+                                                              '-MT', tidy, '-MP')], c],
+                      f'tidy {c}', depfile=f'{tidy}.nd')
+            lint_ok.append(tidy)
+
     groups = {'SA_CONFIG_TOOLS': CONFIG_TOOLS, 'SA_DATA_TOOLS': DATA_TOOLS, 'SA_LINK_TOOLS': LINK_TOOLS,
               'SA_SPLICE_TOOLS': SPLICE_TOOLS}
     groups.update({f'SA_TABLES_{conf}': tabled(conf) for conf in images.images()})
+    groups.update(made['groups'])
+    groups['SA_LINT_FILES'] = sorted(sources_files + engine_files)
+    groups['SA_ASM_SRC'] = asm_src
     # Each group of inputs many commands share stands as one stamp, which a
     # change to any of them touches, so the graph names one file for them
     lists = []
@@ -586,6 +654,9 @@ def main(argv):
         f'set(SA_MISSING_OFFSETS {" ".join(missing)})',
         f'set(SA_ORIG {" ".join(orig)})',
         f'set(SA_BUILT_OFFSETS {" ".join(g.place("build/" + t) for t in offsets)})',
+        *made['lists'],
+        f'set(SA_LINT {" ".join(g.place(p) for p in lint_ok)})',
+        f'set(SA_CLANG_TOOLS {"ON" if clang_tools else "OFF"})',
     ]
     keep(out, '\n'.join(lists) + '\n' + g.text())
 

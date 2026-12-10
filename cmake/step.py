@@ -33,6 +33,10 @@ Options, done in this order:
                   SHA256SUMS, and only then move them into orig/
 --offsets TABLES ORPHANED  copy into offsets/ each table of TABLES whose
                   stub build gives another, and remove each of ORPHANED
+--fetch-sh4zam    fetch each file of SH4ZAM's that tools/SHA256SUMS lists
+                  and is missing or differs, check it against its line,
+                  remove each other file under tools/sh4zam/, and write
+                  tools/sh4zam/fetched.txt, as dc.mk's fetch does
 """
 
 import hashlib
@@ -86,10 +90,10 @@ def parse_depfile(text):
     return pairs
 
 
-def ninja_depfile(sources, out):
+def ninja_depfile(sources, out, exclude=()):
     """Write out, the depfile Ninja reads, from make's depfiles sources: the
-    first target of the first, and every prerequisite of each, relative to
-    build/."""
+    first target of the first, and every prerequisite of each but those of
+    exclude, which the command writes itself, relative to build/."""
     build = ROOT / 'build'
     target = None
     prerequisites = []
@@ -99,7 +103,7 @@ def ninja_depfile(sources, out):
             if target is None and targets:
                 target = targets[0]
             for path in each:
-                if path not in seen:
+                if path not in seen and path not in exclude:
                     seen.add(path)
                     prerequisites.append(path)
 
@@ -169,6 +173,44 @@ def unpack(gdi, image, paths):
     for name in names:
         Path('orig', name).parent.mkdir(parents=True, exist_ok=True)
         os.replace(f'build/unpack/{name}', f'orig/{name}')
+
+
+SH4ZAM_AT = 'https://raw.githubusercontent.com/gyrovorbis/sh4zam/4fb8aa074384826069528b5c767720c008f88c80'
+
+
+def fetch_sh4zam():
+    import urllib.request
+    pinned = [line.split(None, 1) for line in Path('tools/SHA256SUMS').read_text().splitlines()
+              if len(line.split()) == 2 and line.split()[1].startswith('tools/sh4zam/')]
+    if not pinned:
+        fail('tools/SHA256SUMS: no line for a file under tools/sh4zam/, so the build removes none')
+    root = Path('tools/sh4zam')
+    if root.is_dir():
+        for path in root.rglob('*'):
+            if path.is_symlink() and path.is_dir():
+                fail(f'{path.as_posix()}: a link to a directory, which the build writes no file through; remove it')
+    Path('tools/sh4zam/fetched.txt').unlink(missing_ok=True)
+    for digest, name in pinned:
+        path = Path(name)
+        if path.exists() and sha256(name) == digest:
+            continue
+        status('fetch', name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(f'{SH4ZAM_AT}/{name[len("tools/sh4zam/"):]}') as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            fail(f'{name}: the fetch differs from its line of tools/SHA256SUMS')
+        part = Path(f'{name}.part')
+        part.write_bytes(data)
+        os.replace(part, path)
+    kept = {name for _, name in pinned}
+    for path in sorted(root.rglob('*')):
+        if (path.is_file() or path.is_symlink()) and path.as_posix() not in kept:
+            path.unlink()
+    for digest, name in pinned:
+        if sha256(name) != digest:
+            fail('tools/sh4zam: a file differs from its line of tools/SHA256SUMS; the build fetches it again')
+    Path('tools/sh4zam/fetched.txt').write_text(''.join(f'{d}  {n}\n' for d, n in pinned))
 
 
 def run(program, args):
@@ -247,6 +289,9 @@ def main(argv):
                 status('remove', table)
                 Path(table).unlink()
             i += 3
+        elif option == '--fetch-sh4zam':
+            fetch_sh4zam()
+            i += 1
         elif option == '--status':
             status(argv[i + 1], argv[i + 2])
             i += 3
