@@ -60,6 +60,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import namedtuple
 from pathlib import Path
 
@@ -94,6 +95,25 @@ HEAP_ALIGNMENT = 32
 # native.mk's link places
 LINKER = {'__executable_start', 'etext', 'edata', 'end', '__data_start', '_end',
           '_GLOBAL_OFFSET_TABLE_', 'syCacheICI_P2_'}
+
+# the C runtime's functions the slice takes from the host's library, as
+# engine/mk/native.mk's NATIVE_HOST_LIB lists them, that asm2c.py's C names
+# by address alone
+HOST_CODE = {'atan2', 'cos'}
+
+
+def run_nm(args, **kwargs):
+    """run NM over args. Windows gives a program a command line of 32 KB at
+    most, so a long list goes to llvm-nm in a response file"""
+    nm = os.environ.get('NM', 'nm')
+    if sum(len(a) + 3 for a in args) < 8192:
+        return subprocess.run([nm, *args], **kwargs)
+    with tempfile.NamedTemporaryFile('w', suffix='.rsp', dir='build', delete=False) as rsp:
+        rsp.write('\n'.join('"' + a.replace('\\', '/').replace('"', '\\"') + '"' for a in args))
+    try:
+        return subprocess.run([nm, '@' + os.path.relpath(rsp.name)], **kwargs)
+    finally:
+        os.unlink(rsp.name)
 
 
 def rows(path, host):
@@ -145,7 +165,7 @@ def places(missing):
 
 
 def symbols(args):
-    run = subprocess.run([os.environ.get('NM', 'nm'), *args], capture_output=True, text=True, check=True)
+    run = run_nm([*args], capture_output=True, text=True, check=True)
     return run.stdout.splitlines()
 
 
@@ -199,9 +219,11 @@ def main(out, *args):
                                                     run.stdout))
     ends = {WORK[image][0]: Config(image).span()[1] for image in WORK}
     # a name the slice reads where COFF's library gives code is the game's
-    # own, as SHC's _errno is a word and the UCRT's a function
+    # own, as SHC's _errno is a word and the UCRT's a function. HOST_CODE's
+    # are the host's functions themselves, whose address asm2c.py's C takes
+    # as the game's call of them
     if coff:
-        host -= host_code - called
+        host -= host_code - called - HOST_CODE
     missing = sorted(n for n in used - defined - host - LINKER if not n.startswith('__real_'))
     placed = places([name for name in missing if name not in called])
     use = {name: ADDRESS if name in ends or name in placed else FUNCTION if name in called else ZEROS

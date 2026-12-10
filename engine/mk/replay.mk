@@ -31,6 +31,15 @@ $(GLSLANG): $(GLSLANG_TAR)
 	$(Q)rm -f $(GLSLANG_FETCHED) && tar -xzf $< -C tools/glslang bin/glslang && touch $@
 $(GLSLANG_FETCHED): $(GLSLANG)
 	$(Q)$(call receipt,tools/glslang,$(GLSLANG_PIN))
+# The pinned release runs on Linux alone. On Windows, under MSYS2's CLANG64,
+# the shaders compile with that environment's glslang, which pacman
+# installs, and a record of its version stands in for the receipt, so
+# another glslang compiles them again
+ifneq ($(WINDOWS),)
+GLSLANG := $(MINGW_PREFIX)/bin/glslang
+GLSLANG_FETCHED := build/engine/replay/glslang.txt
+$(call record,$(GLSLANG_FETCHED),$(GLSLANG) $(shell $(GLSLANG) --version 2> /dev/null | head -n 1))
+endif
 
 # Each shader becomes a header of its SPIR-V words, draw.vert's draw_vert,
 # which the raster compiles in

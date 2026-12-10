@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,11 +41,24 @@ FIRST = '1st_read'
 EVERY = '*'
 
 
+def run_nm(args, **kwargs):
+    """run NM over args. Windows gives a program a command line of 32 KB at
+    most, so a long list goes to llvm-nm in a response file"""
+    nm = os.environ.get('NM', 'nm')
+    if sum(len(a) + 3 for a in args) < 8192:
+        return subprocess.run([nm, *args], **kwargs)
+    with tempfile.NamedTemporaryFile('w', suffix='.rsp', dir='build', delete=False) as rsp:
+        rsp.write('\n'.join('"' + a.replace('\\', '/').replace('"', '\\"') + '"' for a in args))
+    try:
+        return subprocess.run([nm, '@' + os.path.relpath(rsp.name)], **kwargs)
+    finally:
+        os.unlink(rsp.name)
+
+
 def symbols(paths):
     """each path's defined globals and its undefined names"""
     defined, undefined = collections.defaultdict(set), collections.defaultdict(set)
-    out = subprocess.run([os.environ.get('NM', 'nm'), '-A', '-g', *map(str, paths)], capture_output=True, text=True,
-                         check=True).stdout
+    out = run_nm(['-A', '-g', *map(str, paths)], capture_output=True, text=True, check=True).stdout
     weak = []
     for line in out.splitlines():
         where, _, rest = line.rpartition(':')

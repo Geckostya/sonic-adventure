@@ -2298,6 +2298,96 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
 }
 
 #ifdef NONMATCHING
+/* the look of polygon_find_sides over one triangle, which the index of the
+ * meshes shares. it stands outside the index's guard, so a build that takes
+ * the index's matching side, as the native slice does, still has it */
+static inline Float point3_axis(const NJS_POINT3 *p, int axis)
+{
+    if (axis == 0) {
+        return p->x;
+    }
+    if (axis == 1) {
+        return p->y;
+    }
+    return p->z;
+}
+
+/* a look of polygon_find_sides from the triangle whose corners start at verts.
+ * it looks along axis w, over axes u and v. it works each value as the shipped
+ * look does, in its order, from the same words. minus names the side under the
+ * point along w, and minus + 1 the side over it */
+LINKED_LAST(index_look)
+static __attribute__((noinline)) void index_look(struct sides_query *query,
+                                                 const NJS_POINT3 *verts, int u,
+                                                 int v, int w, int minus,
+                                                 Sint32 mesh_flags, Bool *any)
+{
+    const NJS_POINT3 *p0 = &verts[0];
+    const NJS_POINT3 *p1 = &verts[1];
+    const NJS_POINT3 *p2 = &verts[2];
+    const NJS_POINT3 *pos = &query->pos;
+    Float p0u = point3_axis(p0, u);
+    Float p0v = point3_axis(p0, v);
+    Float p1u = point3_axis(p1, u);
+    Float p1v = point3_axis(p1, v);
+    Float p2u = point3_axis(p2, u);
+    Float p2v = point3_axis(p2, v);
+    Float posu = point3_axis(pos, u);
+    Float posv = point3_axis(pos, v);
+    Float posw = point3_axis(pos, w);
+    struct surface *side;
+    NJS_VECTOR normal;
+    Float e1;
+    Float e2;
+    Float e3;
+    Float plane;
+    Float level;
+    Float nu;
+    Float nv;
+    Float nw;
+
+    e1 = ((p1u - p0u) * (posv - p0v)) - ((p1v - p0v) * (posu - p0u));
+    e2 = ((p2u - p1u) * (posv - p1v)) - ((p2v - p1v) * (posu - p1u));
+    e3 = ((p0u - p2u) * (posv - p2v)) - ((p0v - p2v) * (posu - p2u));
+    if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
+        return;
+    }
+    triangle_normal((const char *)p0, (const char *)p1, (const char *)p2,
+                    &normal);
+    plane = -(normal.x * p0->x) - (normal.y * p0->y) - (normal.z * p0->z);
+    nw = point3_axis(&normal, w);
+    if (nw * nw < 0.01F * 0.01F) {
+        return;
+    }
+    nu = point3_axis(&normal, u);
+    nv = point3_axis(&normal, v);
+    level = (-(nu * posu) - (nv * posv) - plane) / nw;
+    side = NULL;
+    if (level < posw) {
+        if (!query->sides[minus].found || level > query->sides[minus].level) {
+            side = &query->sides[minus];
+        }
+    } else {
+        if (!query->sides[minus + 1].found ||
+            level < query->sides[minus + 1].level) {
+            side = &query->sides[minus + 1];
+        }
+    }
+    if (side == NULL) {
+        return;
+    }
+    UNIT_NORMAL(&normal);
+    *any = TRUE;
+    side->found = TRUE;
+    side->flags = mesh_flags;
+    side->level = level;
+    side->normal = normal;
+    side->ang_z = -(Angle)(atan2f(normal.x, normal.y) * ANGLE_PER_RADIAN);
+    side->ang_x = (Angle)(asinf(normal.z) * ANGLE_PER_RADIAN);
+}
+#endif
+
+#ifdef NONMATCHING
 /* the index of the meshes that don't move. polygon_find_sides walks a whole
  * mesh, at a cache miss or two a polygon. it looks along z, x and y from each
  * polygon whose first corner is within REACH. polygon.h sends the other
@@ -3046,91 +3136,6 @@ ALWAYS_INLINE struct polygon *box_walk_next(struct box_walk *walk, int *looks)
             return &polygon_pool[box->polygon];
         }
     }
-}
-
-static inline Float point3_axis(const NJS_POINT3 *p, int axis)
-{
-    if (axis == 0) {
-        return p->x;
-    }
-    if (axis == 1) {
-        return p->y;
-    }
-    return p->z;
-}
-
-/* a look of polygon_find_sides from the triangle whose corners start at verts.
- * it looks along axis w, over axes u and v. it works each value as the shipped
- * look does, in its order, from the same words. minus names the side under the
- * point along w, and minus + 1 the side over it */
-LINKED_LAST(index_look)
-static __attribute__((noinline)) void index_look(struct sides_query *query,
-                                                 const NJS_POINT3 *verts, int u,
-                                                 int v, int w, int minus,
-                                                 Sint32 mesh_flags, Bool *any)
-{
-    const NJS_POINT3 *p0 = &verts[0];
-    const NJS_POINT3 *p1 = &verts[1];
-    const NJS_POINT3 *p2 = &verts[2];
-    const NJS_POINT3 *pos = &query->pos;
-    Float p0u = point3_axis(p0, u);
-    Float p0v = point3_axis(p0, v);
-    Float p1u = point3_axis(p1, u);
-    Float p1v = point3_axis(p1, v);
-    Float p2u = point3_axis(p2, u);
-    Float p2v = point3_axis(p2, v);
-    Float posu = point3_axis(pos, u);
-    Float posv = point3_axis(pos, v);
-    Float posw = point3_axis(pos, w);
-    struct surface *side;
-    NJS_VECTOR normal;
-    Float e1;
-    Float e2;
-    Float e3;
-    Float plane;
-    Float level;
-    Float nu;
-    Float nv;
-    Float nw;
-
-    e1 = ((p1u - p0u) * (posv - p0v)) - ((p1v - p0v) * (posu - p0u));
-    e2 = ((p2u - p1u) * (posv - p1v)) - ((p2v - p1v) * (posu - p1u));
-    e3 = ((p0u - p2u) * (posv - p2v)) - ((p0v - p2v) * (posu - p2u));
-    if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
-        return;
-    }
-    triangle_normal((const char *)p0, (const char *)p1, (const char *)p2,
-                    &normal);
-    plane = -(normal.x * p0->x) - (normal.y * p0->y) - (normal.z * p0->z);
-    nw = point3_axis(&normal, w);
-    if (nw * nw < 0.01F * 0.01F) {
-        return;
-    }
-    nu = point3_axis(&normal, u);
-    nv = point3_axis(&normal, v);
-    level = (-(nu * posu) - (nv * posv) - plane) / nw;
-    side = NULL;
-    if (level < posw) {
-        if (!query->sides[minus].found || level > query->sides[minus].level) {
-            side = &query->sides[minus];
-        }
-    } else {
-        if (!query->sides[minus + 1].found ||
-            level < query->sides[minus + 1].level) {
-            side = &query->sides[minus + 1];
-        }
-    }
-    if (side == NULL) {
-        return;
-    }
-    UNIT_NORMAL(&normal);
-    *any = TRUE;
-    side->found = TRUE;
-    side->flags = mesh_flags;
-    side->level = level;
-    side->normal = normal;
-    side->ang_z = -(Angle)(atan2f(normal.x, normal.y) * ANGLE_PER_RADIAN);
-    side->ang_x = (Angle)(asinf(normal.z) * ANGLE_PER_RADIAN);
 }
 
 /* the mesh the shipped walk of collision_mesh_list finds for object. where

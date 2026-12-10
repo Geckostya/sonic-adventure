@@ -18,8 +18,25 @@
 # absolute address in 32 bits, and Windows' code reaches a name by a 32-bit
 # displacement. lld links no partial object, so a program's partial link and
 # its copy are coff.py's
-NATIVE_HOST ?= linux
+#
+# On Windows itself, under MSYS2's CLANG64 environment, NATIVE_HOST is
+# windows unless the environment names another, and the slice builds with
+# that environment's clang, lld and mingw libraries, which pacman installs,
+# in place of the fetched llvm-mingw: NATIVE_LOCAL is set there. Its clang
+# targets x86-64 Windows and finds its own headers and libraries, so the
+# slice names no sysroot. The request records the clang, so another
+# install builds the slice again
+NATIVE_HOST ?= $(if $(WINDOWS),windows,linux)
 NATIVE_WINDOWS := $(filter windows,$(NATIVE_HOST))
+NATIVE_LOCAL := $(and $(NATIVE_WINDOWS),$(WINDOWS))
+ifneq ($(NATIVE_LOCAL),)
+ifeq ($(filter CLANG64,$(MSYSTEM)),)
+ifneq ($(filter native pc play,$(MAKECMDGOALS)),)
+$(error $(TYPED): the PC build on Windows runs in MSYS2's CLANG64 shell, and this is $(or $(MSYSTEM),no MSYS2 shell); see ENGINE.md#windows)
+endif
+endif
+NATIVE_MINGW := $(shell cygpath -m '$(MINGW_PREFIX)' 2> /dev/null)
+endif
 NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)
 NATIVE_EXE := $(if $(NATIVE_WINDOWS),.exe)
 LLVM_MINGW_RELEASE := 20261020
@@ -38,8 +55,12 @@ $(LLVM_MINGW)/bin/ld.lld: $(LLVM_MINGW).tar.xz
 	$(Q)rm -f $(LLVM_MINGW_FETCHED) && rm -rf $(LLVM_MINGW) && tar -xJf $< -C $(dir $(LLVM_MINGW)) && touch $@
 $(LLVM_MINGW_FETCHED): $(LLVM_MINGW)/bin/ld.lld
 	$(Q)$(call receipt,tools/llvm-mingw,$(LLVM_MINGW_PIN))
-NATIVE_TOOLCHAIN := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW_FETCHED))
-NATIVE_NM := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW)/bin/llvm-nm,nm)
+NATIVE_TOOLCHAIN := $(if $(NATIVE_LOCAL),,$(if $(NATIVE_WINDOWS),$(LLVM_MINGW_FETCHED)))
+# Where Windows' tools and libraries lie: CLANG64's, or llvm-mingw's
+NATIVE_MINGW_BIN := $(if $(NATIVE_LOCAL),$(NATIVE_MINGW)/bin,$(LLVM_MINGW)/bin)
+NATIVE_MINGW_LIB := $(if $(NATIVE_LOCAL),$(NATIVE_MINGW)/lib,$(LLVM_MINGW)/x86_64-w64-mingw32/lib)
+NATIVE_MINGW_RT  := $(if $(NATIVE_LOCAL),$(NATIVE_MINGW),$(LLVM_MINGW))/lib/clang
+NATIVE_NM := $(if $(NATIVE_WINDOWS),$(NATIVE_MINGW_BIN)/llvm-nm,nm)
 NATIVE_COFF := $(if $(NATIVE_WINDOWS),engine/tools/coff.py)
 ifneq ($(NATIVE_WINDOWS),)
 ifneq ($(filter-out 0,$(NATIVE_DOMAIN)),)
@@ -281,7 +302,7 @@ $(NATIVE)/obj/gen/%.o: build/gen/%.c $(NATIVE_PASSES)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call native_pass,$(addprefix -I,$(NATIVE_GEN_INC)),r32,$(GAME))
 # The runner and the shim are the host's C, against the host's headers
-NATIVE_SYSTEM := $(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW))
+NATIVE_SYSTEM := $(if $(NATIVE_LOCAL),,$(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW)))
 NATIVE_HOST_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) -std=gnu17 -O1 -g -fms-extensions -fno-strict-aliasing -ffp-contract=off -frounding-math \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -Iengine/native -Iengine/sa1 -I$(ENGINE_INCLUDE) $(PLAY_MATH_INCLUDE)
 # Each object's .d file names the headers its compile read, as an object of
@@ -437,6 +458,19 @@ $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.o): $(NATIVE)/program-%.o: $(NATIVE)/pro
 		--rename-section .data=$(call native_section,data,$*) --rename-section .bss=$(call native_section,bss,$*) $< $@
 $(NATIVE)/programs.o: $(NATIVE)/programs.c engine/native/native.h $(NATIVE_NEEDS)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<
+# On Windows a JSR of asm2c.py's C to the game's C places SHC's registers by
+# the target's parameters, which engine/tools/signatures.py reads from the
+# IR each object of the game's keeps beside it, and from the names each
+# program's link renames
+ifneq ($(NATIVE_WINDOWS),)
+NATIVE_SIGNED := $(filter $(NATIVE)/obj/%,$(NATIVE_OBJ))
+$(NATIVE)/signatures.c: engine/tools/signatures.py $(NATIVE_SIGNED) $(NATIVE)/programs.c $(NATIVE_LINKED)
+	@$(call status,params,$@)
+	$(Q)python3 engine/tools/signatures.py $@ $(NATIVE) $(NATIVE_SIGNED)
+$(NATIVE)/signatures.o: $(NATIVE)/signatures.c engine/native/native.h $(NATIVE_NEEDS)
+	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<
+NATIVE_LINK_OBJ += $(NATIVE)/signatures.o
+endif
 # The build's disc, which the runner holds the disc it is given to: each
 # original file's line of SHA256SUMS, as a row of the table gdfs.c reads. A
 # SHA256SUMS with no such line fails, as a table of no rows would pass any
@@ -465,8 +499,8 @@ $(NATIVE)/stubs.c: $(NATIVE_LINK_OBJ) engine/tools/stubs.py engine/native/stubs.
 	$(Q)NM=$(NATIVE_NM) python3 engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
 		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) $(NATIVE_EXPLORING)
 # Windows' C library: the UCRT's, mingw's, its POSIX clocks' and compiler-rt's
-NATIVE_LIBRARIES = $(addprefix $(LLVM_MINGW)/x86_64-w64-mingw32/lib/,libucrt.a libmingwex.a libmingw32.a \
-	libwinpthread.a libkernel32.a) $(wildcard $(LLVM_MINGW)/lib/clang/*/lib/windows/libclang_rt.builtins-x86_64.a)
+NATIVE_LIBRARIES = $(addprefix $(NATIVE_MINGW_LIB)/,libucrt.a libmingwex.a libmingw32.a \
+	libwinpthread.a libkernel32.a) $(wildcard $(NATIVE_MINGW_RT)/*/lib/windows/libclang_rt.builtins-x86_64.a)
 # The calls the pads and the adapter hang on
 NATIVE_WRAPS := pad_scan frame_wait njDrawTriangle3D njDrawPolygon2D njDrawLine3D njDrawTexture njDrawPolygon kmRender
 $(NATIVE)/stubs.o: $(NATIVE)/stubs.c $(NATIVE_NEEDS)
@@ -490,7 +524,7 @@ NATIVE_LINKER := $(NATIVE_CC)
 # no DLL Windows lacks. lld takes no address for a name: the runner places
 # syCacheICI_P2_, and an alias is its symbol's alternate name
 ifneq ($(NATIVE_WINDOWS),)
-NATIVE_LINKER := $(LLVM_MINGW)/bin/x86_64-w64-mingw32-clang
+NATIVE_LINKER := $(NATIVE_MINGW_BIN)/x86_64-w64-mingw32-clang
 NATIVE_LINK_FLAGS = -static -lwinpthread -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase \
 	$(NATIVE_WRAPS:%=-Wl$(comma)--wrap=%) \
 	$$(awk '{ printf " -Wl,--Xlink=-alternatename:%s=%s", $$1, $$2 }' $(NATIVE)/aliases.txt)
@@ -516,18 +550,26 @@ NATIVE_PLAY_OBJ := $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa1/play.o $(SA1_CLIEN
 $(NATIVE)/play: $(NATIVE_LINK_OBJ) $(NATIVE_PLAY_OBJ) $(NATIVE_LINKED)
 	@$(call status,link,$@)
 	$(Q)$(NATIVE_CC) $(NATIVE_LINK_FLAGS) -o $@ $(filter %.o,$^) $(PC_LIBS) -lstdc++ -lm $(NATIVE_CRT_END)
-# On Windows the backend, SA1's client and the runtime's core are
-# llvm-mingw's C++, each in a directory of objects of its own, headless as a
-# build without SDL3 is, and play.exe holds C++'s runtime itself
+# On Windows the backend, SA1's client and the runtime's core are mingw's
+# C++, each in a directory of objects of its own, and play.exe holds C++'s
+# runtime itself. Built on Windows, where CLANG64's pkg-config finds SDL3,
+# the window and the pads are SDL3's, which play.exe links statically with
+# the system libraries SDL3 names, so it needs no DLL beside it; it keeps
+# the console subsystem, which the log writes to. A build without SDL3, as
+# one from Linux is, runs headless alone. Windows gives a program a command
+# line of 32 KB at most, so the link names its objects in a response file
 ifneq ($(NATIVE_WINDOWS),)
-NATIVE_CXX := $(LLVM_MINGW)/bin/x86_64-w64-mingw32-clang++
-NATIVE_PC_OBJ := $(patsubst %,$(NATIVE)/pc/%.o,$(filter-out window input,$(PC_SOURCES)) window_none) \
+NATIVE_CXX := $(NATIVE_MINGW_BIN)/x86_64-w64-mingw32-clang++
+NATIVE_SDL3_LIBS := $(if $(NATIVE_LOCAL),$(filter-out -mwindows,$(shell pkg-config --static --libs sdl3 2> /dev/null)))
+NATIVE_PC_WINDOW := $(if $(NATIVE_SDL3_LIBS),window input,window_none)
+NATIVE_PC_OBJ := $(patsubst %,$(NATIVE)/pc/%.o,$(filter-out window window_none input,$(PC_SOURCES)) $(NATIVE_PC_WINDOW)) \
 	$(NATIVE)/sa1/client.o $(NATIVE)/sa1/basic.o $(NATIVE)/runtime/engine.o
 $(NATIVE)/pc/%.o: engine/pc/%.cpp $(REPLAY_DEPS) $(VULKAN) $(VULKAN_FETCHED) $(REPLAY_SHADERS) $(NATIVE_NEEDS)
 	@$(call status,c++,$<)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CXX) $(ENGINE_CXXFLAGS) -O2 -I$(ENGINE_INCLUDE) -Iengine/sa1 -Iengine/runtime -Itools/vulkan/include \
-		-Ibuild/engine/replay -c -o $@ $<
+		-Ibuild/engine/replay $(if $(filter window input,$*),$(SDL3_CFLAGS)) -c -o $@ $<
+$(NATIVE)/pc/window.o $(NATIVE)/pc/input.o: $(REPLAY_HOST)
 $(NATIVE)/sa1/%.o: engine/sa1/%.cpp $(REPLAY_DEPS) $(NATIVE_NEEDS)
 	@$(call status,c++,$<)
 	$(Q)mkdir -p $(@D)
@@ -539,7 +581,8 @@ $(NATIVE)/runtime/%.o: engine/runtime/%.cpp engine/runtime/runtime.h engine/incl
 $(NATIVE)/play.exe: $(NATIVE_LINK_OBJ) $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa1/play.o $(NATIVE_PC_OBJ) \
 		$(NATIVE_LINKED)
 	@$(call status,link,$@)
-	$(Q)$(NATIVE_CXX) $(NATIVE_LINK_FLAGS) -o $@ $(filter %.o,$^) -lm
+	$(file >$@.rsp,$(filter %.o,$^))
+	$(Q)$(NATIVE_CXX) $(NATIVE_LINK_FLAGS) -o $@ @$@.rsp $(NATIVE_SDL3_LIBS) -lm
 endif
 
 # The census of what stands between the game's C and the host
@@ -651,8 +694,8 @@ endif
 # for as long as the window stays open. The build's images come first.
 # PLAY_RATE=HZ, from the environment as NATIVE_OPT is, shows pictures at the
 # display's rate, between the game's
-play: $(NATIVE)/play
-	$(Q)$(NATIVE)/play --window build/dc $(if $(PLAY_RATE),--rate $(PLAY_RATE)) $(NATIVE_DISC) 0 $(NATIVE_TARGET)
+play: $(NATIVE)/play$(NATIVE_EXE)
+	$(Q)$(NATIVE)/play$(NATIVE_EXE) --window build/dc $(if $(PLAY_RATE),--rate $(PLAY_RATE)) $(NATIVE_DISC) 0 $(NATIVE_TARGET)
 
 
 # The adapter's contracts, on models of the test's own and with its sound
