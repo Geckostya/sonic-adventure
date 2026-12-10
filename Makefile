@@ -9,8 +9,10 @@ WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(shell uname -s))
 # The PC game builds on Windows in MSYS2's CLANG64 shell (ENGINE.md#windows),
 # where cc is CLANG64's clang, a Windows program, and so is the engine's
 # host code, tests and all, with CLANG64's clang++ for its C++. The vendored
-# tools are POSIX C, so there they build with MSYS2's own gcc, as in the
-# MSYS shell; TOOL_CC is the compiler that builds them
+# tools and the matching build's header reads are POSIX's: a Windows clang
+# writes a .d file with CRLF lines, which make's eval of the reads takes for
+# no rule. So there they build and read with MSYS2's own gcc, as in the MSYS
+# shell; TOOL_CC is that compiler
 CLANG64 := $(and $(WINDOWS),$(filter CLANG64,$(MSYSTEM)))
 ifneq ($(and $(CLANG64),$(filter default,$(origin CXX))),)
 CXX := clang++
@@ -216,7 +218,7 @@ unpacker = $(if $(findstring $1,$(shell tar --version 2> /dev/null)),,$2)
 # Python's ensurepip; Debian and Ubuntu ship it apart, in python3-venv. A
 # list piped to sha256sum -c is named -, since macOS's own sha256sum reads
 # no list from its standard input otherwise
-lacking = $(shell for c in $(if $(DRY_RUN),,$(if $(BUILDING)$(filter lint,$(MAKECMDGOALS)),$(firstword $(CC))) \
+lacking = $(shell for c in $(if $(DRY_RUN),,$(if $(BUILDING)$(filter lint,$(MAKECMDGOALS)),$(firstword $(TOOL_CC))) \
 	$(if $(BUILDING)$(DOWNLOADS),sha256sum) $(if $(filter $(BUILDING),$(SHC_GOALS)),timeout) $(if $(DOWNLOADS),curl) \
 	$(if $(filter $(UNPACKED),$(DOWNLOADS)),tar $(call unpacker,zlib,gzip)) $1 \
 	$(if $(filter cmp,$1),,$(if $(filter $(MATCHING_GOALS),$(BUILDING)),cmp))); do \
@@ -578,11 +580,11 @@ unaligned = $(if $(ALIGN),$(error $@: its recipe runs no tools/align.py, so it t
 # and defines the macros SHCFLAGS' -define does. A target that is no
 # object, as a source's reads are, is its own .d file
 shc_defines = $(addprefix -D,$(subst $(comma), ,$(patsubst -define=%,%,$(filter -define=%,$(SHCFLAGS)))))
-depend = $(CC) -MM -MP -nostdinc $(shc_defines) $(addprefix -I,$(subst $(comma), ,$1)) -MT $@ \
+depend = $(TOOL_CC) -MM -MP -nostdinc $(shc_defines) $(addprefix -I,$(subst $(comma), ,$1)) -MT $@ \
 	-MF $(@:.obj=.d).tmp $< && mv $(@:.obj=.d).tmp $(@:.obj=.d)
 # A grafted object's dependencies on its donor's headers go to a .d file of
 # their own
-depend_donor = $(CC) -MM -MP -nostdinc $(shc_defines) $(addprefix -I,$(subst $(comma), ,$1)) -MT $@ \
+depend_donor = $(TOOL_CC) -MM -MP -nostdinc $(shc_defines) $(addprefix -I,$(subst $(comma), ,$1)) -MT $@ \
 	-MF $(@:.obj=_donor.d).tmp $(DONOR_C) && mv $(@:.obj=_donor.d).tmp $(@:.obj=_donor.d)
 
 # Download $1 to $2 only if one line of tools/SHA256SUMS names $2 itself,
