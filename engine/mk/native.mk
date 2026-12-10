@@ -636,9 +636,9 @@ $(call record,$(NATIVE)/objects.txt,$(strip $(NATIVE_PROGRAM_OBJ) rest: $(NATIVE
 NATIVE_ENDED := tail -n 1 $(NATIVE)/run.txt 2> /dev/null | grep -qx 'exit 0'
 NATIVE_UNREAD := ^sa1: can't read .* on the disc:
 NATIVE_REACHED := $(NATIVE_ENDED) && ! grep -q "$(NATIVE_UNREAD)" $(NATIVE)/run.txt
-$(NATIVE)/run.txt: $(NATIVE)/play $(shell $(NATIVE_REACHED) || echo FORCE)
+$(NATIVE)/run.txt: $(NATIVE)/play$(NATIVE_EXE) $(shell $(NATIVE_REACHED) || echo FORCE)
 	@$(call status,run,$@)
-	$(Q)$(NATIVE)/play $(NATIVE_DISC) $(NATIVE_FRAMES) $(NATIVE_TARGET) > $@.tmp 2>&1; \
+	$(Q)$(NATIVE)/play$(NATIVE_EXE) $(NATIVE_DISC) $(NATIVE_FRAMES) $(NATIVE_TARGET) > $@.tmp 2>&1; \
 		echo "exit $$?" >> $@.tmp; mv $@.tmp $@
 	$(Q)grep -v '^sa1: stub' $@ | tail -n 4
 
@@ -646,7 +646,7 @@ $(NATIVE)/run.txt: $(NATIVE)/play $(shell $(NATIVE_REACHED) || echo FORCE)
 # finds a static by, starts no game: it says which, in runner.c's words, and
 # ends with 2. strip makes a copy of play without the table, play.stripped,
 # and one whose table lacks iamb alone, the simple drawer's ambient,
-# play.lacking. Each copy's run on the disc keeps its log as play's does,
+# play.lacking, each with play's .exe on Windows. Each copy's run on the disc keeps its log as play's does,
 # with its status as the last line. The rule fails on a log that lacks the
 # copy's words or ends otherwise, and names it. Such a log stays under its
 # .tmp name, so it is never current
@@ -654,10 +654,10 @@ NATIVE_STRIP_stripped :=
 NATIVE_SAYS_stripped  := holds no symbol table
 NATIVE_STRIP_lacking  := -N iamb
 NATIVE_SAYS_lacking   := holds no object named iamb
-$(NATIVE)/stripped.txt $(NATIVE)/lacking.txt: $(NATIVE)/%.txt: $(NATIVE)/play
+$(NATIVE)/stripped.txt $(NATIVE)/lacking.txt: $(NATIVE)/%.txt: $(NATIVE)/play$(NATIVE_EXE)
 	@$(call status,strip,$@)
-	$(Q)strip $(NATIVE_STRIP_$*) -o $(NATIVE)/play.$* $<
-	$(Q)$(NATIVE)/play.$* $(NATIVE_DISC) 1 > $@.tmp 2>&1; echo "exit $$?" >> $@.tmp
+	$(Q)strip $(NATIVE_STRIP_$*) -o $(NATIVE)/play.$*$(NATIVE_EXE) $<
+	$(Q)$(NATIVE)/play.$*$(NATIVE_EXE) $(NATIVE_DISC) 1 > $@.tmp 2>&1; echo "exit $$?" >> $@.tmp
 	$(Q)grep -q '$(NATIVE_SAYS_$*)' $@.tmp && tail -n 1 $@.tmp | grep -qx 'exit 2' || { \
 		echo "$@.tmp: the copy of play that strip made ended with $$(tail -n 1 $@.tmp), where one that" \
 		"$(NATIVE_SAYS_$*) says so and ends with exit 2; read the log for what it did"; exit 1; }
