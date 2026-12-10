@@ -89,6 +89,25 @@ make play      # play the PC game in a window, from Emerald Coast's start
 
 Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it on Linux; on Windows it runs as it is. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
 
+### CMake
+
+CMake with Ninja builds the matching build too, from the same tables and with the same commands. It runs natively on Windows; the make files stay beside it while the two are compared. Install [MSYS2](https://www.msys2.org/) in `C:\msys64` and, in its shell, the compiler, Ninja and the Python that runs the tools:
+
+```sh
+pacman -S --needed python mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja
+```
+
+Then, from any terminal, with CMake 3.25 or later:
+
+```sh
+cmake --preset windows                    # configure, in build/; downloads SHC once
+cmake --build build                       # make: rebuild every binary, check each against SHA256SUMS
+cmake --build build --target check        # make check
+cmake --build build --target relink shift offsets progress review stub-includes
+```
+
+The build directory must be `build/`, where the tools look for it. The tools run under MSYS2's Python, which writes paths with forward slashes; Windows' own Python doesn't, and the configure step refuses it. `cmake/graph.py` writes the build's graph as CMake configures, and the build configures again when a table, a source's name or `cmake/` changes. [`cmake/compilers.py`](cmake/compilers.py) holds [`config/compilers.mk`](config/compilers.mk)'s routes and flags as data; a change to one belongs in the other. On Linux and macOS, `cmake --preset unix` takes the host's `cc`, Python and Ninja, and downloads wibo as `make` does. The Dreamcast port, the PC game, `test` and `lint` still build with `make`.
+
 ## The port's features
 
 `make dc` adds 16:9, 60 fps, skips for movies and cutscenes, and a performance readout. The game decides when each feature applies; the [engine](ENGINE.md#dreamcast) handles the drawing. The port also adds a [crash screen](#the-crash-screen). You can't turn it off with a pad chord.

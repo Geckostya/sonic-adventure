@@ -1,0 +1,33 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {"major": 3, "minor": 25, "patch": 0},
+  "configurePresets": [
+    {
+      "name": "windows",
+      "displayName": "Windows, with MSYS2's UCRT64 GCC, Ninja and Python",
+      "description": "Needs MSYS2 in C:/msys64 with: pacman -S python mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "condition": {"type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows"},
+      "environment": {
+        "PATH": "C:/msys64/ucrt64/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
+        "CMAKE_MAKE_PROGRAM": "C:/msys64/ucrt64/bin/ninja.exe",
+        "SA_PYTHON": "C:/msys64/usr/bin/python3.exe"
+      }
+    },
+    {
+      "name": "unix",
+      "displayName": "Linux or macOS, with the host's cc, Ninja and Python",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "condition": {"type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows"}
+    }
+  ],
+  "buildPresets": [
+    {"name": "windows", "configurePreset": "windows"},
+    {"name": "unix", "configurePreset": "unix"}
+  ]
+}
