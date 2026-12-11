@@ -17,9 +17,8 @@
 #ifdef _WIN32
 /* windows.h's names would meet the SDK's, so the test declares the one call
  * it makes */
-__declspec(dllimport) void *__stdcall VirtualAlloc(void *at, size_t size,
-                                                    unsigned long type,
-                                                    unsigned long protect);
+__declspec(dllimport) void *__stdcall
+VirtualAlloc(void *at, size_t size, unsigned long type, unsigned long protect);
 #define MEM_COMMIT 0x1000
 #define MEM_RESERVE 0x2000
 #define PAGE_READWRITE 0x04

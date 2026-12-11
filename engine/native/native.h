@@ -112,8 +112,8 @@ extern const int native_signature_count;
  * (jsr.c): r is SHC's R0 to R15, from whose R4 to R7, and fr's FR4 to FR11,
  * the arguments come, then the stack at R15. it gives R0's result, and
  * FR0's in fr0 */
-uint32_t native_jsr_windows(uint32_t target, const uint32_t *r,
-                            const float *fr, float *fr0);
+uint32_t native_jsr_windows(uint32_t target, const uint32_t *r, const float *fr,
+                            float *fr0);
 /* nonzero where the disc at native_disc differs from the build's. words
  * then says how, by the first file of the table that differs or can't be
  * read */
