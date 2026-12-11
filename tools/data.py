@@ -1005,7 +1005,7 @@ class BodySource(Source):
                 # their null, or none where they aren't text
                 end = body.find(0)
                 text = body[:end if 0 <= end < length else length]
-                placed.append((name, start, text if all(byte >= 0x20 or byte in b'\t\n\r' for byte in text) else b''))
+                placed.append((name, start, text if all(byte >= 0x20 or byte in b'\a\t\n\r' for byte in text) else b''))
                 continue
             if body.find(0) != length:
                 self.fail(f'{name} isn\'t {length} bytes long on the disc')

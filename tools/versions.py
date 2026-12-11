@@ -13,8 +13,7 @@ reference's layout, so that the build reads the version's bytes where its
 tables say the reference holds them. normalize() writes that image: each
 range a map row names, copied from the version's image to the reference's
 address, and each address-like word in it rewritten as the address the
-reference gives the same thing. Where the reference's disc is on hand, the
-data no row places takes the reference's bytes; else zeros (normalize()).
+reference gives the same thing. It reads no file of the reference's disc.
 
 map() writes the maps, and reads both discs. It aligns each image of the
 version with the reference's, words for words, with words that look like
@@ -31,6 +30,8 @@ window tells apart, are placed in order (greedy()). The rows:
     point VER REF         the address VER, in a word of the image's data,
                           stands for REF
     at REF WORD           the word at REF is WORD, whatever the version's
+    text REF VER          the reference's text at REF is the version's
+                          string at VER, of the version's own length
 
 An address in a word is rewritten through the image's own point rows, then
 its map rows, then 1ST_READ.BIN's, which every other image can name; an
@@ -50,6 +51,7 @@ names otherwise (engine/native/gdfs.c).
 import bisect
 import hashlib
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -245,11 +247,14 @@ def greedy(ref, ver, at, end, to, ver_end):
 class Map:
     """An image's map onto the reference's layout: its rows, read or made."""
 
-    def __init__(self, base, size, runs=(), fills=(), points=None, ats=None):
+    def __init__(self, base, size, runs=(), fills=(), points=None, ats=None, texts=None):
         self.base, self.size = base, size
         # (ref, ver, length) in bytes, sorted by ref
         self.runs, self.fills = list(runs), list(fills)
         self.points, self.ats = dict(points or {}), dict(ats or {})
+        # the reference's text at each address: the version's string at
+        # another, both physical
+        self.texts = dict(texts or {})
         self.index()
 
     def index(self):
@@ -268,7 +273,7 @@ class Map:
 
     @classmethod
     def read(cls, path, base):
-        size, runs, fills, points, ats = None, [], [], {}, {}
+        size, runs, fills, points, ats, texts = None, [], [], {}, {}, {}
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
             row = line.split('#', 1)[0].split()
             if not row:
@@ -283,13 +288,15 @@ class Map:
                     points[values[0]] = values[1]
                 elif kind == 'at' and len(values) == 2:
                     ats[values[0]] = values[1]
+                elif kind == 'text' and len(values) == 2:
+                    texts[values[0]] = values[1]
                 else:
                     raise ValueError
             except ValueError:
-                fail(f'{path}:{number}: not a row: size, map, fill, point or at with its fields')
+                fail(f'{path}:{number}: not a row: size, map, fill, point, at or text with its fields')
         if size is None:
             fail(f'{path}: no size row')
-        return cls(base, size, runs, fills, points, ats)
+        return cls(base, size, runs, fills, points, ats, texts)
 
     def write(self, path, title):
         lines = [f'# {title}', '#', '# see tools/versions.py for the rows', f'size {self.size}']
@@ -298,6 +305,7 @@ class Map:
         lines += [f'{kind} 0x{ref:08x} 0x{ver:08x} {length}' for ref, kind, ver, length in sorted(rows)]
         lines += [f'point 0x{ver:08x} 0x{ref:08x}' for ver, ref in sorted(self.points.items())]
         lines += [f'at 0x{ref:08x} 0x{word:08x}' for ref, word in sorted(self.ats.items())]
+        lines += [f'text 0x{ref:08x} 0x{ver:08x}' for ref, ver in sorted(self.texts.items())]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
 
@@ -367,6 +375,58 @@ def unplaced_data(image_map, size, code):
         found.append((base + at, base + end))
         at = placed.find(0, end)
     return found
+
+
+STRING_FIELD = re.compile(r'^(0x[0-9a-fA-F]+)\s+string((?:\[\d+\])+)')
+
+
+def string_fields(name):
+    """The ranges config/NAME/data.txt defines as strings of a fixed size,
+    as (start, end, size of one)."""
+    path = Path('config') / name / 'data.txt'
+    found = []
+    for line in path.read_text(encoding='utf-8').splitlines() if path.exists() else ():
+        match = STRING_FIELD.match(line)
+        if match:
+            counts = [int(count) for count in re.findall(r'\d+', match.group(2))]
+            start = int(match.group(1), 16)
+            total = 1
+            for count in counts:
+                total *= count
+            found.append((start, start + total, counts[-1]))
+    return found
+
+
+def ended(image, base, fields):
+    """image with each string of fields zero past its null, as the tables
+    read a string: the version's shorter text leaves the bytes of what
+    followed it."""
+    for start, end, size in fields:
+        for at in range(start - base, end - base, size):
+            null = image.find(0, at, at + size)
+            if null >= 0:
+                image[null:at + size] = bytes(at + size - null)
+    return image
+
+
+def kept_words(image_map, reference, code, fields=()):
+    """Add an at row for each word of the reference's data that no row
+    places and that holds an address or a small integer, and give their
+    count. The version reshaped what lies there, so the reference's
+    declarations can't read its bytes; the reference's pointers and counts
+    keep what the code follows whole, and the rest reads as zeros."""
+    kept = 0
+    texts = bytearray(len(reference))
+    for start, end, _ in fields:
+        texts[start - image_map.base:end - image_map.base] = b'\1' * (end - start)
+    for start, end in unplaced_data(image_map, len(reference), code):
+        for address in range((start + 3) & ~3, end & ~3, 4):
+            word = struct.unpack_from('<I', reference, address - image_map.base)[0]
+            if (word and kind(word) != 'other' and address not in image_map.ats
+                    and not any(texts[address - image_map.base:address - image_map.base + 4])):
+                image_map.ats[address] = word
+                kept += 1
+    return kept
 
 
 def image_bases():
@@ -518,6 +578,9 @@ def make_maps(version, names):
             image_map = made(name, reference, image, bases[name], game + sdk)
             maps = [image_map] + ([first] if name != '1st_read' else [])
             differing = checked(image_map, reference, image, maps, game + sdk)
+            image_map.texts = {ref: ver for ref, ver in text_rows(image_map, reference, image, maps).items()
+                               if not any(start & 0x1FFFFFFF <= ref < end & 0x1FFFFFFF for start, end in game + sdk)}
+            kept = kept_words(image_map, reference, game + sdk, string_fields(name))
             if name == '1st_read':
                 first = image_map
             image_map.write(map_path(version, name), f'{files()[name]} of version {version}, in the reference\'s layout')
@@ -526,11 +589,12 @@ def make_maps(version, names):
             report += [f'{name} 0x{start:08x} {end - start}' for start, end in unplaced]
             print(f'{name}: {placed / max(len(reference), 1):.4f} mapped, '
                   f'{sum(end - start for start, end in unplaced)} bytes of data unplaced, {len(image_map.fills)} fills, '
-                  f'{len(image_map.points)} points, {len(image_map.ats)} ats, {differing} rewritten words',
+                  f'{len(image_map.points)} points, {len(image_map.ats)} ats ({kept} kept), '
+                  f'{len(image_map.texts)} texts, {differing} rewritten words',
                   flush=True)
     (VERSIONS / version / 'unplaced.txt').write_text(
-        '# the reference\'s data that no map or fill row places, which the build takes\n'
-        '# from the reference\'s disc where it has it, else as zeros (ENGINE.md#versions)\n'
+        '# the reference\'s data that no map or fill row places: its addresses and small\n'
+        '# integers take at rows, the rest reads as zeros (ENGINE.md#versions)\n'
         '# image address length\n' + ''.join(f'{row}\n' for row in report), newline='\n')
     if absent:
         print(f'absent from {version}: {" ".join(absent)}')
@@ -571,30 +635,25 @@ def make_files(version):
 
 def normalize(version, name, source, out):
     """Write OUT, the version's image NAME from its file SOURCE in the
-    reference's layout, and OUT.texts beside it.
-
-    Where the reference's own file is on hand, under orig/, the data no row
-    places takes its bytes: the version changed what lies there, in a shape
-    the reference's declarations can't read, and the reference's bytes keep
-    its pointers and counts whole. Without it those bytes are zeros."""
+    reference's layout, and OUT.texts beside it, the version's strings that
+    the text rows give for the reference's texts. Reads no file of the
+    reference's disc."""
     bases = image_bases()
     image_map, maps = read_maps(version, name, bases)
-    reference_file = Path('orig') / files()[name]
     with tempfile.TemporaryDirectory() as scratch:
         data = decoded(Path(source), scratch)
-        reference = decoded(reference_file, scratch) if reference_file.exists() else None
     Path(out).parent.mkdir(parents=True, exist_ok=True)
+    found = []
+    for ref, ver in sorted(image_map.texts.items()):
+        text = string_at(data, image_map.base, ver)
+        if text is not None:
+            found.append((ref | (image_map.base & 0xE0000000), text))
     texts = Path(texts_path(out))
     temporary = Path(f'{texts}.tmp')
-    temporary.write_text(''.join(f'0x{at:08x}  {text.hex()}\n' for at, text in strings(image_map, reference, data)), newline='\n')
+    temporary.write_text(''.join(f'0x{at:08x}  {text.hex()}\n' for at, text in found), newline='\n')
     os.replace(temporary, texts)
-    image = laid_out(image_map, data, maps)
-    if reference is not None:
-        game, sdk = Config(name).code()
-        for start, end in unplaced_data(image_map, image_map.size, game + sdk):
-            image[start - image_map.base:end - image_map.base] = reference[start - image_map.base:end - image_map.base]
     temporary = Path(f'{out}.tmp')
-    temporary.write_bytes(image)
+    temporary.write_bytes(ended(laid_out(image_map, data, maps), image_map.base, string_fields(name)))
     os.replace(temporary, out)
 
 
@@ -603,24 +662,164 @@ def texts_path(image):
     return f'{image}.texts'
 
 
-def strings(image_map, reference, version):
-    """Each string the version's own pointers reach, at the reference's
-    address the matching pointer of the reference reaches, as (address,
-    bytes without the null). The pointers are the point rows' and each pair
-    of words the map rows lay over each other, so code's constants count,
-    where the reference's image is on hand: else None, and the point rows'
-    alone.
+# the bytes below a space a text holds: the game's mark of a message's
+# colour or voice, \a, and white space. Not \f, 0x0c, which every pointer
+# at RAM holds
+TEXT_CONTROLS = b'\a\t\n\r'
+
+
+def string_at(image, base, address):
+    """The string of text at address in image, without its null, or None
+    where the bytes there aren't one of two bytes or more."""
+    at = address - (base & 0x1FFFFFFF)
+    if not 0 <= at < len(image):
+        return None
+    end = image.find(0, at, at + 1024)
+    text = image[at:end]
+    if end < at + 2 or not all(byte >= 0x20 or byte in TEXT_CONTROLS for byte in text):
+        return None
+    return text
+
+
+# the languages of a version's tables of texts, in their order: Japanese,
+# English, French, Spanish and German. The PC build takes the English
+LANGUAGE_ORDER = 'JEFSG'
+TEXT_LANGUAGE = 'E'
+
+
+def japanese(text):
+    """Whether a string reads as Japanese: a byte past ASCII."""
+    return max(text) >= 0x80
+
+
+def translations(image, base):
+    """The version's texts that its tables give in each language, as lists
+    of (address of the Japanese string, address of the TEXT_LANGUAGE one),
+    one list for each table, in its order.
+
+    A table is five pointers, one for each language of LANGUAGE_ORDER, at
+    strings or at data that holds them: lists of strings, lists of structs
+    that point at strings, lists of those. The Japanese data and the
+    English are read side by side, word for word, while both hold a pointer
+    at the same places; a pair of strings counts where the Japanese one has
+    a byte past ASCII and the English one doesn't."""
+    physical, size = base & 0x1FFFFFFF, len(image)
+    word_list = words(image)
+    language = LANGUAGE_ORDER.index(TEXT_LANGUAGE)
+
+    def target(word):
+        address = word & 0x1FFFFFFF
+        return address if address_like(word) and 0 <= address - physical < size else None
+
+    seen, walked = set(), set()
+
+    def walk(ours, theirs, depth, listed, ends):
+        if (ours, theirs) in seen or depth > 3:
+            return
+        seen.add((ours, theirs))
+        plain = 0
+        for at in range(256):
+            here, there = (ours - physical) // 4 + at, (theirs - physical) // 4 + at
+            # past the end of the image, or into another language's data
+            if max(here, there) >= len(word_list) or (at and ends.intersection((here, there))):
+                return
+            a, b = target(word_list[here]), target(word_list[there])
+            walked.update((here, there))
+            # a language may leave a line of the list empty
+            if (a is None) != (b is None):
+                if word_list[here] and word_list[there]:
+                    return
+                continue
+            if a is None:
+                plain += 1
+                if plain > 16:
+                    return
+                continue
+            plain = 0
+            a_text, b_text = string_at(image, base, a), string_at(image, base, b)
+            if a_text is not None and b_text is not None:
+                if japanese(a_text) and not japanese(b_text):
+                    listed.append((a, b))
+            elif a_text is None and b_text is None and a != b:
+                walk(a, b, depth + 1, listed, ends)
+
+    found, strings = [], []
+    for at in range(len(word_list) - 4):
+        table = [target(word) for word in word_list[at:at + 5]]
+        if None in table or len(set(table)) < 5:
+            continue
+        first, english = table[0], table[language]
+        first_text, english_text = string_at(image, base, first), string_at(image, base, english)
+        if first_text is not None and english_text is not None:
+            if japanese(first_text) and not japanese(english_text):
+                strings.append((at, first, english))
+        elif first_text is None and english_text is None:
+            listed = []
+            walk(first, english, 0, listed, {(address - physical) // 4 for address in table})
+            if listed:
+                found.append(listed)
+    # a table of five strings, not five in a row of one language's list
+    found += [[(first, english)] for at, first, english in strings if not walked.intersection(range(at, at + 5))]
+    # five copies of one table, one for each language, laid end to end, that
+    # the code reaches by the language's number: a pointer at Japanese data,
+    # and four more at the same place of each copy past it
+    for at, word in enumerate(word_list):
+        first = target(word)
+        if first is None or at in walked:
+            continue
+        text = string_at(image, base, first)
+        if text is None:
+            listed_first = target(word_list[(first - physical) // 4]) if first - physical < size else None
+            text = string_at(image, base, listed_first) if listed_first is not None else None
+        if text is None or not japanese(text):
+            continue
+        for stride in range(1, 512):
+            if at + 4 * stride >= len(word_list):
+                break
+            copies = [target(word_list[at + k * stride]) for k in range(5)]
+            if None in copies or len(set(copies)) < 5:
+                continue
+            listed = []
+            english = copies[language]
+            english_text = string_at(image, base, english)
+            if string_at(image, base, first) is not None and english_text is not None:
+                if not japanese(english_text):
+                    listed.append((first, english))
+            elif english_text is None:
+                walk(first, english, 0, listed, {(address - physical) // 4 for address in copies})
+            if listed:
+                found.append(listed)
+                walked.update(at + k * stride for k in range(5))
+                break
+    return found
+
+
+def following(image, base, address):
+    """The address of the string past the one at address: past its null, on
+    4, as the compilers align a string. Or None past the image."""
+    at = image.find(0, address - (base & 0x1FFFFFFF))
+    if at < 0 or (at + 4) & ~3 >= len(image):
+        return None
+    return (base & 0x1FFFFFFF) + ((at + 4) & ~3)
+
+
+def text_rows(image_map, reference, version, maps):
+    """The text rows: for each of the reference's texts that a pointer of
+    the reference reaches, the version's string the version's pointer at the
+    same place reaches, in TEXT_LANGUAGE where a table of the version's gives
+    one. The pointers are the point rows' and each pair of words the map
+    rows lay over each other, code's constants among them.
 
     A string's length is the version's: a translated text is often longer or
     shorter than the reference's, and the map lays out only as many of its
     bytes as the reference has room for. tools/data.py takes a text from
-    this table where the image has one."""
+    these rows."""
     physical = image_map.base & 0x1FFFFFFF
     pairs = {}
     for ver, ref in image_map.points.items():
         pairs.setdefault(ref, {}).setdefault(ver, 0)
         pairs[ref][ver] += 1
-    for ref, ver, length in image_map.runs if reference is not None else ():
+    for ref, ver, length in image_map.runs:
         for offset in range(0, length - 3, 4):
             at, there = ref - image_map.base + offset, ver - image_map.base + offset
             if at % 4 or there % 4 or there + 4 > len(version):
@@ -629,17 +828,89 @@ def strings(image_map, reference, version):
             if want != got and address_like(want) and address_like(got):
                 counts = pairs.setdefault(want & 0x1FFFFFFF, {})
                 counts[got & 0x1FFFFFFF] = counts.get(got & 0x1FFFFFFF, 0) + 1
-    found = []
-    for ref, counts in sorted(pairs.items()):
+    texts = {}
+    for ref, counts in pairs.items():
         ver = max(counts, key=counts.get)
-        at, there = ver - physical, ref - physical
-        if not (0 <= at < len(version) and 0 <= there < image_map.size):
+        if 0 <= ref - physical < image_map.size and string_at(version, image_map.base, ver) is not None:
+            texts[ref] = ver
+    tables = translations(version, image_map.base)
+    translated = {japanese: ver for listed in tables for japanese, ver in filter(None, listed)}
+    for ref, ver in list(texts.items()):
+        texts[ref] = translated.get(ver, ver)
+    # a Japanese string the version keeps, wherever the reference holds the
+    # same bytes: the version's code reaches its tables in other ways than
+    # the reference's code reaches its text
+    by_text = {}
+    for listed_at, listed in enumerate(tables):
+        for index, entry in enumerate(listed):
+            if entry:
+                by_text.setdefault(string_at(version, image_map.base, entry[0]), (listed_at, index))
+    starts = sorted({at + 1 for at in range(len(reference) - 1) if reference[at] == 0 and reference[at + 1]}
+                    | set(range(0, len(reference), 4)))
+    matched = {}
+    for at in starts:
+        ref = physical + at
+        text = string_at(reference, image_map.base, ref)
+        if text in by_text:
+            listed_at, index = matched[ref] = by_text[text]
+            texts[ref] = tables[listed_at][index][1]
+    # a text the version reworded, between two it kept in one table: the
+    # reference's strings between them take the table's in order, the first
+    # half from the first and the rest from the last, where the version
+    # split or joined one
+    ordered = sorted(matched.items())
+    for (ref, (listed_at, index)), (next_ref, (next_listed, next_index)) in zip(ordered, ordered[1:]):
+        if next_listed != listed_at or next_index - index < 2:
             continue
-        end = version.find(0, at, at + 1024)
-        text = version[at:end]
-        if end > at and all(byte >= 0x20 or byte in b'\t\n\r' for byte in text):
-            found.append((ref | (image_map.base & 0xE0000000), text))
-    return found
+        between, at = [], following(reference, image_map.base, ref)
+        while at is not None and at < next_ref and len(between) < 2 * (next_index - index):
+            between.append(at)
+            at = following(reference, image_map.base, at)
+        if at != next_ref or not between:
+            continue
+        front = (len(between) + 1) // 2
+        places = [(place, index + 1 + offset) for offset, place in enumerate(between[:front])]
+        places += [(place, next_index - len(between) + front + offset)
+                   for offset, place in enumerate(between[front:])]
+        for place, offset in places:
+            entry = tables[listed_at][offset] if index < offset < next_index else None
+            if entry and place not in matched and string_at(reference, image_map.base, place) is not None:
+                texts[place] = entry[1]
+    # a text the version reworded at either end of a run it kept, from the
+    # neighbours of the list in turn
+    def spread(ref, listed_at, index, step):
+        while True:
+            place = (following(reference, image_map.base, ref) if step > 0
+                     else preceding.get(ref))
+            index += step
+            if (place is None or place in matched or not 0 <= index < len(tables[listed_at])
+                    or string_at(reference, image_map.base, place) is None):
+                return
+            matched[place] = (listed_at, index)
+            texts[place] = tables[listed_at][index][1]
+            ref = place
+
+    preceding = {}
+    for at in starts:
+        ref = physical + at
+        if string_at(reference, image_map.base, ref) is not None:
+            after = following(reference, image_map.base, ref)
+            if after is not None:
+                preceding.setdefault(after, ref)
+    # the texts the pointers paired with a table's line spread too
+    by_english = {}
+    for listed_at, listed in enumerate(tables):
+        for index, entry in enumerate(listed):
+            if entry:
+                by_english.setdefault(entry[1], (listed_at, index))
+    for ref, ver in texts.items():
+        if ver in by_english and ref not in matched:
+            matched[ref] = by_english[ver]
+    for ref, (listed_at, index) in sorted(matched.items()):
+        spread(ref, listed_at, index, -1)
+        spread(ref, listed_at, index, 1)
+    # where the reference holds a text
+    return {ref: ver for ref, ver in texts.items() if string_at(reference, image_map.base, ref) is not None}
 
 
 def main():

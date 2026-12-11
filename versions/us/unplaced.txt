@@ -1,5 +1,5 @@
-# the reference's data that no map or fill row places, which the build takes
-# from the reference's disc where it has it, else as zeros (ENGINE.md#versions)
+# the reference's data that no map or fill row places: its addresses and small
+# integers take at rows, the rest reads as zeros (ENGINE.md#versions)
 # image address length
 1st_read 0x8c128424 4
 1st_read 0x8c128430 4
