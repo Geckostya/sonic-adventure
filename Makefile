@@ -35,6 +35,8 @@ SH_ELF ?= tools/sh-elf
 VERBOSE := $(filter-out 0,$(V))
 ## SEARCH=1: have dc-order search the warm rows' whole block too
 ## PACK=1: have dc-order lay the warm rows with no byte free among them
+## VERSION=name: build the PC game from this release's disc, in orig/NAME/; jp, the default, is orig/'s
+VERSION ?= jp
 Q := $(if $(VERBOSE),,@)
 # Python bytecode for tools/ goes under build/, not beside the sources.
 # make before 4.4 passes no exported variable to $(shell), so a $(shell)
@@ -143,7 +145,7 @@ endif
 # MAKE, HUNG and GRACE, which change no output. SEARCH and PACK change none
 # either: they change which tables make dc-order writes. Change a setting
 # in the file that sets it
-SETTINGS := CC WIBO R10 R26 R32 SH_ELF V SEARCH PACK MAKE HUNG GRACE
+SETTINGS := CC WIBO R10 R26 R32 SH_ELF V SEARCH PACK MAKE HUNG GRACE VERSION
 GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)
@@ -233,6 +235,26 @@ ifeq ($(DC_MK_GOALS),)
 $(call check_host)
 endif
 
+# The release whose disc the build reads. jp, the reference, is the disc the
+# tables under config/ describe, in orig/. Another is a directory of
+# versions/, whose maps lay each of its images out as the reference's, and
+# its disc lies in orig/VERSION/ (ENGINE.md#versions). It builds the PC game
+# alone: the matching build and make dc rebuild the reference's bytes. Its
+# SUMS sums its files as SHA256SUMS sums the reference's, and its game opens
+# a file by its own name where files.txt gives one
+VERSIONS := jp $(sort $(patsubst versions/%/SHA256SUMS,%,$(wildcard versions/*/SHA256SUMS)))
+ifeq ($(filter $(VERSION),$(VERSIONS)),)
+$(error VERSION=$(VERSION): no such release; make knows $(VERSIONS))
+endif
+OTHER_VERSION := $(filter-out jp,$(VERSION))
+ORIG_DIR := orig$(if $(OTHER_VERSION),/$(VERSION))
+SUMS     := $(if $(OTHER_VERSION),versions/$(VERSION)/SHA256SUMS,SHA256SUMS)
+ifneq ($(OTHER_VERSION),)
+ifneq ($(filter-out pc native play clean help build/engine/% build/version/%,$(or $(MAKECMDGOALS),all)),)
+$(error VERSION=$(VERSION) builds pc, native and play, from orig/$(VERSION)/; the other goals build the reference, jp)
+endif
+endif
+
 include config/compilers.mk
 
 # The directories that hold the sources, as tools/images.py's ROOTS names them
@@ -310,8 +332,8 @@ IMAGES   := $(addprefix build/,$(DISC)) $(DECODED)
 # GDI_IMAGE is each .gdi file at orig/'s top: make extracts the files orig/
 # lacks from the one there, and make dc-disc builds its disc from it. FOUND
 # counts the words that open with orig/: a name can hold spaces, but no slash
-GDI_IMAGE := $(shell [ ! -d orig ] || find orig -maxdepth 1 -iname '*.gdi')
-FOUND    := $(words $(filter orig/%,$(GDI_IMAGE)))
+GDI_IMAGE := $(shell [ ! -d $(ORIG_DIR) ] || find $(ORIG_DIR) -maxdepth 1 -iname '*.gdi')
+FOUND    := $(words $(filter $(ORIG_DIR)/%,$(GDI_IMAGE)))
 
 # The sources that include bodies of data from the disc, .inc files make
 # writes under build/gen/. Their stub builds take zero bodies from build/stub/
@@ -391,6 +413,16 @@ home = $(firstword $(patsubst build/%/$(1:.c=.bin),%,$(filter build/%/$(1:.c=.bi
 CONFS    := $(join $(addsuffix :,$(shell echo $(basename $(notdir $(DISC))) | tr A-Z a-z)),$(DISC))
 MOTION_CONFS := $(join $(addsuffix :,$(shell echo $(basename $(notdir $(MOTIONS))) | tr A-Z a-z)),$(MOTIONS))
 disc_image = $(foreach f,$(patsubst $1:%,%,$(filter $1:%,$(CONFS) $(MOTION_CONFS))),$(if $(filter %.PRS,$f),build/gen/img/$(notdir $(f:.PRS=.BIN)),orig/$f))
+# Another release's images are those versions/VERSION/maps/ maps, each read
+# from its own file in ORIG_DIR and written in the reference's layout under
+# build/version/VERSION/, which disc_image names in place of the reference's
+# (tools/versions.py)
+ifneq ($(OTHER_VERSION),)
+VERSION_IMAGES := $(sort $(patsubst versions/$(VERSION)/maps/%.txt,%,$(wildcard versions/$(VERSION)/maps/*.txt)))
+version_orig = $(ORIG_DIR)/$(patsubst $1:%,%,$(filter $1:%,$(CONFS) $(MOTION_CONFS)))
+ORIG     := $(foreach i,$(VERSION_IMAGES),$(call version_orig,$i))
+disc_image = build/version/$(VERSION)/$1.bin
+endif
 # The image the splicer builds for each image's name: its file under build/,
 # or for a .PRS file the .BIN it decodes to
 spliced = $(foreach f,$(patsubst $1:%,%,$(filter $1:%,$(CONFS))),build/$(f:.PRS=.BIN))
@@ -1209,13 +1241,24 @@ build/%.PRS: build/%.BIN build/prskit
 	$(Q)build/prskit compress $< $@
 
 # Check an original file against SHA256SUMS before anything reads it, so a
-# wrong or partial one is named as such
+# wrong or partial one is named as such. Another version's build checks the
+# reference's files too, which a build of the reference left it reading
+VERIFY_SUMS := $(sort SHA256SUMS $(SUMS))
 .PRECIOUS: build/verified/%.ok
-build/verified/%.ok: orig/% SHA256SUMS
+build/verified/%.ok: orig/% $(VERIFY_SUMS)
 	$(Q)mkdir -p $(@D)
-	$(Q)awk '$$2 == "$<"' SHA256SUMS | grep -q . || (echo '$<: not in SHA256SUMS'; false)
-	$(Q)awk '$$2 == "$<"' SHA256SUMS | sha256sum -c --quiet - || (echo '$<: not the original file; replace it'; false)
+	$(Q)awk '$$2 == "$<"' $(VERIFY_SUMS) | grep -q . || (echo '$<: not in $(SUMS)'; false)
+	$(Q)awk '$$2 == "$<"' $(VERIFY_SUMS) | sha256sum -c --quiet - || (echo '$<: not the original file; replace it'; false)
 	$(Q)touch $@
+
+# Another release's image in the reference's layout, from its file on its
+# disc, which its SUMS checks, through its map and 1ST_READ.BIN's
+ifneq ($(OTHER_VERSION),)
+build/version/$(VERSION)/%.bin: versions/$(VERSION)/maps/%.txt versions/$(VERSION)/maps/1st_read.txt tools/versions.py \
+		build/prskit $$(call version_orig,$$*) $$(call verified,$$(call version_orig,$$*))
+	@$(call status,version,$@)
+	$(Q)python3 tools/versions.py normalize $(VERSION) $* $(call version_orig,$*) $@
+endif
 
 # Take the original files from orig/, extracting those it lacks from a GDI
 # image there
@@ -1224,7 +1267,7 @@ ifneq ($(MISSING),)
 ifeq ($(FOUND),0)
 # $1's words, as a sentence lists them: A, B and C
 listed = $(if $(word 3,$1),$(firstword $1)$(comma) $(call listed,$(wordlist 2,$(words $1),$1)),$(subst $(space), and ,$1))
-LACKS   := $(MISSING:orig/%=%)
+LACKS   := $(MISSING:$(ORIG_DIR)/%=%)
 # With none of the files in orig/, name those at its top and count those
 # under SONICADV/; with some, name the first three it lacks and count the rest
 ifeq ($(MISSING),$(ORIG))
@@ -1235,12 +1278,12 @@ LACKING := lacks $(words $(LACKS)) of the $(words $(ORIG)) files the build needs
 IN_ORIG := incomplete disc
 endif
 define ORIG_HELP
-orig/ $(LACKING).
-  Put them in orig/ as the disc names them, or put the disc's .gdi and its tracks there.$(WITHOUT_DISC)
+$(ORIG_DIR)/ $(LACKING).
+  Put them in $(ORIG_DIR)/ as the disc names them, or put the disc's .gdi and its tracks there.$(WITHOUT_DISC)
 endef
 $(MISSING):
 	$(info $(ORIG_HELP))
-	$(error $(IN_ORIG) in orig/)
+	$(error $(IN_ORIG) in $(ORIG_DIR)/)
 # Building the images or GCC's objects, say what orig/ lacks before any
 # compile, not after the images whose files it holds, and before dc.mk
 # builds the toolchain or fetches a file of SH4ZAM's, where it does either
@@ -1249,7 +1292,7 @@ $(C_OBJ) $(ASM_OBJ) $(DC_OBJ) $(PINNED_GCC) $(SH4ZAM): | $(MISSING)
 endif
 else ifneq ($(FOUND),1)
 $(MISSING):
-	$(error orig/ has $(FOUND) .gdi files, and make takes one: $(GDI_IMAGE))
+	$(error $(ORIG_DIR)/ has $(FOUND) .gdi files, and make takes one: $(GDI_IMAGE))
 else
 # Check every extracted file against SHA256SUMS before moving any into
 # orig/, so a failed check leaves orig/ as it was. A file SHA256SUMS gives no
@@ -1264,14 +1307,14 @@ endif
 unpack: build/gdi
 	@$(call status,gdi,$(GDI_IMAGE))
 	$(Q)rm -rf build/unpack
-	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/unpack $(MISSING:orig/%=%)
-	$(Q)for f in $(MISSING:orig/%=%); do \
-		rows=$$(awk -v f="orig/$$f" '$$2 == f { print $$1 "  build/unpack/" substr(f, 6) }' SHA256SUMS); \
-		[ -n "$$rows" ] || { echo "orig/$$f: not in SHA256SUMS"; exit 1; }; \
+	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/unpack $(MISSING:$(ORIG_DIR)/%=%)
+	$(Q)for f in $(MISSING:$(ORIG_DIR)/%=%); do \
+		rows=$$(awk -v f="$(ORIG_DIR)/$$f" '$$2 == f { print $$1 "  build/unpack/" substr(f, length("$(ORIG_DIR)/") + 1) }' $(SUMS)); \
+		[ -n "$$rows" ] || { echo "$(ORIG_DIR)/$$f: not in $(SUMS)"; exit 1; }; \
 		echo "$$rows" | sha256sum -c --quiet --status - || { echo $(call quoted,$(GDI_IMAGE))": its $$f isn't the original"; exit 1; }; \
 	done
-	$(Q)for f in $(MISSING:orig/%=%); do \
-		mkdir -p "$$(dirname "orig/$$f")" && mv "build/unpack/$$f" "orig/$$f" || exit 1; \
+	$(Q)for f in $(MISSING:$(ORIG_DIR)/%=%); do \
+		mkdir -p "$$(dirname "$(ORIG_DIR)/$$f")" && mv "build/unpack/$$f" "$(ORIG_DIR)/$$f" || exit 1; \
 	done
 endif
 endif

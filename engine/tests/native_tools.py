@@ -2158,6 +2158,8 @@ const char *native_disc;
 const struct native_disc_sum native_disc_sums[] = {
 SUMS};
 const int native_disc_sum_count = sizeof native_disc_sums / sizeof *native_disc_sums;
+const char native_version[] = "jp";
+const struct native_disc_alias native_disc_aliases[] = {{0, 0}};
 
 /* three sectors, a fourth that no read here may reach, and a guard */
 static uint8_t buffer[4 * 2048 + 32];

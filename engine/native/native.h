@@ -100,6 +100,16 @@ struct native_disc_sum {
 };
 extern const struct native_disc_sum native_disc_sums[];
 extern const int native_disc_sum_count;
+/* the release this program was built for, VERSION as make names it, and
+ * each file the game opens by the reference's name that this release's disc
+ * names by language, from versions/VERSION/files.txt: the alias holds a %
+ * where the language's letter goes. a null name ends the table, which the
+ * reference's build holds no other row of (ENGINE.md#versions) */
+struct native_disc_alias {
+    const char *name, *alias;
+};
+extern const char native_version[];
+extern const struct native_disc_alias native_disc_aliases[];
 /* each function of the game's C and the classes of its parameters, i or f
  * in order, x where jsr.c can't place them, sorted by name. native.mk
  * writes the table on Windows (engine/tools/signatures.py) */

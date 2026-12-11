@@ -162,9 +162,14 @@ def rows(path):
 
 
 def main(argv):
-    if len(argv) != 1:
-        fail('usage: python3 cmake/graph.py OUT')
+    if len(argv) not in (1, 2):
+        fail('usage: python3 cmake/graph.py OUT [VERSION]')
     out = argv[0]
+    # the release whose disc the PC game reads: jp, the reference, orig/'s,
+    # or a directory of versions/ (ENGINE.md#versions)
+    version = argv[1] if len(argv) == 2 else 'jp'
+    if version != 'jp' and not Path('versions', version, 'SHA256SUMS').is_file():
+        fail(f'SA_VERSION={version}: no such release; versions/ holds none of that name')
     import os
     os.chdir(ROOT)
     g = Graph()
@@ -235,8 +240,15 @@ def main(argv):
     motion_confs = {Path(f).stem.lower(): f for f in motions}
 
     def disc_image(conf):
+        if version != 'jp':
+            return f'build/version/{version}/{conf}.bin'
         f = confs.get(conf) or motion_confs[conf]
         return f'build/gen/img/{Path(f).stem}.BIN' if f.endswith('.PRS') else f'orig/{f}'
+
+    # another release's images: those its maps lay out, each from its file in
+    # orig/VERSION/
+    version_orig = {} if version == 'jp' else {
+        path.stem: f'orig/{version}/{files[path.stem]}' for path in sorted(Path('versions', version, 'maps').glob('*.txt'))}
 
     def verified(path):
         return [f'build/verified/{path[len("orig/"):]}.ok'] if path.startswith('orig/') else []
@@ -280,6 +292,10 @@ def main(argv):
     gen_links = [link for link in links if f'{stem(link)}.c' in gen_set]
     checked = sorted(set(links) - set(body_links) - set(gen_links)) + stub_links
     expected = orig + checked + body_links + decoded
+    # another release's build reads its own disc's files alone
+    sums_file = 'SHA256SUMS'
+    if version != 'jp':
+        orig, sums_file = sorted(version_orig.values()), f'versions/{version}/SHA256SUMS'
 
     # each source's reads: each body source's, and each C source
     # 1ST_READ.BIN's splits.txt places
@@ -482,7 +498,13 @@ def main(argv):
     read_orig = sorted(set(orig))
     for path in read_orig:
         ok = verified(path)[0]
-        g.command([ok], [path, 'SHA256SUMS'], ['--verify', path, '--touch', ok])
+        g.command([ok], [path, sums_file], ['--verify', path, '--touch', ok])
+    # another release's images, in the reference's layout
+    for conf, path in version_orig.items():
+        g.command([disc_image(conf), f'{disc_image(conf)}.texts'], [path, *verified(path), f'versions/{version}/maps/{conf}.txt',
+                                       f'versions/{version}/maps/1st_read.txt', 'tools/versions.py', prskit_dep],
+                  ['tools/versions.py', 'normalize', version, conf, path, disc_image(conf)],
+                  f'version {disc_image(conf)}')
     decodes = sorted({f'build/gen/img/{Path(f).stem}.BIN' for f in disc + aliases + motions if f.endswith('.PRS')})
     for out_bin in decodes:
         prs = f'orig/SONICADV/{Path(out_bin).stem}.PRS'
@@ -653,6 +675,8 @@ def main(argv):
         f'set(SA_ROUTES_FILE {routes_file})',
         f'set(SA_MISSING_OFFSETS {" ".join(missing)})',
         f'set(SA_ORIG {" ".join(orig)})',
+        f'set(SA_ORIG_DIR {"orig" if version == "jp" else "orig/" + version})',
+        f'set(SA_VERSION_IMAGES {" ".join(version_orig)})',
         f'set(SA_BUILT_OFFSETS {" ".join(g.place("build/" + t) for t in offsets)})',
         *made['lists'],
         f'set(SA_LINT {" ".join(g.place(p) for p in lint_ok)})',

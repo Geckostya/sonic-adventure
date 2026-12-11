@@ -1,0 +1,6 @@
+# SONICADV/S_SBMOT.PRS of version us, in the reference's layout
+#
+# see tools/versions.py for the rows
+size 261692
+map 0x0cb08000 0x0cb08000 12
+map 0x0cb08010 0x0cb0800c 261676

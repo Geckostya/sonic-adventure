@@ -102,13 +102,16 @@ def double_float():
 
 
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ('windows', 'linux') or argv[2] not in ('0', '1'):
-        sys.exit('usage: python3 cmake/native.py OUT windows|linux 0|1')
-    out, host, sdl3 = argv
+    if len(argv) not in (3, 4) or argv[1] not in ('windows', 'linux') or argv[2] not in ('0', '1'):
+        sys.exit('usage: python3 cmake/native.py OUT windows|linux 0|1 [VERSION]')
+    out, host, sdl3 = argv[:3]
+    # the release whose disc the game reads, as cmake/graph.py takes it: another
+    # than the reference builds apart, and links the programs its disc holds
+    version = argv[3] if len(argv) == 4 else 'jp'
     import os
     os.chdir(ROOT)
     windows = host == 'windows'
-    native = f'build/engine/native{"-windows" if windows else ""}'
+    native = f'build/engine/native{"-windows" if windows else ""}{"" if version == "jp" else "-" + version}'
     tree = f'{native}/src'
     exe = '.exe' if windows else ''
     g = Graph()
@@ -122,6 +125,9 @@ def main(argv):
     # the images and the sources the slice compiles
     programs = sorted(p.parent.name for p in Path('config').glob('*/splits.txt')
                       if p.parent.name not in ('1st_read', 'advertise', 'movie', 'loader'))
+    if version != 'jp':
+        held = {p.stem for p in Path('versions', version, 'maps').glob('*.txt')}
+        programs = [p for p in programs if p in held]
     image_names = ['1st_read', 'advertise', *programs]
     gen_c = [f'build/gen/{i}/content.c' for i in image_names if Path(f'config/{i}/data.txt').exists()]
     c_files = sorted(p.as_posix() for r in ROOTS for p in Path(r).rglob('*.[ch]'))
@@ -320,7 +326,9 @@ def main(argv):
 
     plain(f'{native}/programs.o', programs_c, host_cflags)
     disc_c = f'{native}/disc.c'
-    step([disc_c], ['SHA256SUMS', NATIVE_STEP], [NATIVE_STEP, 'disc', disc_c, '--', 'unused'], f'sums {disc_c}')
+    disc_needs = ['SHA256SUMS'] if version == 'jp' else [f'versions/{version}/SHA256SUMS'] + \
+        ([f'versions/{version}/files.txt'] if Path('versions', version, 'files.txt').exists() else [])
+    step([disc_c], [*disc_needs, NATIVE_STEP], [NATIVE_STEP, 'disc', disc_c, '--', version], f'sums {disc_c}')
     plain(f'{native}/disc.o', disc_c, host_cflags)
     link_obj = [*rest, *(f'{native}/program-{p}.o' for p in programs), f'{native}/programs.o', f'{native}/disc.o']
     if windows:

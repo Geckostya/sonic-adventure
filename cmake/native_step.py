@@ -158,18 +158,30 @@ def main(argv):
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text(''.join(lines))
     elif kind == 'disc':
+        # the release's sums, as SHA256SUMS sums the reference's, then its
+        # name and its files.txt's rows, as native.mk writes them
         out, = head
+        version = command[0] if command and command[0] != 'unused' else 'jp'
+        orig, sums = ('orig/', Path('SHA256SUMS')) if version == 'jp' else \
+            (f'orig/{version}/', Path('versions') / version / 'SHA256SUMS')
         rows = []
-        for line in Path('SHA256SUMS').read_text().splitlines():
+        for line in sums.read_text().splitlines():
             fields = line.split()
-            if len(fields) == 2 and fields[1].startswith('orig/'):
-                rows.append(f'    {{"{fields[1][5:]}", "{fields[0]}"}},\n')
+            if len(fields) == 2 and fields[1].startswith(orig):
+                rows.append(f'    {{"{fields[1][len(orig):]}", "{fields[0]}"}},\n')
         if not rows:
-            sys.exit('SHA256SUMS: no line names a file of orig/')
+            sys.exit(f'{sums}: no line names a file of {orig}')
+        aliases = Path('versions') / version / 'files.txt'
+        named = [line.split() for line in aliases.read_text().splitlines()] if aliases.exists() else []
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text('#include "native.h"\nconst struct native_disc_sum native_disc_sums[] = {\n'
                              + ''.join(rows) + '};\nconst int native_disc_sum_count = '
-                             'sizeof native_disc_sums / sizeof *native_disc_sums;\n')
+                             'sizeof native_disc_sums / sizeof *native_disc_sums;\n'
+                             f'const char native_version[] = "{version}";\n'
+                             'const struct native_disc_alias native_disc_aliases[] = {\n'
+                             + ''.join(f'    {{"{row[0]}", "{row[1]}"}},\n' for row in named
+                                       if len(row) == 2 and not row[0].startswith('#'))
+                             + '    {0, 0}};\n')
     else:
         sys.exit(f'native_step.py: no kind {kind}')
 

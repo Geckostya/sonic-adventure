@@ -1,0 +1,7 @@
+# SONICADV/S_MOT.PRS of version us, in the reference's layout
+#
+# see tools/versions.py for the rows
+size 488608
+map 0x0cc00000 0x0cc00000 279604
+map 0x0cc44444 0x0cc44434 28
+map 0x0cc44460 0x0cc44460 208960

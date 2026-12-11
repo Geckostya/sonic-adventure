@@ -37,7 +37,9 @@ endif
 endif
 NATIVE_MINGW := $(shell cygpath -m '$(MINGW_PREFIX)' 2> /dev/null)
 endif
-NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)
+# Another release's game builds apart from the reference's, in a directory
+# of its own (ENGINE.md#versions)
+NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)$(if $(OTHER_VERSION),-$(VERSION))
 NATIVE_EXE := $(if $(NATIVE_WINDOWS),.exe)
 LLVM_MINGW_RELEASE := 20261020
 LLVM_MINGW_AT := https://github.com/mstorsjo/llvm-mingw/releases/download/$(LLVM_MINGW_RELEASE)
@@ -81,8 +83,12 @@ NATIVE_NEEDS := $(NATIVE_MK) $(NATIVE)/request.txt $(NATIVE_TOOLCHAIN)
 # each event and each character's motions. The movie player and the hand-off
 # to Dream Passport are the shim's. An image's content comes from build/gen/
 # where its data.txt says it has one
+# Another release links the programs its disc holds, those its maps lay out
 NATIVE_PROGRAMS := $(filter-out 1st_read advertise movie loader,$(patsubst config/%/splits.txt,%,$(wildcard \
 	config/*/splits.txt)))
+ifneq ($(OTHER_VERSION),)
+NATIVE_PROGRAMS := $(filter $(VERSION_IMAGES),$(NATIVE_PROGRAMS))
+endif
 NATIVE_IMAGES := 1st_read advertise $(NATIVE_PROGRAMS)
 NATIVE_GEN_C  := $(patsubst config/%/data.txt,build/gen/%/content.c,$(wildcard $(NATIVE_IMAGES:%=config/%/data.txt)))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
@@ -472,16 +478,21 @@ $(NATIVE)/signatures.o: $(NATIVE)/signatures.c engine/native/native.h $(NATIVE_N
 NATIVE_LINK_OBJ += $(NATIVE)/signatures.o
 endif
 # The build's disc, which the runner holds the disc it is given to: each
-# original file's line of SHA256SUMS, as a row of the table gdfs.c reads. A
-# SHA256SUMS with no such line fails, as a table of no rows would pass any
-# disc
-$(NATIVE)/disc.c: SHA256SUMS $(NATIVE_MK)
+# original file's line of SUMS, as a row of the table gdfs.c reads. A SUMS
+# with no such line fails, as a table of no rows would pass any disc. Then
+# the release's name, and each row of its files.txt, the files the game
+# opens by another name on its disc: none for the reference
+NATIVE_FILES := $(wildcard versions/$(VERSION)/files.txt)
+$(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_MK)
 	@$(call status,sums,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)awk 'BEGIN { print "#include \"native.h\"\nconst struct native_disc_sum native_disc_sums[] = {" } \
-		sub(/^orig\//, "", $$2) { printf "    {\"%s\", \"%s\"},\n", $$2, $$1; rows++ } \
+		sub(/^$(subst /,\/,$(ORIG_DIR))\//, "", $$2) { printf "    {\"%s\", \"%s\"},\n", $$2, $$1; rows++ } \
 		END { print "};\nconst int native_disc_sum_count = sizeof native_disc_sums / sizeof *native_disc_sums;"; \
-			exit !rows }' $< > $@.tmp || { echo '$<: no line names a file of orig/'; exit 1; }
+			exit !rows }' $< > $@.tmp || { echo '$<: no line names a file of $(ORIG_DIR)/'; exit 1; }
+	$(Q)awk 'BEGIN { print "const char native_version[] = \"$(VERSION)\";\nconst struct native_disc_alias native_disc_aliases[] = {" } \
+		!/^#/ && NF == 2 { printf "    {\"%s\", \"%s\"},\n", $$1, $$2 } \
+		END { print "    {0, 0}};" }' $(or $(NATIVE_FILES),/dev/null) >> $@.tmp
 	$(Q)mv $@.tmp $@
 $(NATIVE)/disc.o: $(NATIVE)/disc.c engine/native/native.h $(NATIVE_NEEDS)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<
@@ -598,11 +609,11 @@ $(NATIVE)/census.txt: engine/tools/census.py $(NATIVE_MK) $(NATIVE)/request.txt
 # extracts the file from a .gdi as it starts
 NATIVE_FRAMES := 600
 NATIVE_TARGET := 1 0
-NATIVE_DISC   := $(patsubst %/,%,$(dir $(or $(realpath orig/1ST_READ.BIN),$(abspath orig/1ST_READ.BIN))))
+NATIVE_DISC   := $(patsubst %/,%,$(dir $(or $(realpath $(ORIG_DIR)/1ST_READ.BIN),$(abspath $(ORIG_DIR)/1ST_READ.BIN))))
 # make's functions split a path at a space, so a disc under such a path has
 # no one name here
 ifneq ($(words $(NATIVE_DISC)),1)
-$(error orig/1ST_READ.BIN lies under a directory whose path holds a space, which make can't name: link orig/ to the \
+$(error $(ORIG_DIR)/1ST_READ.BIN lies under a directory whose path holds a space, which make can't name: link orig/ to the \
 	disc by a path without one)
 endif
 # The front door's disc where its settings name none: this build's
@@ -679,14 +690,14 @@ pc: $(NATIVE)/play$(NATIVE_EXE)
 # Where the disc is orig/ itself, from its .gdi, the game reads every file of
 # it there, so make pc extracts those the build doesn't read too, once those
 # it reads have checked. build/disc.txt lists the .gdi's files
-ifeq ($(NATIVE_DISC)$(FOUND),$(abspath orig)1)
-pc: build/disc.txt
-build/disc.txt: build/gdi | $(ORIG)
+ifeq ($(NATIVE_DISC)$(FOUND),$(abspath $(ORIG_DIR))1)
+pc: build/disc$(if $(OTHER_VERSION),-$(VERSION)).txt
+build/disc$(if $(OTHER_VERSION),-$(VERSION)).txt: build/gdi | $(ORIG)
 	@$(call status,gdi,$(GDI_IMAGE))
 	$(Q)listed=$$(build/gdi list $(call quoted,$(GDI_IMAGE))) && printf '%s\n' "$$listed" | awk '{ print $$2 }' > $@.tmp
-	$(Q)rm -rf build/unpack && files=$$(while read f; do [ -e "orig/$$f" ] || echo "$$f"; done < $@.tmp) && \
+	$(Q)rm -rf build/unpack && files=$$(while read f; do [ -e "$(ORIG_DIR)/$$f" ] || echo "$$f"; done < $@.tmp) && \
 		{ [ -z "$$files" ] || build/gdi extract $(call quoted,$(GDI_IMAGE)) build/unpack $$files; } && \
-		for f in $$files; do mkdir -p "$$(dirname "orig/$$f")" && mv "build/unpack/$$f" "orig/$$f" || exit 1; done
+		for f in $$files; do mkdir -p "$$(dirname "$(ORIG_DIR)/$$f")" && mv "build/unpack/$$f" "$(ORIG_DIR)/$$f" || exit 1; done
 	$(Q)mv $@.tmp $@
 endif
 

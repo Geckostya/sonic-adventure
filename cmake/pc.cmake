@@ -125,10 +125,10 @@ sa_fetch_pinned(tools/pl_mpeg
   https://raw.githubusercontent.com/phoboslab/pl_mpeg/c871f2be022ece7ef4f64230b4fb8e1fb9eb6023 SA_PL_MPEG)
 
 # What the runner names: the disc's directory, and the build's images
-set(SA_NATIVE_DISC "${S}/orig")
+set(SA_NATIVE_DISC "${S}/${SA_ORIG_DIR}")
 set(SA_NATIVE_IMAGES "${B}/dc")
 
-execute_process(COMMAND "${SA_PYTHON}" cmake/native.py build/native.cmake ${SA_NATIVE_HOST} ${SA_SDL3}
+execute_process(COMMAND "${SA_PYTHON}" cmake/native.py build/native.cmake ${SA_NATIVE_HOST} ${SA_SDL3} ${SA_VERSION}
                 WORKING_DIRECTORY "${S}" RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
   message(FATAL_ERROR "cmake/native.py failed")

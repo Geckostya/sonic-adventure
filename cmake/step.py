@@ -121,10 +121,13 @@ def ninja_depfile(sources, out, exclude=()):
 
 
 def sums():
+    # SHA256SUMS's lines, and each release's of versions/, whose paths lie
+    # under orig/ in a directory of their own (ENGINE.md#versions)
     lines = {}
-    for line in (ROOT / 'SHA256SUMS').read_text().splitlines():
-        digest, _, path = line.partition('  ')
-        lines.setdefault(path, []).append(digest)
+    for listed in [ROOT / 'SHA256SUMS', *sorted((ROOT / 'versions').glob('*/SHA256SUMS'))]:
+        for line in listed.read_text().splitlines():
+            digest, _, path = line.partition('  ')
+            lines.setdefault(path, []).append(digest)
     return lines
 
 
@@ -154,25 +157,27 @@ def check_lines(lines):
 
 
 def unpack(gdi, image, paths):
-    """Extract paths, each under orig/, from image with gdi, and move them
-    into orig/ only once each matches its line of SHA256SUMS, so a failed
-    check leaves orig/ as it was."""
+    """Extract paths, each under the directory of image, orig/ or a
+    release's orig/VERSION/, from image with gdi, and move them there only
+    once each matches its line of SHA256SUMS, so a failed check leaves the
+    directory as it was."""
     status('gdi', image)
     shutil.rmtree('build/unpack', ignore_errors=True)
-    names = [path[len('orig/'):] for path in paths]
+    top = Path(image).parent.as_posix()
+    names = [path[len(top) + 1:] for path in paths]
     result = subprocess.run([gdi, 'extract', image, 'build/unpack', *names])
     if result.returncode:
         sys.exit(result.returncode)
     lines = sums()
     for name in names:
-        digests = lines.get(f'orig/{name}')
+        digests = lines.get(f'{top}/{name}')
         if not digests:
-            fail(f'orig/{name}: not in SHA256SUMS')
+            fail(f'{top}/{name}: not in SHA256SUMS')
         if sha256(f'build/unpack/{name}') not in digests:
             fail(f"{image}: its {name} isn't the original")
     for name in names:
-        Path('orig', name).parent.mkdir(parents=True, exist_ok=True)
-        os.replace(f'build/unpack/{name}', f'orig/{name}')
+        Path(top, name).parent.mkdir(parents=True, exist_ok=True)
+        os.replace(f'build/unpack/{name}', f'{top}/{name}')
 
 
 SH4ZAM_AT = 'https://raw.githubusercontent.com/gyrovorbis/sh4zam/4fb8aa074384826069528b5c767720c008f88c80'

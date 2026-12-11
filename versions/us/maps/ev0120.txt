@@ -1,0 +1,15 @@
+# SONICADV/EV0120.PRS of version us, in the reference's layout
+#
+# see tools/versions.py for the rows
+size 520
+map 0x0cb80000 0x0cb80000 8
+map 0x0cb80008 0x0cb80020 16
+map 0x0cb80080 0x0cb800b8 8
+map 0x0cb800a4 0x0cb800c0 36
+map 0x0cb80120 0x0cb80160 8
+map 0x0cb8013c 0x0cb80194 12
+map 0x0cb8014c 0x0cb801e0 44
+map 0x0cb8017c 0x0cb80218 36
+map 0x0cb801d0 0x0cb8023c 8
+map 0x0cb801e4 0x0cb8026c 28
+map 0x0cb80200 0x0cb80314 8

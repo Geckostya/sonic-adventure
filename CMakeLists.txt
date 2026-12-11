@@ -253,7 +253,12 @@ add_custom_command(OUTPUT ${S}/tools/sh4zam/fetched.txt ${SA_SH4ZAM_FILES}
 # ---------------------------------------------------------------------------
 # The matching build's graph
 
-execute_process(COMMAND "${SA_PYTHON}" cmake/graph.py build/graph.cmake WORKING_DIRECTORY "${S}"
+# The release whose disc the PC game reads: jp, the reference, whose disc
+# orig/ holds and the tables describe, or a directory of versions/, whose
+# disc lies in orig/VERSION/ (ENGINE.md#versions). Another release builds
+# pc and play alone
+set(SA_VERSION "jp" CACHE STRING "the release whose disc the PC game reads: jp, orig/'s, or a directory of versions/")
+execute_process(COMMAND "${SA_PYTHON}" cmake/graph.py build/graph.cmake ${SA_VERSION} WORKING_DIRECTORY "${S}"
                 RESULT_VARIABLE SA_GRAPH_RESULT)
 if(NOT SA_GRAPH_RESULT EQUAL 0)
   message(FATAL_ERROR "cmake/graph.py failed")
@@ -263,7 +268,8 @@ include(${B}/graph.cmake)
 # The graph reads the tables and the sources' names and text: a change to
 # any configures the build again. CONFIGURE_DEPENDS checks the directories
 # for a file added or removed at each build
-file(GLOB SA_TABLE_FILES CONFIGURE_DEPENDS ${S}/config/*/*.txt)
+file(GLOB SA_TABLE_FILES CONFIGURE_DEPENDS ${S}/config/*/*.txt ${S}/versions/*/*.txt ${S}/versions/*/SHA256SUMS
+     ${S}/versions/*/maps/*.txt)
 file(GLOB_RECURSE SA_SOURCE_FILES CONFIGURE_DEPENDS
      ${S}/src/*.c ${S}/src/*.src ${S}/sdk/*.c ${S}/sdk/*.src ${S}/modules/*.c ${S}/modules/*.src
      ${S}/events/*.c ${S}/events/*.src ${S}/loader/*.c ${S}/loader/*.src)
@@ -273,8 +279,9 @@ file(GLOB SA_GRAPH_TOOLS ${S}/cmake/*.py)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
              ${SA_TABLE_FILES} ${SA_GRAPH_TOOLS} ${S}/tools/tags.py ${S}/tools/images.py ${S}/tools/tables.py)
 
-# The original files orig/ lacks come from the .gdi there
-file(GLOB SA_GDI_IMAGES "${S}/orig/*.gdi" "${S}/orig/*.GDI")
+# The original files orig/ lacks come from the .gdi there, and another
+# release's, from the .gdi in orig/VERSION/
+file(GLOB SA_GDI_IMAGES "${S}/${SA_ORIG_DIR}/*.gdi" "${S}/${SA_ORIG_DIR}/*.GDI")
 set(SA_MISSING "")
 foreach(path IN LISTS SA_ORIG)
   if(NOT EXISTS "${S}/${path}")
@@ -293,9 +300,9 @@ if(SA_MISSING)
   else()
     add_custom_command(OUTPUT ${SA_MISSING_PATHS}
       COMMAND ${CMAKE_COMMAND} -E echo
-              "orig/ lacks ${SA_MISSING}; put them there as the disc names them, or put the disc's .gdi and its tracks there"
+              "${SA_ORIG_DIR}/ lacks ${SA_MISSING}; put them there as the disc names them, or put the disc's .gdi and its tracks there"
       COMMAND ${CMAKE_COMMAND} -E false
-      COMMENT "no disc in orig/" VERBATIM)
+      COMMENT "no disc in ${SA_ORIG_DIR}/" VERBATIM)
   endif()
 endif()
 
@@ -303,7 +310,13 @@ endif()
 # Goals
 
 # make: build every binary and check each against SHA256SUMS
-add_custom_target(matching ALL DEPENDS ${B}/all.ok)
+if(SA_VERSION STREQUAL "jp")
+  add_custom_target(matching ALL DEPENDS ${B}/all.ok)
+else()
+  # another release builds pc and play alone; the matching build rebuilds
+  # the reference's bytes
+  add_custom_target(matching DEPENDS ${B}/all.ok)
+endif()
 # make check: check disc-free linked sources and README.md's numbers
 add_custom_target(check DEPENDS ${B}/check.ok)
 # make stub-includes: write the stub .inc files the sources include, for clangd

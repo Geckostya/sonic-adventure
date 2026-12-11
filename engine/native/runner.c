@@ -302,7 +302,8 @@ static LONG CALLBACK fault(EXCEPTION_POINTERS *pointers)
         module != GetModuleHandleA(NULL)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    fprintf(stderr, "sa1: exception %#lx at %p\n", record->ExceptionCode, at);
+    fprintf(stderr, "sa1: exception %#lx at %p, in code at %p\n",
+            record->ExceptionCode, at, record->ExceptionAddress);
     native_report("stopped");
     _exit(3);
 }

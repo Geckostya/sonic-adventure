@@ -649,6 +649,19 @@ def measured(source, lis):
     return Offsets(named, templates, placed)
 
 
+def version_texts(image):
+    """The texts beside IMAGE, as tools/versions.py normalize writes them,
+    by address; None for an image of the reference disc."""
+    table = Path(f'{image}.texts')
+    if not table.exists():
+        return None
+    found = {}
+    for line in table.read_text().splitlines():
+        at, text = line.split()
+        found[int(at, 16)] = bytes.fromhex(text)
+    return found
+
+
 class BodySource(Source):
     """A body source, and what --bodies reads with it: its offsets, as its
     table records them, and the image and tables its bodies come from. Its
@@ -659,6 +672,9 @@ class BodySource(Source):
         self.path, self.table, self.offsets = path, Path(table), read(table, source)
         self.config = Config(conf)
         self.image = self.config.image(path)
+        # the texts tools/versions.py found for an image it laid out from
+        # another version of the disc, by the reference's address
+        self.version_texts = version_texts(path)
         # each named datum's section, offset and size, which
         # automatic_bodies() adds each array's template to, and the names two
         # statics share
@@ -978,7 +994,19 @@ class BodySource(Source):
             if size != length + 1:
                 self.stale(f'{name} is {length} bytes long, and its offsets give it and its null {size}')
             start = self.check_place(f'{name} with its null', section, at, size)
+            if start in (self.version_texts or {}):
+                # another version's text, of its own length
+                placed.append((name, start, self.version_texts[start]))
+                continue
             body = self.image.payload[start - self.image.base:start - self.image.base + size]
+            if body.find(0) != length and self.version_texts is not None:
+                # another version's text that no pointer pairs with the
+                # reference's: its bytes in the reference's room, cut at
+                # their null, or none where they aren't text
+                end = body.find(0)
+                text = body[:end if 0 <= end < length else length]
+                placed.append((name, start, text if all(byte >= 0x20 or byte in b'\t\n\r' for byte in text) else b''))
+                continue
             if body.find(0) != length:
                 self.fail(f'{name} isn\'t {length} bytes long on the disc')
             placed.append((name, start, body[:length]))

@@ -237,6 +237,26 @@ Two things differ from Linux. `play.exe` reads its own symbols from the PE file'
 
 The tests take Windows' own calls where Linux's differ: pages from `VirtualAlloc`, a process of the test's own where Linux forks, and the device test's Vulkan loader as `vulkan-1.dll` beside it. What Windows can't do, a file size limit, a POSIX context the host refuses, a domain past 4 GB, skips, and the symbols tests write PE files in place of ELF ones.
 
+### Versions
+
+The tables under `config/` describe one disc, the reference: HDR-0001, version 1.007, in `orig/`. The PC game builds from another release's disc too, chosen when it builds: `make pc VERSION=us`, or `-DSA_VERSION=us` for CMake. Each release besides the reference is a directory of [`versions/`](versions), and its disc lies in `orig/VERSION/`, its files named as on that disc, or its `.gdi` and tracks there. Another release builds `pc`, `native` and `play`; the matching build and `make dc` rebuild the reference's bytes alone. Each release's game builds apart, in `build/engine/native-windows-VERSION/` on Windows; the data each reads from its disc shares `build/gen/`, which the build writes again when the release changes.
+
+| Release | `VERSION` | Disc |
+|---|---|---|
+| Japan, HDR-0001, 1.007 | `jp`, the default | `orig/` |
+| USA, MK-51000, Rev A | `us` | `orig/us/` |
+
+A release's directory holds:
+
+- `maps/IMAGE.txt`, which lays each image of the release out as the reference's, so the tables read the release's bytes. [`tools/versions.py`](tools/versions.py) writes each image from its file and its map to `build/version/VERSION/IMAGE.bin`, rewriting each address in its data as the address the reference gives the same thing. The data, models and tables among it, is the release's own. An image the release lacks has no map, and the game links no program for it: the US disc has no `EV0134.PRS`.
+- `SHA256SUMS`, which sums the release's files as the root `SHA256SUMS` sums the reference's. The build checks each before it reads it, and the game refuses another disc.
+- `files.txt`, the files the game opens by the reference's names that the release names by language: `SS_MES_A.BIN` is `SS_MES_A_E.BIN` and four more on the US disc. [`gdfs.c`](engine/native/gdfs.c) opens the release's file in the language `SA1_LANGUAGE` names, `E`, `F`, `G`, `S` or `J`, English where it names none, then the reference's name, then the release's English file.
+- `unplaced.txt`, the reference's data that no row of a map places: where the release changed the shape of what lies there, as a model with fewer meshsets.
+
+The code is the reference's, reading the release's data. Where the release reshaped data, the reference's declarations can't read the release's bytes, so the build takes the reference's for `unplaced.txt`'s ranges when the reference's disc is in `orig/`, and zeros without it, which can leave a pointer the code follows null. A text the release translated is often longer than the reference's room for it: `tools/versions.py` pairs each of the reference's pointers with the release's at the same place, writes the release's strings beside the image as `IMAGE.bin.texts`, and [`tools/data.py`](tools/data.py) takes a source's texts from there. A text whose release keeps it in another shape, as the US disc's tables of one line in five languages, reads what lies in the reference's room.
+
+A new release needs its disc beside the reference's, in `orig/` and `orig/VERSION/`. `python3 tools/versions.py map VERSION` aligns each of its images with the reference's, records where each word of the reference's data lies in the release's image and what each address stands for, and writes the directory, and `make pc VERSION=VERSION` finds the release.
+
 ## PC rendering
 
 [`engine/pc/`](engine/pc) provides a Vulkan raster renderer with SDL3 for windowing, pads and sound (building headless when SDL3 is absent). Headless and windowed modes share the same picture pipeline; the window presents the latest completed picture at the display refresh rate without altering game timing, and pictures may render above 640 by 480 before filtering down.

@@ -82,7 +82,7 @@ static int entry_nocase(const char *folder, const char *name, char *out,
 }
 
 /* name's entry in the current directory, as the disc spells it, in out */
-static int find_nocase(const char *name, char *out, size_t size)
+static int entry_here(const char *name, char *out, size_t size)
 {
     char path[512];
     int wrote = snprintf(path, sizeof path, "%s/%s", native_disc, directory);
@@ -91,6 +91,60 @@ static int find_nocase(const char *name, char *out, size_t size)
         return 0;
     }
     return entry_nocase(path, name, out, size);
+}
+
+/* the letter of the language the game opens a release's files in: the first
+ * of SA1_LANGUAGE's, E, F, G, S or J, else English's */
+static char language(void)
+{
+    static char letter;
+    const char *given;
+
+    if (!letter) {
+        given = getenv("SA1_LANGUAGE");
+        letter =
+            given && *given && strchr("EFGSJ", toupper((unsigned char)*given))
+                ? (char)toupper((unsigned char)*given)
+                : 'E';
+    }
+    return letter;
+}
+
+/* the alias with letter where it holds %, in out */
+static int aliased(const char *alias, char letter, char *out, size_t size)
+{
+    size_t at = 0;
+
+    for (; *alias && at + 1 < size; alias++) {
+        out[at++] = *alias == '%' ? letter : *alias;
+    }
+    out[at] = 0;
+    return !*alias;
+}
+
+/* name's entry in the current directory, as the disc spells it, in out. where
+ * the build's release names the file by language, its file in the player's
+ * language comes first, then name's, then its file in English */
+static int find_nocase(const char *name, char *out, size_t size)
+{
+    char other[256];
+
+    for (const struct native_disc_alias *row = native_disc_aliases; row->name;
+         row++) {
+        if (strcasecmp(row->name, name)) {
+            continue;
+        }
+        if (aliased(row->alias, language(), other, sizeof other) &&
+            entry_here(other, out, size)) {
+            return 1;
+        }
+        if (entry_here(name, out, size)) {
+            return 1;
+        }
+        return aliased(row->alias, 'E', other, sizeof other) &&
+               entry_here(other, out, size);
+    }
+    return entry_here(name, out, size);
 }
 
 FILE *native_disc_file(const char *name)
