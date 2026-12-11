@@ -5,7 +5,9 @@
 ## CC=command: use this C compiler instead of cc
 # Windows, under MSYS2, runs SHC and R32's tools itself: they are Windows
 # programs, so it needs no wibo, and WIBO is empty there by default
-WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(shell uname -s))
+# make asks uname once, here, as tests/test_make.py holds it to
+HOST := $(shell uname -sm)
+WINDOWS := $(filter MSYS_NT% MINGW% CYGWIN_NT%,$(firstword $(HOST)))
 # The PC game builds on Windows in MSYS2's CLANG64 shell (ENGINE.md#windows),
 # where cc is CLANG64's clang, a Windows program, and so is the engine's
 # host code, tests and all, with CLANG64's clang++ for its C++. The vendored
@@ -18,7 +20,7 @@ ifneq ($(and $(CLANG64),$(filter default,$(origin CXX))),)
 CXX := clang++
 endif
 TOOL_CC := $(if $(and $(CLANG64),$(filter default,$(origin CC))),/usr/bin/gcc,$(CC))
-## WIBO=path: use this wibo instead of downloading one; empty on Windows, which runs SHC itself
+## WIBO=path: use this wibo instead of downloading one; none on Windows
 WIBO ?= $(if $(WINDOWS),,tools/wibo-i686)
 ## R10=dir: use this SHC v5.0r10 instead of downloading it
 R10  ?= tools/shc-v5.0r10
@@ -68,7 +70,7 @@ endif
 # file the rule reached
 # On Windows uname's system name holds the release, as MSYS_NT-10.0-26300,
 # which an update changes, so HOST names the environment's family alone
-HOST     := $(if $(WINDOWS),$(firstword $(subst _, ,$(WINDOWS))) $(shell uname -m),$(shell uname -sm))
+HOST     := $(if $(WINDOWS),$(firstword $(subst _, ,$(WINDOWS))) $(lastword $(HOST)),$(HOST))
 MACOS    := $(filter Darwin,$(firstword $(HOST)))
 RUNS_SHC := $(if $(MACOS),,yes)
 MATCHING_GOALS := all check progress relink shift offsets accept
