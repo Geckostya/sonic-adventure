@@ -560,8 +560,8 @@ int apart(const char *which, const std::vector<std::string> &args)
         line += " \"" + arg + "\"";
     }
     start.cb = sizeof start;
-    if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, FALSE, 0,
-                        nullptr, nullptr, &start, &process)) {
+    if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, FALSE, 0, nullptr,
+                        nullptr, &start, &process)) {
         fprintf(stderr, "%s: no process to run it in\n", which);
         return -1;
     }
@@ -620,9 +620,9 @@ int sweep(size_t way, bool loss)
 
         snprintf(which, sizeof which, "device: %s, %s %s as call %zu", name,
                  calls[k], loss ? "lost" : "failing", k + 1);
-        failures += apart(which, {"failed", std::to_string(way),
-                                  std::to_string(k), calls[k],
-                                  loss ? "1" : "0"}) != 0;
+        failures +=
+            apart(which, {"failed", std::to_string(way), std::to_string(k),
+                          calls[k], loss ? "1" : "0"}) != 0;
     }
     return failures;
 }

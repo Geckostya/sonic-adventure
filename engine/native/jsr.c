@@ -84,14 +84,14 @@ static const char *params_of(uint32_t target, const char **name)
     if (!symbol || symbol->address != target) {
         return NULL;
     }
-    row = bsearch(symbol->name, native_signatures,
-                  (size_t)native_signature_count, sizeof *native_signatures,
-                  by_name);
+    row =
+        bsearch(symbol->name, native_signatures, (size_t)native_signature_count,
+                sizeof *native_signatures, by_name);
     return row ? row->params : NULL;
 }
 
-uint32_t native_jsr_windows(uint32_t target, const uint32_t *r,
-                            const float *fr, float *fr0)
+uint32_t native_jsr_windows(uint32_t target, const uint32_t *r, const float *fr,
+                            float *fr0)
 {
     const char *name;
     const char *params = params_of(target, &name);

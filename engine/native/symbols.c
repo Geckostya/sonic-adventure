@@ -90,8 +90,7 @@ static int read_file(const char *path)
     if (!symbols || !count ||
         !within(symbols, (uint64_t)count * COFF_SYMBOL + 4, (uint64_t)size) ||
         !within(strings, u32(image + strings), (uint64_t)size) ||
-        u32(image + strings) < 4 ||
-        image[strings + u32(image + strings) - 1]) {
+        u32(image + strings) < 4 || image[strings + u32(image + strings) - 1]) {
         free(image);
         return 1;
     }
@@ -146,7 +145,7 @@ int native_read_symbols(void)
     static int done;
     char path[MAX_PATH];
     DWORD length = GetModuleFileNameA(NULL, path, sizeof path);
-    int failed = done ? 0
+    int failed = done                             ? 0
                  : length && length < sizeof path ? read_file(path)
                                                   : -1;
 
