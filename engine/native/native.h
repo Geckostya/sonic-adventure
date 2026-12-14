@@ -199,6 +199,12 @@ void sa1_names_report(void);
  * keeps none. the game's draws read them, so the game starts only after a
  * null */
 const char *sa1_statics_find(void);
+/* the menus' program has loaded: the title a release draws its own way
+ * takes its textures' room in the menus' data (engine/sa1/title.c), null in
+ * a program that links no adapter. native_title_draw draws that title, as
+ * prelude.h says */
+void sa1_title_loaded(void) __attribute__((weak));
+int native_title_draw(int mode, unsigned int tint);
 /* hand port_chord the first pad's record after each sample a live pad or a
  * script gives */
 void sa1_chord(void *pad);
@@ -242,6 +248,9 @@ int native_debug_scripted(void);
 void native_debug_scan(void *pad);
 void native_debug_stage_step(void);
 void native_debug_shots(void (*take)(const char *name));
+/* the game asked its streams for what, a voice or a music, by number, which
+ * a script that traces writes */
+void native_debug_asked(const char *what, int number);
 /* read the program's own symbols, once. it returns 0 once they are read.
  * else it returns -1 for a file it can't read, and 1 for one with no symbol
  * table. native_symbol gives an object's address by its name, or null.

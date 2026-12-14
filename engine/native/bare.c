@@ -1,7 +1,8 @@
 /* the hooks' bodies. a hook is a call made at a fixed place in a run. native.h
  * declares each, and prelude.h declares those the game's C calls. the bodies
- * down to native_hook_voice_request do nothing. one that answers gives 0, but
- * the opening's gives 1 */
+ * down to native_hook_voice_request do nothing but serve the run's script
+ * (debug.c): its option, a stage's step, and the voices and music it traces.
+ * one that answers gives 0, but the opening's gives 1 */
 #include <stdint.h>
 #include <string.h>
 
@@ -117,12 +118,12 @@ void native_hook_texture_load(const char *name)
 
 void native_hook_music_request(int music)
 {
-    (void)music;
+    native_debug_asked("music", music);
 }
 
 void native_hook_voice_request(int voice)
 {
-    (void)voice;
+    native_debug_asked("voice", voice);
 }
 
 /* the hooks round the loads and the sound calls. marks.py renames the game's

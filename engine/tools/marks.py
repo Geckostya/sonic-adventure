@@ -226,6 +226,14 @@ SITES = {
          '    event_voice_wait();\n    native_voice_event(loaded_event.number);\n'
          '    stream_request_voice(voice);\n    native_voice_event(-1);\n'),
     ],
+    # a release that draws the title its own way draws it in the reference's
+    # place (engine/sa1/title.c)
+    'modules/advertise/card_screen.c': [
+        ('        screen_blend_alpha(), screen_quad_tint(work->tint),\n            card_screen_draw_title(work->z);\n',
+         '        screen_blend_alpha(), screen_quad_tint(work->tint);\n'
+         '        if (!native_title_draw((int)work->mode, work->tint)) {\n'
+         '            card_screen_draw_title(work->z);\n        }\n'),
+    ],
     # a summary's voices are the release's data, by the release's numbers
     'modules/advertise/sound.c': [
         ('        stream_request_voice(work->number);\n',

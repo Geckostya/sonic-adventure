@@ -91,5 +91,10 @@ void native_hook_voice_request(int voice);
 #define NATIVE_VOICE_OWN (-2)
 int native_voice(int voice);
 void native_voice_event(int event);
+/* draw the menus' title as the build's release does, where it draws it
+ * another way than the reference: mode is the title's screen_mode and tint
+ * its tint. it returns 0 where the reference's draw stands
+ * (engine/sa1/title.c) */
+int native_title_draw(int mode, unsigned int tint);
 
 #endif

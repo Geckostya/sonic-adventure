@@ -94,6 +94,7 @@ engine/sa1/rules.h             drawer     picture # the Dreamcast walk's numbers
 engine/sa1/sa_capture.h        contract   picture
 engine/sa1/sa_client.h         recorder   picture
 engine/sa1/sa_sa1.h            contract   picture
+engine/sa1/title.c             game       picture
 engine/tests/                  tool       none
 events/                        game       play
 events/shared/sdk/             sdk        play

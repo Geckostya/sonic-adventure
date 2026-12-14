@@ -831,6 +831,9 @@ int32_t prs_decompress(void *source, void *dest)
         !strcasecmp(native_last_opened, "ADVERTISE.PRS") &&
         &advertise_entries) {
         memcpy(dest, &advertise_entries, sizeof advertise_entries);
+        if (sa1_title_loaded) {
+            sa1_title_loaded();
+        }
     }
     if (((uintptr_t)dest & MIRROR_MASK) == MODULE_AREA &&
         !strcasecmp(native_last_opened, "SUMMARY.PRS") && &summary_entries) {

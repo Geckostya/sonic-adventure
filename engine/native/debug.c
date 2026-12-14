@@ -32,6 +32,8 @@
  *                      every task where none is given
  *   world              the collision world's objects as the last list left
  *                      them, which a player's step makes round the player
+ *   trace N            1 writes a line for each voice and each music the
+ *                      game asks of its streams, and 0 none
  *   shot NAME          the next picture as NAME.png under --shots DIR
  *   say WORDS          the words
  *   quit               the run's end
@@ -176,6 +178,7 @@ static unsigned long steer_until;
 static unsigned long last;
 static int line_waits;
 static void (*shoot)(const char *name);
+static int tracing;
 
 void native_debug_shots(void (*take)(const char *name))
 {
@@ -437,6 +440,8 @@ static void play_line(char *command)
     } else if (!strcmp(command, "watch")) {
         watch_every = strtoul(rest, NULL, 10);
         watch_next = native_vsyncs;
+    } else if (!strcmp(command, "trace")) {
+        tracing = atoi(rest);
     } else if (!strcmp(command, "floor")) {
         floor_under();
     } else if (!strcmp(command, "tasks")) {
@@ -500,6 +505,13 @@ static int next_line(void)
     fclose(script);
     script = NULL;
     return 0;
+}
+
+void native_debug_asked(const char *what, int number)
+{
+    if (tracing) {
+        say("%s %d", what, number);
+    }
 }
 
 void native_debug_stage_step(void)
