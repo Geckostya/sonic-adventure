@@ -2160,6 +2160,7 @@ SUMS};
 const int native_disc_sum_count = sizeof native_disc_sums / sizeof *native_disc_sums;
 const char native_version[] = "jp";
 const struct native_disc_alias native_disc_aliases[] = {{0, 0}};
+const struct native_voice native_voices[] = {{-1, -1, -1}};
 
 /* three sectors, a fourth that no read here may reach, and a guard */
 static uint8_t buffer[4 * 2048 + 32];
@@ -5454,6 +5455,9 @@ static unsigned long frames_wanted;
 unsigned long native_vsyncs;
 static void (*vsync_function)(void);
 void (*native_pace)(void);
+void native_pads_vsync(void)
+{
+}
 void native_report(const char *why)
 {
     printf("%s after %lu vsyncs\n", why, native_vsyncs);
@@ -5568,6 +5572,12 @@ const struct native_program native_programs[] = {
     {"SECOND.BIN", second, second + sizeof second, bss, bss},
 };
 const int native_program_count = 2;
+/* no model of a release's lies apart, so no program's read looks a name up */
+const struct native_model native_models[] = {{0, 0, 0, 0}};
+int native_read_symbols(void)
+{
+    return 0;
+}
 
 int main(int argc, char **argv)
 {
@@ -5685,11 +5695,12 @@ class Statics(unittest.TestCase):
 
     def test_a_static_is_found_by_name_as_a_run_starts_or_where_the_shim_checks_what_it_found(self):
         # symbols.c defines the lookup. the adapter's one use is sa1_statics_find, which finds its statics all at
-        # once, and the shim tests the event head it asks for, so no other read meets a name the program lacks
+        # once, and the shim tests the event head it asks for, so no other read meets a name the program lacks:
+        # the run's script, debug.c, says so where the program holds no task_levels, and lists no task
         reads = {path.name: len(re.findall(r'\bnative_symbol\(', path.read_text()))
                  for directory in ('engine/native', 'engine/sa1') for path in sorted((ROOT / directory).glob('*.c'))}
         self.assertEqual({name: count for name, count in reads.items() if count},
-                         {'records.c': 1, 'shim.c': 1, 'symbols.c': 1})
+                         {'debug.c': 1, 'records.c': 1, 'shim.c': 1, 'symbols.c': 1})
         records = (ROOT / 'engine/sa1/records.c').read_text()
         find = records[records.index('const char *sa1_statics_find(void)'):]
         self.assertIn('native_symbol(', find[:find.index('\n}\n')])
