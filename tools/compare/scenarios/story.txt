@@ -1,0 +1,19 @@
+# through the menus with an empty card into Sonic's story, and its opening
+# scene left to play: the police, Chaos 0, and the fight's first seconds
+1000 tap start 6
+1400 tap start 6
+1510 tap a 6
+1630 tap a 6
+1750 tap a 6
+1870 tap a 6
+1990 tap a 6
+2110 tap a 6
+2230 tap a 6
+2350 tap a 6
+2470 tap a 6
+3000 shot scene-1
+4000 shot scene-2
+5000 shot scene-3
+6000 shot scene-4
+7000 shot scene-5
+8000 quit

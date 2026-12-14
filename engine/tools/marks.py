@@ -191,6 +191,10 @@ SITES = {
     ],
     'src/stage/stage.c': [
         ('static void stage_start(void)\n{\n', 'static void stage_start(void)\n{\n    native_hook_stage_start();\n'),
+        # the US disc's stage_load starts no fade from black (engine/sa1/release.c)
+        ('        fade_from_black();\n        load_textures(character_current);\n',
+         '        if (!native_stage_load_keeps_fade()) {\n            fade_from_black();\n        }\n'
+         '        load_textures(character_current);\n'),
         # the stage's loop steps it at two places
         ('        stage_run_step();\n#ifdef NONMATCHING\n        present_step();\n',
          '        stage_run_step();\n        native_hook_stage_step();\n#ifdef NONMATCHING\n        present_step();\n',

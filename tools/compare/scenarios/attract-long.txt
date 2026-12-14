@@ -1,0 +1,4 @@
+# the opening skipped and the title screen left alone for five minutes: each
+# pair of demos the title screen plays, an event's then a stage's
+1000 tap start 6
+19000 quit
