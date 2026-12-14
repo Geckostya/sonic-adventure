@@ -199,7 +199,7 @@ static void ripple_draw(struct task *task)
     NJS_ARGB color;
 
 #ifdef SA_US
-    if (frames_missed) {
+    if (frame_step) {
         return;
     }
 #endif

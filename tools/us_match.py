@@ -92,6 +92,9 @@ def compile_us(source, command):
     release = os.environ.get('US_SHC')
     if release:
         command = re.sub(r'shc-v5\.[01]r\d+', f'shc-v{release}', command)
+    extra = os.environ.get('US_EXTRA')
+    if extra:
+        command = command.replace('-extra=a=800', f'-extra=a={extra}')
     env_part, cmd = command.split(' tools/', 1)
     env = dict(os.environ)
     for pair in env_part.split():
