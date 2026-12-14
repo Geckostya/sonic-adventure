@@ -83,5 +83,13 @@ void native_hook_heap_free(void *memory);
 void native_hook_texture_load(const char *name);
 void native_hook_music_request(int music);
 void native_hook_voice_request(int voice);
+/* a voice's number in the build's release's archive, for the reference's
+ * voice, the game code's number. it gives -1 where the release holds no such
+ * line. native_voice_event names the event whose code asks for the voices
+ * that follow, -1 after it, or NATIVE_VOICE_OWN, where they are the
+ * release's own numbers already */
+#define NATIVE_VOICE_OWN (-2)
+int native_voice(int voice);
+void native_voice_event(int event);
 
 #endif

@@ -215,7 +215,22 @@ SITES = {
         ('void stream_request_music(int music)\n{\n',
          'void stream_request_music(int music)\n{\n    native_hook_music_request(music);\n'),
         ('void stream_request_voice(int voice)\n{\n',
-         'void stream_request_voice(int voice)\n{\n    native_hook_voice_request(voice);\n'),
+         'void stream_request_voice(int voice)\n{\n    native_hook_voice_request(voice);\n'
+         '    voice = native_voice(voice);\n'),
+    ],
+    # the code names each voice by the reference's number, which the build's
+    # release may give another, and an event's own number where a line
+    # repeats (ENGINE.md#versions)
+    'src/event/play.c': [
+        ('    event_voice_wait();\n    stream_request_voice(voice);\n',
+         '    event_voice_wait();\n    native_voice_event(loaded_event.number);\n'
+         '    stream_request_voice(voice);\n    native_voice_event(-1);\n'),
+    ],
+    # a summary's voices are the release's data, by the release's numbers
+    'modules/advertise/sound.c': [
+        ('        stream_request_voice(work->number);\n',
+         '        native_voice_event(NATIVE_VOICE_OWN);\n        stream_request_voice(work->number);\n'
+         '        native_voice_event(-1);\n'),
     ],
     'src/system/loader.c': [(f'int {name}(char *name, void *dest)\n{{',
                              f'int native_real_{name}(char *name, void *dest)\n{{')

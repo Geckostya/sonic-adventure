@@ -124,7 +124,9 @@ static int aliased(const char *alias, char letter, char *out, size_t size)
 
 /* name's entry in the current directory, as the disc spells it, in out. where
  * the build's release names the file by language, its file in the player's
- * language comes first, then name's, then its file in English */
+ * language comes first, then name's, then its file in English. an alias with
+ * no % is the release's file in every language but Japanese, whose file is
+ * name's, as the US disc's English voices are */
 static int find_nocase(const char *name, char *out, size_t size)
 {
     char other[256];
@@ -133,6 +135,9 @@ static int find_nocase(const char *name, char *out, size_t size)
          row++) {
         if (strcasecmp(row->name, name)) {
             continue;
+        }
+        if (!strchr(row->alias, '%') && language() == 'J') {
+            break;
         }
         if (aliased(row->alias, language(), other, sizeof other) &&
             entry_here(other, out, size)) {
@@ -145,6 +150,35 @@ static int find_nocase(const char *name, char *out, size_t size)
                entry_here(other, out, size);
     }
     return entry_here(name, out, size);
+}
+
+/* the event whose code asks for voices now, -1 for none, or NATIVE_VOICE_OWN
+ */
+static int voice_event = -1;
+
+void native_voice_event(int event)
+{
+    voice_event = event;
+}
+
+int native_voice(int voice)
+{
+    int theirs = -1;
+
+    if (native_voices[0].ours < 0 || voice_event == NATIVE_VOICE_OWN ||
+        voice < 0) {
+        return voice;
+    }
+    for (const struct native_voice *row = native_voices; row->ours >= 0;
+         row++) {
+        if (row->ours == voice && row->event == voice_event) {
+            return row->theirs;
+        }
+        if (row->ours == voice && row->event < 0) {
+            theirs = row->theirs;
+        }
+    }
+    return theirs;
 }
 
 FILE *native_disc_file(const char *name)

@@ -110,6 +110,18 @@ struct native_disc_alias {
 };
 extern const char native_version[];
 extern const struct native_disc_alias native_disc_aliases[];
+/* each voice of the reference's archive the build's release numbers
+ * otherwise, from versions/VERSION/voices.txt: in event, or in any code where
+ * event is -1, the reference's number ours is the release's theirs. a row of
+ * ours -1 ends the table, which the reference's build holds no other row of,
+ * and where it holds none each voice keeps its number (gdfs.c) */
+struct native_voice {
+    int event, ours, theirs;
+};
+extern const struct native_voice native_voices[];
+#define NATIVE_VOICE_OWN (-2)
+int native_voice(int voice);
+void native_voice_event(int event);
 /* each function of the game's C and the classes of its parameters, i or f
  * in order, x where jsr.c can't place them, sorted by name. native.mk
  * writes the table on Windows (engine/tools/signatures.py) */

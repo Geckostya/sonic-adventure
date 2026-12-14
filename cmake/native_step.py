@@ -159,7 +159,8 @@ def main(argv):
         Path(out).write_text(''.join(lines))
     elif kind == 'disc':
         # the release's sums, as SHA256SUMS sums the reference's, then its
-        # name and its files.txt's rows, as native.mk writes them
+        # name, its files.txt's rows and its voices.txt's, as native.mk writes
+        # them
         out, = head
         version = command[0] if command and command[0] != 'unused' else 'jp'
         orig, sums = ('orig/', Path('SHA256SUMS')) if version == 'jp' else \
@@ -173,6 +174,10 @@ def main(argv):
             sys.exit(f'{sums}: no line names a file of {orig}')
         aliases = Path('versions') / version / 'files.txt'
         named = [line.split() for line in aliases.read_text().splitlines()] if aliases.exists() else []
+        voices = Path('versions') / version / 'voices.txt'
+        voiced = [row for row in (line.split() for line in voices.read_text().splitlines()) if
+                  (row[:1] == ['voice'] and len(row) == 3) or (row[:1] == ['event'] and len(row) == 4)] \
+            if voices.exists() else []
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text('#include "native.h"\nconst struct native_disc_sum native_disc_sums[] = {\n'
                              + ''.join(rows) + '};\nconst int native_disc_sum_count = '
@@ -181,7 +186,11 @@ def main(argv):
                              'const struct native_disc_alias native_disc_aliases[] = {\n'
                              + ''.join(f'    {{"{row[0]}", "{row[1]}"}},\n' for row in named
                                        if len(row) == 2 and not row[0].startswith('#'))
-                             + '    {0, 0}};\n')
+                             + '    {0, 0}};\n'
+                             'const struct native_voice native_voices[] = {\n'
+                             + ''.join(f'    {{-1, {row[1]}, {row[2]}}},\n' if row[0] == 'voice' else
+                                       f'    {{0x{row[1]}, {row[2]}, {row[3]}}},\n' for row in voiced)
+                             + '    {-1, -1, -1}};\n')
     else:
         sys.exit(f'native_step.py: no kind {kind}')
 

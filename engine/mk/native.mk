@@ -481,9 +481,11 @@ endif
 # original file's line of SUMS, as a row of the table gdfs.c reads. A SUMS
 # with no such line fails, as a table of no rows would pass any disc. Then
 # the release's name, and each row of its files.txt, the files the game
-# opens by another name on its disc: none for the reference
+# opens by another name on its disc: none for the reference. Then each row of
+# its voices.txt, the voices it numbers otherwise: none for the reference
 NATIVE_FILES := $(wildcard versions/$(VERSION)/files.txt)
-$(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_MK)
+NATIVE_VOICES := $(wildcard versions/$(VERSION)/voices.txt)
+$(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_VOICES) $(NATIVE_MK)
 	@$(call status,sums,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)awk 'BEGIN { print "#include \"native.h\"\nconst struct native_disc_sum native_disc_sums[] = {" } \
@@ -493,6 +495,10 @@ $(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_MK)
 	$(Q)awk 'BEGIN { print "const char native_version[] = \"$(VERSION)\";\nconst struct native_disc_alias native_disc_aliases[] = {" } \
 		!/^#/ && NF == 2 { printf "    {\"%s\", \"%s\"},\n", $$1, $$2 } \
 		END { print "    {0, 0}};" }' $(or $(NATIVE_FILES),/dev/null) >> $@.tmp
+	$(Q)awk 'BEGIN { print "const struct native_voice native_voices[] = {" } \
+		$$1 == "voice" && NF == 3 { printf "    {-1, %d, %d},\n", $$2, $$3 } \
+		$$1 == "event" && NF == 4 { printf "    {0x%s, %d, %d},\n", $$2, $$3, $$4 } \
+		END { print "    {-1, -1, -1}};" }' $(or $(NATIVE_VOICES),/dev/null) >> $@.tmp
 	$(Q)mv $@.tmp $@
 $(NATIVE)/disc.o: $(NATIVE)/disc.c engine/native/native.h $(NATIVE_NEEDS)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<

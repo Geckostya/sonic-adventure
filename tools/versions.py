@@ -44,6 +44,7 @@ names otherwise (engine/native/gdfs.c).
 
     python3 tools/versions.py map VERSION [IMAGE...]
     python3 tools/versions.py files VERSION
+    python3 tools/versions.py voices VERSION
     python3 tools/versions.py normalize VERSION IMAGE VERSION_IMAGE OUT
     python3 tools/versions.py images VERSION
 """
@@ -616,7 +617,8 @@ def make_files(version):
     """Write versions/VERSION/files.txt from both discs: for each file of the
     reference's SONICADV/ that the version gives in languages, English among
     them, as NAME_L.EXT, a row of the reference's name and the version's with
-    % for the letter."""
+    % for the letter; and for each the version gives as NAME_US.EXT beside
+    NAME.EXT, a row of the two, which every language but Japanese opens."""
     reference = {path.name.upper() for path in (Path('orig') / 'SONICADV').iterdir()}
     named = {}
     for path in (Path('orig') / version / 'SONICADV').iterdir():
@@ -625,12 +627,231 @@ def make_files(version):
             named.setdefault(f'{stem[:-2]}.{extension}', set()).add(stem[-1])
     rows = [f'{name:<24} {name.rpartition(".")[0]}_%.{name.rpartition(".")[2]}'
             for name in sorted(reference) if 'E' in named.get(name, ())]
+    # a file the version adds in English alone, beside the reference's that it
+    # keeps for Japanese, as the US disc's EVENT_ADX_US.AFS
+    english = {path.name.upper() for path in (Path('orig') / version / 'SONICADV').iterdir()}
+    rows += [f'{name:<24} {name.rpartition(".")[0]}_US.{name.rpartition(".")[2]}'
+             for name in sorted(reference) if f'{name.rpartition(".")[0]}_US.{name.rpartition(".")[2]}' in english]
     (VERSIONS / version / 'files.txt').write_text(
         f'# the files of SONICADV/ that the game opens by the reference\'s names, which version {version}\n'
         '# names by language: the reference\'s name, then the version\'s, with % for the\n'
         '# letter of the language, E, F, G, S or J. The game opens the version\'s file in\n'
-        '# its language, else the reference\'s name, else the version\'s in English\n'
+        '# its language, else the reference\'s name, else the version\'s in English. A\n'
+        '# name with no % is the version\'s in every language but Japanese\n'
         '# (ENGINE.md#versions)\n' + ''.join(f'{row}\n' for row in rows), newline='\n')
+
+
+# the voices' archive, the reference's and the English one a version may add
+# beside it, by the name the version gives it
+VOICES = 'EVENT_ADX.AFS'
+# the reference's functions whose first argument is a voice's number, which
+# the game's code calls with numbers of the reference's archive
+VOICE_CALLS = ('event_voice_play', 'stream_request_voice')
+
+
+def afs_files(path):
+    """The files an AFS archive holds, in order."""
+    data = path.read_bytes()
+    count = struct.unpack_from('<I', data, 4)[0]
+    return [data[offset:offset + size]
+            for offset, size in (struct.unpack_from('<II', data, 8 + 8 * index) for index in range(count))]
+
+
+def calls(image, base):
+    """Each JSR or JMP in image, at base, as (its target, r4 at the call)
+    where a short run of moves and arithmetic before it, and its delay slot,
+    give either; None where they don't. A target a callee-saved register
+    holds is the one a PC-relative load last put there in the function."""
+    count = len(image) // 2
+    code = struct.unpack_from(f'<{count}H', image)
+
+    def literal(at, size):
+        return struct.unpack_from('<h' if size == 2 else '<I', image, at) if 0 <= at <= len(image) - size else None
+
+    def step(regs, index):
+        op = code[index]
+        top, n, m, low = op >> 12, (op >> 8) & 15, (op >> 4) & 15, op & 15
+        here = base + 2 * index
+
+        def put(value):
+            regs[n] = None if value is None else value & 0xFFFFFFFF
+        if top == 0xE:
+            put((op & 0xFF) - 256 * (op & 0x80 != 0))
+        elif top == 0x9:
+            read = literal(here + 4 + (op & 0xFF) * 2 - base, 2)
+            put(read and read[0])
+        elif top == 0xD:
+            read = literal((here & ~3) + 4 + (op & 0xFF) * 4 - base, 4)
+            put(read and read[0])
+        elif top == 0x6:
+            value = regs.get(m)
+            if low == 3 or value is None:
+                put(value if low == 3 else None)
+            else:
+                put({0xB: -value, 0xC: value & 0xFF, 0xD: value & 0xFFFF,
+                     0xE: ((value & 0xFF) ^ 0x80) - 0x80, 0xF: ((value & 0xFFFF) ^ 0x8000) - 0x8000}.get(low))
+        elif top == 0x7:
+            value = regs.get(n)
+            put(None if value is None else value + (op & 0xFF) - 256 * (op & 0x80 != 0))
+        elif top == 0x3:
+            if low == 0xC and regs.get(n) is not None and regs.get(m) is not None:
+                put(regs[n] + regs[m])
+            elif low not in (0, 2, 3, 4, 6, 7):
+                put(None)
+        elif top == 0x4:
+            shifts = {0x00: 1, 0x20: 1, 0x08: 2, 0x18: 8, 0x28: 16, 0x01: -1, 0x09: -2, 0x19: -8, 0x29: -16}
+            value, kind = regs.get(n), op & 0xFF
+            if kind in shifts:
+                by = shifts[kind]
+                put(None if value is None else value << by if by > 0 else value >> -by)
+            elif kind not in (0x0B, 0x2B, 0x11, 0x15) and (kind & 0x0F) not in (0x6, 0x7, 0xA, 0xE):
+                put(None)
+        elif top == 0x5 or (top == 0x2 and low in (4, 5, 6)):
+            put(None)
+        elif top == 0x0 and op not in (0x0009, 0x000B, 0x0008, 0x0018, 0x0028, 0x0019, 0x0048, 0x0058) \
+                and low not in (4, 5, 6):
+            put(None)
+        elif (top == 0x8 and n in (4, 5, 0xC, 0xD)) or (top == 0xC and n in (4, 5, 6, 7, 9, 0xA, 0xB, 0xC, 0xD, 0xE, 0xF)):
+            regs[0] = None
+
+    def ends(op):
+        return op & 0xF0FF in (0x400B, 0x402B) or op == 0x000B or op >> 12 in (0xA, 0xB) or op >> 8 in (0x89, 0x8B, 0x8D, 0x8F)
+
+    found = []
+    for index, op in enumerate(code):
+        if op & 0xF0FF not in (0x400B, 0x402B):
+            continue
+        register = (op >> 8) & 15
+        start = max(0, index - 24)
+        for back in range(index - 1, start, -1):
+            if ends(code[back]):
+                start = back + 1
+                break
+        regs = {}
+        for at in range(start, index):
+            step(regs, at)
+        target = regs.get(register)
+        if target is None and register >= 8:
+            for back in range(start - 1, max(-1, start - 3000), -1):
+                earlier = code[back]
+                if earlier == 0x000B:
+                    break
+                if (earlier >> 8) & 15 == register and earlier >> 12 == 0xD:
+                    read = literal(((base + 2 * back) & ~3) + 4 + (earlier & 0xFF) * 4 - base, 4)
+                    target = read and read[0]
+                    break
+                if (earlier >> 8) & 15 == register and earlier >> 12 in (0x3, 0x5, 0x6, 0x7, 0x9, 0xE):
+                    break
+        if index + 1 < count:
+            step(regs, index + 1)
+        found.append((target, regs.get(4)))
+    return found
+
+
+def symbol(name):
+    for line in (Path('config') / '1st_read' / 'symbols.txt').read_text().splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] == name:
+            return int(fields[0], 16)
+    fail(f'config/1st_read/symbols.txt: no {name}')
+
+
+def paired(reference, version, same, loose):
+    """The pairs of reference's and version's numbers, each in its order, that
+    agree best: two numbers agree where same gives them, or where loose says
+    neither number has a counterpart by content."""
+    rows, columns = len(reference), len(version)
+    score = [[0] * (columns + 1) for _ in range(rows + 1)]
+
+    def worth(ours, theirs):
+        return 3 if same(ours, theirs) else 1 if loose(ours, theirs) else -5
+    for row in range(1, rows + 1):
+        for column in range(1, columns + 1):
+            score[row][column] = max(score[row - 1][column], score[row][column - 1],
+                                     score[row - 1][column - 1] + worth(reference[row - 1], version[column - 1]))
+    row, column, found = rows, columns, []
+    while row and column:
+        if score[row][column] == score[row - 1][column - 1] + worth(reference[row - 1], version[column - 1]):
+            if worth(reference[row - 1], version[column - 1]) > 0:
+                found.append((reference[row - 1], version[column - 1]))
+            row, column = row - 1, column - 1
+        elif score[row][column] == score[row - 1][column]:
+            row -= 1
+        else:
+            column -= 1
+    return found[::-1]
+
+
+def make_voices(version):
+    """Write versions/VERSION/voices.txt from both discs: the number in the
+    version's voices' archive of each voice the reference's code names by
+    its number in the reference's.
+
+    The two archives hold the Japanese lines, in another order, and the
+    version's drops some and repeats others. A number whose line the
+    version's archive holds once, byte for byte, takes that file's. The
+    version's code names its own numbers where the reference's names the
+    reference's, so each image's calls of the voice functions, in order,
+    pair the two where a line repeats, or the version changed its bytes; an
+    event's pairs hold in that event alone. The version's functions are those
+    whose calls, image by image, are as many as the reference's are."""
+    reference = [hashlib.sha256(data).digest() for data in afs_files(Path('orig') / 'SONICADV' / VOICES)]
+    theirs = [hashlib.sha256(data).digest()
+              for data in afs_files(Path('orig') / version / 'SONICADV' / VOICES)]
+    holders = {}
+    for number, digest in enumerate(theirs):
+        holders.setdefault(digest, []).append(number)
+    bases = image_bases()
+    found = {}
+    with tempfile.TemporaryDirectory(dir='build') as scratch:
+        for name in images():
+            ver_path = version_file(version, name)
+            if ver_path.exists():
+                found[name] = (calls(decoded(Path('orig') / files()[name], scratch), bases[name]),
+                               calls(decoded(ver_path, scratch), bases[name]))
+    first = Config('1st_read')
+    ours_calls = {symbol(name) for name in VOICE_CALLS}
+    targets = {target for _, (_, them) in found.items() for target, _ in them
+               if target is not None and first.base <= target < first.base + 0x01000000}
+    theirs_calls = set()
+    for function in ours_calls:
+        wanted = [sum(target == function for target, _ in ours) for ours, _ in found.values()]
+        theirs_calls.add(min(targets, key=lambda target: sum(
+            abs(want - sum(called == target for called, _ in them)) for want, (_, them) in zip(wanted, found.values()))))
+
+    def voices(listed, functions, count):
+        return [voice for target, voice in listed if target in functions and voice is not None and 0 <= voice < count]
+    known = {number: holders[digest][0] for number, digest in enumerate(reference)
+             if len(holders.get(digest, ())) == 1}
+    general, events = {}, {}
+    for name, (ours, them) in found.items():
+        pairs = paired(voices(ours, ours_calls, len(reference)), voices(them, theirs_calls, len(theirs)),
+                       lambda a, b: reference[a] == theirs[b],
+                       lambda a, b: reference[a] not in holders and theirs[b] not in reference)
+        for ours_number, their_number in pairs:
+            if re.fullmatch(r'ev[0-9a-f]{4}', name):
+                if known.get(ours_number) != their_number:
+                    events.setdefault(int(name[2:], 16), {})[ours_number] = their_number
+            elif known.get(ours_number, their_number) == their_number:
+                general[ours_number] = their_number
+    # a number no call pairs takes the first file that holds its line
+    for number, digest in enumerate(reference):
+        general.setdefault(number, known.get(number, holders.get(digest, [None])[0]))
+    events = {event: {number: their for number, their in pairs.items() if general[number] != their}
+              for event, pairs in events.items()}
+    rows = [f'voice {number} {general[number]}' for number in sorted(general) if general[number] is not None]
+    rows += [f'event {event:04x} {number} {their}' for event in sorted(events)
+             for number, their in sorted(events[event].items())]
+    (VERSIONS / version / 'voices.txt').write_text(
+        f'# the voices of {VOICES}, by the reference\'s numbers, which the game\'s code\n'
+        f'# names, as version {version} numbers them (tools/versions.py voices):\n'
+        '#\n'
+        '#     voice REF VER          the reference\'s REF is the version\'s VER\n'
+        '#     event EVENT REF VER    in event EVENT, in hex, REF is VER\n'
+        '#\n'
+        '# a number no row gives plays nothing (ENGINE.md#versions)\n' + ''.join(f'{row}\n' for row in rows),
+        newline='\n')
+    print(f'{version}: {len(rows)} voice rows, {sum(len(rows) for rows in events.values())} in events')
 
 
 def normalize(version, name, source, out):
@@ -918,14 +1139,17 @@ def main():
         make_maps(sys.argv[2], sys.argv[3:])
         if len(sys.argv) == 3:
             make_files(sys.argv[2])
+            make_voices(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == 'files':
         make_files(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == 'voices':
+        make_voices(sys.argv[2])
     elif len(sys.argv) == 6 and sys.argv[1] == 'normalize':
         normalize(*sys.argv[2:])
     elif len(sys.argv) == 3 and sys.argv[1] == 'images':
         print(' '.join(name for name in images() if map_path(sys.argv[2], name).exists()))
     else:
-        fail('usage: versions.py map VERSION [IMAGE...] | files VERSION | normalize VERSION IMAGE VERSION_IMAGE OUT | images VERSION')
+        fail('usage: versions.py map VERSION [IMAGE...] | files VERSION | voices VERSION | normalize VERSION IMAGE VERSION_IMAGE OUT | images VERSION')
 
 
 if __name__ == '__main__':

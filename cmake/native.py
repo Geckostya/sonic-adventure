@@ -327,7 +327,7 @@ def main(argv):
     plain(f'{native}/programs.o', programs_c, host_cflags)
     disc_c = f'{native}/disc.c'
     disc_needs = ['SHA256SUMS'] if version == 'jp' else [f'versions/{version}/SHA256SUMS'] + \
-        ([f'versions/{version}/files.txt'] if Path('versions', version, 'files.txt').exists() else [])
+        [f'versions/{version}/{name}' for name in ('files.txt', 'voices.txt') if Path('versions', version, name).exists()]
     step([disc_c], [*disc_needs, NATIVE_STEP], [NATIVE_STEP, 'disc', disc_c, '--', version], f'sums {disc_c}')
     plain(f'{native}/disc.o', disc_c, host_cflags)
     link_obj = [*rest, *(f'{native}/program-{p}.o' for p in programs), f'{native}/programs.o', f'{native}/disc.o']

@@ -1,7 +1,8 @@
 # the files of SONICADV/ that the game opens by the reference's names, which version us
 # names by language: the reference's name, then the version's, with % for the
 # letter of the language, E, F, G, S or J. The game opens the version's file in
-# its language, else the reference's name, else the version's in English
+# its language, else the reference's name, else the version's in English. A
+# name with no % is the version's in every language but Japanese
 # (ENGINE.md#versions)
 ALIFE_AMY.MLT            ALIFE_AMY_%.MLT
 ALIFE_BIG.MLT            ALIFE_BIG_%.MLT
@@ -145,3 +146,4 @@ V_BIG.MLT                V_BIG_%.MLT
 V_E102.MLT               V_E102_%.MLT
 V_KNUCKLES.MLT           V_KNUCKLES_%.MLT
 V_SONICTAILS.MLT         V_SONICTAILS_%.MLT
+EVENT_ADX.AFS            EVENT_ADX_US.AFS
