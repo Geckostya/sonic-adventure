@@ -205,6 +205,7 @@ const char *sa1_statics_find(void);
  * prelude.h says */
 void sa1_title_loaded(void) __attribute__((weak));
 int native_title_draw(int mode, unsigned int tint);
+int native_language(void);
 /* hand port_chord the first pad's record after each sample a live pad or a
  * script gives */
 void sa1_chord(void *pad);

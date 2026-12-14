@@ -110,6 +110,19 @@ static char language(void)
     return letter;
 }
 
+/* the language the menus lay their texts out for: 0 for Japanese's, which
+ * is the reference's alone, and the build's release's number for the
+ * player's otherwise, of English, French, Spanish and German from 1, as the
+ * US disc numbers them */
+int native_language(void)
+{
+    static const char order[] = "JEFSG";
+
+    return native_disc_aliases[0].name
+               ? (int)(strchr(order, language()) - order)
+               : 0;
+}
+
 /* the alias with letter where it holds %, in out */
 static int aliased(const char *alias, char letter, char *out, size_t size)
 {

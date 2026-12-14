@@ -31,7 +31,11 @@ that outgrew its room stays apart, in the version's own image, which the game
 decodes to its address as it loads the program: versions/VERSION/models.txt
 gives each word of the reference's data that points at such a model, by the
 name that holds it, and the version's address for the model, which the PC
-game writes there as the program loads (engine/native/loads.c). The rows:
+game writes there as the program loads (engine/native/loads.c). The letters
+an event's code gives a mouth to move by are the version's own, for its own
+voices, and lie among the lines the version keeps elsewhere: each takes a
+text row from the two images' calls that pass them, paired in their order
+(mouth_rows()), and no line of a table takes their place. The rows:
 
     size SIZE             the reference image's length
     map REF VER LENGTH    the version's LENGTH bytes at VER stand at REF
@@ -753,6 +757,7 @@ def make_maps(version, names):
             apart[name] = pointers(name, reference, bases[name], game + sdk, left)
             image_map.texts = {ref: ver for ref, ver in text_rows(image_map, reference, image, maps).items()
                                if not any(start & 0x1FFFFFFF <= ref < end & 0x1FFFFFFF for start, end in game + sdk)}
+            image_map.texts.update(mouth_rows(reference, image, bases[name]))
             kept = kept_words(image_map, reference, game + sdk, string_fields(name), cleared)
             if name == '1st_read':
                 first = image_map
@@ -847,10 +852,11 @@ def afs_files(path):
             for offset, size in (struct.unpack_from('<II', data, 8 + 8 * index) for index in range(count))]
 
 
-def calls(image, base):
-    """Each JSR or JMP in image, at base, as (its target, r4 at the call)
-    where a short run of moves and arithmetic before it, and its delay slot,
-    give either; None where they don't. A target a callee-saved register
+def calls(image, base, argument=4):
+    """Each JSR or JMP in image, at base, as (its target, r4 at the call),
+    or another argument's register in r4's place, where a short run of moves
+    and arithmetic before it, and its delay slot, give either; None where
+    they don't. A target a callee-saved register
     holds is the one a PC-relative load last put there in the function."""
     count = len(image) // 2
     code = struct.unpack_from(f'<{count}H', image)
@@ -934,8 +940,52 @@ def calls(image, base):
                     break
         if index + 1 < count:
             step(regs, index + 1)
-        found.append((target, regs.get(4)))
+        found.append((target, regs.get(argument)))
     return found
+
+
+# the function an event gives a mouth its letters by, and the bytes of such
+# letters: a mouth script's number each, as event_mouth_start reads them
+MOUTH_CALL = 'event_talk_start'
+MOUTH_LETTERS = re.compile(rb'[0-9A-Za-z]+')
+
+
+def mouth_rows(reference, version, base):
+    """The text rows of the letters an event's code gives its mouths: each
+    string of the reference's that its calls of MOUTH_CALL pass, as the
+    version's string its own call at the same place passes.
+
+    The version moves its mouths by its own letters, for its own voices,
+    and its code calls with them as often as the reference's or more. So the
+    two images' calls pair in their order, a call with the version's that
+    passes the same letters where one does. The version's function is the
+    one most of whose calls pass letters."""
+    physical = base & 0x1FFFFFFF
+
+    def letters(image, word):
+        if word is None or not address_like(word):
+            return None
+        at = (word & 0x1FFFFFFF) - physical
+        end = image.find(0, at, at + 64) if 0 <= at < len(image) else -1
+        return image[at:end] if end > at and MOUTH_LETTERS.fullmatch(image[at:end]) else None
+
+    function = symbol(MOUTH_CALL)
+    ours = [word & 0x1FFFFFFF for target, word in calls(reference, base, 5)
+            if target == function and letters(reference, word)]
+    if not ours:
+        return {}
+    passed = {}
+    for target, word in calls(version, base, 5):
+        if target is not None and letters(version, word):
+            passed.setdefault(target, []).append(word & 0x1FFFFFFF)
+    if not passed:
+        return {}
+    theirs = max(passed.values(), key=len)
+    rows = {}
+    for ref, ver in paired(ours, theirs,
+                           lambda a, b: letters(reference, a) == letters(version, b), lambda a, b: True):
+        rows.setdefault(ref, ver)
+    return rows
 
 
 def symbol(name):
@@ -1057,6 +1107,11 @@ def normalize(version, name, source, out):
     found = []
     for ref, ver in sorted(image_map.texts.items()):
         text = string_at(data, image_map.base, ver)
+        if text is None:
+            # a mouth's letters may be one alone
+            at = ver - (image_map.base & 0x1FFFFFFF)
+            if 0 <= at < len(data) - 1 and data[at + 1] == 0 and MOUTH_LETTERS.fullmatch(data[at:at + 1]):
+                text = data[at:at + 1]
         if text is not None:
             found.append((ref | (image_map.base & 0xE0000000), text))
     texts = Path(texts_path(out))
@@ -1269,13 +1324,22 @@ def text_rows(image_map, reference, version, maps):
     # reference's strings between them take the table's in order, the first
     # half from the first and the rest from the last, where the version
     # split or joined one
+    # a string of the reference's that isn't Japanese is no text a table
+    # translates, as the letters an event gives a mouth to move by, which lie
+    # among its lines: it keeps the string the pointers gave it, and takes no
+    # line's place in a list
+    def spoken(place):
+        text = string_at(reference, image_map.base, place)
+        return text is not None and japanese(text)
+
     ordered = sorted(matched.items())
     for (ref, (listed_at, index)), (next_ref, (next_listed, next_index)) in zip(ordered, ordered[1:]):
         if next_listed != listed_at or next_index - index < 2:
             continue
         between, at = [], following(reference, image_map.base, ref)
         while at is not None and at < next_ref and len(between) < 2 * (next_index - index):
-            between.append(at)
+            if spoken(at) or string_at(reference, image_map.base, at) is None:
+                between.append(at)
             at = following(reference, image_map.base, at)
         if at != next_ref or not between:
             continue
@@ -1293,6 +1357,11 @@ def text_rows(image_map, reference, version, maps):
         while True:
             place = (following(reference, image_map.base, ref) if step > 0
                      else preceding.get(ref))
+            # past the strings that aren't Japanese, which take no line
+            while (place is not None and place not in matched and not spoken(place)
+                   and string_at(reference, image_map.base, place) is not None):
+                place = (following(reference, image_map.base, place) if step > 0
+                         else preceding.get(place))
             index += step
             if (place is None or place in matched or not 0 <= index < len(tables[listed_at])
                     or string_at(reference, image_map.base, place) is None):

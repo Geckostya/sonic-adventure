@@ -226,6 +226,16 @@ SITES = {
          '    event_voice_wait();\n    native_voice_event(loaded_event.number);\n'
          '    stream_request_voice(voice);\n    native_voice_event(-1);\n'),
     ],
+    # the US menus draw a character's name in the board at 0.78 of its size
+    # in every language but Japanese (0x8c900640 of its ADVERTISE.PRS), whose
+    # names are wider than the reference's
+    'modules/advertise/draw.c': [
+        ('    screen_quad_draw(b_chnam_textures_by_story[story], x, y, z);\n',
+         '    if (native_language()) {\n'
+         '        screen_quad_draw_scaled(b_chnam_textures_by_story[story], x, y, z, 0.78F, 0.78F);\n'
+         '    } else {\n'
+         '        screen_quad_draw(b_chnam_textures_by_story[story], x, y, z);\n    }\n'),
+    ],
     # a release that draws the title its own way draws it in the reference's
     # place (engine/sa1/title.c)
     'modules/advertise/card_screen.c': [

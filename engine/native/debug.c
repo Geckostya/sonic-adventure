@@ -32,6 +32,8 @@
  *                      every task where none is given
  *   world              the collision world's objects as the last list left
  *                      them, which a player's step makes round the player
+ *   peek NAME [N]      the first N 32-bit words, 1 where none is given, of
+ *                      the game's object NAME, a static's too, in hex
  *   trace N            1 writes a line for each voice and each music the
  *                      game asks of its streams, and 0 none
  *   shot NAME          the next picture as NAME.png under --shots DIR
@@ -440,6 +442,25 @@ static void play_line(char *command)
     } else if (!strcmp(command, "watch")) {
         watch_every = strtoul(rest, NULL, 10);
         watch_next = native_vsyncs;
+    } else if (!strcmp(command, "peek")) {
+        char name[128];
+        int count = 1;
+
+        if (sscanf(rest, "%127s %d", name, &count) < 1) {
+            say("peek takes NAME");
+        } else {
+            uint32_t *words = (uint32_t *)native_symbol(name);
+            char text[16 * 9 + 1] = "";
+
+            if (!words) {
+                say("no object named %s", name);
+            } else {
+                for (int i = 0; i < count && i < 16; i++) {
+                    snprintf(text + 9 * i, 10, " %08x", words[i]);
+                }
+                say("%s:%s", name, text);
+            }
+        }
     } else if (!strcmp(command, "trace")) {
         tracing = atoi(rest);
     } else if (!strcmp(command, "floor")) {
