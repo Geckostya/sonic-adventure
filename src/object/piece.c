@@ -474,6 +474,11 @@ static void blink_draw(struct task *task)
     Float green;
     int drop;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     njPushMatrix(NULL);

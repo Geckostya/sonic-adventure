@@ -238,6 +238,30 @@ def locate(version, us_data, us_lo, ours, base, prev_end):
     return best[:3]
 
 
+def functions(config, base, ours):
+    """The (offset, length) of each function the tables name in ours."""
+    starts = sorted({a - base for a, n in config.symbols() if base <= a < base + len(ours)})
+    return [(a, b - a) for a, b in zip(starts, starts[1:] + [len(ours)])]
+
+
+def function_matches(config, base, ours, us_data, us_lo, at):
+    """How many of ours's functions appear whole in the US image near at."""
+    found = index(us_data, us_lo)
+    h_us = found['h']
+    funcs = functions(config, base, ours)
+    hits = 0
+    for off, n in funcs:
+        h = coarse(ours[off:off + n], base + off)
+        # trailing pool padding differs freely; compare the code up to its last word
+        if len(h) < GRAM:
+            continue
+        cands = found.get(tuple(h[:GRAM]), ())
+        lo, hi = (at - us_lo) // 2 - 0x2000, (at - us_lo + len(ours)) // 2 + 0x2000
+        if any(lo <= i <= hi and h_us[i:i + len(h)] == h for i in cands):
+            hits += 1
+    return hits, len([f for f in funcs if f[1] >= 2 * GRAM])
+
+
 def check(image, only):
     config = Config(image)
     cmds = load_commands(image)
@@ -280,7 +304,8 @@ def check(image, only):
                 sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
                 tag += f' sim={sm.ratio() * (len(a) + len(b)) / (2 * len(a)):.3f}'
             where = f'{at:#x}+{len(ours):#x}' + ('' if first is None else f' first@{2 * first:#x}')
-            results[source] = f'{source}\t{tag}\t{where}'
+            hits, total = function_matches(config, base, ours, us_data, us_lo, at)
+            results[source] = f'{source}\t{tag}\t{where}\tfuncs={hits}/{total}'
             prev_end = at + len(ours)
         print(results[source], flush=True)
     with open(report, 'w') as f:

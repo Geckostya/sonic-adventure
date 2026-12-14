@@ -244,7 +244,7 @@ static void animal_spark_draw(struct task *task)
     NJS_SPRITE *sprite;
 
     work = task->work;
-    if (frames_missed) {
+    if (frame_step) {
         return;
     }
     level = 1.0F - (SPARK(work)->fade * 1.5F);
@@ -361,7 +361,7 @@ static void animal_flash_draw(struct task *task)
     Float level;
 
     work = task->work;
-    if (frames_missed) {
+    if (frame_step) {
         return;
     }
     level = 1.0F - (FLASH(work)->fade * 1.8F);

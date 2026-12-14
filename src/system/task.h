@@ -171,9 +171,9 @@ void task_destroy(struct task *task);
 void task_kill(struct task *task);
 
 #ifdef SA_US
-/* the frames the last step ran late by: a draw draws nothing while it is
- * nonzero, in the US release */
-extern Sint32 frames_missed;
+/* the US release's draws draw nothing at a frame's later steps, where
+ * frame_step is nonzero */
+#include "system/frame.h"
 #endif
 void task_step_level(int level);
 void task_draw_level(int level);

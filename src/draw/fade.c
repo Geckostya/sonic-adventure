@@ -552,6 +552,11 @@ static void fade_task_draw(struct task *task)
     NJS_COLOR color;
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     quad.p = points;
