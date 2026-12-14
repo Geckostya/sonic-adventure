@@ -169,6 +169,12 @@ void task_destroy(struct task *task);
 /* make task_destroy task's step, so it destroys itself the next time it is
  * stepped. a child is stepped only when its parent runs its children */
 void task_kill(struct task *task);
+
+#ifdef SA_US
+/* the frames the last step ran late by: a draw draws nothing while it is
+ * nonzero, in the US release */
+extern Sint32 frames_missed;
+#endif
 void task_step_level(int level);
 void task_draw_level(int level);
 void task_draw_children(struct task *task);

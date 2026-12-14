@@ -1,0 +1,283 @@
+"""Measure how close each code source of an image comes to the US release's
+bytes, and compile it as the US release would.
+
+The matching build places each source where the reference, the Japanese
+disc, holds it. The US disc holds the same sources at other addresses, built
+from slightly other text. This compiles a source with SA_US defined, links
+its code section at its reference address with every other section out of
+the way, and compares the code with the US image at the address
+versions/us/maps puts it at, word for word:
+
+- a word in a literal pool that looks like an address in RAM is masked on
+  both sides, since the US release's addresses differ,
+- a BSR or BRA whose target lies outside the source's own code is masked,
+  for the same reason,
+- everything else, PC-relative loads included, must match.
+
+    python3 tools/us_match.py commands IMAGE     cache each source's SHC command
+    python3 tools/us_match.py check IMAGE [SOURCE...]
+    python3 tools/us_match.py diff IMAGE SOURCE  disassemble both sides
+
+check writes build/us/IMAGE.txt: each source, matched or its share of
+matching bytes, and where the US release holds it.
+"""
+
+import bisect
+import os
+import re
+import shlex
+import struct
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from config import Config  # noqa: E402
+from link import define, exported, place, symbols  # noqa: E402
+from shc_object import references, section_table  # noqa: E402
+
+OUT = Path('build/us')
+US_DISC = {'1st_read': 'orig/us/1ST_READ.BIN'}
+DEFINE = 'SA_US'
+ELSEWHERE = 0x8CE00000
+
+
+def image_file(image):
+    if image in US_DISC:
+        return Path(US_DISC[image])
+    raise SystemExit(f'{image}: only 1st_read for now')
+
+
+def code_sources(config):
+    found = {}
+    for source, section, start, end in config.placements:
+        if section != 'P' or source.startswith('gen/') or not source.endswith('.c'):
+            continue
+        found.setdefault(source, []).append((start, end))
+    return found
+
+
+def commands(image):
+    config = Config(image)
+    sources = list(code_sources(config))
+    objs = [f'build/{s[:-2]}.obj' for s in sources]
+    args = []
+    for s in sources:
+        args += ['-W', s]
+    out = subprocess.run(['make', '-n', *args, *objs], capture_output=True, text=True).stdout
+    found = {}
+    for line in out.splitlines():
+        m = re.search(r'(SHC_LIB=\S+ SHC_TMP=\S+ SHC_INC=\S+) timeout .*? (tools/shc-[^ ]+/shc\.exe \S+\.c .*?) >', line)
+        if m:
+            src = m.group(2).split()[1]
+            found[src] = m.group(1) + ' ' + m.group(2)
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open(OUT / f'{image}.commands', 'w') as f:
+        for s in sources:
+            if s in found:
+                f.write(f'{s}\t{found[s]}\n')
+    print(f'{len(found)} of {len(sources)} sources')
+
+
+def load_commands(image):
+    return dict(line.rstrip('\n').split('\t', 1) for line in open(OUT / f'{image}.commands'))
+
+
+def compile_us(source, command):
+    obj = OUT / 'obj' / (source[:-2] + '.obj')
+    tmp = OUT / 'tmp' / source[:-2]
+    obj.parent.mkdir(parents=True, exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    release = os.environ.get('US_SHC')
+    if release:
+        command = re.sub(r'shc-v5\.[01]r\d+', f'shc-v{release}', command)
+    env_part, cmd = command.split(' tools/', 1)
+    env = dict(os.environ)
+    for pair in env_part.split():
+        k, v = pair.split('=', 1)
+        env[k] = v
+    env['SHC_TMP'] = str(tmp)
+    argv = shlex.split('tools/' + cmd)
+    argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
+            (a + f',{DEFINE}' if a.startswith('-define=') else a) for a in argv]
+    run = subprocess.run(argv, env=env, capture_output=True, text=True)
+    log = run.stdout + run.stderr
+    if run.returncode or re.search(r' \((E|F)\) ', log):
+        return None, log
+    return obj, log
+
+
+def link_code(config, source, obj):
+    """The object's P bytes, linked at the source's first P address."""
+    ranges = config.ranges(source)
+    start = min(s for name, s, e in ranges if name == 'P')
+    declared = section_table(obj)
+    starts = [(start, ['P'])]
+    at = ELSEWHERE
+    for name, (size, align, code) in declared.items():
+        if name == 'P':
+            continue
+        starts.append((at, [name]))
+        at += (size + 0x100) & ~0xFF
+    names = symbols(config)
+    known = {n for _, n in names}
+    used = references(obj)
+    ex = exported(names, used, [r for r in ranges])
+    # names the reference never gives, new in the US text, bind out of the way
+    missing = sorted({u[1:] for u in used if u.startswith('_')} - known)
+    ex += [(0x8CF00000 + 4 * i, n) for i, n in enumerate(missing)]
+    out = OUT / 'link' / source[:-2]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    syms = define(out.with_name(out.name + '_syms.src'), ex, [])
+    written = place([obj, syms], sorted(starts), out)
+    size = declared['P'][0]
+    return start, bytes(written.get(a, 0) for a in range(start, start + size))
+
+
+def address_like(word):
+    return (word & 0x1F000000) == 0x0C000000 and (word >> 29) in (0, 4, 5, 7)
+
+
+def masked(data, base, low, high):
+    """data at base as halfwords, with addresses and calls outside
+    [low, high) masked."""
+    n = len(data) // 2
+    h = list(struct.unpack(f'<{n}H', data[:2 * n]))
+    for i in range(n):
+        a = base + 2 * i
+        if a % 4 == 0 and i + 1 < n and address_like(h[i] | h[i + 1] << 16):
+            h[i] = h[i + 1] = 0xEEEE
+    for i in range(n):
+        x = h[i]
+        if x >> 12 in (0xA, 0xB) and x != 0xEEEE:
+            d = x & 0xFFF
+            d = d - 0x1000 if d & 0x800 else d
+            target = base + 2 * i + 4 + 2 * d
+            if not low <= target < high:
+                h[i] = x & 0xF000
+    return h
+
+
+class Version:
+    def __init__(self, image):
+        self.rows = []
+        for line in open(f'versions/us/maps/{image}.txt'):
+            t = line.split()
+            if t and t[0] in ('map', 'fill'):
+                self.rows.append((int(t[1], 0), int(t[2], 0), int(t[3], 0)))
+        self.rows.sort()
+        self.starts = [r[0] for r in self.rows]
+
+    def deltas(self, start, end):
+        i = bisect.bisect_left(self.starts, start)
+        found = Counter()
+        while i < len(self.rows) and self.rows[i][0] < end:
+            ref, ver, n = self.rows[i]
+            found[ver - ref] += n
+            i += 1
+        return [d for d, _ in found.most_common(12)]
+
+
+def compare(ours, base, us, us_base):
+    a = masked(ours, base, base, base + len(ours))
+    b = masked(us, us_base, us_base, us_base + len(us))
+    same = sum(x == y for x, y in zip(a, b))
+    first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
+    return same / max(1, len(a)), first
+
+
+def locate(version, us_data, us_lo, ours, base, prev_end):
+    """The US address that best matches ours, from the map's deltas and the
+    end of the previous source."""
+    cands = set()
+    for d in version.deltas(base, base + len(ours)):
+        cands.add(base + d)
+    if prev_end:
+        for k in range(0, 64, 4):
+            cands.add(prev_end + k)
+    best = (-1, None, None)
+    for c in sorted(cands):
+        if c % 4 != base % 4 or c < us_lo or c + len(ours) > us_lo + len(us_data):
+            continue
+        r, first = compare(ours, base, us_data[c - us_lo:c - us_lo + len(ours)], c)
+        if r > best[0]:
+            best = (r, c, first)
+    return best
+
+
+def check(image, only):
+    config = Config(image)
+    cmds = load_commands(image)
+    us_data = image_file(image).read_bytes()
+    us_lo = 0x8C010000
+    version = Version(image)
+    results = {}
+    report = OUT / f'{image}.txt'
+    if report.exists():
+        for line in open(report):
+            t = line.split('\t')
+            if len(t) >= 3:
+                results[t[0]] = line.rstrip('\n')
+    sources = [s for s in code_sources(config) if s in cmds]
+    prev_end = None
+    for source in sources:
+        if only and source not in only:
+            continue
+        obj, log = compile_us(source, cmds[source])
+        if obj is None:
+            results[source] = f'{source}\tERROR\t-\t{log.strip().splitlines()[-1] if log.strip() else ""}'
+            print(results[source])
+            continue
+        try:
+            base, ours = link_code(config, source, obj)
+        except SystemExit as e:
+            results[source] = f'{source}\tLINKERROR\t-\t{e}'
+            print(results[source])
+            continue
+        ratio, at, first = locate(version, us_data, us_lo, ours, base, prev_end)
+        if at is None:
+            results[source] = f'{source}\tNOTFOUND\t-\t{len(ours)}'
+        else:
+            # does the US code end where ours does?
+            tag = 'MATCH' if first is None else f'{ratio:.3f}'
+            where = f'{at:#x}+{len(ours):#x}' + ('' if first is None else f' first@{2 * first:#x}')
+            results[source] = f'{source}\t{tag}\t{where}'
+            prev_end = at + len(ours)
+        print(results[source], flush=True)
+    with open(report, 'w') as f:
+        for s in sources:
+            if s in results:
+                f.write(results[s] + '\n')
+    tally = Counter(r.split('\t')[1] if r.split('\t')[1] in ('MATCH', 'ERROR', 'LINKERROR', 'NOTFOUND') else 'differs'
+                    for r in (results[s] for s in sources if s in results))
+    print(dict(tally))
+
+
+def diff(image, source):
+    config = Config(image)
+    cmds = load_commands(image)
+    obj, log = compile_us(source, cmds[source])
+    if obj is None:
+        raise SystemExit(log)
+    base, ours = link_code(config, source, obj)
+    us_data = image_file(image).read_bytes()
+    us_lo = 0x8C010000
+    ratio, at, first = locate(Version(image), us_data, us_lo, ours, base, None)
+    us = us_data[at - us_lo:at - us_lo + len(ours) + 64]
+    names = {a: n for a, n in config.symbols()}
+    for tag, data, b in (('ours', ours, base), ('us', us, at)):
+        path = OUT / 'diff' / f'{tag}.bin'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    print(f'ours {base:#x} us {at:#x} ratio {ratio:.3f} first {None if first is None else hex(2 * first)}')
+    labels = {a - base: n for a, n in names.items() if base <= a < base + len(ours)}
+    for line in sorted(labels.items()):
+        print(f'  {line[0]:#06x} {line[1]}')
+
+
+if __name__ == '__main__':
+    what, image, *rest = sys.argv[1:]
+    {'commands': lambda: commands(image),
+     'check': lambda: check(image, set(rest)),
+     'diff': lambda: diff(image, rest[0])}[what]()

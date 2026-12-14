@@ -55,6 +55,10 @@ struct flash_vars {
 static void animal_spark_step(struct task *task);
 static void animal_flash_step(struct task *task);
 static NJS_ARGB animal_spark_color(int color, Float alpha, Float level);
+#ifdef SA_US
+static void animal_spark_draw(struct task *task);
+static void animal_flash_draw(struct task *task);
+#endif
 
 /* these are const, so SHC puts them in section C, with the constants.
  * Ninja's prototypes take no const, so the calls cast it away */
@@ -176,6 +180,9 @@ void animal_sparks_create(NJS_POINT3 *pos, int color, int grounded)
                     work->scl.y = -work->scl.y;
                 }
             }
+#ifdef SA_US
+            task->draw = animal_spark_draw;
+#endif
         }
     }
 }
@@ -197,12 +204,77 @@ void animal_flash_create(NJS_POINT3 *pos, int color)
         work->submode = color;
         FLASH(work)->fade = 0.0F;
         FLASH(work)->timer = 0;
+#ifdef SA_US
+        task->draw = animal_flash_draw;
+#endif
     }
 }
 
 /* after its delay, the spark falls, slows and fades. the channels its
  * spark_color doesn't fill show at a level that falls from 1 to 0 over the
  * first two thirds of the fade */
+#ifdef SA_US
+/* the US release moves the spark here and draws it in its draw, which the
+ * task runs again while the game pauses */
+static void animal_spark_step(struct task *task)
+{
+    struct task_work *work;
+    NJS_VECTOR drag;
+
+    work = task->work;
+    if (SPARK(work)->delay-- > 0) {
+        return;
+    }
+    if ((SPARK(work)->fade += SPARK_FADE_STEP) >= 1.0F) {
+        task_kill(task);
+        return;
+    }
+    work->scl.y -= 0.02F;
+    VECTOR_SCALE(&drag, &work->scl, 0.2F);
+    VECTOR_SUB(&work->scl, &drag);
+    VECTOR_ADD(&work->pos, &work->scl);
+    animal_spark_draw(task);
+}
+
+static void animal_spark_draw(struct task *task)
+{
+    struct task_work *work;
+    NJS_ARGB color;
+    Float level;
+    NJS_SPRITE *sprite;
+
+    work = task->work;
+    if (frames_missed) {
+        return;
+    }
+    level = 1.0F - (SPARK(work)->fade * 1.5F);
+    if (level < 0.0F) {
+        level = 0.0F;
+    }
+    color = animal_spark_color(work->mode, 1.0F - SPARK(work)->fade, level);
+    switch (SPARK(work)->sprite) {
+    case SPARK_SLOW:
+        sprite = (NJS_SPRITE *)&animal_slow_sprite;
+        break;
+    case SPARK_FAST:
+    default:
+        sprite = (NJS_SPRITE *)&animal_fast_sprite;
+        break;
+    }
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    njDrawSprite3D(sprite, 0,
+                   NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
+    njPopMatrix(1);
+    color.a = color.r = color.g = color.b = 1.0F;
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+}
+#else
 static void animal_spark_step(struct task *task)
 {
     struct task_work *work;
@@ -251,7 +323,66 @@ static void animal_spark_step(struct task *task)
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
 }
+#endif
 
+#ifdef SA_US
+static void animal_flash_step(struct task *task)
+{
+    struct task_work *work;
+
+    work = task->work;
+    FLASH(work)->timer++;
+    switch (work->mode) {
+    case FLASH_FIRST:
+        FLASH(work)->fade += 0.02F;
+        if (FLASH(work)->fade > 0.5F) {
+            work->mode = FLASH_PLAY;
+        }
+        break;
+    case FLASH_PLAY:
+        FLASH(work)->frame++;
+        if (FLASH(work)->frame > FLASH_LAST) {
+            FLASH(work)->frame = FLASH_LAST;
+        }
+        FLASH(work)->fade += 0.015F;
+        if (FLASH(work)->fade >= 1.0F) {
+            task_kill(task);
+            return;
+        }
+        break;
+    }
+    animal_flash_draw(task);
+}
+
+static void animal_flash_draw(struct task *task)
+{
+    struct task_work *work;
+    NJS_ARGB color;
+    Float level;
+
+    work = task->work;
+    if (frames_missed) {
+        return;
+    }
+    level = 1.0F - (FLASH(work)->fade * 1.8F);
+    if (level < -0.8F) {
+        level = -0.8F;
+    }
+    color = animal_spark_color(work->submode, 1.0F - FLASH(work)->fade, level);
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    njDrawSprite3D((NJS_SPRITE *)&animal_flash_sprite, FLASH(work)->frame,
+                   NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
+    njPopMatrix(1);
+    color.a = color.r = color.g = color.b = 1.0F;
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+}
+#else
 static void animal_flash_step(struct task *task)
 {
     struct task_work *work;
@@ -297,6 +428,7 @@ static void animal_flash_step(struct task *task)
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
 }
+#endif
 
 /* the ARGB of color, a spark_color, at alpha, with level in the channels
  * the color doesn't fill. any other color gives SPARK_MINT's, which takes no
