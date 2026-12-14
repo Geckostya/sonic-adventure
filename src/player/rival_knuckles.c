@@ -67,9 +67,15 @@ enum punch_phase {
 
 /* the rival Knuckles' voices. as it recovers from a hit with one hit left,
  * it says the VOICE_LAST for the character it fights */
+#ifdef SA_US
+#define VOICE_LAST_SONIC 0xa6
+#define VOICE_LAST_TAILS 0xa8
+#define VOICE_HIT 0xa4 /* as it takes a hit */
+#else
 #define VOICE_LAST_SONIC 0xa8
 #define VOICE_LAST_TAILS 0xaa
 #define VOICE_HIT 0xa6 /* as it takes a hit */
+#endif
 
 /* the y1 RIVAL_CLIMB writes to player 1's pad: its stick pushed up */
 #define STICK_UP (-127)

@@ -81,7 +81,12 @@ void syFree(void *ptr);
 
 /* peripheral IDs: a standard controller, by its buttons and axes, and a
  * keyboard */
+#ifdef SA_US
+/* Shinobi 1.41 asks a controller only for A, B, Start and the first stick */
+#define PDD_DEV_CONTROLLER 0x000c000e
+#else
 #define PDD_DEV_CONTROLLER 0x000f06fe
+#endif
 #define PDD_DEV_KEYBOARD 0x01020000
 
 /* analog axis bits, in a peripheral's support */

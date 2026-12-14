@@ -518,7 +518,15 @@ static void animal_garden_step(struct task *task)
  * draw the animal themselves */
 static void animal_draw_none(struct task *task)
 {
-#ifdef NONMATCHING
+#ifdef SA_US
+    /* the US release draws the animal here too */
+    struct task_work *work;
+    struct animal *animal;
+
+    work = task->work;
+    animal = VARS(work)->animal;
+    animal_draw(animal, work);
+#elif defined(NONMATCHING)
     /* a split frame is a frame of play shown as two pictures. the second
      * picture calls a task's draw but not its step, so this side draws the
      * animal there */

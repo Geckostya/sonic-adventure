@@ -270,8 +270,13 @@ enum tails_action_index {
 /* his clear's sound, and his voice when he loses a race: VOICE_HIGHWAY_LOST
  * on Speed Highway, and VOICE_LOST in his other races */
 #define SE_CLEAR 1362
+#ifdef SA_US
+#define VOICE_HIGHWAY_LOST 225
+#define VOICE_LOST 214
+#else
 #define VOICE_HIGHWAY_LOST 229
 #define VOICE_LOST 218
+#endif
 
 /* the steps he can climb, the jump button held, before his flight is
  * spent */

@@ -196,8 +196,13 @@ enum title_choice {
  * VOICE_LEAVING plays as the title writes its mail to the card and leaves
  * for LOADER.BIN. VOICE_NO_SETTINGS plays when the console holds no
  * internet settings to send the mail with */
+#ifdef SA_US
+#define VOICE_LEAVING 0x268
+#define VOICE_NO_SETTINGS 0x26a
+#else
 #define VOICE_LEAVING 0x497
 #define VOICE_NO_SETTINGS 0x499
+#endif
 
 #define DEBUG_STAGES 76 /* the rows of title_debug_stages */
 #define DEBUG_ROWS 13 /* the stage rows the menu shows at once */

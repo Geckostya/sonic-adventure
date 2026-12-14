@@ -48,6 +48,10 @@
  * through pad.h's Uint32, or a cast of it, R3 takes the 0 after the store,
  * and 3 of race_sonic_drive's 706 words differ */
 extern Sint32 pad_jump_buttons_signed;
+#ifdef SA_US
+/* the image's pools hold the address once, so every use takes the Sint32 */
+#define pad_jump_buttons pad_jump_buttons_signed
+#endif
 
 enum course {
     COURSE_WINDY, /* Windy Valley's third act, against Sonic */
@@ -1274,6 +1278,16 @@ static const Sint32 race_sticks[4] = {
 /* each saying's two voices, at 2 * say and 2 * say + 1.
  * race_sonic_voices are for the races against Sonic, and
  * race_eggman_voices for Speed Highway's */
+#ifdef SA_US
+static const int race_sonic_voices[16] = {
+    206, 206, 207, 207, 208, 209, 210, 211,
+    212, 213, 214, 214, 215, 215, 205, 205,
+};
+static const int race_eggman_voices[16] = {
+    217, 217, 218, 218, 219, 220, 221, 222,
+    223, 224, 225, 225, 226, 226, 216, 216,
+};
+#else
 static const int race_sonic_voices[16] = {
     210, 210, 211, 211, 212, 213, 214, 215,
     216, 217, 218, 218, 219, 219, 209, 209,
@@ -1282,6 +1296,7 @@ static const int race_eggman_voices[16] = {
     221, 221, 222, 222, 223, 224, 225, 226,
     227, 228, 229, 229, 230, 230, 220, 220,
 };
+#endif
 
 static NJS_TEXNAME race_textures[12] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},

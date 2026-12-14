@@ -491,7 +491,12 @@ static void panel_spark_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    /* the last frame shows for one step */
+    if (++work->tick >= SPARK_FRAMES * 2 - 1) {
+#else
     if (++work->tick >= SPARK_FRAMES * 2) {
+#endif
         task_kill(task);
     } else {
         panel_spark_draw(task);

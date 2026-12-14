@@ -86,9 +86,15 @@ enum rings_mode { RINGS_WAIT, RINGS_STEP };
 
 /* the rival Sonic's voices. as it recovers from a hit with one hit left,
  * it says the VOICE_LAST for the character it fights */
+#ifdef SA_US
+#define VOICE_LAST_KNUCKLES 0xa7
+#define VOICE_LAST_E102 0xaa
+#define VOICE_HIT 0xa5 /* as it takes a hit */
+#else
 #define VOICE_LAST_KNUCKLES 0xa9
 #define VOICE_LAST_E102 0xac
 #define VOICE_HIT 0xa7 /* as it takes a hit */
+#endif
 
 #define SE_PUSH_APART 598
 

@@ -53,7 +53,11 @@
 
 /* Big's voice line once the frog's catch has shown, at Twinkle Park and
  * Ice Cap */
+#ifdef SA_US
+#define VOICE_FROG 0x536
+#else
 #define VOICE_FROG 0x727
+#endif
 
 /* Big's act of Ice Cap, where he fishes in pens */
 #define ICECAP_POND STAGE_ACT(STAGE_ICECAP, 3)
