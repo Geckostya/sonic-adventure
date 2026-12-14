@@ -1,0 +1,4 @@
+# from power on: the logos, the opening movie, Start, the title screen
+1000 tap start 6
+1300 shot title
+1700 quit

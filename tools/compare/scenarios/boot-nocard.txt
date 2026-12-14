@@ -1,0 +1,8 @@
+# from power on with no memory card: the Dreamcast warns of it before the
+# logos and waits for a button
+# card none
+300 tap a 6
+400 shot after-warning
+1000 tap start 6
+1300 shot after-movie
+1700 quit

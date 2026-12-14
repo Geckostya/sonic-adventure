@@ -1,0 +1,5 @@
+# the opening skipped, the title screen left alone, and the demos it plays
+1000 tap start 6
+1500 shot title
+2400 shot demo-1
+9500 quit
