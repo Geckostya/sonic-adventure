@@ -55,7 +55,11 @@ full 640 by 480 picture at that count.
 
 Every picture is kept at 320 by 240. The two runs pair by a time warp over
 small copies of the pictures, so a load, a slow frame or a cut that comes
-later on one side shifts the pairing and isn't a difference. A pair's score
+later on one side shifts the pairing and isn't a difference. A side slips
+only where it holds a picture or cuts: a picture in the middle of a move
+costs eight times as much to leave alone, so a stage's play pairs picture
+for picture, and a demo that parts from its recording shows as a difference
+at the same time on both sides, not as a pairing of two other moments. A pair's score
 is the share of its 8 by 8 blocks whose mean colour differs by more than 28
 of 255, the least of the emulator's pictures up to 3 either side, so an
 animation a picture out of step doesn't count. Pairs past 12% make a stretch,

@@ -238,7 +238,7 @@ static void state(void)
             act_current);
         return;
     }
-    say("pos %.2f %.2f %.2f ang %04x %04x %04x mode %d flags %04x camera %04x",
+    say("pos %.4f %.4f %.4f ang %04x %04x %04x mode %d flags %04x camera %04x",
         work->pos.x, work->pos.y, work->pos.z, work->ang.x & 0xffff,
         work->ang.y & 0xffff, work->ang.z & 0xffff, work->mode,
         (uint16_t)work->flags, camera_work ? camera_work->ang.y & 0xffff : 0);
