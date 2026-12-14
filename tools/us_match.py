@@ -187,23 +187,55 @@ def compare(ours, base, us, us_base):
     return same / max(1, len(a)), first
 
 
+GRAM = 8
+INDEX = {}
+
+
+def coarse(data, base):
+    """data as halfwords, every address and branch displacement masked."""
+    h = masked(data, base, 0, 0)
+    return [x & 0xF000 if x >> 12 in (0xA, 0xB) else x for x in h]
+
+
+def index(us_data, us_lo):
+    if not INDEX:
+        h = coarse(us_data, us_lo)
+        INDEX['h'] = h
+        for i in range(len(h) - GRAM):
+            INDEX.setdefault(tuple(h[i:i + GRAM]), []).append(i)
+    return INDEX
+
+
+def window_candidates(us_data, us_lo, ours, base):
+    found = index(us_data, us_lo)
+    h = coarse(ours, base)
+    votes = Counter()
+    for k in range(0, max(1, len(h) - GRAM), 16):
+        hits = found.get(tuple(h[k:k + GRAM]), ())
+        if 0 < len(hits) <= 4:
+            for i in hits:
+                votes[us_lo + 2 * (i - k)] += 1
+    return [a for a, _ in votes.most_common(6)]
+
+
 def locate(version, us_data, us_lo, ours, base, prev_end):
-    """The US address that best matches ours, from the map's deltas and the
-    end of the previous source."""
-    cands = set()
-    for d in version.deltas(base, base + len(ours)):
+    """The US address that best matches ours, from the map's deltas, the
+    end of the previous source and windows of ours found in the US image."""
+    cands = set(window_candidates(us_data, us_lo, ours, base))
+    for d in version.deltas(base - 0x400, base + len(ours)):
         cands.add(base + d)
     if prev_end:
         for k in range(0, 64, 4):
             cands.add(prev_end + k)
-    best = (-1, None, None)
+    best = (-1, None, None, None)
     for c in sorted(cands):
         if c % 4 != base % 4 or c < us_lo or c + len(ours) > us_lo + len(us_data):
             continue
         r, first = compare(ours, base, us_data[c - us_lo:c - us_lo + len(ours)], c)
-        if r > best[0]:
-            best = (r, c, first)
-    return best
+        score = (min(32, len(ours) // 2 if first is None else first), r)
+        if best[0] == -1 or score > best[3]:
+            best = (r, c, first, score)
+    return best[:3]
 
 
 def check(image, only):
@@ -213,7 +245,7 @@ def check(image, only):
     us_lo = 0x8C010000
     version = Version(image)
     results = {}
-    report = OUT / f'{image}.txt'
+    report = Path(os.environ.get('US_REPORT', OUT / f'{image}.txt'))
     if report.exists():
         for line in open(report):
             t = line.split('\t')
@@ -241,6 +273,12 @@ def check(image, only):
         else:
             # does the US code end where ours does?
             tag = 'MATCH' if first is None else f'{ratio:.3f}'
+            if first is not None:
+                import difflib
+                a = coarse(ours, base)
+                b = coarse(us_data[at - us_lo:at - us_lo + len(ours) * 5 // 4], at)
+                sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+                tag += f' sim={sm.ratio() * (len(a) + len(b)) / (2 * len(a)):.3f}'
             where = f'{at:#x}+{len(ours):#x}' + ('' if first is None else f' first@{2 * first:#x}')
             results[source] = f'{source}\t{tag}\t{where}'
             prev_end = at + len(ours)

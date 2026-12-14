@@ -198,6 +198,11 @@ static void ripple_draw(struct task *task)
      * Float, it takes FR14, the frame is 4 bytes and 81 of 85 words differ */
     NJS_ARGB color;
 
+#ifdef SA_US
+    if (frames_missed) {
+        return;
+    }
+#endif
     texture_set_regular();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

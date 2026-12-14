@@ -62,8 +62,13 @@ static void debug_info_menu_step(struct task *task)
     case DEBUG_MENU_IDLE:
     case DEBUG_MENU_NOTHING:
     case DEBUG_MENU_DONE:
+#ifdef SA_US
+    case DEBUG_MENU_START:
+    case DEBUG_MENU_MOVE:
+#else
     case DEBUG_MENU_MOVE:
     case DEBUG_MENU_START:
+#endif
         break;
     case DEBUG_MENU_CLOSE:
         task_kill(task);
