@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from versions import Map, align, checked, greedy, kept_words, laid_out, made, masked, rewrite, text_rows, translations, words
+from versions import (Map, align, checked, greedy, kept_words, laid_out, made, masked, model_arrays, reshaped, rewrite,
+                      text_rows, translations, words)
 
 
 def image(*words):
@@ -109,6 +110,81 @@ class Made(unittest.TestCase):
                          (16, [(BASE, BASE + 4, 8)], [(BASE + 8, BASE + 12, 4)], {0x0C900020: 0x0C900010},
                           {BASE + 12: 5}))
 
+
+
+
+def model(base, strips, points, pad=0):
+    """A model's bytes at base, with their length: its strips, with pad
+    bytes of room past them, one meshset, its points, then the NJS_MODEL."""
+    meshes = b''.join(struct.pack(f'<H{len(strip)}H', len(strip), *strip) for strip in strips)
+    meshes += bytes(-len(meshes) % 4 + pad)
+    meshset = base + len(meshes)
+    at = meshset + 24
+    body = meshes + struct.pack('<HHIIIII', 0xC000, len(strips), base, 0, 0, 0, 0)
+    body += b''.join(struct.pack('<3f', *point) for point in points)
+    body += struct.pack('<IIiIIHH3ff', at, 0, len(points), meshset, 0, 1, 0, 0.0, 0.0, 0.0, 1.0)
+    return body, at + 12 * len(points)
+
+
+class Reshaped(unittest.TestCase):
+    POINTS = [(float(n), float(n + 1), float(n + 2)) for n in range(0, 12, 3)]
+
+    def images(self, ours, theirs, pad=0):
+        """The reference's image with a model of ours strips, the version's
+        with theirs, and the model's address in each."""
+        head = image(*PLAIN[:8])
+        reference, at = model(BASE + len(head), ours, self.POINTS, pad)
+        version, to = model(BASE + len(head) + 16, theirs, self.POINTS)
+        tail = image(*PLAIN[8:16])
+        return head + reference + tail, head + bytes(16) + version + tail, at, to
+
+    def test_reads_a_models_arrays_by_its_counts(self):
+        reference, _, at, _ = self.images([[0, 1, 2], [1, 2, 3, 0]], [[0, 1, 2]])
+        arrays = model_arrays(reference, BASE, at)
+        self.assertEqual(arrays['points'], (at - 48, 48))
+        self.assertEqual(arrays['meshes', 0], (BASE + 32, 18))
+        self.assertEqual(arrays['meshsets'], (BASE + 32 + 20, 24))
+        self.assertIsNone(model_arrays(reference, BASE, BASE))
+
+    def test_places_a_shorter_models_strips_whole_at_the_rooms_start(self):
+        ours, theirs = [[0, 1, 2], [1, 2, 3, 0], [2, 3, 0]], [[0, 1, 3], [3, 1, 2]]
+        reference, version, at, to = self.images(ours, theirs)
+        image_map = made('test', reference, version, BASE, [])
+        maps = [image_map]
+        checked(image_map, reference, version, maps, [])
+        cleared, left = reshaped([at], image_map, reference, version)
+        self.assertEqual(left, [])
+        out = laid_out(image_map, version, maps)
+        found = model_arrays(bytes(out), BASE, at)
+        want = model_arrays(version, BASE, to)
+        self.assertEqual(found['meshes', 0], (BASE + 32, want['meshes', 0][1]))
+        start, length = want['meshes', 0]
+        self.assertEqual(out[32:32 + length], version[start - BASE:start - BASE + length])
+        # the meshset's count is the version's, and its pointer the reference's
+        self.assertEqual(struct.unpack_from('<HHI', out, found['meshsets'][0] - BASE), (0xC000, 2, BASE + 32))
+        self.assertEqual(cleared, [(BASE + 32 + length, BASE + 32 + 26)])
+        # no word the reference held in the room comes back as an at row
+        kept_words(image_map, reference, [], (), cleared)
+        self.assertFalse([place for place in image_map.ats if BASE + 32 <= place < BASE + 58])
+
+    def test_leaves_a_model_that_outgrew_its_room_apart(self):
+        ours, theirs = [[0, 1, 2]], [[0, 1, 2], [1, 2, 3, 0], [2, 3, 0]]
+        reference, version, at, to = self.images(ours, theirs)
+        image_map = made('test', reference, version, BASE, [])
+        checked(image_map, reference, version, [image_map], [])
+        rows = (list(image_map.runs), list(image_map.fills))
+        cleared, left = reshaped([at], image_map, reference, version)
+        self.assertEqual((cleared, left), ([], [(at, to)]))
+        self.assertEqual((image_map.runs, image_map.fills), rows)
+
+    def test_leaves_a_model_the_alignment_placed_whole(self):
+        strips = [[0, 1, 2], [1, 2, 3, 0]]
+        reference, version, at, _ = self.images(strips, strips)
+        image_map = made('test', reference, version, BASE, [])
+        checked(image_map, reference, version, [image_map], [])
+        rows = (list(image_map.runs), list(image_map.fills), dict(image_map.points))
+        self.assertEqual(reshaped([at], image_map, reference, version), ([], []))
+        self.assertEqual((image_map.runs, image_map.fills, image_map.points), rows)
 
 if __name__ == '__main__':
     unittest.main()

@@ -3,21 +3,26 @@
  * down to native_hook_voice_request do nothing. one that answers gives 0, but
  * the opening's gives 1 */
 #include <stdint.h>
+#include <string.h>
 
 #include "native.h"
 
-const char native_hook_usage[] = "";
+const char native_hook_usage[] = "[--script FILE] ";
 
+/* --script FILE, the run's script (debug.c) */
 int native_hook_option(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (argc > 2 && !strcmp(argv[1], "--script")) {
+        native_debug_open(argv[2]);
+        return 2;
+    }
     return 0;
 }
 
+/* a script gives the run's pads */
 int native_hook_run_start(void)
 {
-    return 0;
+    return native_debug_scripted();
 }
 
 void native_hook_run_end(void)
@@ -66,6 +71,7 @@ void native_hook_stage_start(void)
 
 void native_hook_stage_step(void)
 {
+    native_debug_stage_step();
 }
 
 void native_hook_frame_end(void)

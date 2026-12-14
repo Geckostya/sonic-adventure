@@ -7,6 +7,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "names.h"
 #include "native.h"
 
 static char **started;
@@ -28,6 +29,34 @@ void native_programs_keep(void)
     }
 }
 
+/* point the program's words that native_models names at the release's own
+ * models, in the image the game has just decoded to its address. a word no
+ * name of the program holds says so once, and keeps the reference's model */
+static void place_models(const struct native_program *p)
+{
+    for (const struct native_model *m = native_models; m->file; m++) {
+        uint32_t held;
+
+        if (strcasecmp(m->file, p->file)) {
+            continue;
+        }
+        native_read_symbols();
+        held = names_symbol_within(m->name, (uint32_t)(uintptr_t)p->data,
+                                   (uint32_t)(uintptr_t)p->data_end);
+        if (!held) {
+            static const struct native_model *told;
+
+            if (told != m) {
+                fprintf(stderr, "sa1: %s holds no %s for its model at %#x\n",
+                        m->file, m->name, m->address);
+                told = m;
+            }
+            continue;
+        }
+        *(uint32_t *)native_widen(held + m->offset) = m->address;
+    }
+}
+
 void native_program_read(const char *file)
 {
     for (int i = 0; started && i < native_program_count; i++) {
@@ -39,6 +68,7 @@ void native_program_read(const char *file)
                 memcpy(p->data, started[i], (size_t)(p->data_end - p->data));
             }
             memset(p->bss, 0, (size_t)(p->bss_end - p->bss));
+            place_models(p);
             return;
         }
     }

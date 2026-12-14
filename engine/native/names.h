@@ -24,6 +24,9 @@ void names_symbols_ready(void);
 /* an object's address by its name, or 0: the first such object added. a
  * function that shares the name holds none of the game's data */
 uint32_t names_symbol(const char *name);
+/* the address of the object of that name that lies from low up to high, or
+ * 0: two programs that load at one address can each hold a name */
+uint32_t names_symbol_within(const char *name, uint32_t low, uint32_t high);
 /* the sa_name_id of the name whose bytes hold function. it returns 0 where
  * function is 0 or no name holds it */
 uint32_t names_name_id(uint32_t function);

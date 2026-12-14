@@ -217,6 +217,24 @@ A run loads directly from the disc and uses local files for player settings and 
 
 `play` looks up certain game statics by name in its own symbol table, so `make pc` leaves it unstripped; a stripped binary or one missing a required symbol refuses to start and reports what's missing.
 
+### Scripts
+
+`play --script FILE` plays a run with no one at the pad: [`debug.c`](engine/native/debug.c) reads FILE's lines, each a time in vsyncs and a command, and plays each as its time comes, before the game scans its pads. A script holds buttons and the stick, steers player 0 toward a point of the world by the camera's angle, moves the player to a point, and writes to stderr the player's state, the floor under it, the tasks near it and the collision world's objects. `shot NAME` keeps the next picture as `NAME.png` under `--shots DIR`. A time counts from the run's start, from the line before (`+N`), from the first step of the run's first stage (after a line `stage`), or from the vsync the player reaches the point it steers for (`@`). With `--headless` and `--pace 0` a run of a minute's play takes seconds, so a script checks a fix at a place in a stage without a player:
+
+```
+stage
+60 steer -640 960        # up the ramp of Emerald Coast's first pier
+@ steer -640 1200        # and along the pier
+@ state
++0 floor
++0 shot pier
++6 quit
+```
+
+```sh
+play --script pier.txt --headless build/dc --pace 0 --shots shots orig/us 9000 1 0
+```
+
 ### Windows
 
 On Windows, `make pc` builds `play.exe` natively in [MSYS2](https://www.msys2.org/)'s CLANG64 shell, with no WSL. Install MSYS2 in `C:\msys64`, open *MSYS2 CLANG64*, and install the build's tools and the PC game's:
@@ -252,9 +270,14 @@ A release's directory holds:
 - `SHA256SUMS`, which sums the release's files as the root `SHA256SUMS` sums the reference's. The build checks each before it reads it, and the game refuses another disc.
 - `files.txt`, the files the game opens by the reference's names that the release names by language: `SS_MES_A.BIN` is `SS_MES_A_E.BIN` and four more on the US disc. [`gdfs.c`](engine/native/gdfs.c) opens the release's file in the language `SA1_LANGUAGE` names, `E`, `F`, `G`, `S` or `J`, English where it names none, then the reference's name, then the release's English file.
 - `voices.txt`, the release's number for each voice of `EVENT_ADX.AFS` that the reference's code names by the reference's number. The US disc orders the archive otherwise, drops some lines and repeats others, so the code's numbers would play other lines. [`tools/versions.py voices`](tools/versions.py) pairs the two archives' Japanese files byte for byte, and, where a line repeats or changed, pairs each image's calls of the voice functions in order, the release's code against the reference's; an event's own pairs hold in that event alone. [`gdfs.c`](engine/native/gdfs.c) turns each number the game asks for into the release's, and a number no row gives plays nothing. The US disc's English voices are `EVENT_ADX_US.AFS`, which `files.txt` gives for every language but Japanese.
-- `unplaced.txt`, the reference's data that no row of a map places: where the release changed the shape of what lies there, as a model with fewer meshsets.
+- `unplaced.txt`, the reference's data that no row of a map places: where the release changed the shape of what lies there, as a table with fewer rows.
+- `models.txt`, the words that point at a model the release reshaped past the reference's room for it, each by the name that holds it, with the model's address in the release's own image.
 
 The code is the reference's, reading the release's data, and the build reads no file of the reference's disc: `orig/VERSION/` alone builds the release. Where the release reshaped data, the reference's declarations can't read the release's bytes, so a map keeps, as rows of their own, the reference's pointers and small counts among `unplaced.txt`'s ranges, and the build writes zeros for the rest: a model keeps the reference's shape with the release's data where the map places it.
+
+A model the release reshaped keeps its own shape. The game reads a model's strips one after another by its meshset's count, and its points by the model's, so the release's arrays can't lie in pieces among the reference's: `tools/versions.py` gives each array of such a model one row of the map, whole, at the start of the reference's array, where it fits the room the reference has for it. Emerald Coast's first pier is such a model: the US disc's collision has fewer strips, and laid out in pieces it held no floor. A model with an array that outgrew its room, as a piece of Station Square's road did, stays apart: the game decodes the release's own image to its address as it loads the program, and [`loads.c`](engine/native/loads.c) points each word `models.txt` names at the model there.
+
+The backend reads a texture's texels from the disc's file by the file's name, so [`gdfs.c`](engine/native/gdfs.c) gives it the name of the file the game read: `SCORE_RESULT_E.PRS` for the reference's `SCORE_RESULT.PRS` on the US disc, and no file of the reference's name, which there holds the Japanese textures or is absent.
 
 A text the release translated is often longer than the reference's room for it, and the US disc keeps most of its texts in tables of five languages, Japanese, English, French, Spanish and German, that the reference's code doesn't read. A map's `text` rows give each of the reference's texts the release's string: the English line of a table where the release's Japanese line is the reference's text, or its neighbours' are, and otherwise the string the release's pointer at the same place reaches. `tools/versions.py` writes those strings beside the image as `IMAGE.bin.texts`, and [`tools/data.py`](tools/data.py) takes a source's texts from there. A text the release dropped, as a few of the reference's stage hints, is empty.
 

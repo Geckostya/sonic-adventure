@@ -22,7 +22,16 @@ that gives another word than the reference holds there, it records the word
 the version's address stands for. A range between rows is copied from each
 end while the two agree on each word's kind, an address, a small integer or
 anything else; past that it is unplaced. Copies of one model, whose words no
-window tells apart, are placed in order (greedy()). The rows:
+window tells apart, are placed in order (greedy()). A model the version
+reshaped, with other strips or points than the reference's, is read by its
+own counts, which the alignment knows nothing of: each array of such a model
+takes a fill row of its own, whole and in one piece at the reference's array,
+wherever it fits the reference's room (reshaped()). A model with an array
+that outgrew its room stays apart, in the version's own image, which the game
+decodes to its address as it loads the program: versions/VERSION/models.txt
+gives each word of the reference's data that points at such a model, by the
+name that holds it, and the version's address for the model, which the PC
+game writes there as the program loads (engine/native/loads.c). The rows:
 
     size SIZE             the reference image's length
     map REF VER LENGTH    the version's LENGTH bytes at VER stand at REF
@@ -410,7 +419,7 @@ def ended(image, base, fields):
     return image
 
 
-def kept_words(image_map, reference, code, fields=()):
+def kept_words(image_map, reference, code, fields=(), cleared=()):
     """Add an at row for each word of the reference's data that no row
     places and that holds an address or a small integer, and give their
     count. The version reshaped what lies there, so the reference's
@@ -420,6 +429,9 @@ def kept_words(image_map, reference, code, fields=()):
     texts = bytearray(len(reference))
     for start, end, _ in fields:
         texts[start - image_map.base:end - image_map.base] = b'\1' * (end - start)
+    # what a reshaped model left of the reference's room holds nothing
+    for start, end in cleared:
+        texts[start - image_map.base:end - image_map.base] = b'\1' * (end - start)
     for start, end in unplaced_data(image_map, len(reference), code):
         for address in range((start + 3) & ~3, end & ~3, 4):
             word = struct.unpack_from('<I', reference, address - image_map.base)[0]
@@ -428,6 +440,164 @@ def kept_words(image_map, reference, code, fields=()):
                 image_map.ats[address] = word
                 kept += 1
     return kept
+
+
+MODEL_ROW = re.compile(r'^(0x[0-9a-fA-F]+)\s+model\s*$')
+# Ninja's NJS_MODEL and NJS_MESHSET, and the most a model of the game's holds
+MODEL = struct.Struct('<IIiIIHH')
+MODEL_SIZE, MESHSET_SIZE, MATERIAL_SIZE, POINT_SIZE = 40, 24, 20, 12
+MESHSET = struct.Struct('<HHIIIII')
+MOST_POINTS, MOST_SETS = 20000, 200
+
+
+def model_rows(name):
+    """The addresses config/NAME/data.txt gives a model."""
+    path = Path('config') / name / 'data.txt'
+    lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else ()
+    return [int(match.group(1), 16) for match in map(MODEL_ROW.match, lines) if match]
+
+
+def model_arrays(image, base, address):
+    """The arrays of the NJS_MODEL at address, as {key: (start, length)}, the
+    model itself among them, or None where the bytes there are no model whose
+    arrays lie in the image. A strip's length is its count's low 15 bits."""
+    def held(start, length):
+        return base <= start and start + length <= base + len(image)
+
+    if not held(address, MODEL_SIZE):
+        return None
+    points, normals, count, meshsets, materials, sets, mats = MODEL.unpack_from(image, address - base)
+    if not 0 <= count <= MOST_POINTS or sets > MOST_SETS or mats > MOST_SETS:
+        return None
+    found = {'model': (address, MODEL_SIZE)}
+    for key, start, length in (('points', points, count * POINT_SIZE), ('normals', normals, count * POINT_SIZE),
+                               ('materials', materials, mats * MATERIAL_SIZE),
+                               ('meshsets', meshsets, sets * MESHSET_SIZE)):
+        if start and length:
+            if not held(start, length):
+                return None
+            found[key] = (start, length)
+    for index in range(sets if meshsets else 0):
+        kind_material, count, meshes, attributes, normals, colors, uvs = MESHSET.unpack_from(
+            image, meshsets - base + MESHSET_SIZE * index)
+        corners = 0
+        if meshes:
+            shape = kind_material >> 14
+            if shape < 2:
+                corners = count * (3 + shape)
+                length = 2 * corners
+            else:
+                at = meshes - base
+                for _ in range(count):
+                    if at < 0 or at + 2 > len(image):
+                        return None
+                    strip = struct.unpack_from('<H', image, at)[0] & 0x7FFF
+                    corners += strip
+                    at += 2 + 2 * strip
+                length = at - (meshes - base)
+            found['meshes', index] = (meshes, length)
+        for key, start, length in (('attributes', attributes, 4 * count), ('face normals', normals, 12 * count),
+                                   ('colors', colors, 4 * corners), ('uvs', uvs, 4 * corners)):
+            if start and length:
+                found[key, index] = (start, length)
+    if any(not held(start, length) for start, length in found.values()):
+        return None
+    return found
+
+
+def reshaped(addresses, image_map, reference, version):
+    """Give each model the version reshaped, of those at the reference's
+    addresses, fill rows of its own. A model's strips are read one after another by its meshset's count,
+    and its points by the model's, so an array the alignment placed in
+    pieces, with the reference's room between them, reads as another model
+    or as none. Each array of such a model that fits the reference's room
+    takes one fill row at the room's start, a point row for its address, and
+    no other row or at row in the room. It returns the rooms' ends that
+    hold nothing now, as (start, end), and the models it left apart, with an
+    array past the reference's room or one the reference's model lacks: each
+    as (the reference's address, the version's)."""
+    base = image_map.base
+    cleared, left = [], []
+    pieces = sorted(image_map.runs + image_map.fills)
+    starts = [piece[0] for piece in pieces]
+    back = {ref: ver for ver, ref in image_map.points.items()}
+
+    def version_address(address):
+        at = bisect.bisect_right(starts, address) - 1
+        if at >= 0 and address < pieces[at][0] + pieces[at][2]:
+            return pieces[at][1] + address - pieces[at][0]
+        physical = back.get(address & 0x1FFFFFFF)
+        return None if physical is None else physical | (address & 0xE0000000)
+
+    def whole(start, ver_start, length):
+        return all(version_address(start + at) == ver_start + at for at in (*range(0, length, 4), length - 1))
+
+    moved = []
+    for address in addresses:
+        ours = model_arrays(reference, base, address)
+        ver_address = version_address(address)
+        theirs = model_arrays(version, base, ver_address) if ours and ver_address is not None else None
+        if not theirs:
+            continue
+        if all(key in ours and ours[key][1] == length and whole(ours[key][0], start, length)
+               for key, (start, length) in theirs.items()):
+            continue
+        if any(length > ours.get(key, (0, 0))[1] for key, (_, length) in theirs.items()):
+            left.append((address, ver_address))
+            continue
+        moved += [(*ours[key], start, length) for key, (start, length) in sorted(theirs.items(), key=str)]
+    for ref, room, ver, length in moved:
+        for rows in (image_map.runs, image_map.fills):
+            kept = []
+            for row_ref, row_ver, row_length in rows:
+                if row_ref + row_length <= ref or row_ref >= ref + room:
+                    kept.append((row_ref, row_ver, row_length))
+                    continue
+                if row_ref < ref:
+                    kept.append((row_ref, row_ver, ref - row_ref))
+                if row_ref + row_length > ref + room:
+                    past = ref + room - row_ref
+                    kept.append((row_ref + past, row_ver + past, row_length - past))
+            rows[:] = kept
+        image_map.fills.append((ref, ver, length))
+        image_map.points[ver & 0x1FFFFFFF] = ref & 0x1FFFFFFF
+        for place in [place for place in image_map.ats if ref <= place < ref + room]:
+            del image_map.ats[place]
+        if length < room:
+            cleared.append((ref + length, ref + room))
+    image_map.fills.sort()
+    image_map.index()
+    return cleared, left
+
+
+def pointers(name, reference, base, code, left):
+    """Each word of the reference's data outside code that holds the address
+    of a model of left, as (the name that holds the word, the word's offset
+    in it, the version's address for the model)."""
+    from tables import named
+    wanted = dict(left)
+    if not wanted:
+        return []
+    # a definition takes its row of symbols.txt for its name, and the
+    # content's own name, dat_ and its address, where it has none
+    symbols = dict(named(Path('config') / name / 'symbols.txt'))
+    rows = sorted(int(line.split()[0], 16)
+                  for line in (Path('config') / name / 'data.txt').read_text(encoding='utf-8').splitlines()
+                  if line.startswith('0x'))
+    found = []
+    for index, word in enumerate(words(reference)):
+        address = base + 4 * index
+        if word not in wanted or any(start <= address < end for start, end in code):
+            continue
+        at = bisect.bisect_right(rows, address) - 1
+        if at < 0:
+            fail(f'{name}: no definition holds the word at 0x{address:08x}, which points at a model the version '
+                 'reshaped')
+        symbol = symbols.get(rows[at], f'dat_{rows[at]:08x}')
+        found.append((symbol, address - rows[at], wanted[word]))
+        print(f'{name}: the model at 0x{word:08x} is the version\'s at 0x{wanted[word]:08x}, apart: '
+              f'{symbol} + {address - rows[at]} points at it', flush=True)
+    return found
 
 
 def image_bases():
@@ -566,7 +736,7 @@ def make_maps(version, names):
     first = None
     if names[0] != '1st_read':
         first = Map.read(map_path(version, '1st_read'), bases['1st_read'])
-    absent, report = [], []
+    absent, report, apart = [], [], {}
     with tempfile.TemporaryDirectory() as scratch:
         for name in names:
             ref_path, ver_path = Path('orig') / files()[name], version_file(version, name)
@@ -579,9 +749,11 @@ def make_maps(version, names):
             image_map = made(name, reference, image, bases[name], game + sdk)
             maps = [image_map] + ([first] if name != '1st_read' else [])
             differing = checked(image_map, reference, image, maps, game + sdk)
+            cleared, left = reshaped(model_rows(name), image_map, reference, image)
+            apart[name] = pointers(name, reference, bases[name], game + sdk, left)
             image_map.texts = {ref: ver for ref, ver in text_rows(image_map, reference, image, maps).items()
                                if not any(start & 0x1FFFFFFF <= ref < end & 0x1FFFFFFF for start, end in game + sdk)}
-            kept = kept_words(image_map, reference, game + sdk, string_fields(name))
+            kept = kept_words(image_map, reference, game + sdk, string_fields(name), cleared)
             if name == '1st_read':
                 first = image_map
             image_map.write(map_path(version, name), f'{files()[name]} of version {version}, in the reference\'s layout')
@@ -593,10 +765,28 @@ def make_maps(version, names):
                   f'{len(image_map.points)} points, {len(image_map.ats)} ats ({kept} kept), '
                   f'{len(image_map.texts)} texts, {differing} rewritten words',
                   flush=True)
-    (VERSIONS / version / 'unplaced.txt').write_text(
+    # the rows of the images this run didn't map stay, each image's in its turn
+    path = VERSIONS / version / 'unplaced.txt'
+    kept = [row for row in (path.read_text(encoding='utf-8').splitlines() if path.exists() else ())
+            if row and not row.startswith('#') and row.split()[0] not in names]
+    order = {name: index for index, name in enumerate(images())}
+    report = sorted(kept + report, key=lambda row: (order.get(row.split()[0], len(order)), int(row.split()[1], 16)))
+    path.write_text(
         '# the reference\'s data that no map or fill row places: its addresses and small\n'
         '# integers take at rows, the rest reads as zeros (ENGINE.md#versions)\n'
         '# image address length\n' + ''.join(f'{row}\n' for row in report), newline='\n')
+    # the rows of the images this run didn't map stay
+    path = VERSIONS / version / 'models.txt'
+    held = {files()[name].rsplit('/', 1)[-1]: name for name in images()}
+    rows = [row for row in (path.read_text(encoding='utf-8').splitlines() if path.exists() else ())
+            if row and not row.startswith('#') and held.get(row.split()[0]) not in apart]
+    rows += [f'{files()[name].rsplit("/", 1)[-1]} {symbol} {offset} 0x{address:08x}'
+             for name, found in apart.items() for symbol, offset, address in found]
+    path.write_text(
+        '# each word of the reference\'s data that points at a model the version reshaped\n'
+        '# past the reference\'s room: the program\'s file, the name that holds the word, the\n'
+        '# word\'s offset in it, and the model\'s address in the version\'s own image\n'
+        '# (tools/versions.py, ENGINE.md#versions)\n' + ''.join(f'{row}\n' for row in sorted(rows)), newline='\n')
     if absent:
         print(f'absent from {version}: {" ".join(absent)}')
     sums = []

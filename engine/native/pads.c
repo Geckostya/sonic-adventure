@@ -1,7 +1,17 @@
-/* the first pad's record, which play's live pad or a script of keys fills at
- * each scan. the link's --wrap sends the game's calls of pad_scan to
+/* the first pad's record, which play's live pad, a script of keys or the
+ * run's script fills. the link's --wrap sends the game's calls of pad_scan to
  * __wrap_pad_scan. its hooks (native.h) may stand in for the keys, and run
- * either side of the game's scan */
+ * either side of the game's scan.
+ *
+ * the console's peripheral server fills the record at each vertical blank,
+ * whatever the game does, and the game's scan only reads it. a frame of two
+ * steps counts on that: it scans at each step, and keeps for the frame the
+ * presses the record holds after each wait between its steps
+ * (src/stage/stage.c's stage_run_action). so the record takes a sample at
+ * each vsync, as native_vsync counts them, and a scan samples only where no
+ * vsync has come since the last. a press or release a sample finds stays in
+ * the record until a scan has read it, so a scan after two vsyncs holds
+ * both's */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,16 +71,51 @@ static void next_keys(void)
 
 void (*native_pad_read)(void *pad);
 
+/* the presses and releases no scan has read yet, and whether a sample has
+ * come since the last scan */
+static uint32_t unread_press, unread_release;
+static int sampled;
+
+/* one sample of the pad: the live pad's, else the keys', then the run's
+ * script's where it holds the pad. its presses and releases join the
+ * unread */
+static void sample(void)
+{
+    uint32_t before = pad_record->on;
+
+    if (native_pad_read) {
+        native_pad_read(pad_record);
+    } else if (!native_hook_pads()) {
+        next_keys();
+    }
+    native_debug_scan(pad_record);
+    unread_press |= pad_record->on & ~before;
+    unread_release |= before & ~pad_record->on;
+    pad_record->press = unread_press;
+    pad_record->release = unread_release;
+    sampled = 1;
+}
+
+void native_pads_vsync(void)
+{
+    if (pad_record) {
+        sample();
+    }
+}
+
 void __wrap_pad_scan(void)
 {
-    if (native_pad_read && pad_record) {
-        native_pad_read(pad_record);
-        sa1_chord(pad_record);
-    } else if (pad_record && !native_hook_pads()) {
-        next_keys();
-        sa1_chord(pad_record);
+    if (pad_record) {
+        if (!sampled) {
+            sample();
+        }
+        sampled = 0;
+        if (native_pad_read || !native_hook_pads()) {
+            sa1_chord(pad_record);
+        }
     }
     native_hook_pad_scan(pad_record);
     __real_pad_scan();
+    unread_press = unread_release = 0;
     native_hook_pad_scanned();
 }

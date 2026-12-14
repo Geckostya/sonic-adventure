@@ -188,12 +188,19 @@ FILE *native_disc_file(const char *name)
     return find_nocase(name, path, sizeof path) ? fopen(path, "rb") : NULL;
 }
 
+/* the id is of the file the disc gives for name, which a release may name
+ * by language (find_nocase): the backend reads a texture's texels from the
+ * file of that id, and so reads the file the game read */
 uint32_t native_disc_file_id(const char *name)
 {
-    char path[512];
+    char path[512], found[1024];
+    const char *entry = name;
 
+    if (find_nocase(name, found, sizeof found) && strrchr(found, '/')) {
+        entry = strrchr(found, '/') + 1;
+    }
     snprintf(path, sizeof path, "%s%s%s", directory, directory[0] ? "/" : "",
-             name);
+             entry);
     for (char *at = path; *at; at++) {
         *at = (char)toupper((unsigned char)*at);
     }

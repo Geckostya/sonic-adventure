@@ -1,0 +1,6 @@
+# each word of the reference's data that points at a model the version reshaped
+# past the reference's room: the program's file, the name that holds the word, the
+# word's offset in it, and the model's address in the version's own image
+# (tools/versions.py, ENGINE.md#versions)
+ADV00.PRS dat_0ca334a0 4 0x0ca32b00
+ADV02.PRS dat_0c9dc044 4 0x0c9db5d8

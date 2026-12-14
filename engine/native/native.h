@@ -91,7 +91,9 @@ extern int (*native_rumble)(uint32_t strength, uint32_t ms, uint32_t fade_ms);
  * its case doesn't count, as for gdFsOpen */
 FILE *native_disc_file(const char *name);
 /* the sa_name_id of name's path on the disc from that directory, in upper
- * case. the disc need not hold the file */
+ * case, as the disc names the file the game opens by name: the release's
+ * file in the player's language, where it names one so. the disc need not
+ * hold the file */
 uint32_t native_disc_file_id(const char *name);
 /* each file of the build's disc that SHA256SUMS sums, by its path below the
  * root, and its sum. native.mk writes the table */
@@ -122,6 +124,17 @@ extern const struct native_voice native_voices[];
 #define NATIVE_VOICE_OWN (-2)
 int native_voice(int voice);
 void native_voice_event(int event);
+/* each word of a program's data that points at a model the build's release
+ * reshaped past the reference's room, from versions/VERSION/models.txt: the
+ * word lies offset bytes into the object name of the program file's data,
+ * and takes address, the model's in the release's own image, which the game
+ * decodes to that address as it loads the program. a null file ends the
+ * table, which the reference's build holds no other row of (loads.c) */
+struct native_model {
+    const char *file, *name;
+    uint32_t offset, address;
+};
+extern const struct native_model native_models[];
 /* each function of the game's C and the classes of its parameters, i or f
  * in order, x where jsr.c can't place them, sorted by name. native.mk
  * writes the table on Windows (engine/tools/signatures.py) */
@@ -213,8 +226,22 @@ struct native_pad {
 /* the shim gives pads.c the first pad's record. native_keys_open opens a
  * script of keys to play, and sets native_scripted */
 void native_pad_record(void *pad);
+/* a vsync's sample of the pad into that record, as the console's peripheral
+ * server takes one at each vertical blank. native_vsync calls it */
+void native_pads_vsync(void);
 void native_keys_open(const char *path);
 extern int native_scripted;
+/* the run's script, debug.c's, which --script FILE opens: its lines hold the
+ * pad, move the player and write the game's state at their vsyncs.
+ * native_debug_scan plays the lines due and gives pad the script's pad, at
+ * each sample of the pad (pads.c). native_debug_stage_step marks a
+ * stage's step, which a script's times may count from. native_debug_shots
+ * gives it what keeps the next picture by a name, play.c's */
+int native_debug_open(const char *path);
+int native_debug_scripted(void);
+void native_debug_scan(void *pad);
+void native_debug_stage_step(void);
+void native_debug_shots(void (*take)(const char *name));
 /* read the program's own symbols, once. it returns 0 once they are read.
  * else it returns -1 for a file it can't read, and 1 for one with no symbol
  * table. native_symbol gives an object's address by its name, or null.

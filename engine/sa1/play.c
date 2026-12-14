@@ -12,6 +12,8 @@
  *                    1, the default, waits it out
  *   --pictures DIR   each picture as DIR/pic-NNNN-tTICK.png, and under a
  *                    rate each between as -bN after it
+ *   --shots DIR      the pictures the run's script names, each as
+ *                    DIR/NAME.png (engine/native/debug.c)
  *   --video FILE     the picture each vsync shows, as 640 by 480 RGBA rows,
  *                    under a rate each in its turn
  *   --audio FILE     headless, the sound each vsync plays, as a WAV of
@@ -110,6 +112,9 @@ static const char *build_root = NATIVE_BUILD_IMAGES;
 static int paced = 1;
 static int wide, fast;
 static const char *pictures_dir;
+/* --shots' directory, and the name the script gave the next picture */
+static const char *shots_dir;
+static char shot_name[128];
 static FILE *video, *times, *audio;
 /* the frames of sound the audio file holds, and the time their render took */
 static uint64_t audio_frames, audio_ns;
@@ -236,6 +241,12 @@ void native_play_alert(const char *words)
     }
 }
 
+/* the script's name for the next picture the run ends */
+static void take_shot(const char *name)
+{
+    snprintf(shot_name, sizeof shot_name, "%s", name);
+}
+
 int native_play_option(const char *name, const char *value)
 {
     uint32_t n;
@@ -254,6 +265,10 @@ int native_play_option(const char *name, const char *value)
     } else if (!strcmp(name, "--pictures")) {
         pictures_dir = value;
         options.flags |= SA_PC_READBACK;
+    } else if (!strcmp(name, "--shots")) {
+        shots_dir = value;
+        options.flags |= SA_PC_READBACK;
+        native_debug_shots(take_shot);
     } else if (!strcmp(name, "--video")) {
         if (!(video = fopen(value, "wb"))) {
             fprintf(stderr, "sa1: can't write %s\n", value);
@@ -498,6 +513,13 @@ static void keep_picture(uint32_t picture, uint32_t tick)
                          picture, tick);
             }
             pc_png_write(path, SA_PC_WIDTH, SA_PC_HEIGHT, rgba);
+        }
+        if (shots_dir && shot_name[0] && k + 1 == count) {
+            char path[4096];
+
+            snprintf(path, sizeof path, "%s/%s.png", shots_dir, shot_name);
+            pc_png_write(path, SA_PC_WIDTH, SA_PC_HEIGHT, rgba);
+            shot_name[0] = 0;
         }
     }
 }

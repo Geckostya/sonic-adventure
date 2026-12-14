@@ -482,10 +482,13 @@ endif
 # with no such line fails, as a table of no rows would pass any disc. Then
 # the release's name, and each row of its files.txt, the files the game
 # opens by another name on its disc: none for the reference. Then each row of
-# its voices.txt, the voices it numbers otherwise: none for the reference
+# its voices.txt, the voices it numbers otherwise: none for the reference.
+# Then each row of its models.txt, the words that point at a model it
+# reshaped past the reference's room: none for the reference
 NATIVE_FILES := $(wildcard versions/$(VERSION)/files.txt)
 NATIVE_VOICES := $(wildcard versions/$(VERSION)/voices.txt)
-$(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_VOICES) $(NATIVE_MK)
+NATIVE_MODELS := $(wildcard versions/$(VERSION)/models.txt)
+$(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_VOICES) $(NATIVE_MODELS) $(NATIVE_MK)
 	@$(call status,sums,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)awk 'BEGIN { print "#include \"native.h\"\nconst struct native_disc_sum native_disc_sums[] = {" } \
@@ -499,6 +502,9 @@ $(NATIVE)/disc.c: $(SUMS) $(NATIVE_FILES) $(NATIVE_VOICES) $(NATIVE_MK)
 		$$1 == "voice" && NF == 3 { printf "    {-1, %d, %d},\n", $$2, $$3 } \
 		$$1 == "event" && NF == 4 { printf "    {0x%s, %d, %d},\n", $$2, $$3, $$4 } \
 		END { print "    {-1, -1, -1}};" }' $(or $(NATIVE_VOICES),/dev/null) >> $@.tmp
+	$(Q)awk 'BEGIN { print "const struct native_model native_models[] = {" } \
+		!/^#/ && NF == 4 { printf "    {\"%s\", \"%s\", %d, %s},\n", $$1, $$2, $$3, $$4 } \
+		END { print "    {0, 0, 0, 0}};" }' $(or $(NATIVE_MODELS),/dev/null) >> $@.tmp
 	$(Q)mv $@.tmp $@
 $(NATIVE)/disc.o: $(NATIVE)/disc.c engine/native/native.h $(NATIVE_NEEDS)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<

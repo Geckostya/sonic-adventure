@@ -72,6 +72,17 @@ uint32_t names_symbol(const char *name)
     return first ? first->address : 0;
 }
 
+uint32_t names_symbol_within(const char *name, uint32_t low, uint32_t high)
+{
+    for (uint32_t i = 0; i < symbol_count; i++) {
+        if (!symbols[i].code && symbols[i].address >= low &&
+            symbols[i].address < high && !strcmp(symbols[i].name, name)) {
+            return symbols[i].address;
+        }
+    }
+    return 0;
+}
+
 const struct symbol *names_symbol_at(uint32_t address)
 {
     uint32_t low = 0, high = symbol_count;
