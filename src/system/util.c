@@ -212,6 +212,11 @@ void bitmap_draw(struct bitmap *bitmap)
     if (bitmap->mode == BITMAP_EVENT && !messages_shown) {
         return;
     }
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     x = bitmap->x;
     y = bitmap->y;
     right = x + bitmap->texture_width;
