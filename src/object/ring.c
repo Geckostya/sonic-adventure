@@ -116,6 +116,8 @@ static void ring_draw(struct task *task);
 static void ring_draw_sparkle(struct task_work *work);
 #ifdef SA_US
 static void ring_draw_sparkle_paused(struct task *task);
+static void lost_ring_draw_flying(struct task *task);
+static void lost_ring_draw_lying(struct task *task);
 #endif
 static void lost_ring_step(struct task *task);
 static void ring_sprite_init(struct task_work *work, NJS_SPRITE *sprite);
@@ -446,6 +448,9 @@ static void lost_ring_step(struct task *task)
                 ring_add(1);
                 sound_play(SE_RING, 0, 0, 0);
             }
+#ifdef SA_US
+            task->draw = ring_draw_sparkle_paused;
+#endif
             break;
         }
         /* look for the ground every RING_PROBE_COUNT + 1 steps */
@@ -563,6 +568,9 @@ static void lost_ring_step(struct task *task)
             work->pos.y = y;
         }
         lost_ring_draw(task, extra->ground, lean_x, lean_z);
+#ifdef SA_US
+        task->draw = lost_ring_draw_flying;
+#endif
         break;
     case LOST_RING_LIE:
         if (work->collision->flags & COLLISION_HIT) {
@@ -577,6 +585,9 @@ static void lost_ring_step(struct task *task)
                 ring_add(1);
                 sound_play(SE_RING, 0, 0, 0);
             }
+#ifdef SA_US
+            task->draw = ring_draw_sparkle_paused;
+#endif
             break;
         }
         y = work->pos.y;
@@ -597,9 +608,13 @@ static void lost_ring_step(struct task *task)
         if (TASK_TIMER(work) >= LOST_RING_LIE_STEPS) {
             work->mode = LOST_RING_KILL;
         }
+#ifdef SA_US
+        task->draw = lost_ring_draw_lying;
+#endif
         break;
     case LOST_RING_SPARKLE:
         ring_draw_sparkle(work);
+#ifndef SA_US
         /* @bug logic: the test always holds: ring_draw_sparkle leaves the
          * mode LOST_RING_SPARKLE or sets RING_DONE, and both are 3 (CMP/EQ
          * #3,R0 at 0x8c08c706). so a scattered ring sparkles for one step
@@ -607,12 +622,36 @@ static void lost_ring_step(struct task *task)
         if (work->mode == LOST_RING_SPARKLE) {
             work->mode = LOST_RING_KILL;
         }
+#endif
         break;
     case LOST_RING_KILL:
         task_destroy(task);
         break;
     }
 }
+
+#ifdef SA_US
+/* a scattered ring's draws, which also run while the stage is paused: one
+ * flying, leaning as up turns with no matrix pushed, and one lying */
+static void lost_ring_draw_flying(struct task *task)
+{
+    struct lost_ring_extra *extra = task->extra;
+    NJS_VECTOR up;
+
+    up.x = 0.0F;
+    up.y = 3.44F;
+    up.z = 0.0F;
+    njCalcVector(NULL, &up, &up);
+    lost_ring_draw(task, extra->ground, up.x, up.z);
+}
+
+static void lost_ring_draw_lying(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    lost_ring_draw(task, LOST_RING(work)->speed, work->scl.x, work->scl.z);
+}
+#endif
 
 static void ring_sprite_init(struct task_work *work, NJS_SPRITE *sprite)
 {
