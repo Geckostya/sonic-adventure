@@ -900,10 +900,17 @@ static Bool eggman_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
