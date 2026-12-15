@@ -557,11 +557,6 @@ static void object_tree_destroy(struct task *task)
 
 static void object_tree_draw(struct task *task)
 {
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     texture_set_stage();
     draw_tree(object_tree);
 }
@@ -662,11 +657,6 @@ static void model_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (placement_try_leave(task)) {
         return;
     }
@@ -707,11 +697,6 @@ static void model_draw_scaled(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (placement_try_leave(task)) {
         return;
     }
@@ -901,11 +886,6 @@ static void world_model_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (!texture_set_stage()) {
         njSetTexture(WORLD_MODEL(work)->texlist);
     }
@@ -990,11 +970,6 @@ static void action_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (!texture_set_stage()) {
         njSetTexture(ACTION(work)->texlist);
     }

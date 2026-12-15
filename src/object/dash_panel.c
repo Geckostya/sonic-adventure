@@ -51,11 +51,6 @@ static void dash_panel_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         return;
     }
