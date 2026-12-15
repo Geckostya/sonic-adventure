@@ -1824,7 +1824,12 @@ static void camera_draw_tint(void)
     }
     eye.x = 0.0F;
     eye.y = 0.0F;
+#ifdef SA_US
+    /* the US release puts the eye point 1.5 in front of the camera, not 2 */
+    eye.z = -1.5F;
+#else
     eye.z = -2.0F;
+#endif
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);

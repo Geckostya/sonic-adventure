@@ -425,6 +425,14 @@ static void lost_ring_step(struct task *task)
     Float rest_x;
     Float rest_z;
 
+#ifdef SA_US
+    /* @hack spelling: lean_x, lean_z and y with their addresses taken, which
+     * keeps them in the frame as the US image does (FMOV.S FR3,@(R0,R15) at
+     * 0x8c087568); in registers, the function is 20 bytes longer */
+    (void)&lean_x;
+    (void)&lean_z;
+    (void)&y;
+#endif
     switch (work->mode) {
     case LOST_RING_INIT:
         extra->ground = work->pos.y - LOST_RING_DEPTH;
