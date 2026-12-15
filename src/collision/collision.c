@@ -790,6 +790,12 @@ void collision_register(struct task_work *work)
     if (collision == NULL) {
         return;
     }
+#ifdef SA_US
+    /* the US release registers no collision for a killed task */
+    if (collision->owner->step == task_destroy) {
+        return;
+    }
+#endif
     collision_reset(work, collision);
     switch (collision->kind) {
     case COLLISION_PLAYER:
@@ -3780,9 +3786,13 @@ Sint8 collision_get_hit_normal(struct task_work *work, NJS_VECTOR *normal)
                 (normal->z * normal->z) !=
             0.0F) {
             njUnitVector(normal);
+            /* the US release leaves the sphere's normal pointing away from
+             * the other shape, as the other kinds do */
+#ifndef SA_US
             normal->x *= -1.0F;
             normal->y *= -1.0F;
             normal->z *= -1.0F;
+#endif
         } else {
             normal->x = 0.0F;
             normal->y = 0.0F;
