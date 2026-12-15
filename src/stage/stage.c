@@ -1541,7 +1541,7 @@ Sint16 stage_step_action(void)
     case STAGE_PAUSE:
         stage_run_paused();
         if (per_info[0]->press & PDD_DGT_ST) {
-            pause_sound();
+            sound_play(SE_PAUSE, 0, 0, 0);
             /* @hack type: pause_choice read as a Uint16, which loads its
              * address into R2 and its value into R3 (0x8c050004, 0x8c050006);
              * as a Sint16, R2 and R3 trade and 6 of 1235 words differ */
@@ -1809,7 +1809,7 @@ Sint16 stage_step_action(void)
         } else {
             stage_mode = STAGE_TITLE_CARD;
         }
-        return group();
+        return stage_group();
     case STAGE_GAME_OVER:
         stage_unload();
         hud_reset();
