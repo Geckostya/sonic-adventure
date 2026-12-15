@@ -920,6 +920,9 @@ static void snake_take_hit(struct task *task)
             child = child->next;
         }
         work->mode = SNAKE_BREAK_UP;
+#ifdef SA_US
+        placement_stop(task);
+#endif
     }
 }
 
