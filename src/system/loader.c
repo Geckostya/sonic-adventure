@@ -37,6 +37,10 @@ static int loader_read(char *name, void *dest);
 static void loader_read_set(char *name, void *dest);
 static void loader_read_camera(char *name, void *dest);
 
+#ifdef SA_US
+extern int us_language_8c754bfc; /* nonzero for English */
+#endif
+
 static GDFS loader_file;
 static GDFS read_queue_file;
 static struct read_request read_queue[READ_QUEUE_SIZE];
@@ -282,7 +286,11 @@ void loader_read_stage_files(void)
         loader_read_set("0001", SET_AREA_1);
         camera = "0000";
         dest = CAMERA_AREA_0;
+#ifdef SA_US
+        goto chaos0_camera;
+#else
         goto e101_r_camera;
+#endif
     case STAGE_BEACH:
         loader_read_prs("stg01.PRS", MODULE_AREA);
         loader_read_set("0100", SET_AREA_0);
@@ -405,7 +413,15 @@ void loader_read_stage_files(void)
         loader_read_prs("b_chaos0.PRS", MODULE_AREA);
         loader_read_set("1500", SET_AREA_0);
         dest = CAMERA_AREA_0;
+#ifdef SA_US
+        /* the US release reads Chaos 0's camera from cam0000 */
+        camera = "0000";
+#else
         camera = "b000";
+#endif
+#ifdef SA_US
+    chaos0_camera:
+#endif
         loader_read_camera(camera, dest);
         return;
     case STAGE_CHAOS2:
@@ -413,7 +429,11 @@ void loader_read_stage_files(void)
         loader_read_set("1600", SET_AREA_0);
         camera = "0000";
         dest = CAMERA_AREA_0;
+#ifdef SA_US
+        goto chaos0_camera;
+#else
         goto e101_r_camera;
+#endif
     case STAGE_CHAOS4:
         loader_read_prs("b_chaos4.PRS", MODULE_AREA);
         loader_read_set("1700", SET_AREA_0);
@@ -612,21 +632,51 @@ void loader_read_stage_files(void)
         break;
     case STAGE_ALIFE_SS:
         loader_read_prs("al_main.PRS", MODULE_AREA);
+#ifdef SA_US
+        /* the US release reads the Japanese LCD samples when the language
+         * is Japanese */
+        if (us_language_8c754bfc == 0) {
+            loader_read_prs("samp_lcd_j.PRS", SET_AREA_1);
+        } else {
+            loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+        }
+#else
         loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+#endif
         loader_read_prs("al_garden00.PRS", EXTRA_AREA);
         loader_read_set("Garden00", SET_AREA_0);
         loader_read_camera("Garden00", CAMERA_AREA_0);
         break;
     case STAGE_ALIFE_EG:
         loader_read_prs("al_main.PRS", MODULE_AREA);
+#ifdef SA_US
+        /* the US release reads the Japanese LCD samples when the language
+         * is Japanese */
+        if (us_language_8c754bfc == 0) {
+            loader_read_prs("samp_lcd_j.PRS", SET_AREA_1);
+        } else {
+            loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+        }
+#else
         loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+#endif
         loader_read_prs("al_garden01.PRS", EXTRA_AREA);
         loader_read_set("Garden01", SET_AREA_0);
         loader_read_camera("Garden01", CAMERA_AREA_0);
         break;
     case STAGE_ALIFE_MR:
         loader_read_prs("al_main.PRS", MODULE_AREA);
+#ifdef SA_US
+        /* the US release reads the Japanese LCD samples when the language
+         * is Japanese */
+        if (us_language_8c754bfc == 0) {
+            loader_read_prs("samp_lcd_j.PRS", SET_AREA_1);
+        } else {
+            loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+        }
+#else
         loader_read_prs("samp_lcd.PRS", SET_AREA_1);
+#endif
         loader_read_prs("al_garden02.PRS", EXTRA_AREA);
         loader_read_set("Garden02", SET_AREA_0);
         dest = CAMERA_AREA_0;
