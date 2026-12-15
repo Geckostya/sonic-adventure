@@ -1,5 +1,8 @@
 /* the hud's rings, lives, time and score. score_step runs the screen that
  * ends a stage: an act's tally, the boss trial's times, or a minigame's */
+#ifdef SA_US
+#include <mathf.h>
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
@@ -63,6 +66,24 @@
 
 /* the characters' voices as a score screen ends: for a record, for a
  * mission cleared, and for one failed */
+#ifdef SA_US
+/* the US release renumbers the voices */
+#define VOICE_SONIC_RECORD 1387
+#define VOICE_SONIC_CLEARED 1389
+#define VOICE_SONIC_FAILED 1386
+#define VOICE_TAILS_RECORD 1350
+#define VOICE_TAILS_CLEARED 1352
+#define VOICE_TAILS_FAILED 1349
+#define VOICE_KNUCKLES_RECORD 1337
+#define VOICE_KNUCKLES_CLEARED 1339
+#define VOICE_KNUCKLES_FAILED 1336
+#define VOICE_AMY_RECORD 1282
+#define VOICE_AMY_CLEARED 1281
+#define VOICE_AMY_FAILED 1279
+#define VOICE_BIG_RECORD 1294
+#define VOICE_BIG_CLEARED 1296
+#define VOICE_BIG_FAILED 1293
+#else
 #define VOICE_SONIC_RECORD 0x57e
 #define VOICE_SONIC_CLEARED 0x580
 #define VOICE_SONIC_FAILED 0x57d
@@ -78,6 +99,7 @@
 #define VOICE_BIG_RECORD 0x513
 #define VOICE_BIG_CLEARED 0x515
 #define VOICE_BIG_FAILED 0x512
+#endif
 
 /* the points a boss adds to an act's points bonus */
 #define BOSS_BONUS 1000.0F
@@ -352,7 +374,16 @@ static NJS_SPRITE hud_sprite = {
 static NJS_SPRITE digit_sprite = {
 #include "hud/hud/digit_sprite.inc"
 };
+#ifdef SA_US
+/* US 0x8c754bfc, new in the US release: the text language; nonzero picks
+ * the English (_E) score textures and mission sprite */
+extern int us_language_8c754bfc;
+/* the US release adds a fourth sprite, the result for the other text
+ * language */
+static NJS_SPRITE mission_sprites[4] = {
+#else
 static NJS_SPRITE mission_sprites[3] = {
+#endif
 #include "hud/hud/mission_sprites.inc"
 };
 
@@ -1567,11 +1598,19 @@ static void score_mission(struct task *task)
             record = FALSE;
         }
         switch (stage) {
+#ifdef SA_US
+        case STAGE_PRACTICE:
+        case STAGE_SHOOTING1:
+        case STAGE_SHOOTING2:
+        case STAGE_CART:
+        case STAGE_SUNABOARD:
+#else
         case STAGE_PRACTICE:
         case STAGE_CART:
         case STAGE_SHOOTING1:
         case STAGE_SHOOTING2:
         case STAGE_SUNABOARD:
+#endif
             cleared = mission_check(character, stage, mission);
             break;
         default:
@@ -1600,11 +1639,19 @@ static void score_mission(struct task *task)
                 case CHARACTER_AMY:
                     sound_play(VOICE_AMY_RECORD, 0, 0, 0);
                     break;
+#ifdef SA_US
+                case CHARACTER_BIG:
+                    sound_play(VOICE_BIG_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_E102:
+                    break;
+#else
                 case CHARACTER_E102:
                     break;
                 case CHARACTER_BIG:
                     sound_play(VOICE_BIG_RECORD, 0, 0, 0);
                     break;
+#endif
                 }
                 /* @hack spelling: cleared compared with TRUE, CMP/EQ #1
                  * (0x8c090562). the mission checks return only TRUE or
@@ -1623,11 +1670,19 @@ static void score_mission(struct task *task)
                 case CHARACTER_AMY:
                     sound_play(VOICE_AMY_CLEARED, 0, 0, 0);
                     break;
+#ifdef SA_US
+                case CHARACTER_BIG:
+                    sound_play(VOICE_BIG_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_E102:
+                    break;
+#else
                 case CHARACTER_E102:
                     break;
                 case CHARACTER_BIG:
                     sound_play(VOICE_BIG_CLEARED, 0, 0, 0);
                     break;
+#endif
                 }
             } else {
                 switch (character) {
@@ -1666,11 +1721,19 @@ static void score_mission(struct task *task)
     case STEP_SHOW:
         cleared = work->cleared;
         switch (stage_get_stage_act() >> 8) {
+#ifdef SA_US
+        case STAGE_CART:
+        case STAGE_SHOOTING1:
+        case STAGE_SHOOTING2:
+        case STAGE_SUNABOARD:
+        case STAGE_PRACTICE:
+#else
         case STAGE_PRACTICE:
         case STAGE_CART:
         case STAGE_SHOOTING1:
         case STAGE_SHOOTING2:
         case STAGE_SUNABOARD:
+#endif
             work->timer = 150;
             break;
         default:
@@ -1685,8 +1748,19 @@ static void score_mission(struct task *task)
                            NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
             njDrawSprite2D(&mission_sprites[1], mission + 1, -1.15F,
                            NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+#ifdef SA_US
+            /* the US release draws the result in the text language */
+            if (us_language_8c754bfc == 0) {
+                njDrawSprite2D(&mission_sprites[2], cleared + 4, -1.15F,
+                               NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            } else {
+                njDrawSprite2D(&mission_sprites[3], cleared + 4, -1.15F,
+                               NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            }
+#else
             njDrawSprite2D(&mission_sprites[2], cleared + 4, -1.15F,
                            NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+#endif
             color.a = 0.0F;
             color.r = color.g = color.b = 0.0F;
             njSetConstantMaterial(&color);
@@ -2004,7 +2078,12 @@ static void trial_draw_total(struct task *task)
     time.minutes = work->total / 3600;
     rest = work->total % 3600;
     time.seconds = rest / 60;
+#ifdef SA_US
+    /* the US release keeps the total's hundredths in unk_10 */
+    time.hundredths = work->unk_10 % 100;
+#else
     time.hundredths = rest % 60 * (100.0F / 60.0F);
+#endif
     time.x = 288.0F;
     time.y = 384.0F;
     score_draw_time(time);
@@ -2041,12 +2120,24 @@ static void score_trial_step(struct task *task)
         /* NOLINTEND(bugprone-signed-char-misuse) */
         trial_count++;
         work->wait = 180;
+#ifdef SA_US
+        work->unk_10 = 0;
+#endif
         work->mode = TRIAL_WAIT;
         work->character = get_character();
         vmu_request(VMU_REQUEST_CLEAR);
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        /* the US release loads the English labels for another language */
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_BOSS", &score_boss_texlist);
+        } else {
+            texture_load_pvm("SCORE_BOSS_E", &score_boss_texlist);
+        }
+#else
         texture_load_pvm("SCORE_BOSS", &score_boss_texlist);
+#endif
         stream_reset();
         break;
     case TRIAL_WAIT:
@@ -2087,12 +2178,26 @@ static void score_trial_step(struct task *task)
         work->mode = TRIAL_BOSSES;
         work->wait = 60;
         times[SAVE_BEST] = 0;
+#ifdef SA_US
+        /* the US release totals the hundredths as the screen shows them,
+         * and rounds the total's frames up from their sum */
+        for (i = 0; i < TRIAL_TIMES; i++) {
+            times[SAVE_BEST] +=
+                TIME(trial_times[i].minutes, trial_times[i].seconds) +
+                trial_times[i].frames;
+            work->unk_10 += (int)(trial_times[i].frames * (100.0F / 60.0F));
+        }
+        rest = times[SAVE_BEST] / 60;
+        times[SAVE_BEST] = rest * 60 + (int)ceilf(work->unk_10 % 100 * 0.6F);
+        work->total = times[SAVE_BEST];
+#else
         for (i = 0; i < TRIAL_TIMES; i++) {
             times[SAVE_BEST] +=
                 TIME(trial_times[i].minutes, trial_times[i].seconds) +
                 trial_times[i].frames;
         }
         work->unk_10 = work->total = times[SAVE_BEST];
+#endif
         /* the save's trial times skip Eggman and Tikal, who have no trial */
         index = work->character; /* NOLINT(bugprone-signed-char-misuse) */
         save = &saves[save_slot];
@@ -2198,8 +2303,13 @@ static void score_trial_step(struct task *task)
                 work->mode = TRIAL_SONIC5;
                 work->wait = 30;
                 break;
+#ifdef SA_US
+            case CHARACTER_BIG:
+            case CHARACTER_KNUCKLES:
+#else
             case CHARACTER_KNUCKLES:
             case CHARACTER_BIG:
+#endif
                 work->mode = TRIAL_TOTAL;
                 work->wait = 60;
                 break;
@@ -2380,7 +2490,15 @@ static void score_mole_step(struct task *task)
         work->mode = MOLE_WAIT;
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_MOLE", &score_mole_texlist);
+        } else {
+            texture_load_pvm("SCORE_MOLE_E", &score_mole_texlist);
+        }
+#else
         texture_load_pvm("SCORE_MOLE", &score_mole_texlist);
+#endif
         stream_reset();
         vmu_request(VMU_REQUEST_CLEAR);
         break;
@@ -2661,12 +2779,21 @@ static void score_act_step(struct task *task)
             break;
         case CHARACTER_SONIC:
             switch (stage) {
+#ifdef SA_US
+            case STAGE_BEACH:
+            case STAGE_WINDY:
+            case STAGE_CASINO:
+            case STAGE_ICECAP:
+            case STAGE_RUIN:
+            case STAGE_FINAL:
+#else
             case STAGE_BEACH:
             case STAGE_WINDY:
             case STAGE_RUIN:
             case STAGE_ICECAP:
             case STAGE_CASINO:
             case STAGE_FINAL:
+#endif
                 if (emblem_check_mission(&saves[save_slot], CHARACTER_SONIC,
                                          stage, MISSION_C) == 0) {
                     time_add_seconds(10);
@@ -2678,9 +2805,15 @@ static void score_act_step(struct task *task)
             break;
         case CHARACTER_TAILS:
             switch (stage) {
+#ifdef SA_US
+            case STAGE_WINDY:
+            case STAGE_CASINO:
+            case STAGE_ICECAP:
+#else
             case STAGE_WINDY:
             case STAGE_ICECAP:
             case STAGE_CASINO:
+#endif
                 if (emblem_check_mission(&saves[save_slot], CHARACTER_TAILS,
                                          stage, MISSION_C) == 0) {
                     time_add_seconds(10);
@@ -2702,8 +2835,18 @@ static void score_act_step(struct task *task)
         work->mode = ACT_WAIT;
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_ACT", &score_act_texlist);
+            texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+        } else {
+            texture_load_pvm("SCORE_ACT_E", &score_act_texlist);
+            texture_load_pvm("SCORE_RESULT_E", &score_result_texlist);
+        }
+#else
         texture_load_pvm("SCORE_ACT", &score_act_texlist);
         texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+#endif
         stream_reset();
         vmu_request(VMU_REQUEST_CLEAR);
         break;
@@ -3043,8 +3186,18 @@ static void score_board_step(struct task *task)
         work->mode = BOARD_BACK;
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_BOARD", &score_board_texlist);
+            texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+        } else {
+            texture_load_pvm("SCORE_BOARD_E", &score_board_texlist);
+            texture_load_pvm("SCORE_RESULT_E", &score_result_texlist);
+        }
+#else
         texture_load_pvm("SCORE_BOARD", &score_board_texlist);
         texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+#endif
         stream_reset();
         vmu_request(VMU_REQUEST_CLEAR);
         break;
@@ -3280,7 +3433,15 @@ static void score_shoot_step(struct task *task)
         vmu_request(VMU_REQUEST_CLEAR);
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_SHOOT", &score_shoot_texlist);
+        } else {
+            texture_load_pvm("SCORE_SHOOT_E", &score_shoot_texlist);
+        }
+#else
         texture_load_pvm("SCORE_SHOOT", &score_shoot_texlist);
+#endif
         stream_reset();
         work->wait = 60;
         work->bonus1 = score;
@@ -3471,7 +3632,15 @@ static void score_cart_step(struct task *task)
     case CART_INIT:
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#ifdef SA_US
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("SCORE_CART", &score_cart_texlist);
+        } else {
+            texture_load_pvm("SCORE_CART_E", &score_cart_texlist);
+        }
+#else
         texture_load_pvm("SCORE_CART", &score_cart_texlist);
+#endif
         stream_reset();
         work->wait = 120;
         work->mode = CART_WAIT;

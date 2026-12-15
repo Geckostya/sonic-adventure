@@ -2445,12 +2445,19 @@ static void stage_load(void)
         texture_release_regular();
         texture_release_characters();
         texture_release_all();
+#ifdef SA_US
+        /* the US release starts no fade here */
+        load_textures(character_current);
+#else
         fade_from_black();
         load_textures(character_current);
+#endif
         /* @hack redundant: a break where the switch ends, which loads
          * texture_load_stage's address into R2 (0x8c0516e6); without it, R3,
          * and 2 of 142 words differ */
+#ifndef SA_US
         break;
+#endif
     }
     texture_load_stage();
     texture_load_act(STAGE_ACT(stage_current, act_current));
@@ -2468,7 +2475,10 @@ static void stage_load(void)
     heap_init();
     task_init();
     task_create(TASK_WORK, TASK_LEVEL_FIRST, placement_manager_step);
+#ifndef SA_US
+    /* the US release restarts no history here */
     history_restart();
+#endif
 }
 
 static void stage_start(void)
