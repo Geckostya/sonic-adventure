@@ -23,3 +23,4 @@ src/object/common.c parts=2
 src/object/toge_bubble.c parts=2
 src/object/piece.c parts=2 at1=0x8c05b260 at2=0x8c05bb20
 src/system/history.c absent=1
+src/player/e102_bonus.c parts=2 at2=0x8c0d54a0

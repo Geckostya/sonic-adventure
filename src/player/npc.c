@@ -122,6 +122,10 @@ static void npc_place_behind(struct task_work *work, NJS_POINT3 *pos,
                              Float distance);
 static Bool npc_permit(void);
 static Bool npc_story_allows(void);
+#ifdef SA_US
+/* new in the US release, at 0x8c07cfa0: player_tasks[player] */
+struct task *us_player_task_8c07cfa0(Uint8 player);
+#endif
 
 static struct title_card_name sonic_names[] = {
     {STAGE_BEACH, "s_stage01"},    {STAGE_WINDY, "s_stage02"},
@@ -178,6 +182,67 @@ static struct title_card_name other_names[] = {
     {STAGE_PRACTICE, "st_stage05"},
 };
 static struct title_card_list other_list = LIST(other_names);
+#ifdef SA_US
+/* the US release has English title cards too, which title_card_begin picks
+ * by us_language_8c754bfc */
+static struct title_card_name sonic_names_e[] = {
+    {STAGE_BEACH, "s_stage01_e"},    {STAGE_WINDY, "s_stage02_e"},
+    {STAGE_CASINO, "s_stage03_e"},   {STAGE_ICECAP, "s_stage04_e"},
+    {STAGE_TWINKLE, "s_stage05_e"},  {STAGE_HIGHWAY, "s_stage06_e"},
+    {STAGE_MOUNTAIN, "s_stage07_e"}, {STAGE_SKY_DECK, "s_stage08_e"},
+    {STAGE_RUIN, "s_stage09_e"},     {STAGE_FINAL, "s_stage10_e"},
+};
+static struct title_card_name tails_names_e[] = {
+    {STAGE_WINDY, "m_stage01_e"},   {STAGE_CASINO, "m_stage02_e"},
+    {STAGE_ICECAP, "m_stage03_e"},  {STAGE_SKY_DECK, "m_stage04_e"},
+    {STAGE_HIGHWAY, "m_stage05_e"},
+};
+static struct title_card_name knuckles_names_e[] = {
+    {STAGE_HIGHWAY, "k_stage01_e"},  {STAGE_CASINO, "k_stage02_e"},
+    {STAGE_MOUNTAIN, "k_stage03_e"}, {STAGE_RUIN, "k_stage04_e"},
+    {STAGE_SKY_DECK, "k_stage05_e"},
+};
+static struct title_card_name amy_names_e[] = {
+    {STAGE_TWINKLE, "a_stage01_e"},
+    {STAGE_SHELTER, "a_stage02_e"},
+    {STAGE_FINAL, "a_stage03_e"},
+};
+static struct title_card_name big_names_e[] = {
+    {STAGE_TWINKLE, "b_stage01_e"},
+    {STAGE_ICECAP, "b_stage02_e"},
+    {STAGE_BEACH, "b_stage03_e"},
+    {STAGE_SHELTER, "b_stage04_e"},
+};
+static struct title_card_name e102_names_e[] = {
+    {STAGE_FINAL, "e_stage01_e"},   {STAGE_BEACH, "e_stage02_e"},
+    {STAGE_WINDY, "e_stage03_e"},   {STAGE_MOUNTAIN, "e_stage04_e"},
+    {STAGE_SHELTER, "e_stage05_e"},
+};
+static struct title_card_name field_names_e[] = {
+    {STAGE_STATION_SQUARE, "t_stationsquare_e"},
+    {STAGE_STATION_SQUARE_2, "t_stationsquare_e"},
+    {STAGE_STATION_SQUARE_3, "t_stationsquare_e"},
+    {STAGE_EGG_CARRIER, "t_eggcarrier_e"},
+    {STAGE_EGG_CARRIER_2, "t_eggcarrier_e"},
+    {STAGE_EGG_CARRIER_3, "t_eggcarrier_e"},
+    {STAGE_EGG_CARRIER_INSIDE, "t_eggcarrier_e"},
+    {STAGE_MYSTIC_RUINS, "t_misticruin_e"},
+    {STAGE_PAST, "t_misticruin_e"},
+};
+static struct title_card_name other_names_e[] = {
+    {STAGE_CART, "st_stage03_e"},      {STAGE_SHOOTING1, "st_stage01_e"},
+    {STAGE_SHOOTING2, "st_stage02_e"}, {STAGE_SUNABOARD, "st_stage04_e"},
+    {STAGE_PRACTICE, "st_stage05_e"},
+};
+static struct title_card_list story_lists_e[] = {
+    LIST(sonic_names_e), LIST(tails_names_e), LIST(knuckles_names_e),
+    LIST(amy_names_e),   LIST(big_names_e),   LIST(e102_names_e),
+};
+static struct title_card_list field_list_e = LIST(field_names_e);
+static struct title_card_list other_list_e = LIST(other_names_e);
+
+extern int us_language_8c754bfc;
+#endif
 static NJS_TEXNAME title_card_texture[1] = {{NULL, 0, 0}};
 static NJS_TEXLIST title_card_texlist = {
 #include "player/npc/title_card_texlist.inc"
@@ -252,7 +317,11 @@ Bool npc_wait(void)
 {
     struct task *task = npc_task;
 
+#ifdef SA_US
+    us_player_task_8c07cfa0(1);
+#else
     player_get_task(1);
+#endif
     if (task == NULL) {
         return FALSE;
     }
@@ -279,13 +348,28 @@ Bool npc_remove_tails(void)
 {
     struct task *tails;
     struct player_vars *vars;
+#ifdef SA_US
+    struct task_work *work;
+#endif
 
     if (npc_task == NULL) {
         return TRUE;
     }
+#ifdef SA_US
+    tails = us_player_task_8c07cfa0(1);
+    if (tails != NULL) {
+        /* @hack spelling: work's address taken in a test that never runs,
+         * which keeps it in the frame as the US code stores it (MOV.L
+         * R5,@R15 at 0x8c081c80) */
+        vars = PLAYER_VARS(work = tails->work);
+        if (0) {
+            work = (struct task_work *)&work;
+        }
+#else
     tails = player_get_task(1);
     if (tails != NULL) {
         vars = PLAYER_VARS(tails->work);
+#endif
         if (vars->character == CHARACTER_TAILS && vars->player == 1) {
             task_kill(tails);
             return TRUE;
@@ -943,6 +1027,9 @@ Sint16 title_card_begin(int frames)
     Uint16 stage_act;
     Sint32 result;
     struct title_card_list *list;
+#ifdef SA_US
+    struct title_card_list *list_e;
+#endif
 
     stream_destroy();
     draw_off = FALSE;
@@ -961,6 +1048,47 @@ Sint16 title_card_begin(int frames)
     card->texlist = &title_card_texlist;
     stage_act = stage_get_stage_act();
     card->stage = STAGE_OF(stage_act);
+#ifdef SA_US
+    /* the US release picks the English cards by us_language_8c754bfc */
+    list_e = &other_list_e;
+    list = &other_list;
+    if (card->stage == STAGE_PRACTICE) {
+        if (us_language_8c754bfc == 0) {
+            name = title_card_find(list, card->stage);
+        } else {
+            name = title_card_find(list_e, card->stage);
+        }
+        card->kind = TITLE_CARD_OTHER;
+    } else if (card->stage > STAGE_PRACTICE && card->stage <= STAGE_SHELTER) {
+        index = (int)story_list_of[get_character()];
+        if (index == -1) {
+            return -1;
+        }
+        if (us_language_8c754bfc == 0) {
+            name = title_card_find(&story_lists[index], card->stage);
+        } else {
+            name = title_card_find(&story_lists_e[index], card->stage);
+        }
+        card->kind = TITLE_CARD_STAGE;
+    } else if (card->stage >= STAGE_STATION_SQUARE &&
+               card->stage <= STAGE_PAST) {
+        if (us_language_8c754bfc == 0) {
+            name = title_card_find(&field_list, card->stage);
+        } else {
+            name = title_card_find(&field_list_e, card->stage);
+        }
+        card->kind = TITLE_CARD_FIELD;
+    } else if (card->stage >= STAGE_CART && card->stage <= STAGE_SUNABOARD) {
+        if (us_language_8c754bfc == 0) {
+            name = title_card_find(list, card->stage);
+        } else {
+            name = title_card_find(list_e, card->stage);
+        }
+        card->kind = TITLE_CARD_OTHER;
+    } else {
+        return -1;
+    }
+#else
     /* @hack spelling: other_list's address through list, which SHC loads
      * once before the first test (MOV.L @(0x8c087734),R4 at 0x8c0876d2);
      * as &other_list at each use, the function runs 2 bytes long and 49 of
@@ -986,6 +1114,7 @@ Sint16 title_card_begin(int frames)
     } else {
         return -1;
     }
+#endif
     if (name == NULL) {
         return -1;
     }

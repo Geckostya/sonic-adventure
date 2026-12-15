@@ -137,6 +137,15 @@ static struct task *time_bonus_task = NULL;
  * taken it since */
 static struct task *volley_bonus = NULL;
 
+/* the US release builds the lock-on strips apart from the bonuses, as two
+ * objects: US_PART 1 is the bonuses, and 2 the strips. a build of no US_PART
+ * builds both */
+#ifdef US_PART
+#define BONUS_PART US_PART
+#else
+#define BONUS_PART 0
+#endif
+#if BONUS_PART != 1
 static NJS_POINT3 cube_corners[8] = {
 #include "player/e102_bonus/cube_corners.inc"
 };
@@ -157,6 +166,9 @@ static struct lockon_strip inner_cube = {
 static struct lockon_strip outer_cube = {
     cube_corners, cube_yellow, cube_edges, CUBE_EDGES, {NULL, NULL, NULL, 0}};
 
+#endif
+
+#if BONUS_PART != 2
 void e102_draw_two_digits(int number)
 {
     njDrawSprite2D(&e102time_sprite, number / 10, -2.0F,
@@ -546,6 +558,9 @@ void e102_bonus_step(struct task *task)
     }
 }
 
+#endif
+
+#if BONUS_PART != 1
 /* build strip->lines on the heap: for each segment, the two points its
  * indices name, with their colors */
 static void strip_make(struct lockon_strip *strip)
@@ -598,3 +613,4 @@ void e102_free_strips(struct lockon_strip *inner, struct lockon_strip *outer)
     e102_free_strip(inner);
     e102_free_strip(outer);
 }
+#endif
