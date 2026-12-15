@@ -527,21 +527,42 @@ static void level_item_draw(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* the US release clears a new record two bytes a pass, inline */
+#pragma inline(clear_bytes)
+static void clear_bytes(void *mem, int size)
+{
+    Uint8 *byte = mem;
+    Uint8 *end = byte + size;
+
+    while (byte < end) {
+        *byte++ = 0;
+        *byte++ = 0;
+    }
+}
+#endif
+
 static struct level_item *level_item_alloc(void)
 {
     struct level_item *item;
+#ifndef SA_US
     Uint8 *bytes;
     int i;
+#endif
 
     /* @hack redundant: the new record tested with nothing to do (TST R0,R0 at
      * 0x8c06d558); assigned plainly, 17 of 25 words differ */
     if ((item = heap_alloc(sizeof(*item))) != NULL) {
     }
+#ifdef SA_US
+    clear_bytes(item, sizeof(*item));
+#else
     bytes = (Uint8 *)item;
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*item); i++) {
         bytes[i] = 0;
     }
+#endif
     return item;
 }
 
