@@ -59,6 +59,11 @@
 #define VOICE_FROG 0x727
 #endif
 
+#ifdef SA_US
+/* new in the US release, at 0x8c07cfa0: player_tasks[player] */
+struct task *us_player_task_8c07cfa0(Uint8 player);
+#endif
+
 /* Big's act of Ice Cap, where he fishes in pens */
 #define ICECAP_POND STAGE_ACT(STAGE_ICECAP, 3)
 
@@ -459,10 +464,18 @@ static void fishing_target_draw(struct task *task)
     quad.p[3].z = 5.0F;
     ground = extra->ground;
     quad.p[0].y = quad.p[1].y = quad.p[2].y = quad.p[3].y = 0.0F;
+#ifdef SA_US
+    color = quad.col;
+    for (i = 0; i < 4; i++) {
+        color->color = 0x80ffffff;
+        color++;
+    }
+#else
     color = quad.col;
     for (i = 0; i < 4; i++) {
         color[i].color = 0x80ffffff;
     }
+#endif
     quad.tex = NULL;
     njSetTexture(&fishing_texlist);
     njPushMatrix(NULL);
@@ -472,15 +485,25 @@ static void fishing_target_draw(struct task *task)
     TURN(njRotateY, -work->ang.y);
     draw_tree(&fishing_target_mark);
     njPopMatrix(1);
+#ifdef SA_US
+    color = quad.col;
+    for (i = 0; i < 4; i++) {
+        color->color = 0x80ff0000;
+        color++;
+    }
+#else
     color = quad.col;
     for (i = 0; i < 4; i++) {
         color[i].color = 0x80ff0000;
     }
+#endif
     /* @hack redundant: color set to colors after both loops, though nothing
      * reads it, which has each loop load color from quad.col (MOV.L
      * @(4,R14),R4 at 0x8c0f0d66 and 0x8c0f0de0); without it, 127 of 168 words
      * differ */
+#ifndef SA_US
     color = colors;
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
     TURN(njRotateY, work->ang.y);
@@ -1092,7 +1115,15 @@ static void fishing_draw_score(int score)
     number.max = 999;
     number.value = rings;
     number.pos.x = 46.0F;
+#ifdef SA_US
+    if (stage_group() == STAGE_GROUP_FIELD) {
+        number.pos.y = 32.0F;
+    } else {
+        number.pos.y = 57.0F;
+    }
+#else
     number.pos.y = (stage_group() == STAGE_GROUP_FIELD) ? 32.0F : 57.0F;
+#endif
     if (rings == 0) {
 #ifdef NONMATCHING
         /* step 0's draw steps the blink on 0x400 and shows it. step 1's
@@ -1149,6 +1180,12 @@ static void fishing_lure_show(struct task *task)
     if (big_lure == NULL) {
         return;
     }
+#ifdef SA_US
+    /* the US release draws nothing unless player 0's task is Big's */
+    if (us_player_task_8c07cfa0(0)->step != big_step) {
+        return;
+    }
+#endif
     fishing_line_end(&end);
     fishing_rod_tip(task, &tip);
     njSetTexture(&fishing_texlist);
@@ -1209,6 +1246,12 @@ static void fishing_lure_draw(struct task *task)
     NJS_POINT3 tip;
     NJS_POINT3 end;
 
+#ifdef SA_US
+    /* the US release draws nothing unless player 0's task is Big's */
+    if (us_player_task_8c07cfa0(0)->step != big_step) {
+        return;
+    }
+#endif
     fishing_line_end(&end);
     fishing_rod_tip(task, &tip);
     njSetTexture(&fishing_texlist);
@@ -2389,8 +2432,17 @@ static void fishing_lure_step(struct task *task)
         }
         fishing_lure_show(task);
         if (big_lure != NULL && !(fishing_flags & FISHING_HOOKED)) {
+#ifdef SA_US
+            /* the US release drops back to LURE_IN_WATER only while the
+             * swim left the lure in LURE_FISH */
+            if (work->mode == LURE_FISH) {
+                work->mode = LURE_IN_WATER;
+            }
+            stream_restart_music();
+#else
             work->mode = LURE_IN_WATER;
             stream_restart_music();
+#endif
         } else if (big_not_fishing(task)) {
             fishing_lure_reset(task);
         }
@@ -2492,7 +2544,9 @@ static Float fishing_find_surfaces(Float x, Float y, Float z, int skip,
              * two trade and 8 of 311 words differ */
             /* @hack redundant: the select on the constant 1.0F, which picks
              * below; without it, 8 of 311 words differ */
+#ifndef SA_US
             height = 1.0F ? below : query.below.level;
+#endif
             if (query.above.found == TRUE && query.pos.y < query.above.level &&
                 above > query.above.level) {
                 if (objects[i].flags & WORLD_WATER) {

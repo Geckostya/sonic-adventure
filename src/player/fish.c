@@ -20,7 +20,11 @@
 #include "vmu/vibration.h"
 
 #define SE_FROG_KICK 808
+#ifdef SA_US
+#define SE_FROG_HOOKED 1304
+#else
 #define SE_FROG_HOOKED 1312
+#endif
 
 enum frog_mode {
     FROG_INIT,
@@ -96,7 +100,17 @@ static void frog_animate(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    /* the US release plays the frog's motion 4 times as fast while it
+     * bites and while it is hooked */
+    if (work->mode == FROG_BITE || work->mode == FROG_HOOKED) {
+        FISH_VARS(work)->frame += 4.0F;
+    } else {
+        FISH_VARS(work)->frame += 1.0F;
+    }
+#else
     FISH_VARS(work)->frame += 1.0F;
+#endif
     if (FISH_VARS(work)->frame >= FISH_VARS(work)->action->motion->nbFrame) {
         FISH_VARS(work)->frame = 0.0F;
     }
