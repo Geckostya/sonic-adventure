@@ -232,6 +232,7 @@ static void state(void)
     struct motion *motion = player_motion[0];
     struct player *record = player_records[0];
     struct task *ground;
+    uint32_t bits[3];
 
     if (!work) {
         say("mode %d stage %d act %d, no player", game_mode, stage_current,
@@ -242,6 +243,11 @@ static void state(void)
         work->pos.x, work->pos.y, work->pos.z, work->ang.x & 0xffff,
         work->ang.y & 0xffff, work->ang.z & 0xffff, work->mode,
         (uint16_t)work->flags, camera_work ? camera_work->ang.y & 0xffff : 0);
+    /* the place's and the heading's own bits, which a run that must match
+     * another's to the bit compares */
+    memcpy(bits, &work->pos, sizeof bits);
+    say("  bits %08x %08x %08x %08x", bits[0], bits[1], bits[2],
+        (uint32_t)work->ang.y);
     if (motion && record) {
         ground = native_widen(record->ground_task);
         say("  speed %.3f %.3f %.3f own %.3f %.3f %.3f ground flags %08x "

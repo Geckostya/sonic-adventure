@@ -81,3 +81,13 @@ The thresholds are the constants at the top of `report.py`.
   right edges the port doesn't draw, and it can differ from a console.
 - The port's `stage`, `steer` and `warp` lines have no like in the emulator,
   so a scenario reaches a stage through the menus or a demo.
+
+## Where a run parts
+
+`trace.lua` has Flycast write player 0's place, angles and speed at each
+vertical blank, to the bit, and `play --script` with `watch 1` writes the
+same of the port at each step. A demo is a recording of the pad, so the two
+runs hold the same numbers until the code does something else: the first
+line that differs names the step and the player's mode, and so the function
+to read in the disc's code. The Ice Cap demo's first difference, a board
+turning in the air, was found so.
