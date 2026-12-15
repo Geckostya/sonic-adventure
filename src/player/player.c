@@ -4265,6 +4265,23 @@ static Uint32 player_collide_world(struct task_work *work,
     ball->normal.y = 1.0F;
     ball->hit.ang_x = work->ang.x;
     ball->hit.ang_z = work->ang.z;
+#ifdef SA_US
+    offset.x = offset.z = 0.0F;
+    offset.y = record->consts.height * 0.5F;
+    normal = offset;
+    if (record->last_ground_flags & WORLD_NO_SLOPE) {
+        ground_turn_to_world(&record->ground_normal, &ball->normal,
+                             work->ang.y);
+        ground_turn_to_world(&record->ground_normal, &offset, work->ang.y);
+        ball_drop(motion, record, ball, &normal);
+        ground_turn_to_world(&record->ground_normal, &normal, work->ang.y);
+    } else {
+        player_turn_to_world(work, &ball->normal);
+        player_turn_to_world(work, &offset);
+        ball_drop(motion, record, ball, &normal);
+        player_turn_to_world(work, &normal);
+    }
+#else
     if (record->last_ground_flags & WORLD_NO_SLOPE) {
         ground_turn_to_world(&record->ground_normal, &ball->normal,
                              work->ang.y);
@@ -4285,6 +4302,7 @@ static Uint32 player_collide_world(struct task_work *work,
     } else {
         player_turn_to_world(work, &normal);
     }
+#endif
     ball->pos.x = work->pos.x + normal.x;
     ball->pos.y = work->pos.y + normal.y;
     ball->pos.z = work->pos.z + normal.z;
@@ -4366,6 +4384,40 @@ static Uint32 player_collide_world(struct task_work *work,
         sorted[taken] = candidates[saved];
         taken++;
     }
+#ifdef SA_US
+    k = count - 1;
+    if (record->ground_task != NULL) {
+        last = &sorted[k];
+        for (j = 0; j < count; j++) {
+            if (hit == TRUE && j == saved) {
+                hit = FALSE;
+            } else {
+                entry = &candidates[j];
+                if (record->ground_object == entry->object) {
+                    *last = *entry;
+                } else {
+                    sorted[taken] = *entry;
+                    taken++;
+                }
+            }
+        }
+    } else {
+        last = &sorted[k];
+        for (j = count - 1; j >= 0; j--) {
+            if (hit == TRUE && j == saved) {
+                hit = FALSE;
+            } else {
+                entry = &candidates[j];
+                if (record->ground_object == entry->object) {
+                    *last = *entry;
+                } else {
+                    sorted[taken] = *entry;
+                    taken++;
+                }
+            }
+        }
+    }
+#else
     last = &sorted[count - 1];
     k = count - 1;
     if (record->ground_task != NULL) {
@@ -4397,6 +4449,7 @@ static Uint32 player_collide_world(struct task_work *work,
             }
         }
     }
+#endif
     ball->pos.x = work->pos.x + normal.x;
     ball->pos.y = work->pos.y + normal.y;
     ball->pos.z = work->pos.z + normal.z;
@@ -4411,12 +4464,32 @@ static Uint32 player_collide_world(struct task_work *work,
         }
         mask = 1;
         if ((work->flags & PLAYER_ON_LAND) && object != entry->object) {
+#ifdef SA_US
+            /* near a no-slope surface the US release measures from the
+             * surface's point, without the offset */
+            if (no_slope_near == TRUE) {
+                position.x =
+                    ball->hit.point.x + ball->hit.speed.x - work->pos.x;
+                position.y =
+                    ball->hit.point.y + ball->hit.speed.y - work->pos.y;
+                position.z =
+                    ball->hit.point.z + ball->hit.speed.z - work->pos.z;
+            } else {
+                position.x = ball->hit.pos.x + ball->hit.speed.x - offset.x -
+                             work->pos.x;
+                position.y = ball->hit.pos.y + ball->hit.speed.y - offset.y -
+                             work->pos.y;
+                position.z = ball->hit.pos.z + ball->hit.speed.z - offset.z -
+                             work->pos.z;
+            }
+#else
             position.x =
                 ball->hit.pos.x + ball->hit.speed.x - offset.x - work->pos.x;
             position.y =
                 ball->hit.pos.y + ball->hit.speed.y - offset.y - work->pos.y;
             position.z =
                 ball->hit.pos.z + ball->hit.speed.z - offset.z - work->pos.z;
+#endif
             length = njScalor(&position);
             if (length != 0.0F) {
                 njUnitVector(&position);
@@ -4440,6 +4513,35 @@ static Uint32 player_collide_world(struct task_work *work,
             NJS_VECTOR push;
             NJS_VECTOR move;
 
+#ifdef SA_US
+            /* the US release pushes from the surface's point, keeps its
+             * height near a no-slope surface, and turns the player's own
+             * forward to the world for the test */
+            push.x = ball->hit.point.x + ball->hit.speed.x - ball->pos.x;
+            if (no_slope_near) {
+                push.y = 0.0F;
+            } else {
+                push.y = ball->hit.point.y + ball->hit.speed.y - ball->pos.y;
+            }
+            push.z = ball->hit.point.z + ball->hit.speed.z - ball->pos.z;
+            if (njScalor(&push) != 0.0F) {
+                njUnitVector(&push);
+                if (record->speed.x >= 0.0F) {
+                    move.x = 1.0F;
+                } else {
+                    move.x = -1.0F;
+                }
+                move.y = 0.0F;
+                move.z = 0.0F;
+                player_turn_to_world(work, &move);
+                if (!no_slope_near || _builtin_fabsf(move.y) != 1.0F) {
+                    njUnitVector(&move);
+                    if (njInnerProduct(&push, &move) < -0.4F) {
+                        mask &= ~4;
+                    }
+                }
+            }
+#else
             push.x = ball->hit.pos.x + ball->hit.speed.x - ball->pos.x;
             push.y = 0.0F;
             push.z = ball->hit.pos.z + ball->hit.speed.z - ball->pos.z;
@@ -4454,6 +4556,7 @@ static Uint32 player_collide_world(struct task_work *work,
                     }
                 }
             }
+#endif
         }
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
@@ -4470,7 +4573,14 @@ static Uint32 player_collide_world(struct task_work *work,
              (record->last_flags & PLAYER_ON_GROUND)) &&
             (njInnerProduct(&world_gravity, &ball->hit.normal) <= 0.0F ||
              (record->last_flags & PLAYER_ON_GROUND)) &&
+#ifdef SA_US
+            /* the US release lets Big in his mode 48 pass such walls */
+            ((mask & 2) || player_step_up(work, ball, entry)) &&
+            !(PLAYER_VARS(work)->character == CHARACTER_BIG &&
+              work->mode == 48)) {
+#else
             ((mask & 2) || player_step_up(work, ball, entry))) {
+#endif
             if (njScalor(&motion->speed) >= record->consts.running_speed &&
                 !(entry->flags & WORLD_NO_SLOPE)) {
                 position = motion->speed;
@@ -4642,12 +4752,24 @@ static Uint32 player_collide_world(struct task_work *work,
                 position.y = ball->pos.y - offset.y;
                 position.z = ball->pos.z - offset.z;
                 gap = njDistanceP2P(&work->pos, &position);
+#ifdef SA_US
+                /* the US release also moves the player while
+                 * us_player_flag_8c1bdfe0 is set */
+                if (owner != NULL || record->speed.x != 0.0F ||
+                    record->speed.z != 0.0F || gap > 1.0F ||
+                    us_player_flag_8c1bdfe0) {
+                    if (gap > 0.0001F || us_player_flag_8c1bdfe0) {
+                        work->pos = position;
+                    }
+                }
+#else
                 if (owner != NULL || record->speed.x != 0.0F ||
                     record->speed.z != 0.0F || gap > 1.0F) {
                     if (gap > 0.0001F) {
                         work->pos = position;
                     }
                 }
+#endif
                 if (record->speed.x >= 1.85F || record->speed.x <= -1.85F ||
                     njInnerProduct(&world_gravity, &ball->normal) < -0.34F ||
                     (entry->flags & WORLD_NO_SLOPE)) {
@@ -7534,6 +7656,12 @@ static void player_anim_make_blend(struct player_anim *anim)
         if (src->p[0] != NULL || old->p[0] != NULL) {
             NJS_MKEY_F *key = heap_alloc(2 * sizeof(NJS_MKEY_F));
 
+#ifdef SA_US
+            /* the US release leaves the keys out when the heap is full */
+            if (key == NULL) {
+                goto no_pos;
+            }
+#endif
             dst->p[0] = key;
             key->keyframe = 0;
             if (old->p[0] != NULL) {
@@ -7589,12 +7717,20 @@ static void player_anim_make_blend(struct player_anim *anim)
             }
             dst->nb[0] = 2;
         } else {
+#ifdef SA_US
+        no_pos:
+#endif
             dst->p[0] = NULL;
             dst->nb[0] = 0;
         }
         if (src->p[1] != NULL || old->p[1] != NULL) {
             NJS_MKEY_A *key = heap_alloc(2 * sizeof(NJS_MKEY_A));
 
+#ifdef SA_US
+            if (key == NULL) {
+                goto no_ang;
+            }
+#endif
             dst->p[1] = key;
             key->keyframe = 0;
             if (old->p[1] != NULL) {
@@ -7665,6 +7801,9 @@ static void player_anim_make_blend(struct player_anim *anim)
             key[1].key[2] = angle_unwrap(key->key[2], key[1].key[2]);
             dst->nb[1] = 2;
         } else {
+#ifdef SA_US
+        no_ang:
+#endif
             dst->p[1] = NULL;
             dst->nb[1] = 0;
         }
@@ -7682,6 +7821,11 @@ static void player_anim_make_blend(struct player_anim *anim)
                 (prev_n == 3 && old3->p[2] != NULL)) {
                 NJS_MKEY_F *key = heap_alloc(2 * sizeof(NJS_MKEY_F));
 
+#ifdef SA_US
+                if (key == NULL) {
+                    goto no_scl;
+                }
+#endif
                 dst3->p[2] = key;
                 key->keyframe = 0;
                 if (prev_n == 3 && old3->p[2] != NULL) {
@@ -7741,6 +7885,9 @@ static void player_anim_make_blend(struct player_anim *anim)
                 }
                 dst3->nb[2] = 2;
             } else {
+#ifdef SA_US
+            no_scl:
+#endif
                 dst3->p[2] = NULL;
                 dst3->nb[2] = 0;
             }
@@ -8396,6 +8543,72 @@ void player_kick_dust(struct task_work *work, struct task_motion *motion,
 
 void player_board_spray(struct task_work *work, struct task_motion *motion,
                         struct player *record)
+#ifdef SA_US
+{
+    Float speed;
+    Float drag;
+    Float zero;
+    Float scale;
+    NJS_VECTOR back;
+    struct dust_params *params = NULL;
+    void (*create)(struct dust_params *params) = NULL;
+
+    speed = njScalor2(&motion->speed);
+    if (speed > 3.0F && record->anim.state == PLAYER_ANIM_DRIVEN) {
+        if (record->ground_flags & (WORLD_GRIP_LEAST | WORLD_GRIP_LOW)) {
+            if ((Float)rand() * RAND_SCALE > 0.95F) {
+                icecap_board_spray((Sint8)PLAYER_VARS(work)->player);
+            }
+            sound_play_for(SE_BOARD_ICE, (int)work, 1, 0, 2);
+        } else if (record->ground_flags & WORLD_SAND) {
+            sound_play_for(SE_BOARD_SAND_RUN, (int)work, 1, 0, 2);
+        }
+    }
+    if (record->ground_flags & WORLD_GRIP_LOW) {
+        params = &board_snow;
+        create = snow_create_from;
+    } else if (record->ground_flags & WORLD_SAND) {
+        params = &board_sand;
+        create = sand_create_from;
+    }
+    if (params == NULL) {
+        return;
+    }
+    drag = 0.2F;
+    zero = 0.0F;
+    scale = speed * 0.002F;
+    if (speed > 3.0F && (Float)rand() * RAND_SCALE <= 0.1F) {
+        back.x = -record->consts.height * 0.4F;
+        back.y = zero;
+        back.z = zero;
+        player_turn_to_world(work, &back);
+        params->pos.x = work->pos.x + back.x;
+        params->pos.y = work->pos.y + back.y + 1.0F;
+        params->pos.z = work->pos.z + back.z;
+        params->scale = scale + ((Float)rand() * (0.01F * RAND_SCALE));
+        params->speed.x = motion->speed.x * drag;
+        params->speed.y = motion->speed.y * drag;
+        params->speed.z = motion->speed.z * drag;
+        create(params);
+    }
+    if (speed >= 4.0F || record->anim.state == PLAYER_ANIM_DRIVEN) {
+        if ((Float)rand() * RAND_SCALE <= 0.25F) {
+            back.x = zero;
+            back.y = zero;
+            back.z = -motion->drive;
+            player_turn_to_world(work, &back);
+            params->pos.x = work->pos.x + back.x + motion->speed.x;
+            params->pos.y = work->pos.y + back.y + motion->speed.y + 1.0F;
+            params->pos.z = work->pos.z + back.z + motion->speed.z;
+            params->scale = scale + ((Float)rand() * (0.01F * RAND_SCALE));
+            params->speed.x = back.x + (motion->speed.x * drag);
+            params->speed.y = back.y + (motion->speed.y * drag);
+            params->speed.z = back.z + (motion->speed.z * drag);
+            create(params);
+        }
+    }
+}
+#else
 {
     Float drag;
     /* @hack spelling: 0.0F held in zero for every store, which loads it
@@ -8465,6 +8678,7 @@ void player_board_spray(struct task_work *work, struct task_motion *motion,
         }
     }
 }
+#endif
 
 struct mode_sound {
     Sint32 se;
@@ -8535,6 +8749,21 @@ static void player_fall_step(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* the voices the characters cry out with as they fall out of the stage */
+#define VOICE_FALL_SONIC 0x571
+#define VOICE_FALL_TAILS 0x54b
+#define VOICE_FALL_KNUCKLES 0x53f
+#define VOICE_FALL_AMY 0x506
+#define VOICE_FALL_BIG 0x516
+#define VOICE_FALL_E102 0x52b
+/* the voices the characters cry out with as their air runs out */
+#define VOICE_DROWN_SONIC 0x574
+#define VOICE_DROWN_TAILS 0x54e
+#define VOICE_DROWN_KNUCKLES 0x53e
+#define VOICE_DROWN_AMY 0x507
+#define VOICE_DROWN_BIG 0x51b
+#else
 /* the voices the characters cry out with as they fall out of the stage */
 #define VOICE_FALL_SONIC 0x587
 #define VOICE_FALL_TAILS 0x55d
@@ -8548,6 +8777,7 @@ static void player_fall_step(struct task *task)
 #define VOICE_DROWN_KNUCKLES 0x548
 #define VOICE_DROWN_AMY 0x50b
 #define VOICE_DROWN_BIG 0x523
+#endif
 
 /* the drown task's steps when the countdown starts, the player drowns, and
  * the act ends */
@@ -8611,6 +8841,14 @@ void death_zone_step(struct task *task)
         }
         zone++;
     }
+#ifdef SA_US
+    /* the US release also drops the player out of Mystic Ruins act 0 below
+     * this height */
+    if (stage_get_stage_act() == STAGE_ACT(STAGE_MYSTIC_RUINS, 0) &&
+        work->pos.y < -432.079F) {
+        player_fall_in_zone(task, 0);
+    }
+#endif
 }
 
 void player_down(int player)
@@ -8734,6 +8972,12 @@ static void player_drown_step(struct task *task)
     if (steps == DROWN_AIR_OUT_STEPS) {
         if (player != 0) {
             player_work[player]->flags |= PLAYER_HURT;
+#ifdef SA_US
+            /* the US release ends a second player's drown task here, before
+             * the music stops */
+            task_kill(task);
+            return;
+#endif
         } else {
             player_set_mode(player, PLAYER_MODE_DROWN);
             switch (PLAYER_VARS(player_tasks[player]->work)->character) {
@@ -8780,7 +9024,14 @@ static void player_drown_step(struct task *task)
     if (steps <= 1) {
         task->destructor = player_drown_destroy;
         task->draw = player_drown_draw;
+#ifdef SA_US
+        /* the US release plays the countdown music for player 0 only */
+        if (player == 0) {
+            stream_request_interlude(MUSIC_TIMER);
+        }
+#else
         stream_request_interlude(MUSIC_TIMER);
+#endif
     }
     task->draw(task);
 }
@@ -9349,6 +9600,38 @@ void player_ride_off(Uint8 player, Float x, Float y, Float z)
 }
 
 void player_push_out_of(struct task_work *work)
+#ifdef SA_US
+{
+    int i;
+    struct task_work *player;
+    struct collision_shape *shape;
+    NJS_POINT3 away;
+    Float gap;
+
+    for (i = 0; i < 1; i++) {
+        player = player_work[i];
+        shape = player->collision->shapes;
+        away.x = shape->center.x - work->pos.x;
+        away.y = shape->center.y - work->pos.y;
+        away.z = shape->center.z - work->pos.z;
+        gap = njScalor(&away);
+        gap -= shape->radius;
+        gap -= work->collision->shapes->radius;
+        if (gap < 0.0F) {
+            if (njScalor(&away) == 0.0F) {
+                away.x = 1.0F;
+                away.y = away.z = 0.0F;
+            } else {
+                njUnitVector(&away);
+            }
+            gap = -0.2F - gap;
+            player->pos.x += gap * away.x;
+            player->pos.y += gap * away.y;
+            player->pos.z += gap * away.z;
+        }
+    }
+}
+#else
 {
     /* @hack spelling: player_work read through works, a local, which loads its
      * address into R4 and player 0 through it (0x8c0817ee, 0x8c0817f4);
@@ -9378,6 +9661,7 @@ void player_push_out_of(struct task_work *work)
         player->pos.z += gap * away.z;
     }
 }
+#endif
 
 int player_in_range(const NJS_POINT3 *pos, Float radius)
 {
@@ -9714,6 +9998,11 @@ void player_give_speed_up(Uint8 player)
     /* repairs the read past player_work the tag names. this side gives
      * player 0 the speed up of any player past the last slot */
     if (player > PLAYER_COUNT - 1) {
+#elif defined(SA_US)
+    /* the US release gives player 0 the speed up of a player past the last
+     * slot or of an empty slot */
+    if (player >= 1 &&
+        (player > PLAYER_COUNT - 1 || player_work[player] == NULL)) {
 #else
     /* NOLINTNEXTLINE(misc-redundant-expression) */
     if (player >= 1 && player > PLAYER_COUNT - 1 &&
