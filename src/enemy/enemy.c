@@ -573,6 +573,14 @@ static void enemy_piece_draw(struct task_work *work)
 #endif
 }
 
+#ifdef SA_US
+/* while the game pauses, the US release draws a piece where it is */
+static void enemy_piece_draw_paused(struct task *task)
+{
+    enemy_piece_draw(task->work);
+}
+#endif
+
 static void enemy_debris_draw(struct task_work *work)
 {
     NJS_MODEL *model = VARS(work)->model;
@@ -608,6 +616,14 @@ static void enemy_debris_draw(struct task_work *work)
 #endif
 }
 
+#ifdef SA_US
+/* while the game pauses, the US release draws debris where it is */
+static void enemy_debris_draw_paused(struct task *task)
+{
+    enemy_debris_draw(task->work);
+}
+#endif
+
 static void enemy_piece_dust(struct task_work *work)
 {
     struct particle *particle;
@@ -630,6 +646,9 @@ static void enemy_piece_step(struct task *task)
     switch (work->mode) {
     case PIECE_START:
         work->mode = PIECE_FALL;
+#ifdef SA_US
+        task->draw = enemy_piece_draw_paused;
+#endif
         break;
     case PIECE_FALL:
         if (TASK_TIMER(work)++ >= PIECE_TIMER_END) {
@@ -667,6 +686,9 @@ static void enemy_debris_step(struct task *task)
     case PIECE_START:
         work->mode = PIECE_FALL;
         VARS(work)->model = &enemy_debris_model;
+#ifdef SA_US
+        task->draw = enemy_debris_draw_paused;
+#endif
         break;
     case PIECE_FALL:
         if (TASK_TIMER(work)++ >= PIECE_TIMER_END) {
