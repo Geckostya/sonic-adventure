@@ -59,6 +59,15 @@ struct toge_vars {
 
 #define VARS(work) ((struct toge_vars *)&(work)->vars)
 
+/* the US release builds the spikes apart from the bubbles, as two objects:
+ * US_PART 1 is the spikes, and 2 the bubbles. a build of no US_PART builds
+ * both */
+#ifdef US_PART
+#define TOGE_PART US_PART
+#else
+#define TOGE_PART 0
+#endif
+#if TOGE_PART != 2
 static void toge_destroy(struct task *task);
 static void toge_draw(struct task *task);
 static void toge_step(struct task *task);
@@ -228,7 +237,9 @@ static void toge_draw_grid(struct task_work *work)
     njPopMatrix(1);
     draw_attr_restore();
 }
+#endif
 
+#if TOGE_PART != 1
 #define BIG_BUBBLE_STEPS 600
 /* the most a bubble lives: frames for a small one, which moves only on a
  * frame's first step, and steps for a big one */
@@ -1075,10 +1086,20 @@ static int bubble_find_heights(Float *top, Float *bottom, Float x, Float y,
                     below = query.below.level;
                     /* add the owner's speed.y: a moving object's surfaces
                      * move with it */
+#ifdef SA_US
+                    if (owner != NULL) {
+                        Float rise =
+                            ((struct task_force *)owner->force)->speed.y;
+
+                        above += rise;
+                        below += rise;
+                    }
+#else
                     if (owner != NULL) {
                         above += ((struct task_force *)owner->force)->speed.y;
                         below += ((struct task_force *)owner->force)->speed.y;
                     }
+#endif
                     if (query.above.found && above > y && above < high) {
                         high = above;
                         found |= FOUND_SURFACE;
@@ -1359,3 +1380,4 @@ static void bubble_ripple_draw(struct task *task)
 static void bubble_ripple_destroy(struct task *task)
 {
 }
+#endif

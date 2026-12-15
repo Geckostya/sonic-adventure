@@ -440,11 +440,25 @@ static void item_box_air_wait(struct task *task)
             pos = work->pos;
             pos.y += 15.0F;
             snow_create(&pos, &item_box_air_puff_speed, 1.2F);
+#ifdef SA_US
+            /* the US release also gives the item in Big's and Sonic's games,
+             * and with Sonic as player 0 and Tails as player 1 */
+            if (item_kinds[item_box_air_current->kind].give != NULL &&
+                (work->collision->hit->owner == player_get_task(0) ||
+                 get_character() == CHARACTER_E102 ||
+                 get_character() == CHARACTER_BIG ||
+                 get_character() == CHARACTER_SONIC ||
+                 (player_get_character(1) == CHARACTER_TAILS &&
+                  player_get_character(0) == CHARACTER_SONIC) ||
+                 (player_get_character(0) == CHARACTER_TAILS &&
+                  player_get_character(1) != CHARACTER_SONIC))) {
+#else
             if (item_kinds[item_box_air_current->kind].give != NULL &&
                 (work->collision->hit->owner == player_get_task(0) ||
                  get_character() == CHARACTER_E102 ||
                  (player_get_character(0) == CHARACTER_TAILS &&
                   player_get_character(1) != CHARACTER_SONIC))) {
+#endif
                 item_kinds[item_box_air_current->kind].give(work);
                 item_show(item_box_air_current->kind);
             }

@@ -152,7 +152,9 @@ static void balloon_wait(struct task_work *work)
     balloon_sway(work);
     balloon_squash(work);
     VARS(work)->move.steps++;
+#ifndef SA_US
     shadow_draw(work, SHADOW_SIZE - VARS(work)->height);
+#endif
     character = player_get_character(0);
     if (character == CHARACTER_AMY) {
         task = player_get_task(0);
@@ -243,6 +245,10 @@ static void balloon_draw(struct task *task)
     njTranslate(NULL, 0.0F, -9.0F, 0.0F);
     draw_model(&balloon_sign_frame_model);
     njPopMatrix(4);
+#ifdef SA_US
+    /* the US draws the shadow here, so it shows while paused */
+    shadow_draw(work, SHADOW_SIZE - VARS(work)->height);
+#endif
 }
 
 static void balloon_destroy(struct task *task)

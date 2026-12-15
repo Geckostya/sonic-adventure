@@ -658,8 +658,10 @@ static void bridge_weigh_player(struct task_work *work)
 static void bridge_weigh(struct task_work *work, Float x, Float z)
 {
     struct bridge_plank *planks = VARS(work)->planks;
+#ifndef SA_US
     struct bridge_plank *plank;
     struct bridge_plank *next;
+#endif
     Float place;
     Float twist;
     Float along;
@@ -674,6 +676,14 @@ static void bridge_weigh(struct task_work *work, Float x, Float z)
     index = place;
     along = njFraction(place);
     weight = PLAYER_WEIGHT;
+#ifdef SA_US
+    if (index < COUNT(work) - 1) {
+        planks[index].force += (1.0F - along) * weight;
+        planks[index + 1].force += along * weight;
+        planks[index].torque -= (1.0F - along) * twist * weight;
+        planks[index + 1].torque -= along * twist * weight;
+    }
+#else
     if (index < COUNT(work) - 1) {
         plank = &planks[index];
         next = plank + 1;
@@ -682,6 +692,7 @@ static void bridge_weigh(struct task_work *work, Float x, Float z)
         plank->torque -= (1.0F - along) * twist * weight;
         next->torque -= along * twist * weight;
     }
+#endif
 }
 
 /* pull each two neighboring planks toward one height and one tilt, and add
@@ -696,7 +707,11 @@ static void bridge_swing(struct task_work *work)
     int i;
 
     for (i = 0; i < COUNT(work) - 1; i++) {
+#ifdef SA_US
+        diff = (&planks[i])[1].height - planks[i].height;
+#else
         diff = planks[i + 1].height - planks[i].height;
+#endif
         /* @hack spelling: the two tests joined by |, which runs both to a
          * bit with MOVT and ORs the bits (0x8c0a2394 to 0x8c0a23a2). with ||,
          * 10 of 163 words differ */
@@ -705,12 +720,21 @@ static void bridge_swing(struct task_work *work)
         } else {
             pull = diff * 16.0F;
         }
+#ifdef SA_US
+        planks[i].force += pull + PLANK_WEIGHT;
+        (&planks[i])[1].force += PLANK_WEIGHT - pull;
+        pull = (&planks[i])[1].tilt - planks[i].tilt;
+        pull *= 11.5F;
+        planks[i].torque += pull;
+        (&planks[i])[1].torque += -pull;
+#else
         planks[i].force += pull + PLANK_WEIGHT;
         planks[i + 1].force += PLANK_WEIGHT - pull;
         pull = planks[i + 1].tilt - planks[i].tilt;
         pull *= 11.5F;
         planks[i].torque += pull;
         planks[i + 1].torque += -pull;
+#endif
     }
     for (i = 0; i < COUNT(work); i++) {
         if (planks[i].fixed == 0) {
