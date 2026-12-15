@@ -30,7 +30,7 @@ DIALOGUE = {
     'ev008e': 2, 'ev00b9': 4, 'ev00d1': 3, 'ev00d8': 4, 'ev00db': 2,
     'ev0094': 2, 'ev00c0': 3, 'ev0101': 3, 'ev0103': 1, 'ev0106': 2, 'ev0107': 1,
     'ev0111': 3, 'ev0113': 1, 'ev0120': 1, 'ev0121': 1, 'ev0122': 2, 'ev0130': 2, 'ev0131': 1,
-    'ev0141': 5, 'ev0150': 1,
+    'ev0140': 4, 'ev0141': 5, 'ev0150': 1,
 }
 # Offset of the first mouth string, immediately before the translated lines.
 MOUTHS = {'ev0014': 1216, 'ev0100': 1312, 'ev0110': 1312, 'ev008e': 2496, 'ev0094': 896, 'ev0103': 288, 'ev0106': 800, 'ev0113': 288,
@@ -147,6 +147,12 @@ def dialogue(image, data, count):
         literals = []
         for j in range(count):
             start = offset(row + 4 * j)
+            if image == 'ev0140' and i == 0 and j == 2:
+                # The Japanese recording does not use the timed subtitle part.
+                if start != -BASE:
+                    raise ValueError(f'expected an empty subtitle slot: {image}')
+                literals.append('0')
+                continue
             end = data.index(0, start, tables)
             literals.append('"' + ''.join(f'\\x{b:02x}' for b in data[start:end]) + '"')
         lines.append(f'static const char *lines{i}[] = {{' + ','.join(literals) + '};')

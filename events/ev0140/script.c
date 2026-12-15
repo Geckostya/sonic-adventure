@@ -27,7 +27,12 @@ void ev0140_script(int phase)
         event_voice_play(1762);
         event_message_show(TEXT_2);
         event_voice_play(1763);
+#ifdef SA_US
+        event_message_wait(70, TEXT_3);
+        event_message_show(TEXT_4);
+#else
         event_message_show(TEXT_3);
+#endif
         event_voice_wait();
         event_message_clear();
         break;
