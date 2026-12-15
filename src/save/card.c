@@ -42,6 +42,37 @@
 #define TEXT_19_LENGTH 15
 #include "save/card/text.inc"
 
+#ifdef SA_US
+/* US VMU file names and metadata. The last download uses an empty game ID. */
+#undef TEXT_1
+#define TEXT_1 "MAIN_SAVE_FILE"
+#undef TEXT_2
+#define TEXT_2 "SONIC ADVENTURE / Main Save File"
+#undef TEXT_3
+#define TEXT_3 "CHAO_UPLOAD"
+#undef TEXT_4
+#define TEXT_4 "SONIC ADVENTURE / CHAO Upload"
+#undef TEXT_5
+#define TEXT_5 "DATA_UPLOAD"
+#undef TEXT_6
+#define TEXT_6 "SONIC ADVENTURE / Data Upload"
+#undef TEXT_7
+#define TEXT_7 "CART_TIME"
+#undef TEXT_8
+#define TEXT_8 "SONIC ADVENTURE / CART Time Data"
+#undef TEXT_9
+#define TEXT_9 "EVENT_RESULT"
+#undef TEXT_10
+#define TEXT_10 "SONIC ADVENTURE / Event Result"
+#undef TEXT_15
+#define TEXT_15 "0000000000000000"
+#undef TEXT_16
+#define TEXT_16 "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+#define SAVE_FILE_NAME "SONICADV_INT"
+#else
+#define SAVE_FILE_NAME "SONICADV_SYS"
+#endif
+
 /* buStat's BUD_STAT_BUSY and buCalcBackupFileSize's BUD_ERR_INVALID_PARAM,
  * as the Sint32s the calls return: the SDK spells both unsigned */
 #define DRIVE_BUSY ((Sint32)BUD_STAT_BUSY)
@@ -351,7 +382,7 @@ int card_saving = 0;
 /* the missing-card notice's state, and TRUE while it may go up */
 static enum card_notice card_notice = NOTICE_NONE;
 static Bool card_notice_on = TRUE;
-static char save_file_name[16] = "SONICADV_SYS";
+static char save_file_name[16] = SAVE_FILE_NAME;
 /* the palette editor's palette, its cursor's entry, and its column.
  * column 0 holds the base colors, and 1 the offset colors, which the
  * editor labels SPEC */
@@ -659,7 +690,7 @@ int card_newest_download(int drive)
 Bool save_file_exists(void)
 {
     Bool exists;
-    char name[16] = "SONICADV_SYS";
+    char name[16] = SAVE_FILE_NAME;
 
     if (save_disabled) {
         return FALSE;
@@ -837,7 +868,7 @@ int save_read(void)
     /* time and header go unused, here and in the readers below, but the
      * image's frames keep room for them */
     BUS_TIME time;
-    char name[16] = "SONICADV_SYS";
+    char name[16] = SAVE_FILE_NAME;
     BUS_BACKUPFILEHEADER header;
     char *from;
     char *to;
@@ -879,7 +910,7 @@ struct save *save_peek(void)
 {
     Sint32 blocks;
     BUS_TIME time;
-    char name[16] = "SONICADV_SYS";
+    char name[16] = SAVE_FILE_NAME;
     BUS_BACKUPFILEHEADER header;
     char *from;
     int differs;
