@@ -136,6 +136,24 @@ def compile_us(source, command):
     log = run.stdout + run.stderr
     if run.returncode or re.search(r' \((E|F)\) ', log):
         return None, log
+    if asm and own.get('patches'):
+        # shckit's patches, as the Makefile's patched route applies them,
+        # then pools aligned as the US release aligns them: pool_align=32
+        # puts each .POOL and the section on that boundary
+        patched = obj.with_name(obj.stem + '_patched.src')
+        run = subprocess.run(['build/shckit', 'apply',
+                              *[x for p in own['patches'].split(',') for x in ('-p', p)],
+                              '-o', str(patched), str(src)], capture_output=True, text=True)
+        if run.returncode:
+            return None, log + run.stdout + run.stderr
+        src = patched
+        if own.get('pool_align'):
+            n = own['pool_align']
+            text = src.read_text(errors='replace')
+            text = re.sub(r'(?m)^(\s*)\.ALIGN\s+4\s*\n(\s*)\.POOL\b',
+                          rf'\1.ALIGN {n}\n\2.POOL\n\2.ALIGN {n}', text)
+            text = re.sub(r'(\.SECTION\s+P,CODE,ALIGN=)4', rf'\g<1>{n}', text)
+            src.write_text(text)
     if asm:
         dos = lambda p: str(p).replace('/', '\\')
         run = subprocess.run(['tools/shc-v5.0r32/asmsh.exe', dos(src), f'-object={dos(obj)}',

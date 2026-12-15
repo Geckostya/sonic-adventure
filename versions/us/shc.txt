@@ -3,7 +3,8 @@
 # start of a source us_funcs.py would otherwise place wrongly. parts=N
 # builds a source the US split into N objects once for each, with US_PART
 # defined as 1 to N, and atK gives part K's US start. absent=1 marks a
-# source the US release left out
+# source the US release left out. patches=A,B runs shckit's patches on an
+# inline-assembly source's text, and pool_align=N aligns its pools to N
 src/collision/polygon.c shc=5.1r04 extra=800
 src/effect/hit.c extra=800
 src/object/piece.c extra=800
@@ -13,5 +14,5 @@ src/enemy/charger.c absent=1
 src/enemy/hiyoko.c absent=1
 src/system/thread.c shc=5.0r10
 src/system/matrix_push.c shc=5.0r10
-src/draw/action.c shc=5.0r10
-src/draw/action_link.c shc=5.0r10
+src/draw/action.c shc=5.0r10 patches=use-assembler-pools pool_align=32
+src/draw/action_link.c shc=5.0r10 patches=use-assembler-pools pool_align=32
