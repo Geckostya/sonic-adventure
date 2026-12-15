@@ -85,9 +85,18 @@ The thresholds are the constants at the top of `report.py`.
 ## Where a run parts
 
 `trace.lua` has Flycast write player 0's place, angles and speed at each
-vertical blank, to the bit, and `play --script` with `watch 1` writes the
-same of the port at each step. A demo is a recording of the pad, so the two
-runs hold the same numbers until the code does something else: the first
-line that differs names the step and the player's mode, and so the function
-to read in the disc's code. The Ice Cap demo's first difference, a board
-turning in the air, was found so.
+vertical blank, to the bit, with the camera's and with where the demo's
+recording stands, and `play --script` with `watch 1` writes the same of the
+port at each step. A demo is a recording of the pad, a sample a step, so a
+line of each with the same place in the recording is the same step, and the
+two hold the same numbers until the code does something else: the first
+pair that differs names the step and the player's mode, and so the function
+to read in the disc's code.
+
+Found so: the US disc's board turning in the air, and a stage's first
+frame, which runs three steps on the console (ENGINE.md, Numbers). With
+both, the reference's Speed Highway and Ice Cap demos hold Flycast's bits
+at every frame's end, from their first step to their last. The US disc's
+hold them for the first 5.5 s of Speed Highway, and then part by a last
+bit of the place: its collision code was compiled another way, and fuses
+other products.

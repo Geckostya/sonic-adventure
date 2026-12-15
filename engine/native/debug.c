@@ -34,6 +34,8 @@
  *                      them, which a player's step makes round the player
  *   peek NAME [N]      the first N 32-bit words, 1 where none is given, of
  *                      the game's object NAME, a static's too, in hex
+ *   poke NAME WORD     write the hex WORD as the first 32-bit word of the
+ *                      object NAME
  *   trace N            1 writes a line for each voice and each music the
  *                      game asks of its streams, and 0 none
  *   shot NAME          the next picture as NAME.png under --shots DIR
@@ -248,7 +250,41 @@ static void state(void)
     memcpy(bits, &work->pos, sizeof bits);
     say("  bits %08x %08x %08x %08x", bits[0], bits[1], bits[2],
         (uint32_t)work->ang.y);
+    {
+        /* where a demo's recording stands, which counts the steps played,
+         * and the step of the frame */
+        uint32_t *next = (uint32_t *)native_symbol("recording_next");
+        uint32_t *step = (uint32_t *)native_symbol("frame_step");
+
+        if (next && step) {
+            say("  recording %08x step %u", *next, *step);
+        }
+    }
+    if (camera_work) {
+        uint32_t place[3];
+
+        memcpy(place, &camera_work->pos, sizeof place);
+        say("  camera %08x %08x %08x %08x %08x %08x",
+            (uint32_t)camera_work->ang.x, (uint32_t)camera_work->ang.y,
+            (uint32_t)camera_work->ang.z, place[0], place[1], place[2]);
+    }
     if (motion && record) {
+        /* the motion's words from its speed to its drive, and the record's
+         * from its level to its ground flags, for the same comparison */
+        uint32_t words[20];
+        char text[20 * 9 + 1];
+        int i;
+
+        memcpy(words, (const char *)motion + 0x04, 13 * 4);
+        for (i = 0; i < 13; ++i) {
+            sprintf(text + i * 9, " %08x", words[i]);
+        }
+        say("  motion%s", text);
+        memcpy(words, (const char *)record + 0x1c, 18 * 4);
+        for (i = 0; i < 18; ++i) {
+            sprintf(text + i * 9, " %08x", words[i]);
+        }
+        say("  record%s", text);
         ground = native_widen(record->ground_task);
         say("  speed %.3f %.3f %.3f own %.3f %.3f %.3f ground flags %08x "
             "task %s",
@@ -465,6 +501,21 @@ static void play_line(char *command)
                     snprintf(text + 9 * i, 10, " %08x", words[i]);
                 }
                 say("%s:%s", name, text);
+            }
+        }
+    } else if (!strcmp(command, "poke")) {
+        char name[128];
+        unsigned value;
+
+        if (sscanf(rest, "%127s %x", name, &value) < 2) {
+            say("poke takes NAME and a hex word");
+        } else {
+            uint32_t *words = (uint32_t *)native_symbol(name);
+
+            if (!words) {
+                say("no object named %s", name);
+            } else {
+                words[0] = value;
             }
         }
     } else if (!strcmp(command, "trace")) {
