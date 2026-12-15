@@ -28,6 +28,16 @@
 #include "system/texture.h"
 #include "system/util.h"
 
+/* the US release builds this source as two objects: US_PART 1 is the npc,
+ * battle and menu helpers, and 2 the carried things and models from
+ * carry_set_kind on. a build of no US_PART builds both */
+#ifdef US_PART
+#define COMMON_PART US_PART
+#else
+#define COMMON_PART 0
+#endif
+
+#if COMMON_PART != 1
 static void object_tree_destroy(struct task *task);
 static void object_tree_draw(struct task *task);
 static void model_destroy(struct task *task);
@@ -42,6 +52,7 @@ static void world_model_destroy_tree(struct task *task);
 static void action_destroy(struct task *task);
 static void action_step(struct task *task);
 static void action_draw(struct task *task);
+#endif
 
 /* a carried thing sweeps a ball through the world, of SMALL_RADIUS or
  * LARGE_RADIUS by its step. the ball's center starts SMALL_CENTER or
@@ -56,6 +67,7 @@ static void action_draw(struct task *task);
  * task has the world test the model */
 #define WORLD_MODEL_REACH 16.0F
 
+#if COMMON_PART != 2
 /* the npc npc_start starts, an index into npc_names */
 static int npc_choice = 0;
 static char *npc_names[] = {
@@ -75,12 +87,17 @@ struct task *npc_task;
 Bool npc_disabled;
 static enum battle_outcome battle_result;
 static Sint32 dat_8c794db4;
+#endif
+#if COMMON_PART != 1
 /* the root of the tree that draws the world models' copies, in one
  * draw_tree with the stage's texlist. it draws nothing itself, and carries
  * NJD_EVAL_BREAK while it has no child, as draw_tree requires */
 static NJS_OBJECT *object_tree;
 /* the root's last child, or the root while it has none */
 static NJS_OBJECT *object_tree_last;
+#endif
+
+#if COMMON_PART != 2
 
 void npc_choose(Uint32 loc)
 {
@@ -222,6 +239,9 @@ struct save *menu_get_save(void)
     return &menu_saves[menu_state.save];
 }
 
+#endif
+
+#if COMMON_PART != 1
 Bool carry_set_kind(struct task_work *work, struct task_motion *motion,
                     enum carry_kind kind)
 {
@@ -1035,3 +1055,4 @@ NJS_OBJECT *object_add_world(NJS_OBJECT *model, struct task *task, Sint32 flags)
     world_add(flags, task, object);
     return object;
 }
+#endif

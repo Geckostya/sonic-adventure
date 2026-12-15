@@ -20,3 +20,5 @@ src/draw/action_link.c shc=5.0r10 patches=use-assembler-pools pool_align=32
 src/debug/editor.c absent=1
 src/system/binary.c optimize=1
 src/system/texture.c at=0x8c098ee0
+src/object/common.c parts=2
+src/object/toge_bubble.c parts=2

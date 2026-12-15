@@ -449,10 +449,17 @@ static void sai_look(struct task_work *work, struct lockon_target *record,
             work->mode = SAI_REV;
             if (enemy_on_screen(&work->pos)) {
                 record->target = player_work[0]->pos;
+#ifdef SA_US
+            } else {
+                enemy_target_near_player(work, record, 0,
+                                         (int)(rand() * (4.0F * RAND_SCALE)));
+            }
+#else
                 return;
             }
             enemy_target_near_player(work, record, 0,
                                      (int)(rand() * (4.0F * RAND_SCALE)));
+#endif
         }
     }
 }
@@ -779,7 +786,9 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
         record->phase = 0;
     }
     sai_animate_jet(work, record);
+#ifndef SA_US
     sai_draw_jet(work, record);
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
 #ifdef NONMATCHING
         /* step 1's draw of the jet keeps the second picture's pass from
@@ -796,6 +805,10 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
 #endif
         return;
     }
+#ifdef SA_US
+    /* the US release draws the jet only where the sai is in view */
+    sai_draw_jet(work, record);
+#endif
     njSetTexture(&e_sai_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -819,6 +832,33 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#ifdef SA_US
+/* the US release draws the jet and the sai here where it is in view */
+static void sai_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        return;
+    }
+    sai_draw_jet(work, record);
+    njSetTexture(&e_sai_texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, work->scl.x, work->scl.y, work->scl.x);
+    if (work->mode == SAI_REV) {
+        draw_action(&sai_rev_action, record->frame);
+    } else {
+        draw_action(sai_drive_action, record->frame);
+    }
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    njPopMatrix(1);
+}
+#else
 static void sai_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -884,6 +924,7 @@ static void sai_draw(struct task *task)
     sai_tread_minus_z_model->meshsets->vertuv = minus_z;
 #endif
 }
+#endif
 
 /* enemy_collide under the sai's name. nothing calls it. it isn't static,
  * since SHC would leave a static out */

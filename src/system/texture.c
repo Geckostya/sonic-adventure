@@ -154,7 +154,12 @@
  * read ends at its area's end */
 #define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)
 #else
+#ifdef SA_US
+/* the US release repairs the room as NONMATCHING does: whole sectors */
+#define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)
+#else
 #define FILE_ROOM(size) (((size) + 255) & ~255)
+#endif
 #endif
 
 static Sint32 load_prs(char *name, NJS_TEXLIST *texlist);
@@ -1015,7 +1020,21 @@ void texture_load_stage(void)
             texlist_slots[i] = pvm->texlist;
             if (pvm->texlist != NULL) {
                 if (pvm->name != NULL) {
+#ifdef SA_US
+                    /* the US release loads the English Chao race
+                     * textures in English */
+                    if (strcmp(pvm->name, "OBJ_AL_RACE") == 0) {
+                        if (us_language_8c754bfc == 0) {
+                            texture_load_pvm(pvm->name, pvm->texlist);
+                        } else {
+                            texture_load_pvm("OBJ_AL_RACE_E", pvm->texlist);
+                        }
+                    } else {
+                        texture_load_pvm(pvm->name, pvm->texlist);
+                    }
+#else
                     texture_load_pvm(pvm->name, pvm->texlist);
+#endif
                 } else {
                     LOAD_TEXLIST(pvm->texlist);
                 }
@@ -1025,7 +1044,33 @@ void texture_load_stage(void)
         for (i = 0; pvm->texlist != NULL; i++) {
             stage_texlists[i] = pvm->texlist;
             if (pvm->name != NULL) {
+#ifdef SA_US
+                /* the US release loads the Chao display textures of the
+                 * current language, and none in another */
+                if (strcmp(pvm->name, "CHAO_HYOUJI") == 0) {
+                    switch (us_language_8c754bfc) {
+                    case 0:
+                        texture_load_pvm("CHAO_HYOUJI", pvm->texlist);
+                        break;
+                    case 1:
+                        texture_load_pvm("CHAO_HYOUJI_E", pvm->texlist);
+                        break;
+                    case 2:
+                        texture_load_pvm("CHAO_HYOUJI_F", pvm->texlist);
+                        break;
+                    case 3:
+                        texture_load_pvm("CHAO_HYOUJI_S", pvm->texlist);
+                        break;
+                    case 4:
+                        texture_load_pvm("CHAO_HYOUJI_G", pvm->texlist);
+                        break;
+                    }
+                } else {
+                    texture_load_pvm(pvm->name, pvm->texlist);
+                }
+#else
                 texture_load_pvm(pvm->name, pvm->texlist);
+#endif
             } else {
                 LOAD_TEXLIST(pvm->texlist);
             }
@@ -1360,6 +1405,54 @@ static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)
     return njLoadTexturePvmMemory(WORK_AREA, texlist);
 }
 
+#ifdef SA_US
+/* the US release loads the textures of name, a whole file name, into
+ * texlist as texture_load_pvm does, by way of MODULE_AREA */
+Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
+{
+    NJS_TEXLIST loaded;
+    char names[PVM_TEXTURES * PVM_NAME_SIZE];
+    Sint32 size;
+    GDFS gdfs;
+    Sint32 sectors;
+    Uint8 *file;
+    NJS_TEXNAME *textures;
+    int count;
+    int tries;
+    int i;
+
+    for (tries = TRIES; tries > 0; tries--) {
+        gdfs = gdFsOpen(name, NULL);
+        if (gdfs != NULL) {
+            break;
+        }
+        for (i = 0; i < OPEN_WAIT; i++) {
+        }
+    }
+    if (gdfs == NULL) {
+        return -1;
+    }
+    gdFsGetFileSize(gdfs, &size);
+    sectors = SECTORS(size);
+    file = WORK_AREA - FILE_ROOM(size);
+    for (tries = TRIES; tries > 0; tries--) {
+        if (gdFsRead(gdfs, sectors, file) == GDD_ERR_OK) {
+            break;
+        }
+    }
+    gdFsClose(gdfs);
+    prs_decompress(file, MODULE_AREA);
+    njSetPvmTextureList(&loaded, pvm_textures, names, PVM_TEXTURES);
+    /* the US release falls off the end here, returning what R0 holds */
+    njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+    count = texlist->nbTexture;
+    textures = texlist->textures;
+    for (i = 0; i < count; i++) {
+        textures[i].texaddr = pvm_textures[i].texaddr;
+        textures[i].attr = pvm_textures[i].attr;
+    }
+}
+#else
 Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
 {
     Sint32 size;
@@ -1417,3 +1510,4 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     prs_decompress(file, MODULE_AREA);
     return njLoadTexturePvmMemory(MODULE_AREA, texlist);
 }
+#endif
