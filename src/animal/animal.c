@@ -1265,6 +1265,21 @@ static void animal_fly(struct animal *animal, struct task_work *work)
             animal->target.y += FLEE_RISE;
         }
     }
+#ifdef SA_US
+    if (animal->kind == ANIMAL_TUBA && !(FLAGS(work) & ANIMAL_BARRIER)) {
+        pull.x = point.x - work->pos.x;
+        pull.y = point.y - work->pos.y;
+        pull.z = point.z - work->pos.z;
+        VECTOR_SCALE(&pull, &pull, SWALLOW_PULL);
+        VECTOR_ADD(&animal->accel, &pull);
+    } else {
+        pull.x = point.x - work->pos.x;
+        pull.y = point.y - work->pos.y;
+        pull.z = point.z - work->pos.z;
+        VECTOR_SCALE(&pull, &pull, PULL);
+        VECTOR_ADD(&animal->accel, &pull);
+    }
+#else
     if (animal->kind == ANIMAL_TUBA && !(FLAGS(work) & ANIMAL_BARRIER)) {
         VECTOR_DIFF(&pull, &point, &work->pos);
         VECTOR_SCALE(&pull, &pull, SWALLOW_PULL);
@@ -1274,6 +1289,7 @@ static void animal_fly(struct animal *animal, struct task_work *work)
         VECTOR_SCALE(&pull, &pull, PULL);
         VECTOR_ADD(&animal->accel, &pull);
     }
+#endif
 }
 
 /* push the animal off the walls of the world objects within COLLIDE_RANGE,
@@ -1643,7 +1659,10 @@ static void animal_kick_dust(struct animal *animal, struct task_work *work)
     speed.x = -(animal->speed.z * 0.8F);
     speed.z = -(animal->speed.x * 0.8F);
     speed.y = 0.0001F;
+#ifndef SA_US
+    /* the US release kicks up no dust: it fills pos and speed and returns */
     dust_create(&pos, &speed, 0.005F);
+#endif
 }
 
 /* pull each axis of the barrier's scale toward the mean of the other two,

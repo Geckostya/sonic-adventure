@@ -140,6 +140,33 @@ void bridge_step_broken(struct task *task)
     return;
 }
 
+#ifdef SA_US
+/* a falling plank's draw, set as its task's draw in the US release */
+void bridge_plank_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float scale = work->scl.x;
+
+    njSetTexture(PLANK(work)->texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    TURN(njRotateX, work->ang.x);
+    njScale(NULL, scale, scale, scale);
+    draw_model(PLANK(work)->model);
+    njPopMatrix(1);
+}
+
+void bridge_plank_step(struct task *task)
+{
+    NJS_VECTOR speed;
+    NJS_POINT3 pos;
+    struct task_work *work = task->work;
+    struct plank_motion *motion = (struct plank_motion *)task->motion;
+
+    bridge_plank_draw(task);
+    switch (work->submode) {
+#else
 void bridge_plank_step(struct task *task)
 {
     NJS_VECTOR speed;
@@ -157,6 +184,7 @@ void bridge_plank_step(struct task *task)
     draw_model(PLANK(work)->model);
     njPopMatrix(1);
     switch (work->submode) {
+#endif
     case PLANK_WAIT:
         if (work->tick-- == 0) {
             work->submode++;
@@ -256,6 +284,9 @@ void bridge_collapse(struct task_work *work)
             motion->speed.z = -1.0F - (rand() * (0.5F * RAND_SCALE));
             motion->spin_x = RANDOM(-7.5F, 7.5F) * ANGLE_PER_DEGREE;
             motion->spin_y = RANDOM(-2.5F, 2.5F) * ANGLE_PER_DEGREE;
+#ifdef SA_US
+            child->draw = bridge_plank_draw;
+#endif
         }
         if (i % 2) {
             speed = collapse_dust_speed;
@@ -274,6 +305,17 @@ static void bridge_draw(struct task *task)
 
     bridge_draw_whole(work);
 }
+
+#ifdef SA_US
+/* new in the US release, after bridge_draw: the broken bridge's draw. nothing
+ * in the image loads its address */
+void bridge_draw_broken_task(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    bridge_draw_broken(work);
+}
+#endif
 
 static void bridge_step(struct task *task)
 {
@@ -561,6 +603,16 @@ static Uint8 bridge_player_on(struct task_work *work, NJS_VECTOR *at)
     /* @hack spelling: the box through a pointer to the whole array, which SHC
      * holds in R6 (ADD #40,R6 at 0x8c0a21e2). through the parts, it forms
      * the box's address in R1, and 5 of 44 words differ */
+#ifdef SA_US
+    struct bridge_range *box = VARS(work)->parts->box;
+    struct task_work *player = player_work[0];
+
+    if (box[0].min < at->x && at->x < box[0].max && box[1].min < at->y &&
+        at->y < box[1].max && box[2].min < at->z && at->z < box[2].max &&
+        (player->flags & PLAYER_ON_LAND)) {
+        return 1;
+    }
+#else
     struct bridge_range(*box)[3] = &VARS(work)->parts->box;
     struct task_work *player = player_work[0];
 
@@ -570,6 +622,7 @@ static Uint8 bridge_player_on(struct task_work *work, NJS_VECTOR *at)
         (player->flags & PLAYER_ON_LAND)) {
         return 1;
     }
+#endif
     return 0;
 }
 

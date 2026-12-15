@@ -66,8 +66,15 @@ enum lost_ring_mode {
     LOST_RING_INIT,
     LOST_RING_FLY,
     LOST_RING_LIE,
+#ifdef SA_US
+    /* the US release swaps these, so ring_draw_sparkle's RING_DONE (3)
+     * kills the ring once its sparkle has played */
+    LOST_RING_KILL,
+    LOST_RING_SPARKLE
+#else
     LOST_RING_SPARKLE,
     LOST_RING_KILL
+#endif
 };
 
 /* a scattered ring's vars. while it flies, scl.x and scl.z are its step
@@ -406,9 +413,15 @@ static void lost_ring_step(struct task *task)
     NJS_POINT3 ahead;
     Float lean_x;
     Float lean_z;
+#ifdef SA_US
+    NJS_POINT3 saved;
+#else
     Float x;
+#endif
     Float y;
+#ifndef SA_US
     Float z;
+#endif
     Float rest_x;
     Float rest_z;
 
@@ -590,6 +603,18 @@ static void lost_ring_step(struct task *task)
 #endif
             break;
         }
+#ifdef SA_US
+        saved.y = work->pos.y;
+        saved.x = work->pos.x;
+        saved.z = work->pos.z;
+        work->pos.y += 3.44F;
+        work->pos.x += work->scl.x;
+        work->pos.z += work->scl.z;
+        collision_register(work);
+        work->pos.y = saved.y;
+        work->pos.x = saved.x;
+        work->pos.z = saved.z;
+#else
         y = work->pos.y;
         x = work->pos.x;
         z = work->pos.z;
@@ -600,6 +625,7 @@ static void lost_ring_step(struct task *task)
         work->pos.y = y;
         work->pos.x = x;
         work->pos.z = z;
+#endif
         work->timer++;
         if (play_time_get() & 2) {
             lost_ring_draw(task, LOST_RING(work)->speed, work->scl.x,
@@ -637,6 +663,7 @@ static void lost_ring_draw_flying(struct task *task)
 {
     struct lost_ring_extra *extra = task->extra;
     NJS_VECTOR up;
+    NJS_VECTOR unused; /* 12 bytes of frame no code reads */
 
     up.x = 0.0F;
     up.y = 3.44F;
@@ -699,7 +726,14 @@ static void lost_ring_draw(struct task *task, Float ground, Float x, Float z)
     njPopMatrix(1);
     draw_attr_save();
     draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
+#ifdef SA_US
+    /* the US release holds the spin while the stage is paused */
+    if (!stage_paused()) {
+        LOST_RING(work)->spin += 5.0F;
+    }
+#else
     LOST_RING(work)->spin += 5.0F;
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y + 3.44F, work->pos.z);
     TURN_VIA(njRotateY, LOST_RING(work)->spin * ANGLE_PER_DEGREE, ang);
