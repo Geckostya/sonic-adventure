@@ -671,11 +671,6 @@ static void rocket_launcher_draw(struct task *task)
 {
     struct launcher_work *work = (struct launcher_work *)task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         texture_set_regular();
         njPushMatrix(NULL);
@@ -977,9 +972,22 @@ static Bool rocket_take(struct task *task, Uint8 player)
     /* @hack spelling: rider_task set in the test, which keeps it in R8 and
      * task in R9 (MOV R0,R8 at 0x8c067644); set apart, the two trade and 9
      * of 209 words differ */
+#ifdef SA_US
+    rider_task = player_get_task(player);
+    if (rider_task == NULL) {
+        return FALSE;
+    }
+#else
     if ((rider_task = player_get_task(player)) == NULL) {
         return FALSE;
     }
+#endif
+#ifdef SA_US
+    /* the US release takes no rider once a rocket is released */
+    if (work->state & ROCKET_RELEASE) {
+        return FALSE;
+    }
+#endif
     rider = rider_task->work;
     if (!(rider->flags & PLAYER_ON_GROUND)) {
         return FALSE;
@@ -1214,11 +1222,6 @@ static void rocket_draw(struct task *task)
 {
     struct rocket_work *work = (struct rocket_work *)task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         texture_set_regular();
         njPushMatrix(NULL);
@@ -1273,14 +1276,21 @@ static void rocket_jet_draw(struct task *task)
     Float frame;
 
 #ifdef SA_US
-    if (frame_step) {
-        return;
+    /* the US release holds the jet's flicker while the game pauses */
+    frame = jet->frame;
+    if (!stage_paused()) {
+        frame += 1.0F;
+        if (frame >= 3.0F) {
+            frame = 0.0F;
+        }
+        jet->frame = frame;
     }
-#endif
+#else
     frame = jet->frame + 1.0F;
     if (frame >= 3.0F) {
         frame = 0.0F;
     }
+#endif
 #ifdef NONMATCHING
     /* the split frame's second picture draws the jet at the frame step 0
      * left. stepping it there too would step it twice a frame, where 30 fps
@@ -1289,7 +1299,9 @@ static void rocket_jet_draw(struct task *task)
         frame = jet->frame;
     }
 #endif
+#ifndef SA_US
     jet->frame = frame;
+#endif
     if (jet->lit && !frame_step) {
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
