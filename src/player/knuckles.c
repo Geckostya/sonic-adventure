@@ -72,6 +72,28 @@
 /* his voice as he takes his first piece. the next two ids are his voice for
  * the second and the third */
 #define VOICE_PIECE 1158
+#ifdef SA_US
+/* his voice, now and then, as he climbs along a ledge */
+#define SE_LEDGE_VOICE 1161
+/* new in the US release (0x8c08a71e): returns the word at 0x8c752be8 */
+extern Uint32 us_counter_8c08a71e(void);
+/* new in the US release (0x8c07dc2a): sets down what the player held clear
+ * of the player */
+void player_put_down_held(struct task_work *work, struct task_work *held,
+                          struct player *record);
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+/* new in the US release (0x8c07b2b8): for the player of the first argument,
+ * stores the word the second picks from a table at 0x8c19c32c at offset 12
+ * of what its task's +112 points to (a face or mouth, perhaps) */
+void us_player_set_8c07b2b8(Uint8 player, Uint32 index);
+/* new in the US release (0x8c06cb40): turns the player toward what it
+ * touches, through angle_approach */
+void us_player_face_hit_8c06cb40(struct task_work *work,
+                                 struct task_motion *motion);
+#define SE_LIFT 1147
+#endif
 
 /* what a dig turns up, by its index in each table of chances */
 enum dig_find {
@@ -1123,6 +1145,11 @@ void knuckles_step(struct task *task)
             HEAT_VARS(child->work)->player = PLAYER_VARS(work)->player;
             HEAT_VARS(child->work)->charge = &CHARGE(record);
         }
+#ifdef SA_US
+        /* the US release forgets where he last dug as he starts */
+        knuckles_dig_last_pos.x = knuckles_dig_last_pos.y =
+            knuckles_dig_last_pos.z = 0.0F;
+#endif
         break;
     }
     case KNUCKLES_STAND:
@@ -3107,7 +3134,12 @@ static void knuckles_draw(struct task *task)
     if (record->anim.state == PLAYER_ANIM_BLENDING) {
         action = record->anim.current;
     }
+#ifdef SA_US
+    /* the US release holds his ball's flicker while the stage is paused */
+    if ((work->flags & PLAYER_BALL) && !stage_paused()) {
+#else
     if (work->flags & PLAYER_BALL) {
+#endif
         if (record->anim.action == ACTION_CURL) {
             if (++FLICKER(record) & 1) {
                 action = ACTION_BALL;
@@ -3120,9 +3152,14 @@ static void knuckles_draw(struct task *task)
     /* @hack redundant: the test of timer < 0, which never holds: EXTU.W at
      * 0x8c0ccd36 zero-extends the timer, and no store gives it 0x8000 or
      * more. it keeps CMP/PZ at 0x8c0ccd38; without it, count unmeasured */
+#ifdef SA_US
+    /* the US release updates his shadow while paused even as he blinks */
+    if (!(timer < 0 || (timer & 2))) {
+#else
     if (timer < 0 || (timer & 2)) {
         return;
     }
+#endif
     njSetTexture(&knuckles_texlist);
     draw_set_palette(DRAW_PLAYER_PALETTE);
     /* @hack spelling: a bare scope for offset and pos, whose frame bytes
@@ -3246,6 +3283,14 @@ static void knuckles_draw(struct task *task)
     }
     njPopMatrix(1);
     draw_set_palette(0);
+#ifdef SA_US
+    }
+    /* the US release also updates his shadow in the draw while the stage is
+     * paused */
+    if (stage_paused()) {
+        shadow_update(work, &record->shadow);
+    }
+#endif
 }
 
 /* his hands on both models, by his upgrades. the fighting gloves change
@@ -3395,6 +3440,10 @@ static void knuckles_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as he fidgets */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3584,6 +3633,14 @@ static void knuckles_ledge_move(struct task_work *work,
                 work->mode = KNUCKLES_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == LEDGE_FRAMES / 2) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += HANG_PACE;
             if (record->anim.frame >= LEDGE_FRAMES) {
@@ -3614,6 +3671,13 @@ static void knuckles_ledge_move(struct task_work *work,
                 work->mode = KNUCKLES_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            else if (record->anim.frame == LEDGE_FRAMES - HANG_PACE) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3681,6 +3745,10 @@ static Bool knuckles_try_hurt(struct task_work *work,
         record->speed.x = -record->consts.running_speed;
         work->timer = PLAYER_HURT_STEPS;
         vibration_start_fading(PLAYER_VARS(work)->player, 7, 59, 6);
+#ifdef SA_US
+        /* the US release sets player 0's value 8 as he's hurt */
+        us_player_set_8c07b2b8(0, 8);
+#endif
         return TRUE;
     }
     return FALSE;
@@ -3814,10 +3882,17 @@ static Bool knuckles_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -4069,7 +4144,14 @@ static Bool knuckles_try_request(struct task_work *work,
     case PLAYER_MODE_KNOCK_BACK:
         work->mode = KNUCKLES_CRASH;
         record->anim.action = ACTION_CRASH;
+#ifdef SA_US
+        /* the US release plays it only for the first player */
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#else
         sound_play(SE_CRASH, 0, 0, 0);
+#endif
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
         break;
@@ -4296,7 +4378,14 @@ static Bool knuckles_try_request_holding(struct task_work *work,
         knuckles_let_go(work, motion, record);
         work->mode = KNUCKLES_CRASH;
         record->anim.action = ACTION_CRASH;
+#ifdef SA_US
+        /* the US release plays it only for the first player */
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#else
         sound_play(SE_CRASH, 0, 0, 0);
+#endif
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
         break;
@@ -4353,6 +4442,12 @@ static Bool knuckles_try_grab(struct task_work *work,
              * takes it and 2 of 73 words differ */
             switch (player_face_wall(work, motion)) {
             case PLAYER_WALL_HEAD_ON:
+#ifdef SA_US
+            /* the US release grabs at any heading but the stick let go */
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+#endif
                 if (flags & PLAYER_CAN_PUSH) {
                     work->mode = KNUCKLES_GRIP;
                     record->anim.action = ACTION_GRIP_START;
@@ -4362,6 +4457,12 @@ static Bool knuckles_try_grab(struct task_work *work,
                 } else if (flags & PLAYER_CAN_CARRY) {
                     work->mode = KNUCKLES_LIFT;
                     record->anim.action = ACTION_LIFT;
+#ifdef SA_US
+                    /* and slows him to a trot as he lifts */
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+#endif
                     return TRUE;
                 } else if (flags & PLAYER_CAN_SHAKE) {
                     work->mode = KNUCKLES_GRIP;
@@ -4383,6 +4484,10 @@ static Bool knuckles_try_take_lifted(struct task_work *work,
 {
     int flags;
 
+#ifdef SA_US
+    /* the US release turns him toward what he lifts */
+    us_player_face_hit_8c06cb40(work, motion);
+#endif
     if (record->anim.frame >= 12.0F) {
         if ((flags = player_carry_flags(work)) != 0) {
             /* @hack spelling: the two tests nested, which store
@@ -4393,9 +4498,17 @@ static Bool knuckles_try_take_lifted(struct task_work *work,
             if (player_face_wall(work, motion) == PLAYER_WALL_HEAD_ON) {
                 if (flags & PLAYER_CAN_CARRY) {
                     work->mode = KNUCKLES_HOLD_STAND;
+#ifdef SA_US
+                    /* the US release sounds as he takes it, and clears
+                     * work->flags' 0x8 */
+                    sound_play(SE_LIFT, 0, 0, 0);
+#endif
                     record->held = work->collision->hit->owner;
                     record->held->work->flags |= CARRY_HELD;
                     work->flags |= PLAYER_HOLDING;
+#ifdef SA_US
+                    work->flags &= ~0x8;
+#endif
                     return TRUE;
                 }
             }
@@ -4544,6 +4657,10 @@ static Bool knuckles_try_release(struct task_work *work,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            /* the US release sets it down clear of him */
+            player_put_down_held(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -5037,7 +5154,11 @@ static void knuckles_punch(struct task_work *work, struct task_motion *motion,
         record->anim.action > ACTION_PUNCH_B5) {
         return;
     }
+#ifdef SA_US
+    punch = &knuckles_punches[record->anim.action - ACTION_PUNCH_1];
+#else
     punch = &knuckles_punches[(Uint8)(record->anim.action - ACTION_PUNCH_1)];
+#endif
     /* @hack spelling: the punch's weld point indexed from weld_point0's
      * address, across the weld points that follow it in the record. read
      * at a byte offset from the record instead, 176 of 474 words differ */
