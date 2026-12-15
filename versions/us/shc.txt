@@ -16,3 +16,4 @@ src/system/thread.c shc=5.0r10
 src/system/matrix_push.c shc=5.0r10
 src/draw/action.c shc=5.0r10 patches=use-assembler-pools pool_align=32
 src/draw/action_link.c shc=5.0r10 patches=use-assembler-pools pool_align=32
+src/debug/editor.c absent=1
