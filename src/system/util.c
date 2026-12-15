@@ -679,6 +679,10 @@ static void choice_run(void)
                 chosen = choice->count - 1;
             }
         }
+#ifdef SA_US
+        /* the US release draws the bar at a frame's first step alone */
+        if (!frame_step) {
+#endif
         top = bitmap->y + ((bitmap->line_spacing + GLYPH_SIZE) * chosen);
         points[0].x = points[1].x = 0.0F;
         points[2].x = points[3].x = SCREEN_WIDTH - 1.0F;
@@ -703,6 +707,9 @@ static void choice_run(void)
         njTextureFilterMode(NJD_TEXTUREFILTER_POINT_SAMPLE);
         njDrawPolygon2D(&polygon, 4, -1.2F, NJD_FILL | NJD_TRANSPARENT);
         njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
+#ifdef SA_US
+        }
+#endif
         bitmap_draw(bitmap);
         thread_yield();
     }
