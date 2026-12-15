@@ -8,6 +8,7 @@
 #include "effect/crash_stars.h"
 #include "object/models.h"
 #include "player/player.h"
+#include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
 
@@ -26,6 +27,9 @@ enum star_mode { STAR_START, STAR_FLY, STAR_END };
 static void crash_stars_place(struct task_work *work);
 static void crash_stars_burst(struct task_work *from);
 static void crash_star_step(struct task *task);
+#ifdef SA_US
+static void crash_star_draw(struct task *task);
+#endif
 static void crash_star_fly(struct task_work *work);
 
 void crash_stars_step(struct task *task)
@@ -105,6 +109,9 @@ static void crash_star_step(struct task *task)
     switch (work->mode) {
     case STAR_START:
         work->mode = STAR_FLY;
+#ifdef SA_US
+        task->draw = crash_star_draw;
+#endif
         break;
     case STAR_FLY:
         crash_star_fly(work);
@@ -121,12 +128,25 @@ static void crash_star_step(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* while the game pauses, the US release draws the stars where they are */
+static void crash_star_draw(struct task *task)
+{
+    crash_star_fly(task->work);
+}
+#endif
+
 static void crash_star_fly(struct task_work *work)
 {
     NJS_VECTOR ahead;
     NJS_VECTOR move;
 
+#ifdef SA_US
+    /* the US release holds the stars where they are while the game pauses */
+    if (!stage_paused() && TASK_TIMER(work)++ >= STAR_STEPS) {
+#else
     if (TASK_TIMER(work)++ >= STAR_STEPS) {
+#endif
         work->mode = STAR_END;
         return;
     }
@@ -152,8 +172,14 @@ static void crash_star_fly(struct task_work *work)
      * with FMOV.S @(R0,R15),FR3 (0x8c04771a to 0x8c04771e); with +=, SHC
      * forms the address first, the function runs 6 bytes long and 25 of 122
      * words differ */
+#ifdef SA_US
+    if (!stage_paused()) {
+#endif
     work->pos.x = work->pos.x + move.x;
     work->pos.y = work->pos.y + move.y;
     work->pos.z = work->pos.z + move.z;
     work->ang.z += NJM_DEG_ANG(22.5);
+#ifdef SA_US
+    }
+#endif
 }
