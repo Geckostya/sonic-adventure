@@ -2,6 +2,7 @@
 
 python -B tools/us_verify.py --disc ../sonic-adventure/orig/us --inputs
 python -B tools/us_verify.py --disc ../sonic-adventure/orig/us --build build/us/disc
+python -B tools/us_verify.py --main build/us/disc/1ST_READ.BIN
 
 The four JP aliases are absent from the PC port's maps. Two are distinct
 US programs. Only the other two may share a build result.
@@ -37,14 +38,41 @@ def binaries():
     return {n: sums[n] for n in names}, aliases
 
 
+def checked_original(original, digest):
+    data = original.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f'wrong US original: {original}')
+    return data
+
+
+def verify_main(disc, output):
+    """Compare the complete executable, not a probe or a masked function table."""
+    expected, _ = binaries()
+    name = '1ST_READ.BIN'
+    original = disc / name
+    reference = checked_original(original, expected[name])
+    if not output.is_file():
+        print(f'US {name}: no build at {output}')
+        return False
+    if output.samefile(original):
+        raise ValueError(f'output is the original: {output}')
+    candidate = output.read_bytes()
+    if candidate != reference:
+        first = next((i for i, (a, b) in enumerate(zip(candidate, reference)) if a != b),
+                     min(len(candidate), len(reference)))
+        print(f'US {name}: first difference at file offset {first:#x}; '
+              f'{len(candidate)} built bytes, {len(reference)} original bytes')
+        return False
+    print(f'US {name}: all {len(reference)} bytes match')
+    return True
+
+
 def verify(disc, build):
     expected, aliases = binaries()
     missing, different = [], []
     for name, digest in expected.items():
         original = disc / name
-        data = original.read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f'wrong US original: {original}')
+        data = checked_original(original, digest)
         if build is None:
             continue
         output = build / name
@@ -72,5 +100,7 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--inputs', action='store_true')
     mode.add_argument('--build', type=Path)
+    mode.add_argument('--main', type=Path, metavar='FILE', help='verify only the complete US 1ST_READ.BIN')
     args = parser.parse_args()
-    raise SystemExit(0 if verify(args.disc, args.build) else 1)
+    ok = verify_main(args.disc, args.main) if args.main is not None else verify(args.disc, args.build)
+    raise SystemExit(0 if ok else 1)
