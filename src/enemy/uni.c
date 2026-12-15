@@ -443,6 +443,10 @@ static void uni_a_spike_draw(struct task *task)
 
 static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -496,6 +500,10 @@ static void uni_a_spike_fly(struct task *task, struct lockon_target *record)
      * the body's pos.x, MOV.L @R3,R3 at 0x8c10c934; without it, SHC drops
      * the read, the function runs 12 bytes short and 47 of 49 words
      * differ */
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     volatile struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
 
@@ -655,6 +663,10 @@ static void uni_b_spike_draw(struct task *task)
 
 static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -703,6 +715,10 @@ static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 
 static void uni_b_spike_fly(struct task *task, struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -951,6 +967,10 @@ static void uni_c_fireball_fall_with_body(struct task *task,
 static void uni_c_fireball_orbit(struct task *task,
                                  struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -995,6 +1015,10 @@ static void uni_c_fireball_orbit(struct task *task,
 static void uni_c_fireball_spread(struct task *task,
                                   struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -1036,6 +1060,10 @@ static void uni_c_fireball_spread(struct task *task,
 
 static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -1070,6 +1098,10 @@ static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
 static void uni_c_fireball_return(struct task *task,
                                   struct lockon_target *record)
 {
+#ifdef SA_US
+    /* the US image keeps the parent task in the frame, never read again */
+    struct task *volatile parent = task->parent;
+#endif
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
@@ -1225,7 +1257,12 @@ static void uni_take_hit(struct task_work *work, struct lockon_target *record)
     /* @hack redundant: hit_shape read and dropped, which keeps its MOV.W
      * (0x8c10df30); without it, the function runs 6 bytes short and 28 of
      * 31 words differ */
+#ifdef SA_US
+    collision = work->collision;
+    (void)*(volatile Sint16 *)&collision->hit_shape;
+#else
     (void)work->collision->hit_shape;
+#endif
 #ifndef SA_US
     /* the US release asks enemy_take_hit alone */
     collision = work->collision;
@@ -1527,9 +1564,18 @@ static void uni_mark_sight(struct task_work *work, struct lockon_target *record)
 static void uni_hover(struct task_work *work, struct lockon_target *record)
 {
     Float ground;
+#ifdef SA_US
+    struct angles slope;
+#endif
 
     if (work->scl.z < NO_GROUND) {
+#ifdef SA_US
+        /* the US release draws the shadow in the draw, and finds the floor
+         * alone here */
+        ground = ground_below(work->pos.x, work->pos.y, work->pos.z, &slope);
+#else
         ground = shadow_draw(work, 1.2F);
+#endif
         if (record->last_pos.y - MAX_DROP > ground) {
             work->pos = record->last_pos;
             return;
@@ -1544,7 +1590,10 @@ static void uni_hover(struct task_work *work, struct lockon_target *record)
 
 static void uni_a_wait(struct task_work *work, struct lockon_target *record)
 {
+#ifndef SA_US
+    /* the US release tests for hits in the step */
     uni_take_hit(work, record);
+#endif
     uni_move(work, record);
     uni_a_draw_body(work, record);
     if (enemy_sees_player(work, record)) {
@@ -1559,7 +1608,9 @@ static void uni_a_approach(struct task_work *work, struct lockon_target *record)
     if (uni_turn(work, record)) {
         ENEMY_SET_MODE(work, record, UNI_A_THROW);
     }
+#ifndef SA_US
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.02F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.02F;
     uni_move(work, record);
@@ -1689,7 +1740,10 @@ void uni_a_start(struct task *task)
 
 static void uni_b_wait(struct task_work *work, struct lockon_target *record)
 {
+#ifndef SA_US
+    /* the US release tests for hits in the step */
     uni_take_hit(work, record);
+#endif
     uni_move(work, record);
     uni_a_draw_body(work, record);
     if (enemy_sees_player(work, record)) {
