@@ -54,7 +54,11 @@ extern NJS_OBJECT amy_shock_object;
 
 static void heart_fall_step(struct task *task);
 static void heart_drift_step(struct task *task);
+#ifdef SA_US
+static void chicks_draw(struct task *task);
+#else
 static void chicks_draw(struct task_work *work);
+#endif
 static void chicks_shrink_step(struct task *task);
 
 /* the heart's sprite, which shows a_heart2 */
@@ -317,8 +321,14 @@ void amy_heart_create(NJS_POINT3 *pos)
  * work->ang.y, on a frame's first step. each faces the camera and spins.
  * a_piyo02 flashes over each chick, its alpha the chick's distance from her
  * along x divided by CHICK_RADIUS */
+#ifdef SA_US
+static void chicks_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+#else
 static void chicks_draw(struct task_work *work)
 {
+#endif
     struct task_work *player = player_work[0];
     NJS_POINT3 pos;
     Angle ang;
@@ -399,7 +409,11 @@ static void chicks_shrink_step(struct task *task)
     if ((chick_sprite.sy += work->scl.x) < 0.1F) {
         task_kill(task);
     } else {
+#ifdef SA_US
+        chicks_draw(task);
+#else
         chicks_draw(work);
+#endif
     }
 }
 
@@ -412,6 +426,9 @@ void amy_chicks_step(struct task *task)
         task_kill(task);
         return;
     }
+#ifdef SA_US
+    task->draw = chicks_draw;
+#endif
     if (amy_get_action(0) != AMY_DIZZY) {
         work->scl.x = 0.2F;
         chicks_shrink_step(task);
@@ -421,7 +438,11 @@ void amy_chicks_step(struct task *task)
         scale = (njSin(work->ang.y * 4) * 0.3F) + 1.0F;
         chick_sprite.sx = scale;
         chick_sprite.sy = scale;
+#ifdef SA_US
+        chicks_draw(task);
+#else
         chicks_draw(work);
+#endif
     }
 }
 
