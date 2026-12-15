@@ -2868,6 +2868,22 @@ static void saru_choose_heading(struct task_work *work,
         record->heading =
             (Angle)(rand() * RAND_SCALE * 360.0F * ANGLE_PER_DEGREE);
     } else {
+#ifdef SA_US
+        Float scale = ANGLE_PER_RADIAN;
+
+        range = work->scl.z + 20.0F;
+        if (distance > range * range) {
+            record->heading = (Angle)(atan2f(player->pos.x - record->home.x,
+                                             player->pos.z - record->home.z) *
+                                      scale) -
+                              0x4000;
+        } else {
+            record->heading = (Angle)(atan2f(player->pos.x - record->home.x,
+                                             player->pos.z - record->home.z) *
+                                      scale) +
+                              0x4000;
+        }
+#else
         range = work->scl.z + 20.0F;
         if (distance > range * range) {
             record->heading = (Angle)(atan2f(player->pos.x - record->home.x,
@@ -2880,6 +2896,7 @@ static void saru_choose_heading(struct task_work *work,
                                       ANGLE_PER_RADIAN) +
                               0x4000;
         }
+#endif
     }
 }
 

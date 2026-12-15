@@ -128,8 +128,13 @@ static void cubic_solve(struct cubic_knot *knots, int count)
  * that ends at knot i - 1, so the last span goes unwalked */
 static int cubic_sample(struct cubic_knot *knots, NJS_POINT3 *out, int count)
 {
+#ifdef SA_US
+    int samples = 0;
+    Bool active = TRUE;
+#else
     Bool active = TRUE;
     int samples = 0;
+#endif
     int i;
     Float distance;
     Float ahead;
