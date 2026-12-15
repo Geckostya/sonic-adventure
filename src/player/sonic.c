@@ -49,6 +49,20 @@
 #define TEXT_1_LENGTH 8
 #include "player/sonic/text.inc"
 
+#ifdef SA_US
+/* new in the US release (0x8c07dc2a): sets down what the player held clear
+ * of the player */
+void player_put_down_held(struct task_work *work, struct task_work *held,
+                          struct player *record);
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+/* new in the US release (0x8c08a71e): returns the word at 0x8c752be8 */
+extern Uint32 us_counter_8c08a71e(void);
+/* his voice, now and then, as he climbs along a ledge */
+#define SE_LEDGE_VOICE 1121
+#endif
+
 /* his modes, the values of his work->mode. the board modes are for Ice Cap
  * and Sand Hill, and the super modes for the last boss */
 enum sonic_mode {
@@ -310,10 +324,17 @@ enum sonic_action {
 #define SE_CHARGED 1117
 #define SE_LIGHT_DASH_START 1118
 #define SE_HURT 1123
+#ifdef SA_US
+#define SE_CAUGHT 1390
+#define SE_SONIC_DOWN 1392 /* his own, in place of SE_DOWN */
+#define SE_TRICK_BIG 1400
+#define SE_TRICK 1401
+#else
 #define SE_CAUGHT 1409
 #define SE_SONIC_DOWN 1411 /* his own, in place of SE_DOWN */
 #define SE_TRICK_BIG 1419
 #define SE_TRICK 1420
+#endif
 
 /* the bit of his timer that hides him. while the timer counts down after a
  * hit, it hides him two steps in every four, so he blinks */
@@ -504,7 +525,11 @@ enum sonic_action {
 
 /* how far below its work->pos the board is drawn: always while it isn't
  * under him, and under him with BOARD_LOWER set */
+#ifdef SA_US
+#define BOARD_DEPTH (-5.22F)
+#else
 #define BOARD_DEPTH (-5.1901989F)
+#endif
 
 /* what the task of his charged light dash keeps in task->extra. it holds
  * his top speed down until it ends */
@@ -4393,6 +4418,8 @@ static void sonic_draw(struct task *task)
 #endif
                 draw_action(record->anim.actions[action].action,
                             record->anim.frame);
+#ifndef SA_US
+                /* the US release draws no trailing copies */
                 if (action == ACTION_FULL_SPEED ||
                     (action == ACTION_SPIN &&
                      (work->flags & PLAYER_ON_GROUND))) {
@@ -4417,6 +4444,7 @@ static void sonic_draw(struct task *task)
                     color.a = 0.0F;
                     njSetConstantMaterial(&color);
                 }
+#endif
             } else {
                 draw_action(record->anim.blend, record->anim.frame);
             }
@@ -4428,6 +4456,13 @@ static void sonic_draw(struct task *task)
     }
     draw_set_palette(0);
     draw_attr_restore();
+#ifdef SA_US
+    /* the US release also updates his shadow in the draw while the stage is
+     * paused */
+    if (stage_paused()) {
+        shadow_update(work, &record->shadow);
+    }
+#endif
 }
 
 /* choose his standing action. he fidgets after FIDGET_STEPS idle. on a
@@ -4459,6 +4494,10 @@ static void sonic_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as he fidgets */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                cosine > njCos(LEAN_SLOPE)) {
@@ -4654,6 +4693,14 @@ static void sonic_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = SONIC_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == LEDGE_HALFWAY) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += HANG_FRAME_STEP;
             if (record->anim.frame >= LEDGE_FRAMES) {
@@ -4684,6 +4731,14 @@ static void sonic_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = SONIC_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == LEDGE_LAST) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -5390,10 +5445,17 @@ static Bool sonic_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -5729,7 +5791,14 @@ static Bool sonic_try_request(struct task_work *work,
     case PLAYER_MODE_KNOCK_BACK:
         work->mode = SONIC_CRASH;
         record->anim.action = ACTION_CRASH;
+#ifdef SA_US
+        /* the US release plays it only for the first player */
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#else
         sound_play(SE_CRASH, 0, 0, 0);
+#endif
         record->own.sonic.dash_steps = 0;
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
@@ -6029,7 +6098,14 @@ static Bool sonic_try_request_holding(struct task_work *work,
         sonic_let_go(work, motion, record);
         work->mode = SONIC_CRASH;
         record->anim.action = ACTION_CRASH;
+#ifdef SA_US
+        /* the US release plays it only for the first player */
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#else
         sound_play(SE_CRASH, 0, 0, 0);
+#endif
         record->own.sonic.dash_steps = 0;
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
@@ -6309,6 +6385,10 @@ static Bool sonic_try_light_dash(struct task_work *work,
         work->mode = SONIC_LIGHT_DASH;
         record->anim.action = ACTION_LIGHT_DASH;
         record->own.sonic.dash_steps = LIGHT_DASH_STEPS;
+#ifdef SA_US
+        /* the US release starts the steps in his mode over */
+        record->own.sonic.steps = 0;
+#endif
         record->speed.x = LIGHT_DASH_SPEED;
         work->flags &= ~PLAYER_ATTACKING;
         work->flags |= PLAYER_GUARD;
@@ -6424,9 +6504,15 @@ static Bool sonic_try_grab(struct task_work *work, struct task_motion *motion,
              * at 0x8c0b8430); in enum order, a BT to the arm and a BRA past
              * it end them, and 22 of 89 words differ */
             case PLAYER_WALL_HEAD_ON:
+#ifdef SA_US
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+#else
             case PLAYER_WALL_AWAY:
             case PLAYER_WALL_ACROSS:
             case PLAYER_WALL_ASKEW:
+#endif
                 if (flags & PLAYER_CAN_PUSH) {
                     work->mode = SONIC_GRIP;
                     record->anim.action = ACTION_GRIP_START;
@@ -6610,6 +6696,10 @@ static Bool sonic_try_release(struct task_work *work,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            /* the US release sets it down clear of him */
+            player_put_down_held(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -7406,7 +7496,11 @@ void sonic_board_start(struct task *task)
     int index;
 
     BOARD_VARS(work)->object = &sonic_board_object;
+#ifdef SA_US
+    index = us_counter_8c08a71e() % (sonic_board_texlist_count + 1);
+#else
     index = (Uint32)play_time_get() % (sonic_board_texlist_count + 1);
+#endif
     if (index >= sonic_board_texlist_count) {
         BOARD_VARS(work)->texlist = &sb_board1_texlist;
     } else {
@@ -7563,3 +7657,16 @@ static void sonic_super_start(struct task *task)
     task->destructor = sonic_super_destroy;
     task->step = sonic_super_step;
 }
+
+#ifdef SA_US
+/* new in the US release, and called from nowhere: curled up, he uncurls
+ * into a walk */
+void sonic_uncurl_to_walk(struct task_work *work, struct player *record)
+{
+    if (work->flags & PLAYER_BALL) {
+        work->mode = SONIC_WALK;
+        record->anim.action = ACTION_UNCURL;
+        work->flags &= ~PLAYER_ATTACKING;
+    }
+}
+#endif
