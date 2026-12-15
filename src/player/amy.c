@@ -4013,7 +4013,12 @@ static Bool amy_try_take_lifted(struct task_work *work,
             /* @hack spelling: the two tests nested, which puts AMY_HOLD_STAND
              * in R2 and loads record->held again after its store (0x8c0e5d36,
              * 0x8c0e5d48); joined with &&, 21 of 61 words differ */
+#ifdef SA_US
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+#else
             if (player_face_wall(work, motion) == PLAYER_WALL_HEAD_ON) {
+#endif
                 if (flags & PLAYER_CAN_CARRY) {
                     work->mode = AMY_HOLD_STAND;
 #ifdef SA_US
@@ -4029,6 +4034,9 @@ static Bool amy_try_take_lifted(struct task_work *work,
 #endif
                     return TRUE;
                 }
+#ifdef SA_US
+                break;
+#endif
             }
         }
         amy_stand(work, motion, record);
@@ -4096,12 +4104,17 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
      * instead of near, which copies toss.x to 4(R15) and toss.z to 0(R15)
      * for njSqrt (0x8c0e600e, 0x8c0e601a); stepping near, the two slots
      * trade and 62 of 282 words differ */
+#ifndef SA_US
     struct near_task *each;
+#endif
     struct task_work *held;
     struct task_work *target;
     struct collision_shape *shape;
     Float distance;
     NJS_VECTOR toss;
+#ifdef SA_US
+    int action;
+#endif
 
     if (PLAYER_VARS(work)->player == 0) {
         near = near_tasks;
@@ -4115,14 +4128,31 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
         work->flags &= ~PLAYER_HOLDING;
         return TRUE;
     }
+#ifdef SA_US
+    if ((((action = record->anim.action) == ACTION_THROW_AT &&
+          record->anim.frame == 20.0F) ||
+         (action == ACTION_AIR_THROW_AT && record->anim.frame == 7.0F)) &&
+        near->work != NULL) {
+#else
     if (((record->anim.action == ACTION_THROW_AT &&
           record->anim.frame == 20.0F) ||
          (record->anim.action == ACTION_AIR_THROW_AT &&
           record->anim.frame == 7.0F)) &&
         near->work != NULL) {
+#endif
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            target = near->work;
+            distance = near->distance;
+            for (; near->work != NULL; near++) {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+            }
+#else
             each = near;
             target = each->work;
             distance = each->distance;
@@ -4132,6 +4162,7 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
                     target = each->work;
                 }
             }
+#endif
             shape = target->collision->shapes;
             toss.x = target->pos.x + shape->center.x - work->pos.x;
             toss.y = target->pos.y + shape->center.y - work->pos.y;
@@ -4149,9 +4180,15 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
         sound_play(SE_THROW, 0, 0, 0);
         return TRUE;
     }
+#ifdef SA_US
+    action = record->anim.action;
+    if ((action == ACTION_THROW && record->anim.frame == 24.0F) ||
+        (action == ACTION_AIR_THROW && record->anim.frame == 6.0F)) {
+#else
     if ((record->anim.action == ACTION_THROW && record->anim.frame == 24.0F) ||
         (record->anim.action == ACTION_AIR_THROW &&
          record->anim.frame == 6.0F)) {
+#endif
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
@@ -4470,9 +4507,17 @@ static void amy_set_shapes(struct task_work *work, struct player *record)
     struct collision_shape *shapes;
     int attack;
     int guard;
+#ifdef SA_US
+    struct collision_work *collision;
+    struct collision_work **unused = &collision;
+#endif
 
     if (work->collision != NULL) {
+#ifdef SA_US
+        shapes = (collision = work->collision)->shapes;
+#else
         shapes = work->collision->shapes;
+#endif
         amy_hammer_shape_off(shapes);
         work->flags &= ~PLAYER_GUARD;
         if (record->effects & PLAYER_INVINCIBLE) {
@@ -4734,7 +4779,13 @@ static void amy_sway_step(struct task *task)
              * negative, by ?:, which keeps the task in R10 (MOV R4,R10 at
              * 0x8c0e6e36); as _builtin_fabsf, the task takes R9 and 48 of 296
              * words differ, and without it 48 differ as well */
+#ifdef SA_US
+            if (speed < 0.0F) {
+                speed = -speed;
+            }
+#else
             speed = speed < 0.0F ? -speed : speed;
+#endif
             if (speed > 6.0F) {
                 speed = 6.0F;
             }

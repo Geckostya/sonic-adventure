@@ -53,6 +53,9 @@
 #define SE_PUNCH_LAST_VOICE 1155
 #define SE_CLIMB 746
 #define SE_DIG_START 1150
+#ifdef SA_US
+#define SE_DIG_FAIL 1151
+#endif
 #define SE_DIG 742
 #define SE_DUG_NOTHING 1152
 #define SE_DUG_RINGS 1153
@@ -416,7 +419,12 @@ enum icon_mode { ICON_WAIT, ICON_FLY, ICON_BLINK };
  * alpha follows */
 #define ICON_BLINK_END 0x30000
 /* the steps from the third piece's taking to the act's clear */
+#ifdef SA_US
+/* the US release clears the act on the finish task's first step */
+#define FINISH_STEPS 0
+#else
 #define FINISH_STEPS 30
+#endif
 /* the steps the time shows, blinking, as he takes a piece */
 #define TIME_STEPS 180
 
@@ -4495,7 +4503,12 @@ static Bool knuckles_try_take_lifted(struct task_work *work,
              * its store (0x8c0cf0b6, 0x8c0cf0c8). joined with &&, R3 takes
              * KNUCKLES_HOLD_STAND, the reload goes, and 21 of 61 words
              * differ */
+#ifdef SA_US
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+#else
             if (player_face_wall(work, motion) == PLAYER_WALL_HEAD_ON) {
+#endif
                 if (flags & PLAYER_CAN_CARRY) {
                     work->mode = KNUCKLES_HOLD_STAND;
 #ifdef SA_US
@@ -4511,6 +4524,9 @@ static Bool knuckles_try_take_lifted(struct task_work *work,
 #endif
                     return TRUE;
                 }
+#ifdef SA_US
+                break;
+#endif
             }
         }
         knuckles_stand(work, motion, record);
@@ -4575,7 +4591,9 @@ static Bool knuckles_try_release(struct task_work *work,
                                  struct player *record)
 {
     struct near_task *near;
+#ifndef SA_US
     struct near_task *each;
+#endif
     struct task_work *held;
     struct task_work *target;
     struct collision_shape *shape;
@@ -4610,6 +4628,16 @@ static Bool knuckles_try_release(struct task_work *work,
              * which keeps the copies for njSqrt in their frame slots (FMOV.S
              * FR0,@(R0,R15) at 0x8c0cf38e, R0 4). walking near itself, the
              * copies trade slots and 62 of 282 words differ */
+#ifdef SA_US
+            target = near->work;
+            distance = near->distance;
+            for (; near->work != NULL; near++) {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+            }
+#else
             each = near;
             target = each->work;
             distance = each->distance;
@@ -4619,6 +4647,7 @@ static Bool knuckles_try_release(struct task_work *work,
                     target = each->work;
                 }
             }
+#endif
             shape = target->collision->shapes;
             toss.x = target->pos.x + shape->center.x - work->pos.x;
             toss.y = target->pos.y + shape->center.y - work->pos.y;
@@ -5463,10 +5492,21 @@ static void knuckles_set_shapes(struct task_work *work, struct player *record)
     if (action >= ACTION_PUNCH_1 && action <= ACTION_PUNCH_ROWS_LAST) {
         return;
     } else if (work->collision != NULL) {
+#ifdef SA_US
+        shape = (collision = work->collision)->shapes;
+        {
+            struct collision_shape *each;
+
+            for (i = 1, each = shape + 1; i < 4; i++, each++) {
+                each->flags |= SHAPE_OFF;
+            }
+        }
+#else
         shape = (collision = work->collision)->shapes;
         for (i = 1; i < 4; i++) {
             shape[i].flags |= SHAPE_OFF;
         }
+#endif
         if (record->effects & PLAYER_INVINCIBLE) {
             attack = 3;
             guard = 3;
@@ -5568,6 +5608,10 @@ static Bool knuckles_try_dig(struct task_work *work, struct task_motion *motion,
             if (!diggable) {
                 work->mode = KNUCKLES_DIG_FAIL;
                 record->anim.action = ACTION_DIG_FAIL;
+#ifdef SA_US
+                /* the US release sounds the failed dig */
+                sound_play(SE_DIG_FAIL, 0, 0, 0);
+#endif
             } else {
                 record->speed.x = 0.0F;
                 record->speed.y = 0.0F;
@@ -6289,7 +6333,12 @@ static void knuckles_icon_step(struct task *task)
         work->pos.x += step;
         work->ang.x += 0x800;
         alpha = _builtin_fabsf(njCos(work->ang.x));
+#ifdef SA_US
+        /* the US release hides it while an event has control */
+        if (hud_hidden >= 0 && !event_in_control()) {
+#else
         if (hud_hidden >= 0) {
+#endif
             knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
         }
         if (step >= -0.01F) {
@@ -6308,7 +6357,12 @@ static void knuckles_icon_step(struct task *task)
             work->ang.x += 0x800;
             alpha = _builtin_fabsf(njCos(work->ang.x));
         }
+#ifdef SA_US
+        /* the US release hides it while an event has control */
+        if (hud_hidden >= 0 && !event_in_control()) {
+#else
         if (hud_hidden >= 0) {
+#endif
             knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
         }
         break;
@@ -6348,7 +6402,12 @@ static void knuckles_radar_draw(struct task_work *work, int piece,
     Float alpha;
     int sprite;
 
+#ifdef SA_US
+    /* the US release hides it while an event has control */
+    if (hud_hidden >= 0 && !event_in_control() && near != RADAR_NONE) {
+#else
     if (hud_hidden >= 0 && near != RADAR_NONE) {
+#endif
         pos.x = RADAR_X + (piece * RADAR_GAP);
         pos.y = RADAR_Y;
         scale = 0.5F + (RADAR_VARS(work)->pulse[piece] * 0.005F);
@@ -6782,7 +6841,12 @@ static void knuckles_time_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    /* the US release also ends it while an event has control */
+    if (hud_hidden < 0 || event_in_control()) {
+#else
     if (hud_hidden < 0) {
+#endif
         task_kill(task);
         return;
     }
