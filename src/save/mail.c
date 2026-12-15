@@ -13,6 +13,10 @@
 #include "system/history.h"
 #include "system/loader.h"
 #include "system/task.h"
+#ifdef SA_US
+#include "sound/stream.h"
+#include "system/must_load.h"
+#endif
 
 /* the browser's internet settings: the flash partition and the packets
  * that hold them, and the size of the work area fmMngInit caches the
@@ -112,6 +116,7 @@ static char base64_alphabet[64] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /* NOLINTEND(clang-diagnostic-unterminated-string-initialization) */
 
+#ifndef SA_US
 /* each page is an HTML form that posts its hidden fields: the mail
  * address, the console's id and a record. no page ends with a null.
  *
@@ -141,9 +146,31 @@ static int chao_page_size = sizeof(chao_page);
 static int player_page_size = sizeof(player_page);
 static int cart_page_size = sizeof(cart_page);
 static int mission_page_size = sizeof(mission_page);
+#else
+/* US: the pages come from a file, bro_usa.prs or bro_jap.prs by the
+ * language, that mail_pages_load reads. the file starts with a word, then
+ * each page's offset in it and its size */
+extern int us_language_8c754bfc;
+/* stream.c's music asked for last, or -1 */
+extern int music_current;
+
+static char *mail_file;
+static char *chao_page;
+static char *player_page;
+static char *cart_page;
+static char *mission_page;
+static int chao_page_size;
+static int player_page_size;
+static int cart_page_size;
+static int mission_page_size;
+#endif
 
 /* where the next byte of the page being written goes */
 static char *mail_cursor;
+#ifdef SA_US
+/* the music to start again once the page is written */
+static int mail_music;
+#endif
 
 Bool save_isp_found(void)
 {
@@ -270,6 +297,46 @@ static int base64_encode(char *text, const Uint8 *from, int size)
     return to - text;
 }
 
+#ifdef SA_US
+/* stop the music and read the pages' file into the heap. the US release
+ * reads the pages from the disc as each writer starts */
+static void mail_pages_load(void)
+{
+    Sint32 *at;
+
+    mail_music = music_current;
+    stream_destroy();
+    mail_file = heap_alloc(0x5000);
+    switch (us_language_8c754bfc) {
+    case 0:
+        loader_read_prs("bro_jap.prs", mail_file);
+        break;
+    default:
+        loader_read_prs("bro_usa.prs", mail_file);
+        break;
+    }
+    at = (Sint32 *)mail_file + 1;
+    chao_page = *at++ + mail_file;
+    chao_page_size = *at++;
+    player_page = *at++ + mail_file;
+    player_page_size = *at++;
+    cart_page = *at++ + mail_file;
+    cart_page_size = *at++;
+    mission_page = *at++ + mail_file;
+    mission_page_size = *at;
+}
+
+/* free the pages' file and start the music again */
+static void mail_pages_free(void)
+{
+    heap_free(mail_file);
+    stream_reset();
+    if (mail_music != -1) {
+        stream_request_music(mail_music);
+    }
+}
+
+#endif
 /* put the mail address of the settings in use at mail_cursor. it returns
  * TRUE, or FALSE without settings or if a flash call fails */
 static Bool mail_put_address(void)
@@ -407,6 +474,67 @@ static Bool mail_put_mission(int mission, int time, int character)
     return TRUE;
 }
 
+#ifdef SA_US
+/* a race as save_write_cart_mail takes it, with its frames after */
+struct race_entry {
+    Sint8 act;
+    Sint8 character;
+    Sint8 minutes;
+    Sint8 seconds;
+    Sint8 frames[4];
+};
+
+/* the US release keeps every race sent: the record carries, after the
+ * values, the last race of each act for each character */
+struct race_mail {
+    struct mail_head head;
+    Sint32 values[3];
+    struct race_entry races[8][6];
+};
+
+static struct race_mail race_mail;
+
+/* put a race's record at mail_cursor. the US release fills a static
+ * record and keeps the race in its table */
+static Bool mail_put_race(int race, int frames)
+{
+    Uint8 act;
+    Uint8 character;
+    Uint8 minutes;
+    Uint8 seconds;
+    Uint8 frame;
+    int time;
+    union {
+        Sint32 words[2];
+        struct race_entry race;
+    } entry;
+    Uint16 crc;
+    int length;
+
+    act = race;
+    character = race >> 8;
+    minutes = race >> 16;
+    seconds = race >> 24;
+    frame = frames;
+    time = (seconds * 60) + (minutes * 3600) + frame;
+    *race_mail.values = act;
+    race_mail.values[1] = time;
+    race_mail.values[2] = character;
+    entry.words[0] = race;
+    entry.words[1] = frames;
+    race_mail.races[entry.race.character][entry.race.act] = entry.race;
+    race_mail.head.magic = CART_MAGIC;
+    crc = mail_crc(sizeof(race_mail) - sizeof(race_mail.head.crc),
+                   (Uint8 *)&race_mail.head.magic);
+    race_mail.head.crc = crc;
+    mail_scramble((Uint32 *)&race_mail, sizeof(race_mail));
+    length =
+        base64_encode(mail_cursor, (Uint8 *)&race_mail, sizeof(race_mail));
+    mail_cursor += length;
+    return TRUE;
+}
+
+#else
 /* put a race's record at mail_cursor, as mail_put_chao puts the Chao's.
  * the record holds the act, the time and the character, from race and
  * frames as save_write_cart_mail takes them */
@@ -450,6 +578,7 @@ static Bool mail_put_race(int race, Uint8 frames)
     return TRUE;
 }
 
+#endif
 /* the CRC-16-CCITT of size bytes at data, from 0xffff and returned
  * inverted */
 static Uint16 mail_crc(int size, const Uint8 *data)
@@ -497,6 +626,275 @@ static void mail_scramble(Uint32 *data, int size)
 /* each writer finds where each field's value starts in its page. it then
  * puts PAGE_INDENT spaces and the page at WORK_AREA, with each field's
  * placeholder replaced by its value */
+#ifdef SA_US
+/* the US writers read the pages' file first and free it at the end,
+ * on failure too */
+/* read the file name names from the card into CARD_READ_AREA, returning
+ * its size or -1 */
+extern int us_save_read_file_8c011a84(char *name);
+static Bool mail_read_race(char *name, int race, int frames);
+Bool save_write_chao_mail(int unused, struct chao *chao)
+{
+    char name[16] = "SONICADV_H00";
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
+
+    mail_pages_load();
+    mailid = dcid = chaodata = 0;
+    at = chao_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < chao_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_chao(chao)) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < chao_page_size; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_CHAO);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_pages_free();
+    return TRUE;
+}
+
+Bool save_write_player_mail(int unused)
+{
+    char name[16] = "SONICADV_H01";
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
+
+    mail_pages_load();
+    mailid = dcid = chaodata = 0;
+    at = player_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < player_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_save()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < player_page_size; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_RECORD);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_pages_free();
+    return TRUE;
+}
+
+Bool save_write_cart_mail(int unused, int race, int frames)
+{
+    char name[16] = "SONICADV_H02";
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
+
+    /* the US release writes a race only if it beats the one the card's
+     * record holds for its act and character */
+    if (mail_read_race(name, race, frames)) {
+        return TRUE;
+    }
+    mail_pages_load();
+    mailid = dcid = chaodata = 0;
+    at = cart_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < mission_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_race(race, frames)) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < cart_page_size; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_CART);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_pages_free();
+    return TRUE;
+}
+
+Bool save_write_mission_mail(int unused, int mission, int time)
+{
+    char name[16] = "SONICADV_H03";
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
+
+    mail_pages_load();
+    mailid = dcid = chaodata = 0;
+    at = mission_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < mission_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_mission(mission, time, get_character())) {
+        mail_pages_free();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < mission_page_size; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_EVENT);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_pages_free();
+    return TRUE;
+}
+
+#else
 Bool save_write_chao_mail(int unused, struct chao *chao)
 {
     char name[16] = "SONICADV_H00";
@@ -772,3 +1170,124 @@ Bool save_write_mission_mail(int unused, int mission, int time)
     sound_play(SE_RING, 0, 0, 0);
     return TRUE;
 }
+
+#endif
+#ifdef SA_US
+/* where us_save_read_file_8c011a84 reads a file */
+#define CARD_READ_AREA ((Uint8 *)0x0ce00000)
+
+/* undo mail_scramble on size bytes at data, a byte at a time */
+static void mail_unscramble(Uint8 *data, int size)
+{
+    Uint32 key = 0;
+    Uint32 word;
+
+    for (size >>= 2; size != 0; size--) {
+        word = key ^ SCRAMBLE_MASK;
+        *data++ ^= word;
+        *data++ ^= word >> 8;
+        *data++ ^= word >> 16;
+        *data++ ^= word >> 24;
+        key += SCRAMBLE_STEP;
+    }
+}
+
+/* decode the base64 at text, up to a null or '=', to to */
+static void base64_decode(char *text, Uint8 *to)
+{
+    int ch;
+    int bits;
+    int value;
+    int six;
+
+    ch = 0;
+    bits = value = ch;
+    while ((ch = *text) != 0) {
+        text++;
+        if (ch == '=') {
+            break;
+        }
+        if (ch >= 'A' && ch <= 'Z') {
+            six = ch - 'A';
+        } else if (ch >= 'a' && ch <= 'z') {
+            six = ch - 'a' + 26;
+        } else if (ch >= '0' && ch <= '9') {
+            six = ch - '0' + 52;
+        } else if (ch == '+') {
+            six = 62;
+        } else if (ch == '/') {
+            six = 63;
+        } else {
+            six = 0;
+        }
+        value = (value << 6) | six;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            *to++ = value >> bits;
+        }
+    }
+}
+
+/* read the card's race record into race_mail. without one, every race
+ * starts at 59:59:99. it returns TRUE if the record's race for the act
+ * and character is set and as fast as the new one, which then goes
+ * unwritten */
+static Bool mail_read_race(char *name, int race, int frames)
+{
+    int size;
+    int i;
+    int j;
+    Uint8 *at;
+    Uint8 *data;
+    union {
+        Sint32 words[2];
+        struct race_entry race;
+    } entry;
+    struct race_entry *old;
+
+    size = us_save_read_file_8c011a84(name);
+    if (size == -1) {
+        for (i = 0; i < 8; i++) {
+            for (j = 0; j < 6; j++) {
+                race_mail.races[i][j].minutes = 59;
+                race_mail.races[i][j].seconds = 59;
+                race_mail.races[i][j].frames[0] = 99;
+            }
+        }
+        return FALSE;
+    }
+    at = CARD_READ_AREA;
+    for (i = 0; i < size; i++) {
+        if (at[0] == 'c' && at[1] == 'h' && at[2] == 'a' && at[3] == 'o' &&
+            at[4] == 'd' && at[5] == 'a' && at[6] == 't' && at[7] == 'a') {
+            at += CHAODATA_VALUE;
+            break;
+        }
+        at++;
+    }
+    data = heap_alloc(0x1000);
+    base64_decode((char *)at, data);
+    mail_unscramble(data, sizeof(race_mail));
+    for (i = 0; i < sizeof(race_mail); i++) {
+        ((Uint8 *)&race_mail)[i] = data[i];
+    }
+    entry.words[0] = race;
+    entry.words[1] = frames;
+    old = &((struct race_mail *)data)
+               ->races[entry.race.character][entry.race.act];
+    if (old->minutes * 3600 + old->seconds * 60 + old->frames[0] >
+        entry.race.minutes * 3600 + entry.race.seconds * 60 +
+            entry.race.frames[0]) {
+        heap_free(data);
+        return FALSE;
+    }
+    if (old->minutes * 3600 + old->seconds * 60 + old->frames[0] == 0) {
+        heap_free(data);
+        return FALSE;
+    }
+    heap_free(data);
+    return TRUE;
+}
+
+#endif

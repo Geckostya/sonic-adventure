@@ -101,7 +101,12 @@ static int voice_request = -1; /* the voice to start next, or -1 */
 static Sint32 voice_state = ADXT_STAT_STOP;
 static int music_request = -1; /* the music to start next, or -1 */
 static Sint32 music_state = ADXT_STAT_STOP;
+#ifdef SA_US
+/* the US release's mail.c reads it */
+int music_current = -1; /* the music asked for last, or -1 */
+#else
 static int music_current = -1; /* the music asked for last, or -1 */
+#endif
 static int dat_8c612534 = -1;
 /* what stream_request_and_save_music asked for last */
 static int music_saved = -1;
