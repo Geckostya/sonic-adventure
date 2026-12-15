@@ -1067,17 +1067,25 @@ static void pages_run_language(char **pages)
     Sint8 saved;
     Sint8 language;
 
-    language = (Sint8)(int)pages[0];
-    page = pages + 1;
+    language = (Sint8)(int)*pages;
+    page = pages;
     shown = FALSE;
-    while ((text = *page++) != NULL) {
+    page++;
+    /* entered at next, as pages_run_wait is */
+    goto next;
+    do {
         if (!shown) {
             bitmap_init_window(&bitmap);
-            saved = us_language_8c754bfc;
-            us_language_8c754bfc = language;
-            bitmap_print(&bitmap, text);
-            us_language_8c754bfc = saved;
-            bitmap_queue_add(&bitmap);
+            /* @hack redundant: a loop of one pass, as in pages_run, which has
+             * SHC form WINDOW_WIDTH in a saved register (ADD #116,R11 at US
+             * 0x8c055990) */
+            do {
+                saved = us_language_8c754bfc;
+                us_language_8c754bfc = language;
+                bitmap_print(&bitmap, text);
+                us_language_8c754bfc = saved;
+                bitmap_queue_add(&bitmap);
+            } while (0);
             bitmap_fade_in(&bitmap);
             shown = TRUE;
         } else {
@@ -1091,7 +1099,9 @@ static void pages_run_language(char **pages)
             bitmap_fade_in_text(&bitmap);
         }
         bitmap_wait_skip(&bitmap, PAGE_STEPS);
-    }
+    next:
+        text = *page++;
+    } while (text != NULL);
     if (shown) {
         bitmap_fade_out(&bitmap);
         bitmap_release(&bitmap);
@@ -1123,7 +1133,10 @@ static void pages_run_held(char **pages)
     do {
         if (!shown) {
             bitmap_init_window(&bitmap);
-            bitmap_clear(&bitmap);
+            /* @hack redundant: a loop of one pass, as in pages_run_language */
+            do {
+                bitmap_clear(&bitmap);
+            } while (0);
             bitmap_print(&bitmap, text);
             bitmap_queue_add(&bitmap);
             bitmap_fade_in(&bitmap);

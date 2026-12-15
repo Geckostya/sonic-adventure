@@ -62,12 +62,21 @@ enum njb_motion_kind {
 #define MDATA_HEAD 8
 
 /* make field, an offset from base, a pointer. an offset of 0 stays NULL */
+#ifdef SA_US
+/* a plain if: SHC 5.1 keeps the walking pointer in a copy of the parameter
+ * then, as relocate_motions does */
+#define RELOCATE(field, base)                                                  \
+    if ((field) != NULL) {                                                     \
+        (field) = (void *)((base) + (int)(field));                             \
+    }
+#else
 #define RELOCATE(field, base)                                                  \
     do {                                                                       \
         if ((field) != NULL) {                                                 \
             (field) = (void *)((base) + (int)(field));                         \
         }                                                                      \
     } while (0)
+#endif
 
 struct pvb_header {
     char magic[3]; /* the letters PVB, unchecked */
