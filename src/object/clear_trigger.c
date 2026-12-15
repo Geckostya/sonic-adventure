@@ -87,8 +87,13 @@ void clear_trigger_step(struct task *task)
         capsule->work->pos.z = work->pos.z;
         work->mode = CLEAR_PLACED;
         break;
+#ifdef SA_US
+    case CLEAR_DONE:
+    case CLEAR_PLACED:
+#else
     case CLEAR_PLACED:
     case CLEAR_DONE:
+#endif
         break;
     }
 }
