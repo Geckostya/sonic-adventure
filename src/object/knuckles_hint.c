@@ -41,7 +41,11 @@
 
 /* the sound the light plays as it starts to lead, and the voice of its call */
 #define SE_LEAD 747
+#ifdef SA_US
+#define VOICE_CALL 1954
+#else
 #define VOICE_CALL 840
+#endif
 
 /* the hint's view of its work. it keeps the light's alpha and scale where
  * task_work keeps scl.x and scl.y */
@@ -85,8 +89,18 @@ static const struct script_page knuckles_hint_pages[] = {
     {NULL, 0},
 };
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+/* the call's pages in each language */
+extern struct script_page *us_knuckles_hint_pages_8c1ba39c[];
+/* the US sets the pick's pages by language before it shows */
+#define PICK_CONST
+#else
+#define PICK_CONST const
+#endif
+
 /* the call in VOICE_CALL, with no flag to set or clear */
-static const struct script_pages knuckles_hint_pick = {
+static PICK_CONST struct script_pages knuckles_hint_pick = {
     (struct script_page *)knuckles_hint_pages, VOICE_CALL, -1};
 
 void knuckles_hint_init(struct task *task)
@@ -151,6 +165,10 @@ static void knuckles_hint_wait(struct task *task)
     }
     if (!placement_editing(task) && distance < CALL_RANGE) {
         hints_used++;
+#ifdef SA_US
+        knuckles_hint_pick.pages =
+            us_knuckles_hint_pages_8c1ba39c[us_language_8c754bfc];
+#endif
         script_show((struct script_pages *)&knuckles_hint_pick);
         work->timer = CALL_STEPS;
         work->mode++;

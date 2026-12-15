@@ -53,6 +53,12 @@ struct notice_vars {
 
 static void notice_step(struct task *task);
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+/* the US notice's whole line, per character and language */
+extern char *us_playable_texts_8c1c5500[][5];
+#endif
+
 static Bool notice_running = FALSE;
 
 /* the characters that can be made playable */
@@ -95,7 +101,13 @@ static void notice_step(struct task *task)
             lines[0] = line;
             lines[1] = NULL;
             /* a leading tab centers the Japanese name and the notice's text */
+#ifdef SA_US
+            /* the US takes the whole line from a table by language */
+            sprintf(line, us_playable_texts_8c1c5500[name->character]
+                                                    [us_language_8c754bfc]);
+#else
             sprintf(line, "\t%s " TEXT_7, name->japanese);
+#endif
             sound_play(SE_NOTICE, 0, 0, 0);
             message_show_timed(lines);
             VARS(work)->lines = lines;

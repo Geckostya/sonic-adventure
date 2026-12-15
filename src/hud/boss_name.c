@@ -157,6 +157,20 @@ static void boss_name_step(struct task *task)
          * loads into R1 at 0x8c0fd09c; as boss_name_color.a, SHC keeps the
          * address in R10 from the start, the function runs 28 bytes long and
          * 258 of 270 words differ */
+#ifdef SA_US
+    {
+        NJS_ARGB *color = &boss_name_color;
+
+        color->a -= 1.0F / FADE_STEPS;
+        if (boss_name_color.a <= 0.0F) {
+            heap_free(name->text);
+            heap_free(name->letters);
+            task_kill(task);
+            return;
+        }
+    }
+        break;
+#else
         (&boss_name_color)->a -= 1.0F / FADE_STEPS;
         if (boss_name_color.a <= 0.0F) {
             heap_free(name->text);
@@ -165,6 +179,7 @@ static void boss_name_step(struct task *task)
             return;
         }
         break;
+#endif
     }
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
