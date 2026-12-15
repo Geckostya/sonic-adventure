@@ -115,9 +115,15 @@ Bool njb_relocate(void *file)
     /* @hack redundant: case labels for versions 1 to 3, which share the
      * default's return and keep the image's CMP/EQ #1, #2 and #3 (0x8c0a4f34 to
      * 0x8c0a4f3c); without them, 53 of 80 words differ */
+#ifdef SA_US
+    case 3:
+    case 2:
+    case 1:
+#else
     case 1:
     case 2:
     case 3:
+#endif
     default:
         return FALSE;
     }
@@ -152,10 +158,16 @@ static struct pvb_texlist *pvb_alloc(void)
 {
     struct pvb_texlist *textures;
 
+#ifdef SA_US
+    if ((textures = heap_alloc(sizeof(struct pvb_texlist))) != NULL) {
+        pvb_clear(textures);
+    }
+#else
     textures = heap_alloc(sizeof(struct pvb_texlist));
     if (textures != NULL) {
         pvb_clear(textures);
     }
+#endif
     return textures;
 }
 

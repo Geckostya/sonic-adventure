@@ -117,6 +117,10 @@ def compile_us(source, command):
         command = re.sub(r'shc-v5\.[01]r\d+', f'shc-v{release}', command)
     if extra:
         command = command.replace('-extra=a=800', f'-extra=a={extra}')
+    # optimize=1 builds optimized a source the JP build compiles with
+    # -optimize=0
+    if 'optimize' in own:
+        command = re.sub(r'-optimize=\d', f"-optimize={own['optimize']}", command)
     env_part, cmd = command.split(' tools/', 1)
     env = dict(os.environ)
     for pair in env_part.split():

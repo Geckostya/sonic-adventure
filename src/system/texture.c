@@ -803,6 +803,58 @@ static struct act_textures *act_list[] = {
     NULL,
 };
 
+#ifdef SA_US
+#include <string.h>
+
+/* nonzero for English */
+extern int us_language_8c754bfc;
+
+/* a texture file the US release loads under another name in one language */
+struct texture_swap {
+    int language;
+    char *name;
+    char *swap;
+};
+
+static struct texture_swap texture_swaps[] = {
+    { 0, "b32ascii.pvr", "b32ascii_j.pvr" },
+};
+
+/* the US release loads a texlist through here: the names texture_swaps
+ * lists for the current language are swapped in for the load, then put
+ * back */
+static void texture_load_texlist(NJS_TEXLIST *texlist)
+{
+    NJS_TEXNAME *swapped[64];
+    char *names[64];
+    NJS_TEXNAME *textures = texlist->textures;
+    Sint32 count = texlist->nbTexture;
+    int n = 0;
+    int i;
+    int j;
+
+    for (i = 0; i < count && n < 63; i++) {
+        for (j = 0; j < sizeof(texture_swaps) / sizeof(texture_swaps[0]); j++) {
+            if (texture_swaps[j].language == us_language_8c754bfc &&
+                strcmp(texture_swaps[j].name, textures[i].filename) == 0) {
+                swapped[n] = &textures[i];
+                names[n] = textures[i].filename;
+                textures[i].filename = texture_swaps[j].swap;
+                n++;
+                break;
+            }
+        }
+    }
+    njLoadTexture(texlist);
+    while (n--) {
+        swapped[n]->filename = names[n];
+    }
+}
+#define LOAD_TEXLIST texture_load_texlist
+#else
+#define LOAD_TEXLIST njLoadTexture
+#endif
+
 void texture_load_character(int character)
 {
     struct texture_pvm *pvm = character_pvms[character];
@@ -813,7 +865,7 @@ void texture_load_character(int character)
     if (character_users[character] == 0) {
         for (; pvm->texlist != NULL; pvm++) {
             if (pvm->name == NULL) {
-                njLoadTexture(pvm->texlist);
+                LOAD_TEXLIST(pvm->texlist);
             } else {
                 texture_load_pvm(pvm->name, pvm->texlist);
             }
@@ -876,7 +928,7 @@ void texture_load_regular(int set)
             if (pvm->name != NULL) {
                 texture_load_pvm(pvm->name, texlist);
             } else {
-                njLoadTexture(texlist);
+                LOAD_TEXLIST(texlist);
             }
         }
         pvm++;
@@ -887,10 +939,25 @@ void texture_load_regular(int set)
         list = regular_texlists;
         texlist = pvm->texlist;
         while (texlist != NULL) {
+#ifdef SA_US
+            /* the US release loads the English hud textures in English */
+            if (pvm->name != NULL) {
+                if (strcmp(pvm->name, "CON_REGULAR") == 0) {
+                    if (us_language_8c754bfc == 0) {
+                        texture_load_pvm(pvm->name, texlist);
+                    } else {
+                        texture_load_pvm("CON_REGULAR_E", texlist);
+                    }
+                } else {
+                    texture_load_pvm(pvm->name, texlist);
+                }
+            } else {
+#else
             if (pvm->name != NULL) {
                 texture_load_pvm(pvm->name, texlist);
             } else {
-                njLoadTexture(texlist);
+#endif
+                LOAD_TEXLIST(texlist);
             }
             *list = texlist;
 #ifdef NONMATCHING
@@ -950,7 +1017,7 @@ void texture_load_stage(void)
                 if (pvm->name != NULL) {
                     texture_load_pvm(pvm->name, pvm->texlist);
                 } else {
-                    njLoadTexture(pvm->texlist);
+                    LOAD_TEXLIST(pvm->texlist);
                 }
             }
             pvm++;
@@ -960,7 +1027,7 @@ void texture_load_stage(void)
             if (pvm->name != NULL) {
                 texture_load_pvm(pvm->name, pvm->texlist);
             } else {
-                njLoadTexture(pvm->texlist);
+                LOAD_TEXLIST(pvm->texlist);
             }
             pvm++;
         }
