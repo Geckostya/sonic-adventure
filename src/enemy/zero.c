@@ -1308,7 +1308,10 @@ static void zero_step(struct task *task)
         }
     }
     zero_draw(task);
+#ifndef SA_US
+    /* US draws this shadow in zero_draw instead */
     shadow_draw(work, 1.8F);
+#endif
     if (work->mode != ZERO_HIT_BEHIND && work->mode != ZERO_HIT_FRONT &&
         zero_damage == 1.0F && rand() * RAND_SCALE < 0.05F) {
         point = work->pos;
@@ -1646,7 +1649,12 @@ static void zero_draw(struct task *task)
     /* @hack spelling: two statements as one comma expression, which puts 1.0F
      * in FR15 (FLDI1 FR15 at 0x8c1138fa); as two, FR14 takes it and 14 of
      * 195 words differ */
+#ifdef SA_US
+    work = task->work;
+    zero_bob_object.evalflags |= NJD_EVAL_UNIT_POS;
+#else
     work = task->work, zero_bob_object.evalflags |= NJD_EVAL_UNIT_POS;
+#endif
 #ifdef NONMATCHING
     /* Zero's reflections draw it opaque in zero_step, so the pass's calls
      * for them do too */
@@ -1702,17 +1710,31 @@ static void zero_draw(struct task *task)
                 draw_action(zero_anim.blend, zero_anim.frame);
             }
         } else {
+#ifdef SA_US
+            if (zero_damage == 1.0F) {
+                njSimpleAction(zero_anim.actions[zero_anim.action].action,
+                               zero_anim.frame);
+            } else {
+                draw_action(zero_anim.actions[zero_anim.action].action,
+                            zero_anim.frame);
+            }
+#else
             entry = &zero_anim.actions[zero_anim.action];
             if (zero_damage == 1.0F) {
                 njSimpleAction(entry->action, zero_anim.frame);
             } else {
                 draw_action(entry->action, zero_anim.frame);
             }
+#endif
         }
         njPopMatrix(1);
         draw_attr_restore();
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     }
+#ifdef SA_US
+    /* US draws Zero's shadow here rather than after zero_step's call */
+    shadow_draw(work, 1.8F);
+#endif
 #ifdef NONMATCHING
     if (frame_redrawing || frame_step != 0) {
         zero_bob_object.pos[1] = bob;
@@ -2426,7 +2448,9 @@ static int zero_hand_fly(struct task *task)
      * ahead of the 0xFF that i - 1 adds (MOV.L at 0x8c115062, MOV.W at
      * 0x8c11506c); without it, the two loads trade places and 2 of 371 words
      * differ */
+#ifndef SA_US
     (void)zero_chain[0].x;
+#endif
     for (i = CHAIN_POINTS - 1; i > 0; i--) {
         zero_chain[i].x =
             (zero_chain[i - 1].x * 0.85F) + (zero_arm_end.x * 0.15F);
@@ -2439,11 +2463,18 @@ static int zero_hand_fly(struct task *task)
     zero_draw_chain();
     zero_hand_ang_y = -(Angle)(atan2f(zero_hand_speed.z, zero_hand_speed.x) *
                                ANGLE_PER_RADIAN);
+#ifdef SA_US
+    distance = njSqrt((zero_hand_speed.x * zero_hand_speed.x) +
+                      (zero_hand_speed.z * zero_hand_speed.z));
+    zero_hand_pitch =
+        (Angle)(atan2f(-zero_hand_speed.y, distance) * ANGLE_PER_RADIAN);
+#else
     zero_hand_pitch =
         (Angle)(atan2f(-zero_hand_speed.y,
                        njSqrt((zero_hand_speed.x * zero_hand_speed.x) +
                               (zero_hand_speed.z * zero_hand_speed.z))) *
                 ANGLE_PER_RADIAN);
+#endif
     zero_draw_hand();
     return zero_hand_state = ZERO_HAND_FLYING;
 }
@@ -3024,8 +3055,13 @@ static void zero_event_step(struct task *task)
         case EVENT_ACTION_RUN:
         case EVENT_ACTION_MOVE:
         case EVENT_ACTION_PUSH:
+#ifdef SA_US
+        case EVENT_ACTION_TURN_TO:
+        case EVENT_ACTION_TURN_BY:
+#else
         case EVENT_ACTION_TURN_BY:
         case EVENT_ACTION_TURN_TO:
+#endif
             work->mode = ZERO_EVENT;
             break;
         /* @hack redundant: cases for EVENT_ACTION_NONE and EVENT_ACTION_DONE

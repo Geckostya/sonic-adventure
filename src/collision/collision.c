@@ -537,6 +537,35 @@ static void shape_draw_bound(struct task_work *work,
     /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
     Float height;
 
+#ifdef SA_US
+    radius = shape->radius;
+    height = shape->size_y;
+    edge.x = radius;
+    edge.y = 0.0F;
+    edge.z = 0.0F;
+    for (ang = 0, next = BOUND_TURN; ang < 0x10000;
+         ang += BOUND_TURN, next += BOUND_TURN) {
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos, ang, &edge, &from);
+#else
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, ang);
+        njCalcPoint(NULL, &edge, &from);
+        njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos, next, &edge, &to);
+#else
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, next);
+        njCalcPoint(NULL, &edge, &to);
+        njPopMatrix(1);
+#endif
+        draw_line_v(&from, &to);
+    }
+#else
     radius = shape->radius;
     height = shape->size_y;
     edge.x = radius;
@@ -573,6 +602,7 @@ static void shape_draw_bound(struct task_work *work,
         next += BOUND_TURN;
         ang += BOUND_TURN;
     }
+#endif
 }
 
 /* draw the shape once a step, however many checks it's in */
