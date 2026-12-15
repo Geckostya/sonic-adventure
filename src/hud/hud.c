@@ -1353,7 +1353,11 @@ static Bool mission_check_action(int character, int stage, int mission)
             break;
         case CHARACTER_KNUCKLES:
             result = mission_times[TIMES_KNUCKLES][stage];
+#ifdef SA_US
+            if (time <= result) {
+#else
             if (time < result) {
+#endif
                 result = TRUE;
             } else {
                 result = FALSE;
@@ -1361,7 +1365,11 @@ static Bool mission_check_action(int character, int stage, int mission)
             break;
         case CHARACTER_AMY:
             result = mission_times[TIMES_AMY][stage];
+#ifdef SA_US
+            if (time <= result) {
+#else
             if (time < result) {
+#endif
                 result = TRUE;
             } else {
                 result = FALSE;
@@ -1369,14 +1377,22 @@ static Bool mission_check_action(int character, int stage, int mission)
             break;
         case CHARACTER_E102:
             result = mission_times[TIMES_E102][stage];
+#ifdef SA_US
+            if (time <= result) {
+#else
             if (time < result) {
+#endif
                 result = FALSE;
             } else {
                 result = TRUE;
             }
             break;
         case CHARACTER_BIG:
+#ifdef SA_US
+            if (biggest_fish >= 2000) {
+#else
             if (biggest_fish > 2000) {
+#endif
                 result = TRUE;
             } else {
                 result = FALSE;
@@ -1394,7 +1410,11 @@ static Bool mission_check_action(int character, int stage, int mission)
             }
             break;
         case CHARACTER_BIG:
+#ifdef SA_US
+            if (biggest_fish >= 1000) {
+#else
             if (biggest_fish > 1000) {
+#endif
                 result = TRUE;
             } else {
                 result = FALSE;
