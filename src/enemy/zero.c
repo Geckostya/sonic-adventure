@@ -332,6 +332,10 @@ static int zero_hand_return(struct task *task);
 static void zero_hand_shadow_step(struct task *task);
 static void zero_hatena_step(struct task *task);
 static void zero_hirame_step(struct task *task);
+#ifdef SA_US
+static void zero_hatena_draw(struct task *task);
+static void zero_hirame_draw(struct task *task);
+#endif
 static void zero_shock_step(struct task *task);
 static void zero_event_grab_step(struct task *task);
 static void zero_event_grab_start(struct task *task);
@@ -850,6 +854,9 @@ static void zero_step(struct task *task)
                     NULL) {
                     child->work->pos = work->pos;
                     child->work->pos.y += MARK_HEIGHT;
+#ifdef SA_US
+                    child->draw = zero_hatena_draw;
+#endif
                 }
                 sound_play(SE_MARK, 0, 0, 0);
             }
@@ -979,6 +986,9 @@ static void zero_step(struct task *task)
             if ((child = task_create(TASK_WORK, 6, zero_hirame_step)) != NULL) {
                 child->work->pos = work->pos;
                 MARK_VARS(child->work)->follow = work;
+#ifdef SA_US
+                child->draw = zero_hirame_draw;
+#endif
             }
             sound_play(SE_MARK, 0, 0, 0);
             zero_restless = 0.0F;
@@ -2547,6 +2557,26 @@ static void zero_hand_shadow_step(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* the mark's draw, which also runs while the stage is paused */
+static void zero_hirame_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        njSetTexture(&zero_texlist);
+        njDrawSprite3D(&zero_hirame_sprite, MARK_VARS(work)->frame,
+                       NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+        njPopMatrix(1);
+    }
+}
+#endif
+
 static void zero_hirame_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2597,6 +2627,9 @@ static void zero_hirame_step(struct task *task)
         MARK_VARS(work)->frame = 0;
     }
 #endif
+#ifdef SA_US
+    zero_hirame_draw(task);
+#else
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     njPushMatrix(NULL);
@@ -2605,10 +2638,31 @@ static void zero_hirame_step(struct task *task)
     njDrawSprite3D(&zero_hirame_sprite, MARK_VARS(work)->frame,
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
+#endif
 #ifdef NONMATCHING
     present_untimed(FALSE);
 #endif
 }
+
+#ifdef SA_US
+/* the mark's draw, which also runs while the stage is paused */
+static void zero_hatena_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        njSetTexture(&zero_texlist);
+        njDrawSprite3D(&zero_hatena_sprite, MARK_VARS(work)->frame,
+                       NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+        njPopMatrix(1);
+    }
+}
+#endif
 
 static void zero_hatena_step(struct task *task)
 {
@@ -2624,6 +2678,9 @@ static void zero_hatena_step(struct task *task)
     if (++MARK_VARS(work)->frame >= 3) {
         MARK_VARS(work)->frame = 0;
     }
+#ifdef SA_US
+    zero_hatena_draw(task);
+#else
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     njPushMatrix(NULL);
@@ -2632,6 +2689,7 @@ static void zero_hatena_step(struct task *task)
     njDrawSprite3D(&zero_hatena_sprite, MARK_VARS(work)->frame,
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
+#endif
 }
 
 /* a shock wave. its radius starts at 1 and grows by 99/35 a step. the wave
@@ -2827,6 +2885,9 @@ void zero_show_hatena(NJS_POINT3 *pos)
 
     if ((task = task_create(TASK_WORK, 6, zero_hatena_step)) != NULL) {
         task->work->pos = *pos;
+#ifdef SA_US
+        task->draw = zero_hatena_draw;
+#endif
     }
 }
 
@@ -2837,6 +2898,9 @@ void zero_show_hirame(NJS_POINT3 *pos)
     if ((task = task_create(TASK_WORK, 6, zero_hirame_step)) != NULL) {
         task->work->pos = *pos;
         MARK_VARS(task->work)->follow = NULL;
+#ifdef SA_US
+        task->draw = zero_hirame_draw;
+#endif
     }
 }
 
