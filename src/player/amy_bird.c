@@ -15,6 +15,12 @@
 #include "system/frame.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef SA_US
+#include "collision/ground.h"
+
+/* new in the US release, at 0x8c07cfa0: player_tasks[player] */
+struct task *us_player_task_8c07cfa0(Uint8 player);
+#endif
 
 /* the stage_act that ends amy_bird_create's list of stages, which no act
  * has */
@@ -454,20 +460,60 @@ static NJS_ACTION bird_flap_action[1] = {
 #include "player/amy_bird/bird_flap_action.inc"
 };
 
+#ifdef SA_US
+/* the US release welds each wing's tip to the wing */
+static Sint16 bird_weld_pairs[4] = {2, 6, 3, 5};
+static struct model_weld bird_welds[] = {
+    {2, 6, 7, bird_weld_pairs},
+    {2, 8, 9, bird_weld_pairs},
+    {0},
+};
+#endif
+
+#ifdef SA_US
+/* the bird's shadow, cast by a copy of its work turned the other way */
+#define BIRD_SHADOW(work)                                                      \
+    do {                                                                       \
+        struct task_work shadow;                                               \
+                                                                               \
+        shadow.pos = (work)->pos;                                              \
+        shadow.ang = (work)->ang;                                              \
+        shadow.ang.y *= -1;                                                    \
+        shadow_draw(&shadow, 0.4F);                                            \
+    } while (0)
+#endif
+
 static void bird_draw(struct task *task)
 {
     struct task_work *work;
+#ifdef SA_US
+    NJS_ACTION *action;
+#endif
 
     if (frame_step != 0) {
         return;
     }
     work = task->work;
+#ifdef SA_US
+    action = bird_flap_action;
+    model_weld(action->object, action->motion, VARS(work)->frame, bird_welds);
+#endif
     njSetTexture(&amy_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
+#ifdef SA_US
+    draw_action(action, VARS(work)->frame);
+#else
     draw_action(bird_flap_action, VARS(work)->frame);
+#endif
     njPopMatrix(1);
+#ifdef SA_US
+    /* the US release draws the bird's shadow while the game is paused */
+    if (stage_paused()) {
+        BIRD_SHADOW(work);
+    }
+#endif
 }
 
 /* move the bird and draw it, unless an event has control. while player 0
@@ -479,6 +525,11 @@ static void bird_step(struct task *task)
 {
     struct task_work *player = player_work[0];
     struct task_work *work = task->work;
+#ifdef SA_US
+    /* the locals in a block of their own, which the shadow's work overlaps
+     * in the frame */
+    {
+#endif
     Float dx;
     Float dz;
     Float moved;
@@ -489,9 +540,16 @@ static void bird_step(struct task *task)
     /* @bug memory: with no task for player 0, the step kills the bird's task
      * but goes on. unless an event has control, it then reads player->ang.y
      * through the null pointer (MOV.L @(24,R13),R5 at 0x8c0e898a) */
+#ifdef SA_US
+    /* the US release also kills it when player 0's task has no step */
+    if (player == NULL || us_player_task_8c07cfa0(0)->step == NULL) {
+        task_kill(task);
+    }
+#else
     if (player == NULL) {
         task_kill(task);
     }
+#endif
     if (event_in_control() == TRUE) {
         return;
     }
@@ -552,6 +610,10 @@ static void bird_step(struct task *task)
         VARS(work)->frame = 0.0F;
     }
     bird_draw(task);
+#ifdef SA_US
+    }
+    BIRD_SHADOW(work);
+#endif
     task_step_children(task);
 }
 

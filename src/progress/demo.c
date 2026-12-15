@@ -116,6 +116,10 @@ static struct demo demos[DEMO_COUNT] = {
     {STAGE_BEACH, 2, CHARACTER_BIG, DEMO_NO_EVENT},
 };
 
+#ifdef SA_US
+extern int us_video_mode_8c754c04;
+#endif
+
 static enum logo_mode logo_mode;
 /* nothing reads or writes it. it holds the word before logo_frames in
  * bss */
@@ -252,6 +256,10 @@ void demo_set_flags(void)
         event_flag_set(FLAG_E102_BOOSTER);
     }
     event_flag_set(FLAG_BIG_LIFE_BELT);
+#ifdef SA_US
+    /* the US release also leaves the last story */
+    last_story = FALSE;
+#endif
 }
 
 void demo_advance(void)
@@ -280,7 +288,16 @@ void demo_advance(void)
     if (demo_event < 0) {
         switch (character) {
         case CHARACTER_SONIC:
+#ifdef SA_US
+            /* the US release reads PAL recordings at 50 Hz */
+            if (us_video_mode_8c754c04 == 1) {
+                loader_read_file("K_SONIC_PAL.bin", DEMO_RECORDING);
+                break;
+            }
             loader_read_file("K_SONIC.bin", DEMO_RECORDING);
+#else
+            loader_read_file("K_SONIC.bin", DEMO_RECORDING);
+#endif
             break;
         case CHARACTER_TAILS:
             loader_read_file("K_MILES.bin", DEMO_RECORDING);
@@ -295,7 +312,15 @@ void demo_advance(void)
             loader_read_file("K_E102.bin", DEMO_RECORDING);
             break;
         case CHARACTER_BIG:
+#ifdef SA_US
+            if (us_video_mode_8c754c04 == 1) {
+                loader_read_file("K_BIG_PAL.bin", DEMO_RECORDING);
+                break;
+            }
             loader_read_file("K_BIG.bin", DEMO_RECORDING);
+#else
+            loader_read_file("K_BIG.bin", DEMO_RECORDING);
+#endif
             break;
         }
     }

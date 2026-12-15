@@ -9,6 +9,12 @@
 #include "player/target.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef SA_US
+#include "collision/collision.h"
+#include "event/play.h"
+#include "sound/stream.h"
+#include "stage/stage.h"
+#endif
 
 #define INVINCIBLE_STEPS 120
 
@@ -31,6 +37,233 @@
  * than LONG_AIM short moves up to SHORT_AIM short */
 #define LONG_AIM 0.75F
 #define SHORT_AIM 0.5F
+
+#ifdef SA_US
+/* new in the US release: the idle voices, by stage. each list holds, for a
+ * character, its id, how many voices follow, and the voices, one for each
+ * act, and ends at -1 */
+static Sint16 idle_voices_0[4] = {
+    5, 1, 347,
+    -1,
+};
+static Sint16 idle_voices_1[11] = {
+    0, 2, 227, 229,
+    6, 1, 228,
+    7, 1, 230,
+    -1,
+};
+static Sint16 idle_voices_2[12] = {
+    0, 3, 231, 233, 234,
+    6, 1, 232,
+    2, 1, 235,
+    -1,
+};
+static Sint16 idle_voices_9[8] = {
+    0, 2, 236, 238,
+    3, 1, 237,
+    -1,
+};
+static Sint16 idle_voices_8[12] = {
+    0, 3, 239, 240, 242,
+    7, 1, 241,
+    2, 1, 243,
+    -1,
+};
+static Sint16 idle_voices_3[11] = {
+    0, 2, 244, 245,
+    7, 1, 246,
+    5, 1, 247,
+    -1,
+};
+static Sint16 idle_voices_4[12] = {
+    0, 3, 248, 250, 251,
+    2, 1, 249,
+    3, 1, 252,
+    -1,
+};
+static Sint16 idle_voices_5[11] = {
+    0, 2, 253, 254,
+    6, 1, 255,
+    3, 1, 256,
+    -1,
+};
+static Sint16 idle_voices_6[12] = {
+    0, 3, 257, 259, 260,
+    2, 1, 258,
+    3, 1, 261,
+    -1,
+};
+static Sint16 idle_voices_7[8] = {
+    0, 2, 262, 263,
+    3, 1, 264,
+    -1,
+};
+static Sint16 idle_voices_10[12] = {
+    0, 3, 265, 267, 268,
+    5, 1, 266,
+    6, 1, 269,
+    -1,
+};
+static Sint16 idle_voices_12[11] = {
+    5, 2, 270, 272,
+    7, 1, 271,
+    6, 1, 273,
+    -1,
+};
+static Sint16 idle_voices_26[49] = {
+    0, 6, 274, 280, 286, 288, 294, 300,
+    2, 6, 275, 281, 281, 289, 295, 301,
+    3, 6, 276, 282, 282, 290, 296, 302,
+    5, 6, 277, 283, 283, 291, 297, 303,
+    6, 6, 279, 285, 285, 293, 299, 305,
+    7, 6, 278, 284, 287, 292, 298, 304,
+    -1,
+};
+static Sint16 idle_voices_33[37] = {
+    0, 4, 306, 312, 315, 321,
+    2, 4, 307, 307, 316, 322,
+    3, 4, 308, 313, 317, 323,
+    5, 4, 309, 309, 318, 324,
+    6, 4, 311, 314, 320, 325,
+    7, 4, 310, 310, 319, 319,
+    -1,
+};
+static Sint16 idle_voices_34[31] = {
+    0, 3, 331, 331, 331,
+    2, 3, 326, 326, 326,
+    3, 3, 327, 327, 332,
+    5, 3, 328, 328, 328,
+    6, 3, 330, 330, 330,
+    7, 3, 329, 329, 329,
+    -1,
+};
+static Sint16 idle_voices_29[19] = {
+    0, 1, 333,
+    2, 1, 334,
+    3, 1, 335,
+    5, 1, 336,
+    6, 1, 337,
+    7, 1, 338,
+    -1,
+};
+static Sint16 idle_voices_32[19] = {
+    0, 1, 339,
+    2, 1, 340,
+    3, 1, 341,
+    5, 1, 342,
+    6, 1, 343,
+    7, 1, 344,
+    -1,
+};
+static Sint16 idle_voices_38[7] = {
+    0, 1, 345,
+    2, 1, 346,
+    -1,
+};
+static Sint16 idle_voices_39[33] = {
+    0, 3, 348, 349, 350,
+    2, 3, 351, 352, 353,
+    3, 3, 354, 355, 356,
+    5, 4, 357, 358, 359, 360,
+    6, 3, 361, 362, 363,
+    7, 4, 364, 365, 366, 367,
+    -1,
+};
+static Sint16 idle_voices_15[4] = {
+    0, 1, 368,
+    -1,
+};
+static Sint16 idle_voices_16[4] = {
+    3, 1, 380,
+    -1,
+};
+static Sint16 idle_voices_17[10] = {
+    0, 1, 373,
+    2, 1, 377,
+    3, 1, 382,
+    -1,
+};
+static Sint16 idle_voices_18[7] = {
+    0, 1, 373,
+    3, 1, 383,
+    -1,
+};
+static Sint16 idle_voices_19[4] = {
+    0, 1, 388,
+    -1,
+};
+static Sint16 idle_voices_20[7] = {
+    0, 1, 369,
+    2, 1, 375,
+    -1,
+};
+static Sint16 idle_voices_21[4] = {
+    2, 1, 379,
+    -1,
+};
+static Sint16 idle_voices_22[4] = {
+    0, 1, 374,
+    -1,
+};
+static Sint16 idle_voices_23[4] = {
+    5, 1, 384,
+    -1,
+};
+static Sint16 idle_voices_24[4] = {
+    6, 1, 385,
+    -1,
+};
+static Sint16 idle_voices_25[4] = {
+    6, 1, 387,
+    -1,
+};
+static Sint16 *idle_voices[STAGE_ROWS] = {
+    idle_voices_0, /* 0 */
+    idle_voices_1, /* 1 */
+    idle_voices_2, /* 2 */
+    idle_voices_3, /* 3 */
+    idle_voices_4, /* 4 */
+    idle_voices_5, /* 5 */
+    idle_voices_6, /* 6 */
+    idle_voices_7, /* 7 */
+    idle_voices_8, /* 8 */
+    idle_voices_9, /* 9 */
+    idle_voices_10, /* 10 */
+    NULL, /* 11 */
+    idle_voices_12, /* 12 */
+    NULL, /* 13 */
+    NULL, /* 14 */
+    idle_voices_15, /* 15 */
+    idle_voices_16, /* 16 */
+    idle_voices_17, /* 17 */
+    idle_voices_18, /* 18 */
+    idle_voices_19, /* 19 */
+    idle_voices_20, /* 20 */
+    idle_voices_21, /* 21 */
+    idle_voices_22, /* 22 */
+    idle_voices_23, /* 23 */
+    idle_voices_24, /* 24 */
+    idle_voices_25, /* 25 */
+    idle_voices_26, /* 26 */
+    NULL, /* 27 */
+    NULL, /* 28 */
+    idle_voices_29, /* 29 */
+    NULL, /* 30 */
+    NULL, /* 31 */
+    idle_voices_32, /* 32 */
+    idle_voices_33, /* 33 */
+    idle_voices_34, /* 34 */
+    NULL, /* 35 */
+    NULL, /* 36 */
+    NULL, /* 37 */
+    idle_voices_38, /* 38 */
+    idle_voices_39, /* 39 */
+    idle_voices_39, /* 40 */
+    idle_voices_39, /* 41 */
+    NULL, /* 42 */
+    NULL, /* 43 */
+};
+#endif
 
 static void player_invincible_step(struct task *task)
 {
@@ -183,8 +416,13 @@ Bool player_steer_to_target(struct task_work *work, struct task_motion *motion,
     Float distance;
     Float steps;
 
+#ifdef SA_US
+    best = NULL;
+    pos = work->pos;
+#else
     pos = work->pos;
     best = NULL;
+#endif
     for (i = 0; i < record->target_count; i++) {
         target = &record->targets[i];
         if (pos.y < target->pos.y) {
@@ -318,3 +556,107 @@ Bool player_steer_to_target(struct task_work *work, struct task_motion *motion,
     } while (++i < FALL_STEPS);
     return FALSE;
 }
+
+#ifdef SA_US
+/* new in the US release (0x8c07dc2a): sets down what the player held clear
+ * of the player, at the two's radii apart in x and z */
+void player_put_down_held(struct task_work *work, struct task_work *held,
+                          struct player *record)
+{
+    struct collision_work *collision;
+    Float reach;
+    NJS_VECTOR away;
+
+    collision = held->collision;
+    if (collision == NULL) {
+        return;
+    }
+    reach = record->consts.radius + collision->shapes[1].radius;
+    if (reach > njDistanceP2P(&work->pos, &held->pos)) {
+        away = held->pos;
+        njSubVector(&away, &work->pos);
+        away.y = 0.0F;
+        njUnitVector(&away);
+        held->pos.x = work->pos.x + (reach * away.x);
+        held->pos.z = work->pos.z + (reach * away.z);
+    }
+}
+
+/* new in the US release (0x8c07dce0): asks for an idle voice for the
+ * player, by the character and the stage. half the time it is the
+ * character's own; else the stage's list gives it by the act, or at random
+ * in the Chao gardens */
+void player_idle_voice(struct task_work *work)
+{
+    Sint16 *list;
+    int character;
+    Sint16 voice;
+    int stage;
+    int act;
+
+    character = (Uint8)work->vars.b[1];
+    stage = stage_get_stage_act() >> 8;
+    act = (Uint8)stage_get_stage_act();
+    if (work->vars.b[0] != 0) {
+        return;
+    }
+    if (event_in_control()) {
+        return;
+    }
+    if (character == CHARACTER_AMY && stage == 32 && act == 2) {
+        stage = 0;
+    }
+    list = idle_voices[stage];
+    switch (character) {
+    case CHARACTER_SONIC:
+        if (stage == 19) {
+            voice = 396;
+        } else {
+            voice = 390;
+        }
+        break;
+    case CHARACTER_TAILS:
+        voice = 391;
+        break;
+    case CHARACTER_KNUCKLES:
+        voice = 392;
+        break;
+    case CHARACTER_AMY:
+        voice = 393;
+        break;
+    case CHARACTER_E102:
+        voice = 394;
+        break;
+    case CHARACTER_BIG:
+        voice = 395;
+        break;
+    }
+    if (list != NULL && !(rand() * RAND_SCALE < 0.5F)) {
+        while (*list != -1) {
+            if (*list++ == character) {
+                /* the count of voices, in voice until one is picked */
+                voice = *list++;
+                if (voice == 1) {
+                    voice = *list;
+                    break;
+                }
+                if (stage == STAGE_ALIFE_SS || stage == STAGE_ALIFE_EG ||
+                    stage == STAGE_ALIFE_MR) {
+                    act = (int)(rand() * (Float)voice * RAND_SCALE);
+                    if (act == voice) {
+                        act--;
+                    }
+                }
+                voice--;
+                if (voice < act) {
+                    act = voice;
+                }
+                voice = list[act];
+                break;
+            }
+            list += *list + 1;
+        }
+    }
+    stream_request_voice(voice);
+}
+#endif
