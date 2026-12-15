@@ -301,6 +301,7 @@ static int palette_change_wait;
 /* TRUE while start is held to mark a run, as the last pass saw it */
 static Bool palette_marking;
 
+#ifndef SA_US
 /* the ball the free editor draws at the player, and at each source within
  * SHOWN_RANGE of the player */
 static NJS_MATERIAL source_materials[1] = {
@@ -330,6 +331,8 @@ static NJS_MODEL source_model = {
 static NJS_OBJECT source_object = {
 #include "save/card/source_object.inc"
 };
+
+#endif
 
 /* the saves' file's icon: two frames, 32 by 32, of 4-bit pixels */
 static Uint8 save_icon[1024] = {

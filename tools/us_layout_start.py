@@ -15,21 +15,20 @@ import re
 import subprocess
 
 import link
-from shc_object import section_table
+from shc_object import definitions, references, section_table
 
 BASE = 0x8c010000
 RANGES = (
-    (BASE, 2816, '8da41178af7ed7b6e347d11f9afca9f206beee66622a32a8f079613911289ef6'),
+    (BASE, 8768, 'f0da15b9218e59a421c15fb704e432ab01220f5dada6a73ba2c7565201227634'),
     (0x8c02e720, 240, '113c3ac6fcae5593781dddaceb6f17e53ab90e90030e485a97b4136c1c9ab2cc'),
-    (0x8c111194, 97, '6091f749d015450253aaeea41b9b63c4989020b989b16ba62ccd1a7ab0e91d44'),
-    (0x8c160600, 4, 'cca3ebd24d68b77c0e776d8bc05376d41159358f616740f926ff16b0f54703d4'),
+    (0x8c111194, 1059, 'bd8ab0b967c05c08e9a39f821abdd0766765856170347b8a648b3579b4f4e448'),
+    (0x8c160600, 5864, 'e68c3ba06f54e5175e58efdbedb5f2fd3e62724e42b229321d30f03006bc4085'),
     (0x8c66c2c0, 60, 'd8bf934ffeddbcd1d30479fcc774fef6399c0b8e7c089fb578d0bed64afe17f2'),
 )
 # Alignment holes are zero at the initial sections and in SHC's P tail.
 ALIGNMENT_PAD = ({BASE + i for i in (0x22, 0x23, 0x132, 0x133, *range(0x17c, 0x180),
                                     *range(0x308, 0x320), *range(0x3e4, 0x400),
-                                    *range(0xae4, 0xb00))}
-                 | {0x8c1111ea, 0x8c1111eb})
+                                    *range(0xae4, 0xb00))})
 IMPORTS = {
     '__0ShinobiVersion': 0x8c66c3ac, 'main': 0x8c053940,
     'ovMdlEntryTbl': 0x8c5ff8b8, 'ovMdlDeleteTbl': 0x8c5ff936,
@@ -45,7 +44,40 @@ IMPORTS = {
     'njFrameBufferBmp': 0x8c608a0e, 'njWaitVSync': 0x8c6050b0,
     'player_get_task': 0x8c07cfa0,
 }
-# start, end, alignment. Only the first object of D is linked here.
+CARD_IMPORTS = {
+    'buCalcBackupFileSize': 0x8c603998,
+    'buDisableServer': 0x8c602bf0,
+    'buFindFirstFile': 0x8c602fb8,
+    'buFindNextFile': 0x8c602fe6,
+    'buGetDiskInfo': 0x8c602f5c,
+    'buGetFileSize': 0x8c603474,
+    'buInit': 0x8c602b68,
+    'buLoadFile': 0x8c603508,
+    'buMakeBackupFileImage': 0x8c6037a0,
+    'buSaveFile': 0x8c603560,
+    'buSetCompleteCallback': 0x8c602dda,
+    'buSetProgressCallback': 0x8c602de0,
+    'buStat': 0x8c6033e4,
+    'card_hex_digits': 0x8c19acb8,
+    'draw_off': 0x8c1bdfdc,
+    'draw_palettes': 0x8c038f60,
+    'frame_step': 0x8c754ec8,
+    'memset': 0x8c10d31c,
+    'per_info': 0x8c754da8,
+    'save_check_all': 0x8c0887c8,
+    'save_load': 0x8c088680,
+    'save_reset': 0x8c0883e8,
+    'save_reset_all': 0x8c088280,
+    'save_store': 0x8c088560,
+    'save_update': 0x8c088608,
+    'saves': 0x8c7989a0,
+    'strcmp': 0x8c10d3c8,
+    'strcpy': 0x8c10d3dc,
+    'syRtcGetDate': 0x8c10baaa,
+    'text_print_front': 0x8c042416,
+    'text_set_color': 0x8c041ea4,
+}
+# start, end, alignment. D continues with the linked card data.
 BOUNDS = {
     'D': (0x8c160600, 0x8c160604, 8), 'D32': (0x8c5fbb20, 0x8c5fbb20, 32),
     'R': (0x8c5fbb20, 0x8c5fbb20, 4), 'R32': (0x8c5fbb20, 0x8c5fbb20, 32),
@@ -69,10 +101,10 @@ def assemble(path):
     return obj
 
 
-def compile_c(path, kit, *, asm=True, flags=('-size',)):
+def compile_c(path, kit, *, asm=True, flags=('-size',), includes='sdk/include,sdk,src'):
     out = path.with_suffix('.src' if asm else '.obj')
     opts = dict(SHC_LIB=kit.as_posix(), SHC_TMP=path.parent.as_posix(),
-                SHC_INC='sdk/include,sdk,src')
+                SHC_INC=includes)
     command = [*filter(None, [link.WIBO]), str(kit / 'shc.exe'), path.as_posix(),
                f'-objectfile={out.as_posix()}', f'-code={"asmcode" if asm else "machinecode"}', '-cpu=sh4',
                '-endian=little', '-define=DREAMCAST,SA_US', '-fpu=single', *flags]
@@ -157,22 +189,47 @@ def system_assembly(root):
     return objects
 
 
+def card_objects(root):
+    # The US data starts on an eight-byte boundary after the startup's D word.
+    # The compiler emits this card object with four-byte section alignment.
+    pad = root / 'usdpad.src'
+    pad.write_bytes(b'        .SECTION D,DATA,ALIGN=4\n        .DATA.L 0\n        .END\n')
+    source = root / 'uscard.c'
+    source.write_bytes(Path('src/save/card.c').read_bytes())
+    card = compile_c(source, Path('tools/shc-v5.1r03'), asm=False,
+                     flags=('-speed', '-extra=a=1800', '-macsave=0'),
+                     includes='sdk/include,src,modules,events,build/gen/src,'
+                              'build/gen/modules,build/gen/events,build/gen/sdk')
+    return assemble(pad), card
+
+
 def build(root):
     hw = hardware_init(root)
     host_src = root / 'ushost.c'
     host_src.write_bytes(Path('src/debug/host.c').read_bytes())
     host = compile_c(host_src, Path('tools/shc-v5.1r03'), asm=False,
                      flags=('-speed', '-extra=a=1800', '-macsave=0'))
-    objs = [startup(root), handles(root), initializer(root), hw, *system_assembly(root), host]
+    pad, card = card_objects(root)
+    objs = [startup(root), handles(root), initializer(root), hw, *system_assembly(root), host, pad, card]
     hw_bss = section_table(hw)['B'][0]
     host_bss = section_table(host)['B'][0]
     if BOUNDS['B'][0] + hw_bss != 0x8c6ac374 or host_bss != 568:
         raise ValueError('hardware/host BSS boundary changed')
-    # B begins with hardware initialization and host. The rest isn't linked yet.
-    reserves = [(name, end - start - (hw_bss + host_bss if name == 'B' else 0), align, False) for name, (start, end, align) in BOUNDS.items()
+    card_sections = section_table(card)
+    card_bss = card_sections['B'][0]
+    if card_bss != 41676 or card_sections['P'][0] != 14752:
+        raise ValueError('card code/BSS boundary changed')
+    # B begins with hardware initialization, host, and card.
+    # The rest of the card code is not yet verified, even though SHC links it.
+    imports = {**IMPORTS, **CARD_IMPORTS}
+    defined = set().union(*(definitions(obj) for obj in objs))
+    unresolved = sorted(name[1:] for name in set().union(*(references(obj) for obj in objs)) - defined
+                        if name[1:] not in imports)
+    placeholders = {name: 0x8f000000 + 4 * i for i, name in enumerate(unresolved)}
+    reserves = [(name, end - start - (hw_bss + host_bss + card_bss if name == 'B' else 0), align, False) for name, (start, end, align) in BOUNDS.items()
                 if end > start and name != 'D']
     objs.append(link.define(root / 'anchors.src',
-                            sorted((address, name) for name, address in IMPORTS.items()), reserves))
+                            sorted((address, name) for name, address in {**imports, **placeholders}.items()), reserves))
     groups = defaultdict(list)
     for address, name in ((BASE, 'DSGLH'), (BASE + 0x80, 'DSGLE'), (BASE + 0xa0, 'P'),
                           (0x8c02e720, 'PCACHE'), (0x8c111194, 'C'), (0x8c66c2c0, 'CSG')):
@@ -182,7 +239,10 @@ def build(root):
         groups[start].append(name)
     written = link.place(objs, sorted(groups.items()), root / 'startup', 'align_section')
     expected = {i for start, size, _ in RANGES for i in range(start, start + size)}
-    if written.keys() - expected or expected - written.keys() != ALIGNMENT_PAD:
+    unverified = set(range(BASE + 8768, 0x8c010b00 + card_sections['P'][0]))
+    strings = set(range(0x8c111194, 0x8c111194 + 1059))
+    missing = expected - written.keys()
+    if written.keys() - expected - unverified or missing - strings != ALIGNMENT_PAD:
         raise ValueError('unexpected linker ranges or padding')
     fragments = []
     for start, size, expected_hash in RANGES:
@@ -196,7 +256,8 @@ def build(root):
         path.write_bytes(data)
         result.append(dict(address=start, size=len(data), sha256=expected_hash, path=path.name))
         print(f'{start:#010x}: {len(data)} exact bytes')
-    report = dict(partial=True, fixed_external_addresses=IMPORTS, fragments=result)
+    report = dict(partial=True, fixed_external_addresses=imports,
+                  unresolved_outside_verified_ranges=unresolved, fragments=result)
     (root / 'fragments.json').write_bytes((json.dumps(report, indent=2) + '\n').encode())
 
 
