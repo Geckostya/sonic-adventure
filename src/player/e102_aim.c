@@ -153,6 +153,9 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
     Float y;
     Float z;
     Float across;
+#ifdef SA_US
+    Float per;
+#endif
     struct task **lockon;
     int i;
 
@@ -199,8 +202,14 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
             y = e102->aim.y;
             z = e102->aim.z;
             across = njSqrt((x * x) + (z * z));
+#ifdef SA_US
+            per = ANGLE_PER_RADIAN;
+            beam->ang.y = -(Angle)(atan2f(z, x) * per);
+            beam->ang.z = (Angle)(atan2f(y, across) * per);
+#else
             beam->ang.y = -(Angle)(atan2f(z, x) * ANGLE_PER_RADIAN);
             beam->ang.z = (Angle)(atan2f(y, across) * ANGLE_PER_RADIAN);
+#endif
             BEAM(beam)->e102 = e102;
         }
         if (!(pad_records[PLAYER_VARS(work)->player].on & pad_action_buttons)) {
