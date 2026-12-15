@@ -23,6 +23,23 @@ enum game_mode {
     GAME_MODE_TRIAL = 9, /* a stage picked from the menus */
     GAME_MODE_MENU = 10, /* ADVERTISE's menus */
     GAME_MODE_MENU_RUN = 11,
+#ifdef SA_US
+    /* the US release adds ALERTWND.PRS's notices: no memory card, and the
+     * PAL/60 Hz choice, then a step's wait before the logo. the summary,
+     * the tutorial and the staff roll move two up */
+    GAME_MODE_CARD_ALERT = 12,
+    GAME_MODE_CARD_ALERT_RUN = 13,
+    GAME_MODE_SUMMARY = 16,
+    GAME_MODE_SUMMARY_RUN = 17,
+    GAME_MODE_TUTORIAL = 18,
+    GAME_MODE_TUTORIAL_RUN = 19,
+    GAME_MODE_STAFF_ROLL = 20,
+    GAME_MODE_STAFF_ROLL_RUN = 21,
+    GAME_MODE_VIDEO_ALERT = 22,
+    GAME_MODE_VIDEO_ALERT_RUN = 23,
+    GAME_MODE_LOGO_WAIT = 24,
+    GAME_MODE_LOGO_START = 25
+#else
     /* the summary of the story so far, then the story */
     GAME_MODE_SUMMARY = 14,
     GAME_MODE_SUMMARY_RUN = 15,
@@ -30,6 +47,7 @@ enum game_mode {
     GAME_MODE_TUTORIAL_RUN = 17,
     GAME_MODE_STAFF_ROLL = 18, /* the staff roll, then the logo */
     GAME_MODE_STAFF_ROLL_RUN = 19
+#endif
 };
 
 /* what an overlay's start and step return. OVERLAY_EMPTY is -1 too, but

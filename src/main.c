@@ -245,21 +245,6 @@ void game_init(void)
 }
 
 #ifdef SA_US
-/* the US release's modes. it adds ALERTWND.PRS's notices (no memory card,
- * and the PAL/60 Hz choice), and moves the summary, the tutorial and the
- * staff roll two up */
-#define US_MODE_CARD_ALERT 12
-#define US_MODE_CARD_ALERT_RUN 13
-#define US_MODE_SUMMARY 16
-#define US_MODE_SUMMARY_RUN 17
-#define US_MODE_TUTORIAL 18
-#define US_MODE_TUTORIAL_RUN 19
-#define US_MODE_STAFF_ROLL 20
-#define US_MODE_STAFF_ROLL_RUN 21
-#define US_MODE_VIDEO_ALERT 22
-#define US_MODE_VIDEO_ALERT_RUN 23
-#define US_MODE_LOGO_WAIT 24
-#define US_MODE_LOGO_START 25
 
 /* ALERTWND.PRS's table of entry points */
 struct us_alert {
@@ -285,55 +270,55 @@ int game_mode_step(void)
         boot_new_game();
         if (!us_any_card_8c053a38()) {
             boot_finish();
-            game_mode = US_MODE_CARD_ALERT;
+            game_mode = GAME_MODE_CARD_ALERT;
         } else {
             boot_finish();
-            game_mode = US_MODE_VIDEO_ALERT;
+            game_mode = GAME_MODE_VIDEO_ALERT;
         }
         break;
-    case US_MODE_CARD_ALERT:
+    case GAME_MODE_CARD_ALERT:
         loader_read_prs("alertwnd.prs", US_ALERT);
         US_ALERT->card_start();
         ++game_mode;
         /* fall through */
-    case US_MODE_CARD_ALERT_RUN:
+    case GAME_MODE_CARD_ALERT_RUN:
         result = US_ALERT->card_step();
         if (result != 0) {
             US_ALERT->card_end();
             boot_finish();
-            game_mode = US_MODE_VIDEO_ALERT;
+            game_mode = GAME_MODE_VIDEO_ALERT;
         }
         break;
-    case US_MODE_VIDEO_ALERT: {
+    case GAME_MODE_VIDEO_ALERT: {
         Uint8 *area;
         Sint16 saved;
 
         area = MODULE_AREA;
         if (cable_mode != 2) {
-            game_mode = US_MODE_LOGO_WAIT;
+            game_mode = GAME_MODE_LOGO_WAIT;
             break;
         }
         saved = us_boot_data_get_8c10ba1e() - 1;
         if (saved >= 0) {
-            game_mode = US_MODE_LOGO_WAIT;
+            game_mode = GAME_MODE_LOGO_WAIT;
             break;
         }
         loader_read_prs("alertwnd.prs", area);
     }
         US_ALERT_TABLE[3]();
-        game_mode = US_MODE_VIDEO_ALERT_RUN;
+        game_mode = GAME_MODE_VIDEO_ALERT_RUN;
         /* fall through */
-    case US_MODE_VIDEO_ALERT_RUN:
+    case GAME_MODE_VIDEO_ALERT_RUN:
         result = ((int (**)(void))MODULE_AREA)[5]();
         if (result != 0) {
             US_ALERT_TABLE[4]();
-            game_mode = US_MODE_LOGO_WAIT;
+            game_mode = GAME_MODE_LOGO_WAIT;
         }
         break;
-    case US_MODE_LOGO_WAIT:
-        game_mode = US_MODE_LOGO_START;
+    case GAME_MODE_LOGO_WAIT:
+        game_mode = GAME_MODE_LOGO_START;
         break;
-    case US_MODE_LOGO_START:
+    case GAME_MODE_LOGO_START:
         boot_init();
         game_mode = GAME_MODE_LOGO;
         /* fall through */
@@ -412,7 +397,7 @@ int game_mode_step(void)
         }
         if (result == STAGE_STEP_STAFF_ROLL) {
             RESET_RENDERER_AND_TEXTURES();
-            game_mode = US_MODE_STAFF_ROLL;
+            game_mode = GAME_MODE_STAFF_ROLL;
             result = 0;
         }
         break;
@@ -448,7 +433,7 @@ int game_mode_step(void)
         }
         if (result == STAGE_STEP_STAFF_ROLL) {
             RESET_RENDERER_AND_TEXTURES();
-            game_mode = US_MODE_STAFF_ROLL;
+            game_mode = GAME_MODE_STAFF_ROLL;
             result = 0;
         }
         break;
@@ -547,19 +532,19 @@ int game_mode_step(void)
             break;
         case MENU_ADVENTURE:
             ADVERTISE->end(NULL);
-            game_mode = US_MODE_SUMMARY;
+            game_mode = GAME_MODE_SUMMARY;
             result = 0;
             break;
         case MENU_TUTORIAL:
             ADVERTISE->end(NULL);
-            game_mode = US_MODE_TUTORIAL;
+            game_mode = GAME_MODE_TUTORIAL;
             result = 0;
             break;
         case MENU_UNK_106:
             break;
         case MENU_STAFF_ROLL:
             ADVERTISE->end(NULL);
-            game_mode = US_MODE_STAFF_ROLL;
+            game_mode = GAME_MODE_STAFF_ROLL;
             result = 0;
             break;
         case MENU_INTERNET:
@@ -582,7 +567,7 @@ int game_mode_step(void)
             break;
         }
         break;
-    case US_MODE_SUMMARY:
+    case GAME_MODE_SUMMARY:
         loader_read_prs("summary.prs", SUMMARY);
         status = SUMMARY->start(NULL);
         if (status == OVERLAY_EMPTY) {
@@ -613,7 +598,7 @@ int game_mode_step(void)
         }
         ++game_mode;
         /* fall through */
-    case US_MODE_SUMMARY_RUN:
+    case GAME_MODE_SUMMARY_RUN:
         result = SUMMARY->step(NULL);
         if (result == OVERLAY_DONE) {
             int character;
@@ -649,16 +634,16 @@ int game_mode_step(void)
             result = 0;
         }
         break;
-    case US_MODE_TUTORIAL:
+    case GAME_MODE_TUTORIAL:
         loader_read_prs("summary.prs", SUMMARY);
         SUMMARY->tutorial_start(NULL);
         ++game_mode;
         /* fall through */
-    case US_MODE_TUTORIAL_RUN:
+    case GAME_MODE_TUTORIAL_RUN:
         result = SUMMARY->tutorial_step(NULL);
         if (result == OVERLAY_DONE) {
             result = 0;
-            game_mode = US_MODE_SUMMARY;
+            game_mode = GAME_MODE_SUMMARY;
         } else if (result == OVERLAY_BACK) {
             result = 0;
             game_mode = GAME_MODE_MENU;
@@ -671,13 +656,13 @@ int game_mode_step(void)
             result = 0;
         }
         break;
-    case US_MODE_STAFF_ROLL:
+    case GAME_MODE_STAFF_ROLL:
         loader_read_prs("summary.prs", SUMMARY);
         SUMMARY->staff_roll_start(NULL);
         draw_off = FALSE;
         ++game_mode;
         /* fall through */
-    case US_MODE_STAFF_ROLL_RUN:
+    case GAME_MODE_STAFF_ROLL_RUN:
         result = SUMMARY->staff_roll_step(NULL);
         switch (result) {
         case OVERLAY_RUNNING:
