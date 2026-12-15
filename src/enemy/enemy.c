@@ -209,6 +209,12 @@ static void enemy_collide_ground(struct task_work *work,
     if (!(record->flags & ENEMY_SHADOW)) {
         return;
     }
+#ifdef SA_US
+    /* the US release draws the shadow at a frame's first step alone */
+    if (frame_step) {
+        return;
+    }
+#endif
 #ifdef DREAMCAST
 #ifdef NONMATCHING
     /* the divisor lies at 1 or more. so SH4ZAM's shz_invf_fsrra, FSRRA of
