@@ -4,8 +4,13 @@
 int _sub(int mode, unsigned char *to, const unsigned char *from, int n)
 {
     int difference;
+#ifdef SA_US
+    int zero = 1;
+    int borrow = 0;
+#else
     int borrow = 0;
     int zero = 1;
+#endif
 
     for (--n; n >= 0; --n) {
         difference = (int)to[n] - (int)from[n] - borrow;

@@ -378,6 +378,11 @@ static void camera_task_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     camera_apply_view(work);
 }
 
@@ -1771,5 +1776,10 @@ Bool camera_sweep_hits(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
 
 static void camera_task_draw_tint(struct task *task)
 {
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     camera_draw_tint();
 }

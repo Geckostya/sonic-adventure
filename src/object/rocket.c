@@ -671,6 +671,11 @@ static void rocket_launcher_draw(struct task *task)
 {
     struct launcher_work *work = (struct launcher_work *)task->work;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         texture_set_regular();
         njPushMatrix(NULL);
@@ -1209,6 +1214,11 @@ static void rocket_draw(struct task *task)
 {
     struct rocket_work *work = (struct rocket_work *)task->work;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         texture_set_regular();
         njPushMatrix(NULL);
@@ -1262,6 +1272,11 @@ static void rocket_jet_draw(struct task *task)
     struct rocket_jet *jet = (struct rocket_jet *)task->extra;
     Float frame;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     frame = jet->frame + 1.0F;
     if (frame >= 3.0F) {
         frame = 0.0F;
