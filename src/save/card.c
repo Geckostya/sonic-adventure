@@ -1408,10 +1408,10 @@ void light_load_act(void)
 
     light_editor_mode = EDIT_OFF;
     stage_act = stage_get_stage_act();
-    stage = (stage_act & STAGE_MASK) >> 8;
     act = (Uint8)stage_act;
-    sources = -1;
+    stage = (stage_act & STAGE_MASK) >> 8;
     palettes = -1;
+    sources = -1;
     pdGetPeripheral(PDD_PORT_A0);
     if (buIsReady(save_drive) != 0) {
         sources = light_read_card_sources(stage, act);
