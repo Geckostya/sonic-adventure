@@ -222,6 +222,10 @@ static void debug_menu_draw(struct task *task)
     switch (menu->mode) {
     case DEBUG_MENU_CLOSED:
         break;
+#ifdef SA_US
+    case DEBUG_MENU_RUNNING:
+        break;
+#endif
     case DEBUG_MENU_OPEN:
         column = menu->column;
         row = menu->row;
@@ -239,8 +243,10 @@ static void debug_menu_draw(struct task *task)
             }
         }
         break;
+#ifndef SA_US
     case DEBUG_MENU_RUNNING:
         break;
+#endif
     }
 }
 

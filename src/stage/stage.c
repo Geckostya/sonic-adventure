@@ -2554,7 +2554,10 @@ static void field_go_next(void)
         stop_play();
         forget_end();
         stage_mode = STAGE_LEAVE;
+#ifndef SA_US
+        /* the US release has no play history */
         history_write();
+#endif
     }
 }
 

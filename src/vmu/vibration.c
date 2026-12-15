@@ -28,6 +28,11 @@ struct vibration_extra {
     Sint32 steps; /* taken so far */
 };
 
+#ifdef SA_US
+/* US-only: each pad's number among the pack ports, or -1 */
+extern Sint32 us_pad_map_8c754e9c[];
+#endif
+
 #define EXTRA(task) ((struct vibration_extra *)(task)->extra)
 
 /* each pad's sockets, side by side */
@@ -101,12 +106,25 @@ void vibration_start(int pad, int power, int freq, int time)
      * compares with SOCKETS (MOV #2,R2 at 0x8c118f6e); with i alone, SHC
      * keeps its bound, pad * SOCKETS + SOCKETS, in the frame and 99 of 100
      * words differ */
+#ifdef SA_US
+    /* the US release maps the pad through a table first, and a pad it maps
+     * to -1 has no pack */
+    if ((i = us_pad_map_8c754e9c[pad]) != -1) {
+        for (socket = 0, i *= SOCKETS; socket < SOCKETS; i++, socket++) {
+            if (pdVibMxIsReady(vibration_ports[i])) {
+                port = vibration_ports[i];
+                break;
+            }
+        }
+    }
+#else
     for (socket = 0, i = pad * SOCKETS; socket < SOCKETS; socket++, i++) {
         if (pdVibMxIsReady(vibration_ports[i])) {
             port = vibration_ports[i];
             break;
         }
     }
+#endif
     if (port == NO_PORT) {
         return;
     }
@@ -158,12 +176,25 @@ void vibration_start_fading(int pad, int power, int freq, int length)
     port = NO_PORT;
     /* @hack spelling: socket, a counter apart from i, as in vibration_start;
      * with i alone, 85 of 98 words differ */
+#ifdef SA_US
+    /* the US release maps the pad through a table first, and a pad it maps
+     * to -1 has no pack */
+    if ((i = us_pad_map_8c754e9c[pad]) != -1) {
+        for (socket = 0, i *= SOCKETS; socket < SOCKETS; i++, socket++) {
+            if (pdVibMxIsReady(vibration_ports[i])) {
+                port = vibration_ports[i];
+                break;
+            }
+        }
+    }
+#else
     for (socket = 0, i = pad * SOCKETS; socket < SOCKETS; socket++, i++) {
         if (pdVibMxIsReady(vibration_ports[i])) {
             port = vibration_ports[i];
             break;
         }
     }
+#endif
     if (port == NO_PORT) {
         return;
     }
