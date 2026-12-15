@@ -103,6 +103,42 @@ void sprite_set(struct sprite *sprite, NJS_POINT3 *pos,
     sprite->play.rate = desc->rate;
 }
 
+#ifdef SA_US
+int sprite_play_step(struct sprite_play *play,
+                     const struct sprite_frame *frames)
+{
+    const struct sprite_frame *frame;
+    const struct sprite_frame *next;
+
+    next = &frames[play->frame];
+    next++;
+    if (next->texture >= 0) {
+        play->age += play->rate;
+        if (play->age >= next->age) {
+            frame = next++;
+            switch (next->texture) {
+            case SPRITE_END:
+                play->age = frame->age;
+                return SPRITE_END;
+            case SPRITE_LOOP:
+                play->loops++;
+                if (play->loops < next->index) {
+                    play->age -= frame->age;
+                    play->frame = 0;
+                    return SPRITE_LOOP;
+                }
+                play->age = frame->age;
+                return SPRITE_END;
+            default:
+                break;
+            }
+            play->frame++;
+        }
+        return 0;
+    }
+    return SPRITE_END;
+}
+#else
 int sprite_play_step(struct sprite_play *play,
                      const struct sprite_frame *frames)
 {
@@ -140,6 +176,7 @@ int sprite_play_step(struct sprite_play *play,
     }
     return SPRITE_END;
 }
+#endif
 
 int sprite_step(struct sprite *sprite)
 {
