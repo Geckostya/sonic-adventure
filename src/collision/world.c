@@ -418,12 +418,26 @@ void world_release_act(int stage, int act)
     }
 }
 
+#ifdef SA_US
+Bool stage_us_running(void);
+
+/* the US release changes act only while the stage runs */
+void world_change_act(Sint16 by)
+{
+    if (stage_us_running()) {
+        world_release_act(world_stage, world_act);
+        world_land_work->mode = WORLD_LAND_CHANGE;
+        world_act += by;
+    }
+}
+#else
 void world_change_act(Sint16 by)
 {
     world_release_act(world_stage, world_act);
     world_land_work->mode = WORLD_LAND_CHANGE;
     world_act += by;
 }
+#endif
 
 /* load the land of world_stage and world_act, which the task takes from the
  * current stage as it starts. an act without land is neither drawn nor
@@ -505,6 +519,9 @@ static void world_land_draw_visible(void)
 {
     struct land_entry *entry;
     NJS_OBJECT *object;
+#ifdef SA_US
+    NJS_MODEL *model;
+#endif
     Sint16 i;
 
     draw_models_begin();
@@ -516,7 +533,14 @@ static void world_land_draw_visible(void)
             object = entry->object;
             njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
             njRotateXYZ(NULL, object->ang[0], object->ang[1], object->ang[2]);
+#ifdef SA_US
+            /* the US release skips a model whose pointer is 405 */
+            if ((model = object->model) != (NJS_MODEL *)405) {
+                draw_model_unculled(model);
+            }
+#else
             draw_model_unculled(object->model);
+#endif
             matrix_load_parent();
         }
     } else {
@@ -525,7 +549,14 @@ static void world_land_draw_visible(void)
             object = entry->object;
             njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
             njRotateXYZ(NULL, object->ang[0], object->ang[1], object->ang[2]);
+#ifdef SA_US
+            /* the US release skips a model whose pointer is 405 */
+            if ((model = object->model) != (NJS_MODEL *)405) {
+                draw_model_unculled(model);
+            }
+#else
             draw_model_unculled(object->model);
+#endif
             matrix_load_parent();
         }
     }
@@ -1343,6 +1374,22 @@ void world_collect_all(void)
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
+#ifdef SA_US
+            *near_land = *entry;
+            near_land++;
+            world_near_land_count += 1;
+            out->flags = entry->flags;
+            out->owner = NULL;
+            out->object = entry->object;
+            world_count += 1;
+            out++;
+            if (world_count >= WORLD_OBJECTS) {
+                break;
+            }
+            if (world_near_land_count >= NEAR_LAND) {
+                break;
+            }
+#else
             *near_land = *entry;
             near_land++;
             world_near_land_count += 1;
@@ -1357,6 +1404,7 @@ void world_collect_all(void)
             if (world_count >= WORLD_OBJECTS) {
                 break;
             }
+#endif
         }
     }
 }

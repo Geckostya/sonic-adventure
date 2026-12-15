@@ -2041,12 +2041,21 @@ static Float collide_capsule_capsule(struct collision_work *collision,
      * height FR14, and other_shape R14 and other_height FR15 (0x8c0325b8
      * on); read as the other checks read theirs, shapes, then sizes, then
      * works, 22 of 181 words differ */
+#ifdef SA_US
+    struct collision_shape *shape = &collision->shapes[index];
+    struct task_work *work = collision->owner->work;
+    struct task_work *other_work = other->owner->work;
+    struct collision_shape *other_shape = &other->shapes[other_index];
+    Float other_height = other_shape->size_y;
+    Float height = shape->size_y;
+#else
     struct collision_shape *shape = &collision->shapes[index];
     struct task_work *work = collision->owner->work;
     struct collision_shape *other_shape = &other->shapes[other_index];
     Float other_height = other_shape->size_y;
     Float height = shape->size_y;
     struct task_work *other_work = other->owner->work;
+#endif
     NJS_POINT3 pos;
     NJS_POINT3 other_pos;
     NJS_POINT3 ends[2];
@@ -2758,11 +2767,23 @@ static void collide_sweep_wall(struct collision_work *collision,
     /* @hack spelling: other_work read ahead of work, which puts the hoisted
      * radius + 0.1F at R15+12 (0x8c033f9a); read after it, 4 of 384 words
      * differ */
+#ifdef SA_US
+    /* owner: the player's task, kept in the frame and never read */
+    struct task *owner;
+    struct task_work *other_work = other->owner->work;
+    struct task_work *work = (owner = collision->owner)->work;
+#else
     struct task_work *other_work = other->owner->work;
     struct task_work *work = collision->owner->work;
+#endif
     Float distance;
     int count;
 
+#ifdef SA_US
+    if (0) {
+        other_work = (struct task_work *)&owner;
+    }
+#endif
     player_get_history(PLAYER_VARS(work)->player, 1, &last, NULL);
     stride.x = work->pos.x - last.x;
     stride.y = work->pos.y - last.y;
