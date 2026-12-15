@@ -346,20 +346,41 @@ static void item_box_air_draw(struct task *task)
 
 /* a record from the heap, zeroed. it clears the record unchecked, so with no
  * room on the heap it writes through null, and then returns null */
+#ifdef SA_US
+/* the US release clears a new record two bytes a pass, inline */
+#pragma inline(clear_bytes)
+static void clear_bytes(void *mem, int size)
+{
+    Uint8 *byte = mem;
+    Uint8 *end = byte + size;
+
+    while (byte < end) {
+        *byte++ = 0;
+        *byte++ = 0;
+    }
+}
+#endif
+
 static struct item_box_air *item_box_air_alloc(void)
 {
     struct item_box_air *box;
+#ifndef SA_US
     int i;
+#endif
 
     /* @hack redundant: the new record tested to no effect, which keeps the
      * image's TST R0,R0 at 0x8c061060. without it, the function runs 2
      * bytes short and 17 of its 23 words differ */
     if ((box = heap_alloc(sizeof(*box))) != NULL) {
     }
+#ifdef SA_US
+    clear_bytes(box, sizeof(*box));
+#else
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*box); i++) {
         ((Uint8 *)box)[i] = 0;
     }
+#endif
     return box;
 }
 

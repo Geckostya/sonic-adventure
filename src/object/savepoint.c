@@ -275,19 +275,40 @@ static void savepoint_draw(struct task *task)
 }
 
 /* a new record from the heap, zeroed */
+#ifdef SA_US
+/* the US release clears a new record two bytes a pass, inline */
+#pragma inline(clear_bytes)
+static void clear_bytes(void *mem, int size)
+{
+    Uint8 *byte = mem;
+    Uint8 *end = byte + size;
+
+    while (byte < end) {
+        *byte++ = 0;
+        *byte++ = 0;
+    }
+}
+#endif
+
 static struct savepoint *savepoint_alloc(void)
 {
     struct savepoint *savepoint;
+#ifndef SA_US
     int i;
+#endif
 
     /* @hack redundant: the new record tested with nothing to do (TST R0,R0 at
      * 0x8c0689f6); assigned plainly, 17 of 23 words differ */
     if ((savepoint = heap_alloc(sizeof(*savepoint))) != NULL) {
     }
+#ifdef SA_US
+    clear_bytes(savepoint, sizeof(*savepoint));
+#else
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*savepoint); i++) {
         ((Uint8 *)savepoint)[i] = 0;
     }
+#endif
     return savepoint;
 }
 
