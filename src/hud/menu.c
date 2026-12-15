@@ -107,6 +107,15 @@ static void menu_step(struct task *task);
 static void menu_draw(struct task *task);
 static void menu_set_cursor(Sint8 cursor);
 
+/* the US release builds the program select apart from the menus, as two
+ * objects: US_PART 1 is the program select, and 2 the rest. a build of no
+ * US_PART builds both */
+#ifdef US_PART
+#define MENU_PART US_PART
+#else
+#define MENU_PART 0
+#endif
+#if MENU_PART != 2
 static struct program program_table[] = {
     {"SEQ EDITOR", seq_editor_init, seq_editor_exec},
     {"DUMMY", NULL, NULL},
@@ -185,6 +194,9 @@ static void program_select_draw(void)
     njPrintColor(0xffffffff);
 }
 
+#endif
+
+#if MENU_PART != 1
 const struct menu_sounds menu_default_sounds = {SE_MENU_OPEN, SE_MENU_CLOSE,
                                                 SE_MOVE, SE_CHOOSE, SE_CANCEL};
 
@@ -926,3 +938,5 @@ void menu_set_idle(Sint16 idle)
 
     work->idle = idle;
 }
+
+#endif

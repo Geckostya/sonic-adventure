@@ -201,12 +201,33 @@ def judge(ours, base, off, n, us_data, us_start, us_n, maps, file_lo, file_hi, u
 
 
 def source_rows(config, cmds, source, us_data, version, maps):
+    # versions/us/shc.txt gives a source the US built as several objects
+    # parts=N: each part is the source built with US_PART defined as 1..N
+    parts = int(um.per_source().get(source, {}).get('parts', 0))
+    # and absent=1 a source the US release left out
+    if um.per_source().get(source, {}).get('absent'):
+        return []
+    if not parts:
+        return part_rows(config, cmds, source, us_data, version, maps)
+    rows = []
+    try:
+        for k in range(1, parts + 1):
+            os.environ['US_DEFINE'] = f',US_PART={k}'
+            rows += part_rows(config, cmds, source, us_data, version, maps, k)
+    finally:
+        os.environ.pop('US_DEFINE', None)
+    return rows
+
+
+def part_rows(config, cmds, source, us_data, version, maps, part=0):
     base, ours = build(config, cmds, source)
     ratio, at, first = um.locate(version, us_data, US_LO, ours, base, None)
     # versions/us/shc.txt can give a source's US start, as at=0x..., where
     # the search finds the wrong one
-    if 'at' in um.per_source().get(source, {}):
-        at = int(um.per_source()[source]['at'], 16)
+    own = um.per_source().get(source, {})
+    key = f'at{part}' if part else 'at'
+    if key in own:
+        at = int(own[key], 16)
     if at is None:
         return []
     rows = []
@@ -282,12 +303,17 @@ def func(image, source, name):
     names = {}
     for a, n in config.symbols():
         names.setdefault(a, n)
+    # a source of parts=N: US_PART=k picks the part, as table builds it
+    part = int(os.environ.get('US_PART', '0'))
+    if part:
+        os.environ['US_DEFINE'] = f',US_PART={part}'
     base, ours = build(config, cmds, source)
     ratio, at, first = um.locate(version, us_data, US_LO, ours, base, None)
     # versions/us/shc.txt can give a source's US start, as at=0x..., where
     # the search finds the wrong one
-    if 'at' in um.per_source().get(source, {}):
-        at = int(um.per_source()[source]['at'], 16)
+    key = f'at{part}' if part else 'at'
+    if key in um.per_source().get(source, {}):
+        at = int(um.per_source()[source][key], 16)
     placed = place_functions(config, source, base, ours, us_data, at)
     hit = [p for p in placed if p[0] == name]
     if not hit:

@@ -125,7 +125,7 @@ def compile_us(source, command):
     env['SHC_TMP'] = str(tmp)
     argv = shlex.split('tools/' + cmd) + shlex.split(os.environ.get('US_FLAGS', ''))
     argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
-            (a + f',{DEFINE}' if a.startswith('-define=') else a) for a in argv]
+            (a + f',{DEFINE}' + os.environ.get('US_DEFINE', '') if a.startswith('-define=') else a) for a in argv]
     run = subprocess.run(argv, env=env, capture_output=True, text=True)
     log = run.stdout + run.stderr
     if run.returncode or re.search(r' \((E|F)\) ', log):
