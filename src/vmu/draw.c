@@ -203,7 +203,11 @@ void vmu_draw_chao(struct vmu_screen *screen)
     if (vmu_screen_due(screen)) {
         vmu_unpack(screen->anim[screen->frame].bitmap, picture,
                    VMU_CHAO_SIDE * VMU_CHAO_SIDE);
+#ifdef SA_US
+        out = screen->pixels[0] + CHAO_AT;
+#else
         out = &screen->pixels[CHAO_TOP][CHAO_LEFT];
+#endif
         in = picture;
         for (y = 0; y < VMU_CHAO_SIDE; y++) {
             for (x = 0; x < VMU_CHAO_SIDE; x++) {
@@ -353,7 +357,11 @@ void vmu_draw_tally(struct vmu_screen *screen)
     Uint8 *mark;
     int i;
 
+#ifdef SA_US
+    for (i = 1, mark = &screen->pixels[0][AT(0, VMU_HEIGHT - 2)];
+#else
     for (i = 1, mark = screen->pixels[VMU_HEIGHT - 2];
+#endif
          i <= TALLY_MAX && i <= screen->puzzles; i++, mark -= 3 * VMU_WIDTH) {
         if (!(screen->blink & BLINK_TALLY) || i != screen->puzzles) {
             mark[0] = LIT;

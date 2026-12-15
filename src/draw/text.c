@@ -445,7 +445,11 @@ void text_print_hex(Int loc, Uint32 value, Int digits)
     Sint16 x;
     Sint16 y;
     int digit;
+#ifdef SA_US
+    Sint32 i;
+#else
     int i;
+#endif
 
     if (frame_step != 0) {
         return;

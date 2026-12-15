@@ -528,7 +528,7 @@ void bubbles_start(struct task *task)
     /* @hack type: i unsigned, which SHC tests with CMP/HS (0x8c0baac2); as
      * an int, 1 of 63 words differ */
 #ifdef SA_US
-    Uint8 i;
+    int i;
 #else
     Uint32 i;
 #endif
@@ -542,7 +542,11 @@ void bubbles_start(struct task *task)
     if (!placement_editing(task)) {
         work->tick = BUBBLES_UNDER_WATER;
         BUBBLES(work)->sources = NULL;
+#ifdef SA_US
+        for (i = 0; (Uint32)i < BUBBLE_SOURCES; i += CHARACTER_SOURCES) {
+#else
         for (i = 0; i < BUBBLE_SOURCES; i += CHARACTER_SOURCES) {
+#endif
             if (player_get_character(0) == bubble_sources[i].start.character) {
                 BUBBLES(work)->sources = &bubble_sources[i];
                 return;
