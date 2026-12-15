@@ -427,10 +427,38 @@ void amy_chicks_step(struct task *task)
 
 /* the ring spreads from SHOCK_RADIUS as it fades, and its height swells to
  * SHOCK_SWELL and sinks back. it lasts SHOCK_STEPS steps */
-void amy_shock_ring_step(struct task *task)
+#ifdef SA_US
+/* the ring's draw, which also runs while the stage is paused */
+static void shock_ring_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle ang;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        for (ang = 0; ang < RING_QUADS * RING_TURN; ang += RING_TURN) {
+            njPushMatrix(NULL);
+            TURN(njRotateY, ang);
+            njScaleV(NULL, &work->scl);
+            njDrawPolygon3D(shock_ring_quad, 4, NJD_FILL | NJD_TRANSPARENT);
+            njPopMatrix(1);
+        }
+        njPopMatrix(1);
+    }
+}
+#endif
+
+void amy_shock_ring_step(struct task *task)
+{
+    struct task_work *work = task->work;
+#ifndef SA_US
+    Angle ang;
+#endif
     /* @hack type: i a Uint16, which keeps the EXTU.W of the loop's test
      * (EXTU.W R5,R2 at 0x8c0e9a26); as an int, the function runs 32 bytes
      * longer and 140 of 279 words differ */
@@ -440,6 +468,9 @@ void amy_shock_ring_step(struct task *task)
         work->scl.x = SHOCK_RADIUS;
         VARS(work)->life = 1.0F;
         work->mode = SHOCK_SPREAD;
+#ifdef SA_US
+        task->draw = shock_ring_draw;
+#endif
     }
     /* @hack spelling: -1.0F / SHOCK_STEPS added, which keeps the image's FADD
      * and its negative constant (0x8c0e9912); as -= 1.0F / SHOCK_STEPS, SHC
@@ -463,6 +494,7 @@ void amy_shock_ring_step(struct task *task)
         shock_ring_fade_colors[i].argb.b =
             VARS(work)->life * shock_ring_colors[i].argb.b * RING_COLOR_SCALE;
     }
+#ifndef SA_US
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
     njPushMatrix(NULL);
@@ -477,6 +509,7 @@ void amy_shock_ring_step(struct task *task)
         njPopMatrix(1);
     }
     njPopMatrix(1);
+#endif
     placement_try_leave(task);
 }
 
