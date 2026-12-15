@@ -8,6 +8,12 @@
 /* the voices' archive, the partition adx loads it as, and the most files
  * ADXF_LoadPartition reads from it */
 #define VOICE_ARCHIVE "event_adx.afs"
+#ifdef SA_US
+/* the English voices' archive */
+#define VOICE_ARCHIVE_US "event_adx_us.afs"
+/* nonzero when the voices are English */
+extern int us_voice_language_8c754c00;
+#endif
 #define VOICE_PARTITION 0
 #define VOICE_FILES 2148
 
@@ -129,8 +135,20 @@ void stream_init_step(struct task *task)
         stream_task = task;
         stream_work_size = MUSIC_WORK_SIZE + VOICE_WORK_SIZE;
         ADXT_EntryErrFunc(stream_ignore_error, NULL);
+#ifdef SA_US
+        /* the US release loads the English voices' archive when the voice
+         * language is English */
+        if (us_voice_language_8c754c00 == 0) {
+            ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE, voice_ptinfo,
+                               VOICE_FILES);
+        } else {
+            ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE_US,
+                               voice_ptinfo, VOICE_FILES);
+        }
+#else
         ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE, voice_ptinfo,
                            VOICE_FILES);
+#endif
         music_stream = ADXT_Create(MUSIC_CHANNELS, music_work, MUSIC_WORK_SIZE);
         voice_stream = ADXT_Create(VOICE_CHANNELS, voice_work, VOICE_WORK_SIZE);
         if (music_stream != NULL) {

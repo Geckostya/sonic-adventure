@@ -753,6 +753,21 @@ static void chao_clear_records(void)
     int i;
 
     records_cleared = 1;
+#ifdef SA_US
+    memset(chao_records, 0, sizeof(chao_records));
+    /* @bug logic: as in the JP build, the chao_file_data clear is given the
+     * records */
+    memset(chao_records, 0, sizeof(chao_file_data));
+    for (i = 0; i < CHAO_COUNT; i++) {
+        chao_records[i].type = CHAO_NOTHING;
+    }
+    /* @hack spelling: records' address taken, which keeps it in a frame
+     * slot as the US image does (MOV.L R14,@R15 at 0x8c026a50); the loop's
+     * start from that slot and its end as a pool word are still unmatched */
+    if (0) {
+        (void)&records;
+    }
+#else
     memset(chao_records, 0, sizeof(chao_records));
     /* @bug logic: the clear sized for chao_file_data is given
      * chao_records (MOV R14,R4 in the JSR's slot at 0x8c027382, with 0x180
@@ -766,6 +781,7 @@ static void chao_clear_records(void)
         records[i].type = CHAO_NOTHING;
         records[i].type = CHAO_NOTHING;
     }
+#endif
 }
 
 /* recount each garden's Chao from the records. TRUE when any record holds a
