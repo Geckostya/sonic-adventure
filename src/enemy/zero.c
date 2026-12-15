@@ -335,6 +335,7 @@ static void zero_hirame_step(struct task *task);
 #ifdef SA_US
 static void zero_hatena_draw(struct task *task);
 static void zero_hirame_draw(struct task *task);
+static void zero_shock_draw(struct task *task);
 #endif
 static void zero_shock_step(struct task *task);
 static void zero_event_grab_step(struct task *task);
@@ -2695,6 +2696,28 @@ static void zero_hatena_step(struct task *task)
 /* a shock wave. its radius starts at 1 and grows by 99/35 a step. the wave
  * ends on its 35th step, before it grows, at a radius of about 97. its
  * sphere rides the edge nearest Amy */
+#ifdef SA_US
+/* the wave's draw, which also runs while the stage is paused */
+static void zero_shock_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_VECTOR scale;
+
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, work->ang.y);
+    scale.x = work->scl.x * 0.2F;
+    scale.y = 1.0F;
+    scale.z = scale.x;
+    njScaleV(NULL, &scale);
+    njSetTexture(&zero_texlist);
+    draw_tree(&zero_shock_object);
+    njPopMatrix(1);
+}
+#endif
+
 static void zero_shock_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2707,6 +2730,9 @@ static void zero_shock_step(struct task *task)
         collision_init(task, zero_shock_shape, COLLISION_OBJECT, 1, 1);
         work->collision->radius = 105.0F;
         work->mode = SHOCK_SPREAD;
+#ifdef SA_US
+        task->draw = zero_shock_draw;
+#endif
     }
     if (++SHOCK_VARS(work)->steps >= 35) {
         task_kill(task);
@@ -2744,6 +2770,9 @@ static void zero_shock_step(struct task *task)
             object->model->mats->attr_texId = 22;
         }
 #endif
+#ifdef SA_US
+        zero_shock_draw(task);
+#else
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateZ, work->ang.z);
@@ -2763,6 +2792,7 @@ static void zero_shock_step(struct task *task)
         njSetTexture(&zero_texlist);
         draw_tree(object);
         njPopMatrix(1);
+#endif
 #ifdef NONMATCHING
         present_untimed(FALSE);
 #endif
