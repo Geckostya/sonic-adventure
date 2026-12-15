@@ -80,6 +80,11 @@ void lens_draw(NJS_POINT3 *pos)
     Float size;
 
     camera = camera_work;
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     to_light.x = pos->x - camera->pos.x;
     to_light.y = pos->y - camera->pos.y;
     to_light.z = pos->z - camera->pos.z;
