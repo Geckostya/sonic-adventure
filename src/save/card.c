@@ -945,7 +945,11 @@ int save_write_file(char *name, int size, int kind)
     }
     /* the game's name and 000, whose last digit becomes the digit 3 + kind */
     strcpy((char *)header.game_name, TEXT_16);
+#ifdef SA_US
+    header.game_name[15] = kind + 'T';
+#else
     header.game_name[15] = kind + '3';
+#endif
     header.icon_palette = card_palettes[kind];
     header.icon_data = card_icons[kind];
     header.icon_num = card_icon_frames[kind];
@@ -1389,6 +1393,68 @@ static int card_read_work(char *name)
     return blocks * BLOCK_SIZE;
 }
 
+#ifdef SA_US
+void light_load_act(void)
+{
+    NJS_VECTOR dir;
+    int palettes;
+    int sources;
+    int stage;
+    int act;
+    int i;
+    int j;
+    int bank;
+    Uint16 stage_act;
+
+    light_editor_mode = EDIT_OFF;
+    stage_act = stage_get_stage_act();
+    stage = (stage_act & STAGE_MASK) >> 8;
+    act = (Uint8)stage_act;
+    sources = -1;
+    palettes = -1;
+    pdGetPeripheral(PDD_PORT_A0);
+    if (buIsReady(save_drive) != 0) {
+        sources = light_read_card_sources(stage, act);
+        palettes = light_read_card_palettes(stage, act);
+    }
+    if (sources != 0 || palettes != 0) {
+        for (i = 0; i < LIGHT_SOURCES; i++) {
+            light_sources[i].used = FALSE;
+        }
+        source_list_count = 0;
+        source_range = 20.0F;
+        source_rate = 1.0F;
+        source_r = source_g = source_b = 1.0F;
+        light_ry = 0;
+        light_rz = 0;
+        light_r = light_g = light_b = 1.0F;
+        light_specular = 0.8F;
+        light_diffuse = 1.0F;
+        light_ambient = 0.25F;
+        /* each entry's base color white, and its offset color black */
+        for (bank = 0; bank < EDIT_PALETTES; bank++) {
+            for (j = 0; j < DRAW_PALETTE_ENTRIES * 2; j += 2) {
+                draw_palettes[bank][j] = 0xffffffff;
+                draw_palettes[bank][j + 1] = 0xff000000;
+            }
+        }
+        light_read_disc_sources(stage, act);
+        light_read_disc_palettes(stage, act);
+    }
+    light_down.x = 0.0F;
+    light_down.y = -1.0F;
+    light_down.z = 0.0F;
+    njPushMatrix(NULL);
+    njUnitMatrix(NULL);
+    if (*(Uint32 *)&light_ry != 0) {
+        njRotateY(NULL, light_ry);
+    } else {
+    }
+    if (*(Uint32 *)&light_rz != 0) {
+        njRotateZ(NULL, light_rz);
+    } else {
+    }
+#else
 void light_load_act(void)
 {
     NJS_VECTOR dir;
@@ -1464,6 +1530,7 @@ void light_load_act(void)
          * 0x8c01260c); without it, R2 and R3 trade and 10 of 280 words
          * differ */
     }
+#endif
     njCalcVector(NULL, &light_down, &light_world_dir);
     njPopMatrix(1);
     njPushMatrix(NULL);

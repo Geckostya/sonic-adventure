@@ -90,7 +90,12 @@
 /* the last effect in the banks. effect SE_LAST + 1 + n is the disc's voice
  * VOICE_FIRST + n, which plays as a stream */
 #define SE_LAST 1274
+#ifdef SA_US
+/* the US release's voice list starts later */
+#define VOICE_FIRST 1730
+#else
 #define VOICE_FIRST 594
+#endif
 
 /* the debug page that lists the queue, and the row it lists slot 0 on, below
  * its heading */
@@ -415,6 +420,292 @@ static void midi_note_off(int channel)
 /* the casino and the Chao gardens load files of their own for each
  * character, in place of its v_ and p_ files. a stage with no file of its
  * own loads drymountain.mlt */
+#ifdef SA_US
+/* US 0x8c754c00, new in the US release: the voice language; nonzero loads
+ * the English (_e) voice banks */
+extern int us_voice_language_8c754c00;
+
+/* the US release loads English voice banks (the _e files) for the sky
+ * deck, the casino's Sonic, Tails and Knuckles, the gardens and each
+ * character's voices when the voice language is English */
+void sound_load_stage(void)
+{
+    Uint16 stage;
+    int character;
+    const char *name;
+
+    sound_muted = 0;
+    stage = stage_get_stage_act() >> 8;
+    switch (stage) {
+    case STAGE_PRACTICE:
+        sound_load_file("eggcarrier.mlt");
+        break;
+    case STAGE_BEACH:
+        sound_load_file("emeraldcoast.mlt");
+        break;
+    case STAGE_WINDY:
+        sound_load_file("windyvalley.mlt");
+        break;
+    case STAGE_TWINKLE:
+        sound_load_file("twinklepark.mlt");
+        break;
+    case STAGE_HIGHWAY:
+        sound_load_file("highway.mlt");
+        break;
+    case STAGE_MOUNTAIN:
+        sound_load_file("drymountain.mlt");
+        break;
+    case STAGE_SKY_DECK:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("skydeck.mlt");
+        } else {
+            sound_load_file("skydeck_e.mlt");
+        }
+        break;
+    case STAGE_RUIN:
+        sound_load_file("lostworld.mlt");
+        break;
+    case STAGE_ICECAP:
+        sound_load_file("icecap.mlt");
+        break;
+    case STAGE_CASINO:
+        sound_load_file("casinopolis.mlt");
+        character = get_character();
+        switch (character) {
+        case CHARACTER_SONIC:
+            sound_load_file("casino_sonictails.mlt");
+            if (us_voice_language_8c754c00 == 0) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file("casino_sonictailsvoice_e.mlt");
+            }
+            break;
+        case CHARACTER_TAILS:
+            sound_load_file("casino_sonictails.mlt");
+            if (us_voice_language_8c754c00 == 0) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file("casino_sonictailsvoice_e.mlt");
+            }
+            break;
+        case CHARACTER_KNUCKLES:
+            sound_load_file("casino_knuckles.mlt");
+            if (us_voice_language_8c754c00 == 0) {
+                sound_load_file("casino_knucklesvoice.mlt");
+            } else {
+                sound_load_file("casino_knucklesvoice_e.mlt");
+            }
+            break;
+        case CHARACTER_AMY:
+            sound_load_file("casino_amy.mlt");
+            sound_load_file("casino_amyvoice.mlt");
+            break;
+        case CHARACTER_E102:
+            sound_load_file("casino_e102.mlt");
+            sound_load_file("casino_e102voice.mlt");
+            break;
+        case CHARACTER_BIG:
+            sound_load_file("casino_big.mlt");
+            sound_load_file("casino_bigvoice.mlt");
+            break;
+        default:
+            sound_load_file("casino_sonictails.mlt");
+            if (us_voice_language_8c754c00 == 0) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file("casino_sonictailsvoice_e.mlt");
+            }
+            break;
+        }
+        goto done;
+    case STAGE_FINAL:
+        sound_load_file("finalegg.mlt");
+        break;
+    case STAGE_SHELTER:
+        sound_load_file("hotshelter.mlt");
+        break;
+    case STAGE_CHAOS0:
+        sound_load_file("chaos0.mlt");
+        break;
+    case STAGE_CHAOS2:
+        sound_load_file("chaos2.mlt");
+        break;
+    case STAGE_CHAOS4:
+        sound_load_file("chaos4.mlt");
+        break;
+    case STAGE_CHAOS6:
+        sound_load_file("chaos6.mlt");
+        break;
+    case STAGE_CHAOS7:
+        sound_load_file("chaos7b.mlt");
+        break;
+    case STAGE_EGGMOBILE1:
+        sound_load_file("mobile1.mlt");
+        break;
+    case STAGE_EGGMOBILE2:
+        sound_load_file("mobile2.mlt");
+        break;
+    case STAGE_EGGMOBILE3:
+        sound_load_file("mobile3.mlt");
+        break;
+    case STAGE_E101:
+        sound_load_file("e101.mlt");
+        break;
+    case STAGE_E101_R:
+        sound_load_file("e101r.mlt");
+        break;
+    case STAGE_STATION_SQUARE:
+    case STAGE_STATION_SQUARE_2:
+    case STAGE_STATION_SQUARE_3:
+        sound_load_file("stationsquare.mlt");
+        break;
+    case STAGE_EGG_CARRIER:
+    case STAGE_EGG_CARRIER_2:
+    case STAGE_EGG_CARRIER_3:
+    case STAGE_EGG_CARRIER_INSIDE:
+        sound_load_file("eggcarrier.mlt");
+        break;
+    case STAGE_MYSTIC_RUINS:
+    case STAGE_PAST:
+        sound_load_file("mysticruin.mlt");
+        break;
+    case STAGE_ALIFE_SS:
+    case STAGE_ALIFE_EG:
+    case STAGE_ALIFE_MR:
+    case STAGE_ALIFE_RACE:
+        sound_load_file("alife.mlt");
+        character = get_character();
+        if (us_voice_language_8c754c00 == 0) {
+            switch (character) {
+            case CHARACTER_SONIC:
+                sound_load_file("alife_sonic.mlt");
+                break;
+            case CHARACTER_TAILS:
+                sound_load_file("alife_tails.mlt");
+                break;
+            case CHARACTER_KNUCKLES:
+                sound_load_file("alife_knuckles.mlt");
+                break;
+            case CHARACTER_AMY:
+                sound_load_file("alife_amy.mlt");
+                break;
+            case CHARACTER_E102:
+                sound_load_file("alife_e102.mlt");
+                break;
+            case CHARACTER_BIG:
+                sound_load_file("alife_big.mlt");
+                break;
+            default:
+                sound_load_file("alife_sonic.mlt");
+                break;
+            }
+        } else {
+            switch (character) {
+            case CHARACTER_SONIC:
+                sound_load_file("alife_sonic_e.mlt");
+                break;
+            case CHARACTER_TAILS:
+                sound_load_file("alife_tails_e.mlt");
+                break;
+            case CHARACTER_KNUCKLES:
+                sound_load_file("alife_knuckles_e.mlt");
+                break;
+            case CHARACTER_AMY:
+                sound_load_file("alife_amy_e.mlt");
+                break;
+            case CHARACTER_E102:
+                sound_load_file("alife_e102_e.mlt");
+                break;
+            case CHARACTER_BIG:
+                sound_load_file("alife_big_e.mlt");
+                break;
+            default:
+                sound_load_file("alife_sonic_e.mlt");
+                break;
+            }
+        }
+        goto done;
+    case STAGE_CART:
+        name = "cart.mlt";
+        goto load;
+    case STAGE_SHOOTING1:
+    case STAGE_SHOOTING2:
+        name = "shooting.mlt";
+        goto load;
+    case STAGE_SUNABOARD:
+        name = "sandhill.mlt";
+        goto load;
+    default:
+        sound_load_file("drymountain.mlt");
+        break;
+    load:
+        sound_load_file(name);
+        break;
+    }
+    character = get_character();
+    switch (character) {
+    case CHARACTER_SONIC:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file("v_sonictails_e.mlt");
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    case CHARACTER_TAILS:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file("v_sonictails_e.mlt");
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    case CHARACTER_KNUCKLES:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_knuckles.mlt");
+        } else {
+            sound_load_file("v_knuckles_e.mlt");
+        }
+        sound_load_file("p_knuckles.mlt");
+        break;
+    case CHARACTER_AMY:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_amy.mlt");
+        } else {
+            sound_load_file("v_amy_e.mlt");
+        }
+        sound_load_file("p_amy.mlt");
+        break;
+    case CHARACTER_E102:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_e102.mlt");
+        } else {
+            sound_load_file("v_e102_e.mlt");
+        }
+        sound_load_file("p_e102.mlt");
+        break;
+    case CHARACTER_BIG:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_big.mlt");
+        } else {
+            sound_load_file("v_big_e.mlt");
+        }
+        sound_load_file("p_big.mlt");
+        break;
+    default:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file("v_sonictails_e.mlt");
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    }
+done:
+    sound_reset();
+    midi_reset_all();
+}
+#else
 void sound_load_stage(void)
 {
     Uint16 stage;
@@ -628,6 +919,7 @@ done:
     sound_reset();
     midi_reset_all();
 }
+#endif
 
 void sound_load_file(const char *name)
 {
