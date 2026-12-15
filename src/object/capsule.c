@@ -9,6 +9,7 @@
 #include "collision/collision.h"
 #include "debug/editor.h"
 #include "draw/model.h"
+#include "event/play.h"
 #include "hud/hud.h"
 #include "object/capsule.h"
 #include "object/common.h"
@@ -259,7 +260,14 @@ static void capsule_clear_stage(struct task *task)
     /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
     struct capsule_work *work;
 
+#ifdef SA_US
+    /* an event's capsule leaves the stage to the event */
+    if (!event_in_control()) {
+        stage_clear();
+    }
+#else
     stage_clear();
+#endif
     /* @hack redundant: work, set and never read. SHC drops the read, but
      * pushes task across stage_clear for it and drops it after (MOV.L
      * R4,@-R15 at 0x8c065ce6, ADD #4,R15 at 0x8c065cf0). without it, SHC
