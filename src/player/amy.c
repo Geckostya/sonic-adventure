@@ -225,6 +225,15 @@ extern Uint32 us_counter_8c08a71e(void);
  * stores the word the second picks from a table at 0x8c19c32c at offset 12
  * of what its task's +112 points to (a face or mouth, perhaps) */
 void us_player_set_8c07b2b8(Uint8 player, Uint32 index);
+/* new in the US release (0x8c06cb40): turns the player toward what it
+ * touches, through angle_approach */
+void us_player_face_hit_8c06cb40(struct task_work *work,
+                                 struct task_motion *motion);
+#define SE_LIFT 1173 /* as she takes what she lifts, US only */
+/* new in the US release (0x8c07dc2a): sets down what the player held clear
+ * of the player */
+void player_put_down_held(struct task_work *work, struct task_work *held,
+                          struct player *record);
 #endif
 
 #define SE_THROW 1175
@@ -1982,15 +1991,14 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
 #ifdef SA_US
             /* the US release lets her fall on in a jump when the leap ends
              * off the ground */
-            if (record->anim.action == ACTION_HAMMER_JUMP_LAND) {
-                break;
-            }
-            if (work->flags & PLAYER_ON_GROUND) {
-                work->mode = AMY_STAND;
-            } else {
-                work->mode = AMY_JUMP;
-                record->jump_steps = record->consts.jump_hold_steps;
-                record->anim.action = ACTION_FALL;
+            if (record->anim.action != ACTION_HAMMER_JUMP_LAND) {
+                if (work->flags & PLAYER_ON_GROUND) {
+                    work->mode = AMY_STAND;
+                } else {
+                    work->mode = AMY_JUMP;
+                    record->jump_steps = record->consts.jump_hold_steps;
+                    record->anim.action = ACTION_FALL;
+                }
             }
 #else
             if (record->anim.action != ACTION_HAMMER_JUMP_LAND) {
@@ -2722,9 +2730,14 @@ static void amy_draw(struct task *task)
         amy_draw_feather(work, motion, record);
     }
 #endif
+#ifdef SA_US
+    /* the US release skips only the drawing while she blinks hidden */
+    if (!(TASK_TIMER(work) & BLINK_HIDDEN)) {
+#else
     if (TASK_TIMER(work) & BLINK_HIDDEN) {
         return;
     }
+#endif
     njSetTexture(&amy_texlist);
     carried = amy_draw_drum(work, motion, record);
     draw_set_palette(DRAW_PLAYER_PALETTE);
@@ -2785,6 +2798,7 @@ static void amy_draw(struct task *task)
     njPopMatrix(1);
     draw_set_palette(0);
 #ifdef SA_US
+    }
     /* the US release also updates her shadow in the draw while the stage is
      * paused */
     if (stage_paused()) {
@@ -3990,6 +4004,10 @@ static Bool amy_try_take_lifted(struct task_work *work,
 {
     int flags;
 
+#ifdef SA_US
+    /* the US release turns her toward what she lifts */
+    us_player_face_hit_8c06cb40(work, motion);
+#endif
     if (record->anim.frame >= LIFT_FRAME) {
         if ((flags = player_carry_flags(work)) != 0) {
             /* @hack spelling: the two tests nested, which puts AMY_HOLD_STAND
@@ -3998,9 +4016,17 @@ static Bool amy_try_take_lifted(struct task_work *work,
             if (player_face_wall(work, motion) == PLAYER_WALL_HEAD_ON) {
                 if (flags & PLAYER_CAN_CARRY) {
                     work->mode = AMY_HOLD_STAND;
+#ifdef SA_US
+                    /* the US release sounds as she takes it, and clears
+                     * work->flags' 0x8 */
+                    sound_play(SE_LIFT, 0, 0, 0);
+#endif
                     record->held = work->collision->hit->owner;
                     record->held->work->flags |= CARRY_HELD;
                     work->flags |= PLAYER_HOLDING;
+#ifdef SA_US
+                    work->flags &= ~0x8;
+#endif
                     return TRUE;
                 }
             }
@@ -4144,6 +4170,10 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            /* the US release sets it down clear of her */
+            player_put_down_held(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;

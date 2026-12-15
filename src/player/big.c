@@ -1337,6 +1337,7 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             record->contact->normal.y > 0.98F) {
 #ifdef SA_US
             big_stand(work, motion, record);
+            break;
 #else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
@@ -1501,6 +1502,10 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (record->anim.action != ACTION_CAST_SWING) {
             work->mode = BIG_STAND;
             work->flags &= ~PLAYER_GUARD;
+#ifdef SA_US
+            /* the US release restarts his idle count here */
+            record->idle_steps = 0;
+#endif
         }
         break;
     case BIG_REEL:
@@ -1590,12 +1595,13 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             }
             big_give_camera();
 #ifdef SA_US
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
             big_stand(work, motion, record);
 #else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
-#endif
             BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+#endif
             break;
         }
         if (fishing_flags & FISHING_SNAPPED) {
@@ -1634,6 +1640,10 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             }
             fishing_flags = 0;
         }
+#ifdef SA_US
+        /* the US release restarts his idle count on each step of the catch */
+        record->idle_steps = 0;
+#endif
         if (big_try_request(work, motion, record)) {
             break;
         }
@@ -1643,8 +1653,13 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             break;
         }
         if (record->anim.flags & PLAYER_ACTION_DONE) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+            break;
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     case BIG_SNAPPED:
@@ -1699,6 +1714,9 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (record->anim.action != ACTION_FLOAT_CAST) {
             work->mode = BIG_STAND;
             work->flags &= ~PLAYER_GUARD;
+#ifdef SA_US
+            record->idle_steps = 0;
+#endif
         }
         break;
     case BIG_FLOAT_REEL:
@@ -2131,7 +2149,13 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             break;
         }
         if (player_count_jump_hold(work, record)) {
+#ifdef SA_US
+            /* the US release gives his held jump while carrying the full
+             * 0.8 boost */
+            record->speed.y += record->consts.jump_hold_speed * 0.8F;
+#else
             record->speed.y += record->consts.jump_hold_speed * 0.4F;
+#endif
         }
         if (big_try_throw(work, motion, record)) {
             break;
@@ -2281,8 +2305,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             break;
         }
         if (!player_touches_shakable(work, motion, record)) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             big_let_go(work, motion, record);
             break;
         }
@@ -2338,8 +2366,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (work->event->paths == NULL) {
             work->ang.x = motion->aim.x;
             work->ang.z = motion->aim.z;
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     }
