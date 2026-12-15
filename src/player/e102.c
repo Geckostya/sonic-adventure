@@ -41,6 +41,12 @@
 #include "system/util.h"
 #include "vmu/vibration.h"
 
+#ifdef SA_US
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+#endif
+
 /* SE_SKATE and SE_HOVER play until stopped */
 #define SE_STEP 782 /* his footsteps, and a light landing */
 #define SE_E102_JUMP 783 /* his own jump. sound.h's SE_JUMP is everyone's */
@@ -54,8 +60,13 @@
 #define SE_PUSH_START 1192
 #define SE_PULL 1193
 #define SE_SKATE_START 1194
+#ifdef SA_US
+#define SE_HURT 1321 /* his voice, as he's hurt */
+#define SE_TIME_UP 1331 /* his voice, as his time runs out */
+#else
 #define SE_HURT 1330 /* his voice, as he's hurt */
 #define SE_TIME_UP 1340 /* his voice, as his time runs out */
+#endif
 
 /* how long he runs at full speed before he skates: 2.2 seconds of steps. SHC
  * rounds the product to 0x4303ffff, just under 132, so his 132nd step at full
@@ -615,6 +626,14 @@ void e102_step(struct task *task)
         shape->levels = (shape->levels & ~SHAPE_GUARD) | GUARD(guard);
         shape[1].levels = (shape[1].levels & ~SHAPE_ATTACK) | ATTACK(attack);
         shape[1].levels = (shape[1].levels & ~SHAPE_GUARD) | GUARD(guard);
+#ifdef SA_US
+        /* the US release makes him shorter as he skates */
+        if (work->mode >= E102_SKATE && work->mode <= E102_HOLD_SKATE_STOP) {
+            record->consts.height = 10.0F;
+        } else {
+            record->consts.height = 21.0F;
+        }
+#endif
     }
     /* @hack spelling: modes that move him alike keep cases of their own,
      * since the image keeps a copy of the calls for each. with each such
@@ -1671,7 +1690,9 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
              * E102_HOLD_FALL's call to e102_set_walk_action (BRA 0x8c0d7b10 at
              * 0x8c0d6e88). without it, this arm makes its own call, the code
              * after it moves, and 45 of 4148 words differ */
+#ifndef SA_US
             break;
+#endif
         }
         break;
     case E102_CLEAR:
@@ -2038,7 +2059,14 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
         if (work->flags & PLAYER_ON_GROUND) {
             sound_stop(SE_HOVER);
             if (record->ground_flags & WORLD_WATER) {
+#ifdef SA_US
+                /* the US release lands him holding on water into a water
+                 * skate */
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+#else
                 e102_set_walk_action(work, motion, record);
+#endif
             } else if (player_stick_back_or_end_event(work, motion) &&
                        record->speed.x > 0.0F) {
                 work->mode = E102_HOLD_STOP;
@@ -2085,6 +2113,14 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
             break;
         }
         if (work->flags & PLAYER_ON_GROUND) {
+#ifdef SA_US
+            /* the US release lands him holding on water into a water skate */
+            if (record->ground_flags & WORLD_WATER) {
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+                break;
+            }
+#endif
             if (player_stick_back_or_end_event(work, motion) &&
                 record->speed.x > 0.0F) {
                 work->mode = E102_HOLD_STOP;
@@ -2122,7 +2158,19 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
             break;
         }
         if (work->flags & PLAYER_ON_GROUND) {
+#ifdef SA_US
+            /* the US release lands him holding on water into a water skate */
+            if (record->ground_flags & WORLD_WATER) {
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+                break;
+            } else {
+                work->mode = E102_HOLD_SKATE;
+                break;
+            }
+#else
             work->mode = E102_HOLD_SKATE;
+#endif
             break;
         }
         if (player_count_jump_hold(work, record)) {
@@ -2427,8 +2475,15 @@ static void e102_draw(struct task *task)
      * which SHC keeps in R11 and R8 for the whole draw, loaded where the locals
      * are set (0x8c0d888c, 0x8c0d88de). called by name, njPushMatrix takes R10,
      * njCalcVector loads for each call, and 365 of 862 words differ */
+#ifdef SA_US
+    /* the US build's compiler gives the calls by name the image's
+     * registers */
+#define push njPushMatrix
+#define calc_vector njCalcVector
+#else
     Bool (*push)(NJS_MATRIX *matrix);
     void (*calc_vector)(NJS_MATRIX *matrix, NJS_VECTOR *from, NJS_VECTOR *to);
+#endif
 #ifdef NONMATCHING
     /* the split frame's second picture draws from a copy of his own record,
      * so that the cannon's turn, the draws left to aim and the phases of his
@@ -2470,7 +2525,9 @@ static void e102_draw(struct task *task)
         njSetTexture(&e102_texlist);
         draw_attr_save();
         draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
+#ifndef SA_US
         push = njPushMatrix;
+#endif
         push(NULL);
         offset.z = 0.0F;
         offset.x = 0.0F;
@@ -2479,7 +2536,9 @@ static void e102_draw(struct task *task)
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, -work->ang.y);
+#ifndef SA_US
         calc_vector = njCalcVector;
+#endif
         calc_vector(NULL, &offset, &center);
         njPopMatrix(1);
         base = center;
@@ -2497,8 +2556,15 @@ static void e102_draw(struct task *task)
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, 0x8000 - work->ang.y);
         /* skating on water, he bobs, and leans with his speed */
+#ifdef SA_US
+        /* the US release holds the bob still while the stage is paused */
+        if ((record->anim.action == ACTION_WATER_SKATE ||
+             record->anim.action == ACTION_HOLD_WATER_SKATE) &&
+            !stage_paused()) {
+#else
         if (record->anim.action == ACTION_WATER_SKATE ||
             record->anim.action == ACTION_HOLD_WATER_SKATE) {
+#endif
             scale =
                 CLAMP(_builtin_fabsf(record->speed.x + record->speed.z) - 0.8F,
                       0.0F, 2.0F);
@@ -2608,6 +2674,13 @@ static void e102_draw(struct task *task)
          * stick, else back to center, at most 8 degrees a draw */
         if (e102->aim_mode == E102_AIM_LOCKING) {
             if (e102->aim_draws > 0) {
+#ifdef SA_US
+                Float dx = e102->target->work->pos.x - e102->muzzle.x;
+                Float dz = e102->target->work->pos.z - e102->muzzle.z;
+
+                target =
+                    work->ang.y - (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
+#else
                 struct task_work *goal = e102->target->work;
                 /* @hack spelling: the differences through dx and dz, which keep
                  * the target's work in R4 while atan2f's arguments form (MOV.L
@@ -2618,6 +2691,7 @@ static void e102_draw(struct task *task)
 
                 target =
                     work->ang.y - (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
+#endif
                 e102->cannon_ang = target;
             } else if (pad_sticks[PLAYER_VARS(work)->player].stroke != 0.0F) {
                 target =
@@ -2628,8 +2702,16 @@ static void e102_draw(struct task *task)
         } else {
             target = 0;
         }
+#ifdef SA_US
+        /* the US release turns the cannon only while the stage runs */
+        if (!stage_paused()) {
+            turn = angle_difference(e102->cannon_ang, target);
+            e102->cannon_ang += CLAMP(turn, -NJM_DEG_ANG(8), NJM_DEG_ANG(8));
+        }
+#else
         turn = angle_difference(e102->cannon_ang, target);
         e102->cannon_ang += CLAMP(turn, -NJM_DEG_ANG(8), NJM_DEG_ANG(8));
+#endif
         njMultiMatrix(NULL, &cannon_matrix);
         TURN(njRotateY, e102->cannon_ang);
         njMultiMatrix(NULL, &cannon_end_matrix);
@@ -2643,7 +2725,14 @@ static void e102_draw(struct task *task)
             e102->aim = e102->target->work->pos;
             njSubVector(&e102->aim, &e102->muzzle);
             njUnitVector(&e102->aim);
+#ifdef SA_US
+            /* the US release counts the draws only while the stage runs */
+            if (!stage_paused()) {
+                e102->aim_draws--;
+            }
+#else
             e102->aim_draws--;
+#endif
             njPopMatrix(1);
             push(NULL);
         } else {
@@ -2666,7 +2755,14 @@ static void e102_draw(struct task *task)
         record->consts.height = e102_height_above_cannon + center.y;
         njPopMatrix(1);
         njPopMatrix(1);
+#ifdef SA_US
+        /* the US release holds the glow while the stage is paused */
+        if (!stage_paused()) {
+            e102->glow += 0x400;
+        }
+#else
         e102->glow += 0x400;
+#endif
         alpha = _builtin_fabsf(njSin(e102->glow) * 255.0F);
         e102_head_materials[GLOW_MATERIAL].diffuse.argb.a = alpha;
         /* the materials that fade go from opaque to clear over frames 40 to
@@ -2695,6 +2791,15 @@ static void e102_draw(struct task *task)
         draw_attr_restore();
     }
     draw_set_palette(0);
+#ifdef SA_US
+    /* the US release draws his shadow here while the stage is paused, as
+     * his step doesn't run */
+    if (stage_paused()) {
+        shadow_draw(work, 1.5F);
+    }
+#undef push
+#undef calc_vector
+#endif
 }
 
 /* a hit, or ground that hurts, hurts him unless he's in E102_MODULE_POSE. he's
@@ -2802,10 +2907,17 @@ static Bool e102_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -3151,6 +3263,32 @@ static Bool e102_try_grab(struct task_work *work, struct task_motion *motion,
          * assigned in a statement before it, SHC copies first and tests R12,
          * and 3 of 89 words differ */
         if ((flags = player_carry_flags(work)) != 0) {
+#ifdef SA_US
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = E102_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = E102_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = E102_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+            }
+#else
             /* @hack spelling: the default first, so that the last case ends the
              * switch with no break, which leaves PLAYER_CAN_PUSH in R2
              * (0x8c0d9d66). with the default last, after a break, R3 takes it
@@ -3181,6 +3319,7 @@ static Bool e102_try_grab(struct task_work *work, struct task_motion *motion,
                 record->anim.action = ACTION_GRIP_START;
                 return TRUE;
             }
+#endif
         }
     }
     return FALSE;
@@ -3750,6 +3889,10 @@ static void e102_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as he starts to fidget */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                cosine > njCos(NJM_DEG_ANG(45))) {
