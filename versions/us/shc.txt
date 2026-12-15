@@ -1,5 +1,7 @@
 # a source the US release built with other settings than the defaults
-# (US_SHC, US_EXTRA): SOURCE shc=RELEASE extra=N
+# (US_SHC, US_EXTRA): SOURCE shc=RELEASE extra=N. at=0x... gives the US
+# start of a source us_funcs.py would otherwise place wrongly
 src/collision/polygon.c shc=5.1r04 extra=800
 src/effect/hit.c extra=800
 src/object/piece.c extra=800
+src/enemy/uni.c at=0x8c0fdfe0

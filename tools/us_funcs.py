@@ -203,6 +203,10 @@ def judge(ours, base, off, n, us_data, us_start, us_n, maps, file_lo, file_hi, u
 def source_rows(config, cmds, source, us_data, version, maps):
     base, ours = build(config, cmds, source)
     ratio, at, first = um.locate(version, us_data, US_LO, ours, base, None)
+    # versions/us/shc.txt can give a source's US start, as at=0x..., where
+    # the search finds the wrong one
+    if 'at' in um.per_source().get(source, {}):
+        at = int(um.per_source()[source]['at'], 16)
     if at is None:
         return []
     rows = []
@@ -280,6 +284,10 @@ def func(image, source, name):
         names.setdefault(a, n)
     base, ours = build(config, cmds, source)
     ratio, at, first = um.locate(version, us_data, US_LO, ours, base, None)
+    # versions/us/shc.txt can give a source's US start, as at=0x..., where
+    # the search finds the wrong one
+    if 'at' in um.per_source().get(source, {}):
+        at = int(um.per_source()[source]['at'], 16)
     placed = place_functions(config, source, base, ours, us_data, at)
     hit = [p for p in placed if p[0] == name]
     if not hit:
