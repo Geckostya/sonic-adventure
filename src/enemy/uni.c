@@ -444,11 +444,14 @@ static void uni_a_spike_draw(struct task *task)
 static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
@@ -664,11 +667,14 @@ static void uni_b_spike_draw(struct task *task)
 static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
@@ -968,11 +974,14 @@ static void uni_c_fireball_orbit(struct task *task,
                                  struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
@@ -1016,11 +1025,14 @@ static void uni_c_fireball_spread(struct task *task,
                                   struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Angle yaw = body->ang.y;
     Float radius = ORBIT_RADIUS(record);
@@ -1030,7 +1042,9 @@ static void uni_c_fireball_spread(struct task *task,
     /* @hack redundant: work->mode read and dropped, which puts phase in R10 and
      * yaw in R11 (0x8c10d836, 0x8c10d82e); without it, the two trade, and so
      * do two slots of the frame, and 13 of 154 words differ */
+#ifndef SA_US
     (void)work->mode;
+#endif
     record->angles[UNI_TILT_X] =
         angle_approach(record->angles[UNI_TILT_X], 0, 0x200);
     offset.x = radius * njCos(phase);
@@ -1061,11 +1075,14 @@ static void uni_c_fireball_spread(struct task *task,
 static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
@@ -1075,7 +1092,9 @@ static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
     /* @hack redundant: work->mode read and dropped, which puts phase in R10 and
      * yaw in R11 (0x8c10d9c8, 0x8c10d9ca); without it, the two trade and 7
      * of 115 words differ */
+#ifndef SA_US
     (void)work->mode;
+#endif
     offset.x = radius * njCos(phase);
     offset.y = 0.0F;
     offset.z = radius * njSin(phase);
@@ -1099,17 +1118,23 @@ static void uni_c_fireball_return(struct task *task,
                                   struct lockon_target *record)
 {
 #ifdef SA_US
+    struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
     struct task *volatile parent = task->parent;
-#endif
+    struct task_work *body = task->parent->work;
+#else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
+#endif
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
+#ifdef SA_US
+    (void)work->mode;
+#endif
     offset.x = radius * njCos(phase);
     offset.y = 0.0F;
     offset.z = radius * njSin(phase);
@@ -1132,6 +1157,11 @@ static void uni_c_fireball_return(struct task *task,
     if (ORBIT_RADIUS(record) < 7.0F) {
         ENEMY_SET_MODE(work, record, FIREBALL_ORBIT);
         ORBIT_SPREAD(record) = 0.0F;
+#ifdef SA_US
+        /* the US release puts the body back in UNI_WAIT as the fireballs
+         * return */
+        task->parent->work->mode = UNI_WAIT;
+#endif
     }
     uni_c_fireball_fall_with_body(task, record);
 }
@@ -1667,6 +1697,9 @@ static void uni_a_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#ifdef SA_US
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;
@@ -1760,7 +1793,10 @@ static void uni_b_approach(struct task_work *work, struct lockon_target *record)
     uni_mark_sight(work, record);
     uni_mark_far(work, record);
     uni_turn(work, record);
+#ifndef SA_US
+    /* the US release tests for hits in the step */
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.02F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.02F;
     uni_move(work, record);
@@ -1797,6 +1833,9 @@ static void uni_b_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#ifdef SA_US
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;
@@ -1872,7 +1911,10 @@ static void uni_c_swim(struct task_work *work, struct lockon_target *record)
     uni_mark_sight(work, record);
     uni_mark_far(work, record);
     uni_turn(work, record);
+#ifndef SA_US
+    /* the US release tests for hits in the step */
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.008F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.008F;
     uni_move(work, record);
@@ -1910,6 +1952,9 @@ static void uni_c_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#ifdef SA_US
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;
