@@ -616,6 +616,9 @@ static void snake_segment_take_hit(struct task *task)
             } else {
                 enemy_bounce_player(1);
             }
+#ifdef SA_US
+            placement_stop(snake);
+#endif
         }
         work->mode = SEGMENT_WAIT;
         snake->work->flags |= SNAKE_HIT;
