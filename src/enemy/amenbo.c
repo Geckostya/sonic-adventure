@@ -1198,6 +1198,11 @@ void amenbo_start(struct task *task)
     record->friction = 1.0F;
     record->unk_c4 = 1.0F;
     record->wall_bounce = 1.0F;
+#ifdef SA_US
+    /* the US release starts the action and its frame here */
+    record->action = &amenbo_row_action;
+    record->frame = 0.0F;
+#endif
     task->motion = &record->motion;
     enemy_set_home(work, record);
     task->destructor = amenbo_destroy;
@@ -1293,7 +1298,12 @@ static void amenbo_take_hit(struct task_work *work,
      * the test, 19 of 31 */
     collision = work->collision;
     hit = collision->hit;
+#ifdef SA_US
+    /* the US release asks enemy_take_hit */
+    if (enemy_take_hit(work, record)) {
+#else
     if (work->flags & COLLISION_DAMAGED) {
+#endif
         work->mode = AMENBO_HIT;
         ENEMY_MARK_BEATEN(work);
         work->timer = 0;
@@ -1515,6 +1525,12 @@ static void amenbo_draw(struct task *task)
     struct task_work *work = task->work;
     struct lockon_target *record = LOCKON_TARGET(task);
 
+#ifdef SA_US
+    /* the US release draws nothing before the task has its record */
+    if (record == NULL) {
+        return;
+    }
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 20.0F)) {
         return;
     }
@@ -1573,7 +1589,9 @@ static void amenbo_row(struct task_work *work, struct lockon_target *record)
 {
     record->action = &amenbo_row_action;
     record->sight_angle = NJM_DEG_ANG(80);
+#ifndef SA_US
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_turn(work, record);
     amenbo_stroke(work, record);
@@ -1581,13 +1599,19 @@ static void amenbo_row(struct task_work *work, struct lockon_target *record)
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#ifdef SA_US
+    /* the US release tests for a hit after the draw */
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_chase(struct task_work *work, struct lockon_target *record)
 {
     record->sight_angle = NJM_DEG_ANG(180);
     record->action = &amenbo_chase_action;
+#ifndef SA_US
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_turn(work, record);
     amenbo_stroke(work, record);
@@ -1595,6 +1619,10 @@ static void amenbo_chase(struct task_work *work, struct lockon_target *record)
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#ifdef SA_US
+    /* the US release tests for a hit after the draw */
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_rest(struct task_work *work, struct lockon_target *record)
@@ -1602,11 +1630,17 @@ static void amenbo_rest(struct task_work *work, struct lockon_target *record)
     enemy_target_distance2(work, record);
     record->action = &amenbo_rest_action;
     record->sight_angle = NJM_DEG_ANG(180);
+#ifndef SA_US
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#ifdef SA_US
+    /* the US release tests for a hit after the draw */
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_hit(struct task_work *work, struct lockon_target *record)
