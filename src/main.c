@@ -93,6 +93,57 @@ NJS_FOG_TABLE fog_table;
 
 static Bool game_leaving = FALSE;
 
+#ifdef SA_US
+/* US-only: the video mode the console boots in (0 NTSC, 1 PAL, 2 VGA),
+ * the text and voice languages from the console's settings, and the word
+ * the browser hand-off keeps in the system area across the reboot */
+extern int us_video_mode_8c754c04;
+extern int us_language_8c754bfc;
+extern int us_voice_language_8c754c00;
+void us_boot_data_set_8c10ba12(Sint16 data);
+Sint16 us_boot_data_get_8c10ba1e(void);
+int us_video_cable_8c10c07e(void);
+void us_sofdec_finish_8c644de4(void);
+Sint32 syCfgGetLanguage(Sint32 *language);
+void us_menu_enter_8c09340c(void);
+#define US_RESOLUTION_640x480_PALNI 0x3a
+#endif
+
+#ifdef SA_US
+/* the US release no longer reads LOADER.BIN: it notes the video mode for
+ * the next boot and starts the game over */
+void main(void)
+{
+    game_init();
+    while (!game_leaving) {
+        timer_start();
+        ADXT_ExecServer();
+        if (!card_notice_busy()) {
+            game_mode_step();
+        }
+        card_frame_update();
+        if (!card_saving) {
+            vmu_frame_update(game_mode);
+        }
+        sound_send_queue();
+        if (hud_hidden >= 0) {
+        }
+        frame_wait();
+    }
+    {
+        char name[20] = "loader.bin";
+
+        sound_kill_all();
+        stream_destroy();
+        gdFsChangeDir("..");
+        if (cable_mode == 2) {
+            us_boot_data_set_8c10ba12(us_video_mode_8c754c04 + 1);
+        }
+        us_sofdec_finish_8c644de4();
+        game_init();
+    }
+}
+#else
 void main(void)
 {
     game_init();
@@ -137,27 +188,528 @@ void main(void)
         loader_entry();
     }
 }
+#endif
 
 void game_leave(void)
 {
     game_leaving = TRUE;
 }
 
+#ifdef SA_US
+/* US-only: TRUE if drive holds a memory card */
+Bool us_card_present_8c053a08(Uint8 drive)
+{
+    Uint8 info[76];
+    Sint32 result;
+
+    result = buGetDiskInfo(drive, (BUS_DISKINFO *)info);
+    if (result == (Sint32)BUD_ERR_NO_DISK) {
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* US-only: TRUE if any of the eight drives holds a memory card */
+Bool us_any_card_8c053a38(void)
+{
+    int drive;
+
+    for (drive = 0; drive < 8; ++drive) {
+        if (us_card_present_8c053a08(drive)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
+
 void game_init(void)
 {
     mwPlyPreInitSofdec();
     system_boot_init();
+#ifdef SA_US
+    while (buStat(save_drive) == (Sint32)BUD_STAT_BUSY) {
+    }
+#endif
     frame_wait();
     frame_wait();
     game_mode = GAME_MODE_BOOT;
     ADXT_ConfigVsyncSvr(0);
     ADXT_Init();
     read_queue_init();
+#ifndef SA_US
     history_init();
+#endif
     loader_error_flag = FALSE;
     gdFsEntryErrFuncAll(loader_note_error, NULL);
 }
 
+#ifdef SA_US
+/* the US release's modes. it adds ALERTWND.PRS's notices (no memory card,
+ * and the PAL/60 Hz choice), and moves the summary, the tutorial and the
+ * staff roll two up */
+#define US_MODE_CARD_ALERT 12
+#define US_MODE_CARD_ALERT_RUN 13
+#define US_MODE_SUMMARY 16
+#define US_MODE_SUMMARY_RUN 17
+#define US_MODE_TUTORIAL 18
+#define US_MODE_TUTORIAL_RUN 19
+#define US_MODE_STAFF_ROLL 20
+#define US_MODE_STAFF_ROLL_RUN 21
+#define US_MODE_VIDEO_ALERT 22
+#define US_MODE_VIDEO_ALERT_RUN 23
+#define US_MODE_LOGO_WAIT 24
+#define US_MODE_LOGO_START 25
+
+/* ALERTWND.PRS's table of entry points */
+struct us_alert {
+    void (*card_start)(void);
+    void (*card_end)(void);
+    int (*card_step)(void);
+    void (*video_start)(void);
+    void (*video_end)(void);
+    int (*video_step)(void);
+};
+#define US_ALERT ((struct us_alert *)MODULE_AREA)
+#define US_ALERT_TABLE ((void (**)(void))MODULE_AREA)
+
+
+int game_mode_step(void)
+{
+    int result;
+    int status;
+
+    result = 0;
+    switch (game_mode) {
+    case GAME_MODE_BOOT:
+        boot_new_game();
+        if (!us_any_card_8c053a38()) {
+            boot_finish();
+            game_mode = US_MODE_CARD_ALERT;
+        } else {
+            boot_finish();
+            game_mode = US_MODE_VIDEO_ALERT;
+        }
+        break;
+    case US_MODE_CARD_ALERT:
+        loader_read_prs("alertwnd.prs", US_ALERT);
+        US_ALERT->card_start();
+        ++game_mode;
+        /* fall through */
+    case US_MODE_CARD_ALERT_RUN:
+        result = US_ALERT->card_step();
+        if (result != 0) {
+            US_ALERT->card_end();
+            boot_finish();
+            game_mode = US_MODE_VIDEO_ALERT;
+        }
+        break;
+    case US_MODE_VIDEO_ALERT: {
+        Uint8 *area;
+        Sint16 saved;
+
+        area = MODULE_AREA;
+        if (cable_mode != 2) {
+            game_mode = US_MODE_LOGO_WAIT;
+            break;
+        }
+        saved = us_boot_data_get_8c10ba1e() - 1;
+        if (saved >= 0) {
+            game_mode = US_MODE_LOGO_WAIT;
+            break;
+        }
+        loader_read_prs("alertwnd.prs", area);
+    }
+        US_ALERT_TABLE[3]();
+        game_mode = US_MODE_VIDEO_ALERT_RUN;
+        /* fall through */
+    case US_MODE_VIDEO_ALERT_RUN:
+        result = ((int (**)(void))MODULE_AREA)[5]();
+        if (result != 0) {
+            US_ALERT_TABLE[4]();
+            game_mode = US_MODE_LOGO_WAIT;
+        }
+        break;
+    case US_MODE_LOGO_WAIT:
+        game_mode = US_MODE_LOGO_START;
+        break;
+    case US_MODE_LOGO_START:
+        boot_init();
+        game_mode = GAME_MODE_LOGO;
+        /* fall through */
+    case GAME_MODE_LOGO:
+        result = logo_step();
+        if (result == LOGO_ADVERTISE) {
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TOP;
+        } else if (result == LOGO_MOVIE) {
+            movie_request = 0;
+            game_mode = GAME_MODE_MOVIE;
+        }
+        break;
+    case GAME_MODE_TITLE:
+        draw_off = FALSE;
+        result = title_step();
+        if (result == TITLE_PLAY) {
+            draw_off = TRUE;
+            texture_load_regular(0);
+            if (stage_begin() == STAGE_GROUP_FIELD) {
+                game_mode = GAME_MODE_FIELD;
+            } else {
+                game_mode = GAME_MODE_ACTION;
+            }
+            result = 0;
+        } else if (result == TITLE_STAGE_SELECT) {
+            game_mode = GAME_MODE_STAGE_SELECT;
+            result = 0;
+            stage_select_start();
+        }
+        pad_scan();
+        pad_enable();
+        break;
+    case GAME_MODE_STAGE_SELECT:
+        result = stage_select_step();
+        if (result == SELECT_STEP_PICKED) {
+            texture_load_regular(0);
+            if (stage_begin() == STAGE_GROUP_FIELD) {
+                game_mode = GAME_MODE_FIELD;
+            } else {
+                game_mode = GAME_MODE_ACTION;
+            }
+            result = 0;
+        }
+        break;
+    case GAME_MODE_ACTION:
+        result = stage_step_action();
+        if (result == STAGE_STEP_RESET) {
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = result;
+            break;
+        }
+        if (result == STAGE_GROUP_FIELD) {
+            game_mode = GAME_MODE_FIELD;
+            result = 0;
+            break;
+        }
+        if (result == STAGE_STEP_QUIT) {
+            int next;
+
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            next = demo_next_mode();
+            if (next == 0) {
+                menu_begin();
+                game_mode = GAME_MODE_MENU;
+                menu_entrance = MENU_FROM_TOP;
+            } else {
+                game_mode = next;
+            }
+            break;
+        }
+        if (result == STAGE_STEP_STAFF_ROLL) {
+            RESET_RENDERER_AND_TEXTURES();
+            game_mode = US_MODE_STAFF_ROLL;
+            result = 0;
+        }
+        break;
+    case GAME_MODE_FIELD:
+        result = stage_step_field();
+        if (result == STAGE_STEP_RESET) {
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = result;
+            break;
+        }
+        if (result == STAGE_GROUP_ACTION) {
+            game_mode = GAME_MODE_ACTION;
+            result = 0;
+            break;
+        }
+        if (result == STAGE_STEP_QUIT) {
+            int next;
+
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            next = demo_next_mode();
+            if (next == 0) {
+                menu_begin();
+                game_mode = GAME_MODE_MENU;
+                menu_entrance = MENU_FROM_TOP;
+            } else {
+                game_mode = next;
+            }
+            break;
+        }
+        if (result == STAGE_STEP_STAFF_ROLL) {
+            RESET_RENDERER_AND_TEXTURES();
+            game_mode = US_MODE_STAFF_ROLL;
+            result = 0;
+        }
+        break;
+    case GAME_MODE_MOVIE:
+        if (movie_play(movie_request) != 0) {
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = result;
+        } else {
+            RESET_RENDERER_AND_TEXTURES();
+            draw_off = TRUE;
+            texture_load_regular(0);
+            if (stage_begin() == STAGE_GROUP_FIELD) {
+                game_mode = GAME_MODE_FIELD;
+            } else {
+                game_mode = GAME_MODE_ACTION;
+            }
+            result = 0;
+        }
+        break;
+    case GAME_MODE_TRIAL:
+        result = stage_step_action();
+        if (result == STAGE_STEP_RESET) {
+            RESET_RENDERER_AND_TEXTURES();
+            result = 0;
+            pad_enable_player(2);
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = result;
+        } else if (result == STAGE_GROUP_FIELD) {
+            result = 0;
+            pad_enable_player(2);
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TRIAL;
+        } else if (result == STAGE_STEP_QUIT) {
+            result = 0;
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TRIAL;
+            pad_enable_player(2);
+        }
+        break;
+    case GAME_MODE_MENU:
+        loader_read_prs("advertise.prs", ADVERTISE);
+        ADVERTISE->start(&menu_entrance);
+        ++game_mode;
+        last_story = FALSE;
+        us_menu_enter_8c09340c();
+        /* fall through */
+    case GAME_MODE_MENU_RUN:
+        result = ADVERTISE->step(&menu_entrance);
+        switch (result) {
+        case OVERLAY_RUNNING:
+            break;
+        case OVERLAY_BACK:
+            ADVERTISE->end(NULL);
+            game_mode = GAME_MODE_TITLE;
+            title_setup();
+            break;
+        case OVERLAY_RESET:
+            RESET_RENDERER_AND_TEXTURES();
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TOP;
+            result = 0;
+            break;
+        case MENU_EXIT:
+            sbExitSystem();
+            syBtExit();
+#ifdef NONMATCHING
+            return 0;
+#else
+            return; /* NOLINT(clang-diagnostic-return-mismatch) */
+#endif
+            break;
+        case MENU_TRIAL:
+            ADVERTISE->end(NULL);
+            fade_out_start();
+            draw_off = TRUE;
+            texture_load_regular(0);
+            set_character(get_character());
+            stage_begin();
+            hud_reset();
+            trial_times_clear();
+            game_mode = GAME_MODE_TRIAL;
+            result = 0;
+            break;
+        case OVERLAY_DONE:
+            ADVERTISE->end(NULL);
+            draw_off = TRUE;
+            texture_load_regular(0);
+            stage_begin();
+            game_mode = GAME_MODE_TRIAL;
+            result = 0;
+            break;
+        case MENU_ADVENTURE:
+            ADVERTISE->end(NULL);
+            game_mode = US_MODE_SUMMARY;
+            result = 0;
+            break;
+        case MENU_TUTORIAL:
+            ADVERTISE->end(NULL);
+            game_mode = US_MODE_TUTORIAL;
+            result = 0;
+            break;
+        case MENU_UNK_106:
+            break;
+        case MENU_STAFF_ROLL:
+            ADVERTISE->end(NULL);
+            game_mode = US_MODE_STAFF_ROLL;
+            result = 0;
+            break;
+        case MENU_INTERNET:
+            stream_destroy();
+            game_leaving = TRUE;
+            break;
+        case MENU_DEMO:
+            demo_advance();
+            texture_load_regular(0);
+            if (stage_begin() == STAGE_GROUP_FIELD) {
+                game_mode = GAME_MODE_FIELD;
+            } else {
+                game_mode = GAME_MODE_ACTION;
+            }
+            result = 0;
+            break;
+        /* a default after the last case, whose break has the summary's
+         * first scratch value load into R2 */
+        default:
+            break;
+        }
+        break;
+    case US_MODE_SUMMARY:
+        loader_read_prs("summary.prs", SUMMARY);
+        status = SUMMARY->start(NULL);
+        if (status == OVERLAY_EMPTY) {
+            int character;
+
+            result = 0;
+            game_mode = GAME_MODE_FIELD;
+            hud_reset();
+            character = get_character();
+            save_load();
+            if (character == CHARACTER_KNUCKLES &&
+                !event_flag_check(FLAG_CLEAR_KNUCKLES) &&
+                movie_play(MOVIE_SA5) < 0) {
+                RESET_RENDERER_AND_TEXTURES();
+                menu_begin();
+                game_mode = GAME_MODE_MENU;
+                menu_entrance = MENU_FROM_TOP;
+                result = 0;
+                break;
+            }
+            story_enable();
+            set_character(character);
+            story_set_character(character);
+            story_set_next_stage(player_record->section);
+            draw_off = TRUE;
+            texture_load_regular(0);
+            break;
+        }
+        ++game_mode;
+        /* fall through */
+    case US_MODE_SUMMARY_RUN:
+        result = SUMMARY->step(NULL);
+        if (result == OVERLAY_DONE) {
+            int character;
+
+            result = 0;
+            character = get_character();
+            hud_reset();
+            save_load();
+            story_enable();
+            set_character(character);
+            story_set_character(character);
+            story_set_next_stage(player_record->section);
+            draw_off = TRUE;
+            texture_load_regular(0);
+            if (stage_group() == STAGE_GROUP_ACTION) {
+                game_mode = GAME_MODE_ACTION;
+                break;
+            }
+            game_mode = GAME_MODE_FIELD;
+            break;
+        }
+        if (result == OVERLAY_BACK) {
+            result = 0;
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_SUMMARY;
+            break;
+        }
+        if (result == OVERLAY_RESET) {
+            RESET_RENDERER_AND_TEXTURES();
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TOP;
+            result = 0;
+        }
+        break;
+    case US_MODE_TUTORIAL:
+        loader_read_prs("summary.prs", SUMMARY);
+        SUMMARY->tutorial_start(NULL);
+        ++game_mode;
+        /* fall through */
+    case US_MODE_TUTORIAL_RUN:
+        result = SUMMARY->tutorial_step(NULL);
+        if (result == OVERLAY_DONE) {
+            result = 0;
+            game_mode = US_MODE_SUMMARY;
+        } else if (result == OVERLAY_BACK) {
+            result = 0;
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_SUMMARY;
+        } else if (result == OVERLAY_RESET) {
+            RESET_RENDERER_AND_TEXTURES();
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TOP;
+            result = 0;
+        }
+        break;
+    case US_MODE_STAFF_ROLL:
+        loader_read_prs("summary.prs", SUMMARY);
+        SUMMARY->staff_roll_start(NULL);
+        draw_off = FALSE;
+        ++game_mode;
+        /* fall through */
+    case US_MODE_STAFF_ROLL_RUN:
+        result = SUMMARY->staff_roll_step(NULL);
+        switch (result) {
+        case OVERLAY_RUNNING:
+            break;
+        case OVERLAY_DONE:
+            logo_start();
+            game_mode = GAME_MODE_LOGO;
+            break;
+        case OVERLAY_BACK:
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_SUMMARY;
+            break;
+        case OVERLAY_RESET:
+            RESET_RENDERER_AND_TEXTURES();
+            menu_begin();
+            game_mode = GAME_MODE_MENU;
+            menu_entrance = MENU_FROM_TOP;
+            result = 0;
+        }
+        break;
+    default:
+        result = 0;
+        break;
+    }
+    fade_draw_cover();
+    play_time_count();
+    if (result == SELECT_STEP_RESET) {
+        return -1;
+    }
+    return 0;
+}
+#else
 /* SHC gives each jump in this function a scratch register, R2 or R3 by
  * turns, even a jump it deletes as dead. the code after a jump then loads
  * its first scratch value into the other one. several tags below keep a
@@ -580,6 +1132,7 @@ int game_mode_step(void)
     }
     return 0;
 }
+#endif
 
 void game_shutdown(void)
 {
@@ -643,8 +1196,34 @@ void display_reset_full(void)
 
 void system_boot_init(void)
 {
+#ifdef SA_US
+    Sint32 language;
+#endif
+
     dat_8c78b4d8 = dat_8c78b4dc = 0;
     njSetTextureMemorySize(0x0011c000);
+#ifdef SA_US
+    /* the US release picks VGA, PAL or NTSC, and keeps the mode the game
+     * ran in before the browser's reboot */
+    cable_mode = us_video_cable_8c10c07e();
+    if (cable_mode == 1) {
+        sbInitSystem(NJD_RESOLUTION_VGA, NJD_FRAMEBUFFER_MODE_RGB565, 1);
+        us_video_mode_8c754c04 = 2;
+    } else {
+        Sint16 saved;
+
+        saved = us_boot_data_get_8c10ba1e() - 1;
+        if (saved == 1 || (saved < 0 && cable_mode == 2)) {
+            sbInitSystem(US_RESOLUTION_640x480_PALNI,
+                         NJD_FRAMEBUFFER_MODE_RGB565, 1);
+            us_video_mode_8c754c04 = 1;
+        } else {
+            sbInitSystem(NJD_RESOLUTION_640x480_NTSCNI,
+                         NJD_FRAMEBUFFER_MODE_RGB565, 1);
+            us_video_mode_8c754c04 = 0;
+        }
+    }
+#else
     cable_mode = syCblCheckCable();
     if (cable_mode != SYE_CBL_CABLE_VGA) {
         sbInitSystem(NJD_RESOLUTION_640x480_NTSCNI, NJD_FRAMEBUFFER_MODE_RGB565,
@@ -652,6 +1231,7 @@ void system_boot_init(void)
     } else {
         sbInitSystem(NJD_RESOLUTION_VGA, NJD_FRAMEBUFFER_MODE_RGB565, 1);
     }
+#endif
     njSetBorderColor(0);
     frame_pacing_init(2, 2);
     sound_system_init();
@@ -661,6 +1241,41 @@ void system_boot_init(void)
     text_style_init(NULL, 0, 0);
     njInit3D((NJS_VERTEX_BUF *)texture_buffer, VERTEX_COUNT);
     njInitShape(shape_buffer);
+#ifdef SA_US
+    /* the US release takes its languages from the console's settings */
+    if (syCfgInit((void *)0x8c900000) == SYD_CFG_OK) {
+        us_voice_language_8c754c00 = 1;
+        if (syCfgGetLanguage(&language) == SYD_CFG_OK) {
+            switch (language) {
+            case 0:
+                us_language_8c754bfc = us_voice_language_8c754c00 = 0;
+                break;
+            case 1:
+                us_language_8c754bfc = 1;
+                break;
+            case 2:
+                us_language_8c754bfc = 4;
+                break;
+            case 3:
+                us_language_8c754bfc = 2;
+                break;
+            case 4:
+                us_language_8c754bfc = 3;
+                break;
+            case 5:
+                us_language_8c754bfc = 1;
+                break;
+            default:
+                us_language_8c754bfc = 1;
+                break;
+            }
+        } else {
+            /* an empty else, whose deleted jump has syCfgExit's address load
+             * into R3 */
+        }
+        syCfgExit();
+    }
+#endif
     display_reset_full();
     vmu_init();
     card_init();
