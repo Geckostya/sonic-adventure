@@ -200,6 +200,9 @@ void amy_heart_burst(NJS_POINT3 *pos, Angle ang_x, Angle ang_z)
             work->scl = out;
             work->ang.y = ang;
             work->ang.z = 0x7000;
+#ifdef SA_US
+            task->draw = heart_fall_draw;
+#endif
         }
     }
     njPopMatrix(1);
@@ -304,6 +307,9 @@ void amy_heart_create(NJS_POINT3 *pos)
         task->work->scl.y = way.y * 0.25F;
         task->work->scl.z = way.z * 0.25F;
         task->work->pos = *pos;
+#ifdef SA_US
+        task->draw = heart_drift_draw;
+#endif
     }
 }
 
