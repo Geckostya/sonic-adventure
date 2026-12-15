@@ -67,6 +67,21 @@ static struct drum_place drum_places[] = {
 
 static struct task *drum_touched;
 
+#ifdef SA_US
+/* the US release draws the drum in a draw of its own, which runs while the
+ * game pauses */
+static void drum_draw(struct task *task)
+{
+    if (frame_step == 0) {
+        njSetTexture(&amy_texlist);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &task->work->pos);
+        draw_model(&amy_drum_model);
+        njPopMatrix(1);
+    }
+}
+#endif
+
 /* the step of a drum. within DRUM_RANGE of player 0, it draws the drum and
  * registers its collision, and a player's touch marks it touched as
  * TOUCH_HEIGHT and TOUCH_FACING allow. the drum ends once player 0 has no
@@ -100,6 +115,9 @@ static void drum_step(struct task *task)
             }
         }
     }
+#ifdef SA_US
+    drum_draw(task);
+#else
     if (frame_step == 0) {
         njSetTexture(&amy_texlist);
         njPushMatrix(NULL);
@@ -107,6 +125,7 @@ static void drum_step(struct task *task)
         draw_model(&amy_drum_model);
         njPopMatrix(1);
     }
+#endif
     collision_register(work);
 }
 
@@ -114,6 +133,9 @@ static void drum_init(struct task *task)
 {
     collision_init(task, drum_shapes, COLLISION_OBJECT, 1, 2);
     task->step = drum_step;
+#ifdef SA_US
+    task->draw = drum_draw;
+#endif
 }
 
 Bool amy_drum_create(NJS_POINT3 *pos)
