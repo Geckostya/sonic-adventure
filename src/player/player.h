@@ -551,8 +551,13 @@ void player_shake_touched(struct task_work *work, struct task_motion *motion,
 /* turn the player toward the task it touches. while the task's middle is
  * beyond the reach its carry kind gives, also move the player toward it by
  * the hit normal */
+#ifdef SA_US
+/* the US release's returns whether the player touched a task */
+int player_approach_touched(struct task_work *work, struct task_motion *motion);
+#else
 void player_approach_touched(struct task_work *work,
                              struct task_motion *motion);
+#endif
 /* TRUE while the player's up, turned by its angles and then by the current
  * matrix, points up, else FALSE */
 Bool player_upright(struct task_work *work);

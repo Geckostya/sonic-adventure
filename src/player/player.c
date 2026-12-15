@@ -78,6 +78,11 @@ Uint8 player_history_index[PLAYER_COUNT];
 NJS_POINT3 player_history_pos[PLAYER_HISTORY_STEPS][PLAYER_COUNT];
 Angle player_history_ang[PLAYER_HISTORY_STEPS][PLAYER_COUNT][3];
 Sint8 player_held_kinds[CHARACTER_COUNT];
+#ifdef SA_US
+/* US only: set when the player pushes up to a carriable object, cleared
+ * out of the water each step */
+extern Bool us_player_flag_8c1bdfe0;
+#endif
 /* TRUE once player_collide_world finds WORLD_NO_SLOPE ground among the
  * world objects it gathers near the player. it stays FALSE while
  * event_in_control holds */
@@ -536,8 +541,19 @@ void player_finish_step(struct task_work *work, struct task_motion *motion,
                 }
             }
         }
+#ifdef SA_US
+        /* the US release restarts the count once the eyes come up */
+        else {
+            record->underwater_steps = 0;
+        }
+#endif
     } else {
+#ifdef SA_US
         record->underwater_steps = 0;
+        us_player_flag_8c1bdfe0 = FALSE;
+#else
+        record->underwater_steps = 0;
+#endif
     }
 }
 
@@ -608,7 +624,19 @@ int player_carry_flags(struct task_work *work)
     int result = 0;
 
     if (work->flags & PLAYER_HOLDING) {
+#ifdef SA_US
+        /* the US release first checks the held task has a motion */
+        {
+            struct task *held = player_records[PLAYER_VARS(work)->player]->held;
+
+            if (held->motion == NULL) {
+                return 0;
+            }
+            other = held->work;
+        }
+#else
         other = player_records[PLAYER_VARS(work)->player]->held->work;
+#endif
         if (other == NULL) {
             return 0;
         }
@@ -683,6 +711,61 @@ void player_shake_touched(struct task_work *work, struct task_motion *motion,
     work->collision->hit->owner->motion->accel = push;
 }
 
+#ifdef SA_US
+/* the US release returns whether the player came up against the object,
+ * gives up on a shape without a normal or an unknown kind, and marks the
+ * touch in us_player_flag_8c1bdfe0 */
+int player_approach_touched(struct task_work *work, struct task_motion *motion)
+{
+    NJS_VECTOR normal;
+    NJS_VECTOR offset;
+    struct collision_work *hit;
+    NJS_POINT3 *center;
+    struct task_work *other;
+    Float reach;
+
+    if (!collision_get_hit_normal(work, &normal)) {
+        return 0;
+    }
+    motion->aim.y = angle_approach(
+        motion->aim.y, (Angle)(atan2f(-normal.z, -normal.x) * ANGLE_PER_RADIAN),
+        0x800);
+    work->ang.y = angle_approach(work->ang.y, motion->aim.y, 0xc00);
+    hit = work->collision->hit;
+    if (hit == NULL) {
+        return 0;
+    }
+    other = hit->owner->work;
+    offset = other->pos;
+    center = &work->collision->shapes->center;
+    offset.x -= center->x;
+    offset.y = 0.0F;
+    offset.z -= center->z;
+    switch (other->id) {
+    case CARRY_KIND_SMALL:
+        reach = 2.22F;
+        break;
+    case CARRY_KIND_MEDIUM:
+        reach = 7.5F;
+        break;
+    case CARRY_KIND_LARGE:
+        reach = 27.5F;
+        break;
+    default:
+        goto untouched;
+    }
+    reach = reach + work->collision->shapes->radius;
+    if (!(reach > njScalor(&offset))) {
+        work->pos.x -= normal.x;
+        work->pos.y -= normal.y;
+        work->pos.z -= normal.z;
+        us_player_flag_8c1bdfe0 = 1;
+    }
+    return 1;
+untouched:
+    return 0;
+}
+#else
 void player_approach_touched(struct task_work *work, struct task_motion *motion)
 {
     NJS_VECTOR normal;
@@ -727,6 +810,7 @@ void player_approach_touched(struct task_work *work, struct task_motion *motion)
     work->pos.y -= normal.y;
     work->pos.z -= normal.z;
 }
+#endif
 
 Bool player_upright(struct task_work *work)
 {
@@ -2661,6 +2745,9 @@ void player_accel_board_air(struct task_work *work, struct task_motion *motion,
     Angle ang;
     Angle off;
     NJS_VECTOR acc;
+#ifdef SA_US
+    NJS_VECTOR downhill;
+#endif
 
     if (work->flags & PLAYER_EVENT_DRIVEN) {
         player_accel_air_event(work, motion, record);
@@ -2674,7 +2761,31 @@ void player_accel_board_air(struct task_work *work, struct task_motion *motion,
     acc.z += record->consts.resist.z * record->speed.z;
     if (player_read_stick(work, &ang, &stroke) == FALSE) {
         stroke = 0.0F;
+#ifdef SA_US
+        /* the US release turns a slow board down the slope below it */
+        if (!(record->speed.x > record->consts.trot_speed)) {
+            downhill.x = 0.0F;
+            downhill.y = 1.0F;
+            downhill.z = 0.0F;
+            matrix_push_unit();
+            TURN(njRotateZ, record->shadow.ang_z);
+            TURN(njRotateX, record->shadow.ang_x);
+            njCalcVector(NULL, &downhill, &downhill);
+            njPopMatrix(1);
+            downhill.y = 0.0F;
+            if (njScalor(&downhill) > 0.01F) {
+                motion->aim.y = angle_approach(
+                    work->ang.y,
+                    (Angle)(atan2f(downhill.z, downhill.x) * ANGLE_PER_RADIAN),
+                    0x200);
+                player_turn_on_course(work, motion, record, motion->aim.y);
+            }
+        } else {
+            motion->aim.y = work->ang.y;
+        }
+#else
         motion->aim.y = work->ang.y;
+#endif
     } else {
         off = angle_distance(work->ang.y, ang);
         if (record->speed.x > record->consts.running_speed && off > 0x6000) {
@@ -3853,6 +3964,10 @@ static void player_slide_along_wall(struct task_work *work,
     motion->aim.y = work->ang.y;
 }
 
+#ifdef SA_US
+/* the US build calls njCalcVector by name */
+#define calc_vector njCalcVector
+#endif
 int player_collide(struct task_work *work, struct task_motion *motion,
                    struct player *record)
 {
@@ -3870,7 +3985,9 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     Bool none;
     int result = 0;
     int ret;
+#ifndef SA_US
     void (*calc_vector)(NJS_MATRIX *, NJS_VECTOR *, NJS_VECTOR *);
+#endif
 
     record->wall_normal.x = record->wall_normal.y = record->wall_normal.z =
         0.0F;
@@ -3879,7 +3996,9 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     /* @hack spelling: njCalcVector called through calc_vector, a local, which
      * keeps its address in R9 and a 2 in R8 (MOV #2,R8 at 0x8c076f18);
      * called by name, the two trade and 10 of 648 words differ */
+#ifndef SA_US
     calc_vector = njCalcVector;
+#endif
     if ((work->collision->flags & COLLISION_PUSHED) &&
         !(work->flags & PLAYER_HURT) &&
         (work->collision->flags & COLLISION_HIT_SIDE) &&
@@ -3993,6 +4112,22 @@ int player_collide(struct task_work *work, struct task_motion *motion,
             }
         }
     } else if (work->collision->flags & COLLISION_HIT) {
+#ifdef SA_US
+        /* the US release checks the hit has an owner */
+        if (work->collision->hit->owner != NULL) {
+            other = work->collision->hit->owner->work;
+            if (other != NULL && other->id == OTTOTTO_ID &&
+                (work->flags & PLAYER_ON_LAND) && !(record->speed.y > 0.0F) &&
+                (record->speed.x >= record->consts.running_speed ||
+                 (work->flags & PLAYER_BALL))) {
+                if (angle_distance(0x4000 - work->ang.y, other->ang.y) <
+                    0x3000) {
+                    result = PLAYER_TEETERING;
+                    player_clear_speed(motion, record);
+                }
+            }
+        }
+#else
         other = work->collision->hit->owner->work;
         none = other == NULL;
         /* @hack spelling: the tests in a loop of one pass, which they break
@@ -4020,6 +4155,7 @@ int player_collide(struct task_work *work, struct task_motion *motion,
          * speed.x's copy at R15+16 and its length at R15+8 (0x8c0770f8,
          * 0x8c077112); without it, the two trade and 3 of 648 words differ */
         turn = none ? work->ang.y : work->ang.x;
+#endif
     }
     if (work->flags & PLAYER_ON_TASK) {
         ret = player_collide_ground(work, motion, record);
@@ -4050,6 +4186,9 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     }
     return result;
 }
+#ifdef SA_US
+#undef calc_vector
+#endif
 
 static Uint32 player_collide_ground(struct task_work *work,
                                     struct task_motion *motion,
@@ -4604,9 +4743,22 @@ static Bool player_step_up(struct task_work *work, struct polygon_ball *ball,
         ground_turn_to_world(&ball->hit.normal, &head, work->ang.y);
     }
     if (!no_slope_near || (work->flags & PLAYER_ON_PATH)) {
+#ifdef SA_US
+        /* the US release steps player 7 up from the point it hit */
+        if (PLAYER_VARS(work)->player == 7) {
+            ball->pos.x = ball->hit.point.x + foot.x;
+            ball->pos.y = ball->hit.point.y + foot.y;
+            ball->pos.z = ball->hit.point.z + foot.z;
+        } else {
+            ball->pos.x = ball->hit.pos.x - ball->pos.x + work->pos.x + foot.x;
+            ball->pos.y = ball->hit.pos.y - ball->pos.y + work->pos.y + foot.y;
+            ball->pos.z = ball->hit.pos.z - ball->pos.z + work->pos.z + foot.z;
+        }
+#else
         ball->pos.x = ball->hit.pos.x - ball->pos.x + work->pos.x + foot.x;
         ball->pos.y = ball->hit.pos.y - ball->pos.y + work->pos.y + foot.y;
         ball->pos.z = ball->hit.pos.z - ball->pos.z + work->pos.z + foot.z;
+#endif
     } else if (world->flags & WORLD_NO_SLOPE) {
         ball->pos.x = ball->hit.speed.x + ball->hit.pos.x - head.x + foot.x;
         ball->pos.y = ball->hit.speed.y + ball->hit.pos.y - head.y + foot.y;
@@ -4646,6 +4798,12 @@ static Bool player_step_up(struct task_work *work, struct polygon_ball *ball,
     } else {
         ball->radius = 4.1F;
     }
+#ifdef SA_US
+    /* and gives player 7 a larger ball */
+    if (PLAYER_VARS(work)->player == 7) {
+        ball->radius += 0.3F;
+    }
+#endif
     if (debug_hidden >= 0) {
         njPushMatrix(NULL);
         njTranslate(NULL, ball->pos.x, ball->pos.y, ball->pos.z);
@@ -4718,9 +4876,24 @@ static Uint32 player_hit_wall(struct task_work *work,
         }
     } else {
         bound = 4.0F;
+#ifdef SA_US
+        /* the US release takes the player's back as the direction while it
+         * pushes against an object */
+        if (us_player_flag_8c1bdfe0) {
+            dir.x = -1.0F;
+            dir.y = 0.0F;
+            dir.z = 0.0F;
+            player_turn_to_world(work, &dir);
+        } else {
+            dir.x = -motion->speed.x;
+            dir.y = -motion->speed.y;
+            dir.z = -motion->speed.z;
+        }
+#else
         dir.x = -motion->speed.x;
         dir.y = -motion->speed.y;
         dir.z = -motion->speed.z;
+#endif
         if (njScalor(&dir) != 0.0F) {
             njUnitVector(&dir);
             ang = vector_angle(&dir, &ball->hit.normal, NULL);
