@@ -536,6 +536,19 @@ static void capsule_pieces_free(struct task *task)
 /* the triangles in a meshset's strips. the meshset must hold a strip */
 static int capsule_meshset_triangles(NJS_MESHSET *meshset)
 {
+#ifdef SA_US
+    int total = 0;
+    int strips = meshset->nbMesh;
+    Sint16 *strip = meshset->meshes;
+
+    do {
+        int triangles = (*strip & STRIP_LENGTH) - 2;
+
+        total += triangles;
+        strip += triangles + 3;
+    } while (--strips != 0);
+    return total;
+#else
     int strips = meshset->nbMesh;
     int total = 0;
     Sint16 *strip = meshset->meshes;
@@ -547,6 +560,7 @@ static int capsule_meshset_triangles(NJS_MESHSET *meshset)
         strip += triangles + 3;
     } while (--strips != 0);
     return total;
+#endif
 }
 
 /* the triangles in a model's meshsets. the model must hold a meshset */
@@ -589,7 +603,11 @@ static struct capsule_piece *capsule_cut_meshset(NJS_MODEL *model,
      * puts texture at @(16,R15) and triangles at @(20,R15) (0x8c06640a,
      * 0x8c06641e). as a do-while, the two trade slots and 5 of 222 words
      * differ */
+#ifdef SA_US
+    do {
+#else
     for (;;) {
+#endif
         triangles = (*strip++ & STRIP_LENGTH) - 2;
         do {
             points = piece->points;
@@ -647,10 +665,14 @@ static struct capsule_piece *capsule_cut_meshset(NJS_MODEL *model,
          * in R10 and the 3 in R8 (0x8c0663da, 0x8c0663ea, 0x8c0663dc). as
          * +=, they take R10, R8 and R9, and 13 of 222 words differ */
         strip = strip + 2;
+#ifdef SA_US
+    } while (--strips != 0);
+#else
         if (--strips == 0) {
             break;
         }
     }
+#endif
     return piece;
 }
 

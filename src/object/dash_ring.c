@@ -231,6 +231,16 @@ static void dash_ring_carrier_step(struct task *task)
 static Bool dash_ring_carry(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef SA_US
+    struct task *player_task = CARRIER(work)->player_task;
+    Angle phase = CARRIER(work)->phase;
+    int player = CARRIER(work)->player;
+    struct task_work *carried = player_task->work;
+    Float z;
+    NJS_POINT3 pos;
+
+    phase = phase + PHASE_STEP;
+#else
     struct task *player_task = CARRIER(work)->player_task;
     Angle phase = CARRIER(work)->phase;
     struct task_work *carried = player_task->work;
@@ -239,6 +249,7 @@ static Bool dash_ring_carry(struct task *task)
     NJS_POINT3 pos;
 
     phase += PHASE_STEP;
+#endif
     z = -(work->scl.x * njSin(phase));
     CARRIER(work)->phase = phase;
     scratch_vector.x = 0.0F;

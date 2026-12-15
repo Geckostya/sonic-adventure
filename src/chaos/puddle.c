@@ -74,6 +74,28 @@ void blob_place(struct task_work *work, int unused, int count)
 
 void blob_draw(void *unused, struct chaos *chaos)
 {
+#ifdef SA_US
+    int i;
+    Float scale_x;
+    Float scale_y;
+    Float fade;
+    Float width;
+    Float size;
+
+    for (i = 0; i < blob_count; i++) {
+        width = chaos->scale.x;
+        size = blob_size[i];
+        scale_y = chaos->scale.y * size;
+        scale_x = width * size;
+        fade = width - 0.75F > 0.0F ? width - 0.75F : 0.0F;
+        njPushMatrix(NULL);
+        njTranslate(NULL, blob_pos[i].x * fade, blob_pos[i].y,
+                    blob_pos[i].z * fade);
+        njScale(NULL, scale_x, scale_y, scale_x);
+        draw_tree(&chaos_blob);
+        njPopMatrix(1);
+    }
+#else
     int i;
     Float scale_x;
     Float scale_y;
@@ -95,10 +117,33 @@ void blob_draw(void *unused, struct chaos *chaos)
         draw_tree(&chaos_blob);
         njPopMatrix(1);
     }
+#endif
 }
 
 void blob_draw_spread(void *unused, struct chaos *chaos, Float spread)
 {
+#ifdef SA_US
+    int i;
+    Float scale_x;
+    Float scale_y;
+    Float reach;
+    Float width;
+    Float size;
+
+    for (i = 0; i < blob_count; i++) {
+        width = chaos->scale.x;
+        size = blob_size[i];
+        scale_x = width * size;
+        scale_y = chaos->scale.y * size;
+        reach = width * spread * 0.5F;
+        njPushMatrix(NULL);
+        njTranslate(NULL, blob_pos[i].x * reach, blob_pos[i].y,
+                    blob_pos[i].z * reach);
+        njScale(NULL, scale_x, scale_y, scale_x);
+        draw_tree(&chaos_blob);
+        njPopMatrix(1);
+    }
+#else
     int i;
     Float scale_x;
     Float scale_y;
@@ -120,6 +165,7 @@ void blob_draw_spread(void *unused, struct chaos *chaos, Float spread)
         draw_tree(&chaos_blob);
         njPopMatrix(1);
     }
+#endif
 }
 
 /* draw the puddle, its water flowing and its points trailing over the

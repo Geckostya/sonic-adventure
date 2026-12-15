@@ -156,6 +156,16 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
     }
     x = quad->pos[0];
     y = quad->pos[1];
+#ifdef SA_US
+    offset = quad_offsets;
+    corner = corners;
+    for (i = 0; i < 4; i++) {
+        corner->x = x + offset->x;
+        corner->y = y + offset->y;
+        corner++;
+        offset++;
+    }
+#else
     /* @hack redundant: offset set to quad_offsets, which the loop indexes
      * instead. the store starts the loop's pointer with MOV R13,R4 at
      * 0x8c0a7aaa; without it, SHC adds R13 to a 0 there and 33 of 136 words
@@ -165,4 +175,5 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
         corner->y = y + quad_offsets[i].y;
         corner++;
     }
+#endif
 }
