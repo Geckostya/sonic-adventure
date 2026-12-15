@@ -224,13 +224,10 @@ static void camera_roll_with_gravity(struct camera_view *view)
 #endif
     njUnitVector(&look);
     njUnitVector(&up);
-#ifdef SA_US
-    cross = (up.x * look.z) - (up.z * look.x);
-#else
     cross = (look.z * up.x) - (look.x * up.z);
-#endif
 #ifdef SA_US
-    dot = (up.z * look.z) + (up.x * look.x);
+    /* The operand order gives SHC the US register and load order. */
+    dot = (look.x * up.x) + (look.z * up.z);
 #else
     dot = (up.x * look.x) + (up.z * look.z);
 #endif
