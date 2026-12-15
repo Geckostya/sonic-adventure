@@ -255,7 +255,7 @@ static void heart_drift_step(struct task *task)
     work->scl.z *= 0.9F;
     VECTOR_ADD(&work->pos, &work->scl);
 #ifdef SA_US
-    task->draw = heart_drift_draw;
+    heart_drift_draw(task);
 #else
 #ifdef NONMATCHING
     /* this heart has no callback either. step 1 draws it for a split frame's
