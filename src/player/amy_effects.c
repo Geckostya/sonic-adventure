@@ -94,12 +94,38 @@ static NJS_POINT3COL shock_ring_quad[1] = {
 
 /* the step of a heart from amy_heart_burst. it falls and turns about y as
  * it fades, and swings about z. it lasts FALL_STEPS steps */
+#ifdef SA_US
+/* a heart's draw, which also runs while the stage is paused */
+static void heart_fall_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        draw_set_material(1.0F - VARS(work)->life, 1.0F, 1.0F, 1.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        TURN(njRotateZ, work->ang.z);
+        njDrawSprite3D(&heart_sprite, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+#endif
+
 static void heart_fall_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef SA_US
+    if ((VARS(work)->life += 1.0F / FALL_STEPS) >= 1.0F) {
+#else
     VARS(work)->life += 1.0F / FALL_STEPS;
     if (VARS(work)->life >= 1.0F) {
+#endif
         task_kill(task);
         return;
     }
@@ -115,6 +141,9 @@ static void heart_fall_step(struct task *task)
         work->ang.x += 0x200;
     }
     work->ang.z += work->ang.x;
+#ifdef SA_US
+    task->draw = heart_fall_draw;
+#else
 #ifdef NONMATCHING
     /* the heart has no callback, so the pass of a split frame, a frame of play
      * shown as two pictures, replays step 0's sprite for the second. step 1
@@ -142,6 +171,7 @@ static void heart_fall_step(struct task *task)
         present_untimed(FALSE);
 #endif
     }
+#endif
 }
 
 void amy_heart_burst(NJS_POINT3 *pos, Angle ang_x, Angle ang_z)
@@ -177,13 +207,43 @@ void amy_heart_burst(NJS_POINT3 *pos, Angle ang_x, Angle ang_z)
 
 /* the step of a heart from amy_heart_create. it drifts, slowing by a tenth
  * each step, and fades in and then out. it lasts DRIFT_STEPS steps */
-static void heart_drift_step(struct task *task)
+#ifdef SA_US
+/* a drifting heart's draw, which also runs while the stage is paused */
+static void heart_drift_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Float alpha;
 
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        alpha = VARS(work)->life - 0.5F;
+        alpha = (0.25F - (alpha * alpha)) * 2.0F;
+        draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        njDrawSprite3D(&heart_sprite, 0,
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+#endif
+
+static void heart_drift_step(struct task *task)
+{
+    struct task_work *work = task->work;
+#ifndef SA_US
+    Float alpha;
+#endif
+
+#ifdef SA_US
+    if ((VARS(work)->life += 1.0F / DRIFT_STEPS) >= 1.0F) {
+#else
     VARS(work)->life += 1.0F / DRIFT_STEPS;
     if (VARS(work)->life >= 1.0F) {
+#endif
         task_kill(task);
         return;
     }
@@ -191,6 +251,9 @@ static void heart_drift_step(struct task *task)
     work->scl.y *= 0.9F;
     work->scl.z *= 0.9F;
     VECTOR_ADD(&work->pos, &work->scl);
+#ifdef SA_US
+    task->draw = heart_drift_draw;
+#else
 #ifdef NONMATCHING
     /* this heart has no callback either. step 1 draws it for a split frame's
      * second picture as heart_fall_step draws its heart */
@@ -215,6 +278,7 @@ static void heart_drift_step(struct task *task)
         present_untimed(FALSE);
 #endif
     }
+#endif
 }
 
 void amy_heart_create(NJS_POINT3 *pos)
