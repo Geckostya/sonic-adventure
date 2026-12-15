@@ -155,6 +155,15 @@ void item_box_step(struct task *task)
     if (placement_try_leave(task)) {
         return;
     }
+#ifdef SA_US
+    /* the US release draws the box from task->draw, set here by mode */
+    if (work->mode == ITEM_BOX_INIT || work->mode == ITEM_BOX_WAIT ||
+        work->mode == ITEM_BOX_GROW) {
+        task->draw = item_box_draw;
+    } else if (work->mode == ITEM_BOX_OPEN || work->mode == ITEM_BOX_OPENED) {
+        task->draw = item_box_draw_open;
+    }
+#endif
     if ((int)KIND(work) < 0) {
         KIND(work) = ITEM_COUNT - 1;
     } else if ((int)KIND(work) >= ITEM_COUNT) {
@@ -228,6 +237,56 @@ static void item_box_grow(struct task_work *work)
  * up, while off the ground. the item is given when player 0 opened the box.
  * in E-102's game, or with Tails as player 0 and player 1 not Sonic, it is
  * given whoever opened it */
+#ifdef SA_US
+static void item_box_wait(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *hit = work->collision->hit;
+
+    if (edit_mode) {
+        return;
+    }
+    if (work->collision->flags & COLLISION_HIT) {
+        if (hit->kind == COLLISION_PLAYER || hit->kind == COLLISION_ATTACK) {
+            struct task *(*get_task)(Uint8 player) = player_get_task;
+
+            if (work->collision->own_shape == 1) {
+                work->mode = ITEM_BOX_OPEN;
+                if (work->collision->hit->owner == get_task(0) &&
+                    !(player_work[0]->flags & PLAYER_ON_LAND)) {
+                    player_set_speed(0, 0.0F, 2.0F, 0.0F);
+                } else if (work->collision->hit->owner == get_task(1) &&
+                           !(player_work[0]->flags & PLAYER_ON_LAND)) {
+                    player_set_speed(1, 0.0F, 2.0F, 0.0F);
+                }
+            }
+            if (work->flags & COLLISION_DAMAGED) {
+                work->mode = ITEM_BOX_OPEN;
+            }
+            if (work->mode == ITEM_BOX_OPEN) {
+                /* the US release also gives the item whoever opened it in
+                 * Big's and Sonic's games, and with Sonic and Tails as the
+                 * two players either way round */
+                if (item_kinds[item_box_kind].give != NULL &&
+                    (work->collision->hit->owner == get_task(0) ||
+                     get_character() == CHARACTER_E102 ||
+                     get_character() == CHARACTER_BIG ||
+                     get_character() == CHARACTER_SONIC ||
+                     (player_get_character(1) == CHARACTER_TAILS &&
+                      player_get_character(0) == CHARACTER_SONIC) ||
+                     (player_get_character(0) == CHARACTER_TAILS &&
+                      player_get_character(1) != CHARACTER_SONIC))) {
+                    item_kinds[item_box_kind].give(work);
+                    item_show(item_box_kind);
+                }
+            }
+        }
+    }
+    collision_register(work);
+    SPIN(work) += SPIN_STEP;
+}
+
+#else
 static void item_box_wait(struct task *task)
 {
     struct task_work *work = task->work;
@@ -277,6 +336,7 @@ static void item_box_wait(struct task *task)
     collision_register(work);
     SPIN(work) += SPIN_STEP;
 }
+#endif
 
 /* open the box. it bursts, unless its placement was used before, and marks
  * the placement used. then its lock-on goes, and its shapes become the

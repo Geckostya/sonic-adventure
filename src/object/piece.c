@@ -166,6 +166,18 @@ static void piece_glint_step(struct task *task)
     struct task_work *work = task->work;
     Float scale;
 
+#ifdef SA_US
+    /* the US release draws the glint from task->draw too, frozen while
+     * paused, and draws nothing on its last step */
+    task->draw = piece_glint_step;
+    if (!stage_paused()) {
+        GLINT(work)->frame += 16.0F / 15.0F;
+    }
+    if (GLINT(work)->frame >= 4.0F) {
+        task_kill(task);
+        return;
+    }
+#else
     if ((GLINT(work)->frame += 16.0F / 15.0F) >= 4.0F) {
         task_kill(task);
 #ifdef NONMATCHING
@@ -175,6 +187,7 @@ static void piece_glint_step(struct task *task)
         return;
 #endif
     }
+#endif
     draw_set_material(0.5F, 1.0F, 1.0F, 1.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -193,7 +206,13 @@ static void piece_glint_step(struct task *task)
     draw_set_material(1.0F, 1.0F, 1.0F, 1.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef SA_US
+    if (!stage_paused()) {
+        placement_try_leave(task);
+    }
+#else
     placement_try_leave(task);
+#endif
 }
 
 #ifdef NONMATCHING
@@ -268,7 +287,15 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
     /* TURN reads its angle once to test it and again to rotate by it, so
      * the add runs twice. the spin advances 0x200 a draw, or 0x100 when the
      * first add leaves it at 0, which skips the turn */
+#ifdef SA_US
+    /* the US release holds the spin while paused, and adds it once */
+    if (!stage_paused()) {
+        *ang = *ang + 0x100;
+    }
+    TURN(njRotateY, *ang);
+#else
     TURN(njRotateY, *ang += 0x100);
+#endif
     njScale(NULL, 2.0F, 2.0F, 2.0F);
     draw_attr_save();
     draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
@@ -291,7 +318,11 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
     piece->model->mats->diffuse.argb.a = 204;
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPopMatrix(1);
+#ifdef SA_US
+    if (!stage_paused() && rand() * RAND_SCALE < 0.1F) {
+#else
     if (rand() * RAND_SCALE < 0.1F) {
+#endif
         if ((task = task_create(TASK_WORK, 6, piece_glint_step)) != NULL) {
             way = RANDOM_ANGLE();
             offset.x = njCos(way) * 5.0F;
@@ -341,6 +372,16 @@ void piece_start(struct task *task)
     task->step = piece_step;
 }
 
+#ifdef SA_US
+/* the US release draws a place's piece from task->draw as well */
+static void piece_draw_task(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    piece_draw(&work->pos, &work->ang.y);
+}
+
+#endif
 /* Knuckles takes the piece as DIG_REACH and TAKE_REACH say. a buried piece
  * isn't drawn. the place ends once its piece is taken, or when the piece
  * isn't one Knuckles has yet to take. it ends too when there is no player
@@ -361,10 +402,18 @@ static void piece_step(struct task *task)
              (Uint8)PIECE_ID(work) <= PIECE_ID_LAST &&
              PIECE_KIND(work) <= PIECE_MARK)) {
             piece_draw(&work->pos, &work->ang.y);
+#ifdef SA_US
+            task->draw = piece_draw_task;
+#endif
             if (PIECE_KIND(work) == PIECE_MARK) {
                 piece_draw_marker(&work->pos);
             }
         }
+#ifdef SA_US
+        else {
+            task->draw = NULL;
+        }
+#endif
         return;
     } else if (get_character() != CHARACTER_KNUCKLES || player == NULL ||
                !knuckles_find_piece(PIECE_ID(work), &work->pos)) {
@@ -389,6 +438,11 @@ static void piece_step(struct task *task)
     }
     if ((PIECE_ID(work) & 0xf0) != PIECE_BURIED) {
         piece_draw(&work->pos, &work->ang.y);
+#ifdef SA_US
+        task->draw = piece_draw_task;
+    } else {
+        task->draw = NULL;
+#endif
     }
 }
 
