@@ -211,6 +211,21 @@ enum amy_action_index {
 #define SE_HAMMER_SWING 1178
 #define SE_HAMMER_JUMP 1179
 #define SE_DIZZY 1180
+#ifdef SA_US
+#define SE_CAUGHT_VOICE 1283 /* as ZERO catches her, US only */
+
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+/* her voice, now and then, as she climbs along a ledge */
+#define SE_LEDGE_VOICE 1183
+/* new in the US release (0x8c08a71e): returns the word at 0x8c752be8 */
+extern Uint32 us_counter_8c08a71e(void);
+/* new in the US release (0x8c07b2b8): for the player of the first argument,
+ * stores the word the second picks from a table at 0x8c19c32c at offset 12
+ * of what its task's +112 points to (a face or mouth, perhaps) */
+void us_player_set_8c07b2b8(Uint8 player, Uint32 index);
+#endif
 
 #define SE_THROW 1175
 #define SE_PUSH_START 1176
@@ -1538,6 +1553,12 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
                 amy_set_walk_action(work, motion, record);
             }
         }
+#ifdef SA_US
+        /* the US release lets her swing the hammer from a fall too */
+        if (amy_try_air_hammer(work, motion, record)) {
+            break;
+        }
+#endif
         break;
     case AMY_STOP:
         if (amy_try_request(work, motion, record)) {
@@ -1727,8 +1748,13 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
             }
             vibration_start(PLAYER_VARS(work)->player, 3, 15, 0);
         }
+#ifdef SA_US
+        /* the US release no longer takes a request in the swing */
+        if (record->anim.action == ACTION_STAND) {
+#else
         if (amy_try_request(work, motion, record) ||
             record->anim.action == ACTION_STAND) {
+#endif
             amy_stand(work, motion, record);
             break;
         }
@@ -1756,9 +1782,11 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
         if (amy_try_fall(work, motion, record)) {
             break;
         }
+#ifndef SA_US
         if (amy_try_request(work, motion, record)) {
             break;
         }
+#endif
         /* @hack spelling: an empty arm for the ground, with the fall in the
          * else, which puts work in R3 and AMY_FALL in R2 (0x8c0e1f24,
          * 0x8c0e1f26); as one test of !PLAYER_ON_GROUND, the two trade and 8 of
@@ -1951,9 +1979,24 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
         default:
             HAMMER_AIM(record) = 0.0F;
             HAMMER_SCALE(record) = 0.0F;
+#ifdef SA_US
+            /* the US release lets her fall on in a jump when the leap ends
+             * off the ground */
+            if (record->anim.action == ACTION_HAMMER_JUMP_LAND) {
+                break;
+            }
+            if (work->flags & PLAYER_ON_GROUND) {
+                work->mode = AMY_STAND;
+            } else {
+                work->mode = AMY_JUMP;
+                record->jump_steps = record->consts.jump_hold_steps;
+                record->anim.action = ACTION_FALL;
+            }
+#else
             if (record->anim.action != ACTION_HAMMER_JUMP_LAND) {
                 work->mode = AMY_STAND;
             }
+#endif
             break;
         }
         break;
@@ -1962,7 +2005,17 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
             break;
         }
         if (record->anim.action == ACTION_AIR_HAMMER_FALL) {
+#ifdef SA_US
+            /* the US release lets her fall on when this ends off the
+             * ground */
+            if (work->flags & PLAYER_ON_GROUND) {
+                work->mode = AMY_STAND;
+            } else {
+                work->mode = AMY_FALL;
+            }
+#else
             work->mode = AMY_STAND;
+#endif
             break;
         }
         if (work->flags & PLAYER_ON_GROUND) {
@@ -2004,8 +2057,13 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         /* she sets the drum down DRUM_AHEAD ahead of her once DRUM_FRAME is
          * down to 1, or once the second amy_try_request takes a mode */
+#ifdef SA_US
+        /* the US release drops the second request */
+        if (DRUM_FRAME(record) <= 1.0F) {
+#else
         if (amy_try_request(work, motion, record) ||
             DRUM_FRAME(record) <= 1.0F) {
+#endif
             NJS_POINT3 pos;
 
             pos = work->pos;
@@ -2726,6 +2784,13 @@ static void amy_draw(struct task *task)
     }
     njPopMatrix(1);
     draw_set_palette(0);
+#ifdef SA_US
+    /* the US release also updates her shadow in the draw while the stage is
+     * paused */
+    if (stage_paused()) {
+        shadow_update(work, &record->shadow);
+    }
+#endif
 }
 
 /* TRUE while an event plays a motion on her, with its action in *action
@@ -2849,6 +2914,10 @@ static void amy_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as she starts to fidget */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3058,6 +3127,14 @@ static void amy_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = AMY_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives her a voice now and then as she goes on */
+            else if (record->anim.frame == LEDGE_HOLD) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 1.0F;
             if (record->anim.frame >= LEDGE_FRAMES) {
@@ -3088,6 +3165,13 @@ static void amy_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = AMY_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            else if (record->anim.frame == LEDGE_FRAMES - 1.0F) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3148,6 +3232,10 @@ static Bool amy_try_hurt(struct task_work *work, struct task_motion *motion,
         record->speed.x = -record->consts.running_speed;
         work->timer = PLAYER_HURT_STEPS;
         vibration_start_fading(PLAYER_VARS(work)->player, 7, 59, 6);
+#ifdef SA_US
+        /* the US release sets player 0's value 8 as she's hurt */
+        us_player_set_8c07b2b8(0, 8);
+#endif
         return TRUE;
     }
     return FALSE;
@@ -3371,10 +3459,17 @@ static Bool amy_follow_event(struct task_work *work, struct task_motion *motion,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -3599,6 +3694,10 @@ static Bool amy_try_request(struct task_work *work, struct task_motion *motion,
             work->flags &= ~PLAYER_ATTACKING;
         }
         work->flags &= ~PLAYER_ON_PATH;
+#ifdef SA_US
+        /* the US release has her cry out as she's caught */
+        sound_play(SE_CAUGHT_VOICE, 0, 0, 0);
+#endif
         break;
     case PLAYER_MODE_DROWN:
         work->mode = AMY_DROWN;
@@ -3792,6 +3891,10 @@ static Bool amy_try_request_holding(struct task_work *work,
             work->flags &= ~PLAYER_ATTACKING;
         }
         work->flags &= ~PLAYER_ON_PATH;
+#ifdef SA_US
+        /* the US release has her cry out as she's caught */
+        sound_play(SE_CAUGHT_VOICE, 0, 0, 0);
+#endif
         break;
     case PLAYER_MODE_DROWN:
         amy_let_go(work, motion, record);
@@ -3822,6 +3925,34 @@ static Bool amy_try_grab(struct task_work *work, struct task_motion *motion,
     if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
                     pad_grab_buttons)) {
         if ((flags = player_carry_flags(work)) != 0) {
+#ifdef SA_US
+            /* the US release grabs what she faces at any angle the wall test
+             * names, not only head on, and caps her speed as she lifts */
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = AMY_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = AMY_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = AMY_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+            }
+#else
             /* @hack spelling: a switch of a case and a default, which puts
              * PLAYER_CAN_PUSH in R2 (0x8c0e5c76); as an if, R3, and 2 of 73
              * words differ */
@@ -3845,6 +3976,7 @@ static Bool amy_try_grab(struct task_work *work, struct task_motion *motion,
                 record->anim.action = ACTION_GRIP_START;
                 return TRUE;
             }
+#endif
         }
     }
     return FALSE;
