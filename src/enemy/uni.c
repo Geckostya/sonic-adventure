@@ -28,6 +28,13 @@
 #include "sound/sound.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef SA_US
+#include <mathf.h>
+#include "collision/polygon.h"
+#include "object/models.h"
+#include "stage/stage.h"
+#include "system/texture.h"
+#endif
 
 #define TEXT_1_LENGTH 8
 #define TEXT_2_LENGTH 7
@@ -347,6 +354,42 @@ static void uni_spike_burst(struct task_work *work,
     explosion_create_at(work->pos.x, work->pos.y + 2.0F, work->pos.z, 1.0F);
 }
 
+#ifdef SA_US
+/* the US release draws the shadows of the uni and its spikes and fireballs
+ * in their draws, as enemy_collide draws an enemy's, while the stage runs */
+static void uni_shadow_draw(struct task_work *work,
+                            struct lockon_target *record)
+{
+    Float bottom;
+    struct surface *floor;
+    Float width;
+    Float length;
+
+    if (!stage_paused()) {
+        return;
+    }
+    bottom = record->ground.pos.y + record->bottom;
+    floor = &record->ground.sides[SIDE_BELOW];
+    if (!(record->flags & ENEMY_SHADOW)) {
+        return;
+    }
+    width = record->shadow_size /
+            (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+    length = record->shadow_size * record->shadow_ratio;
+    texture_set_regular();
+    draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+    TURN(njRotateZ, floor->ang_z);
+    TURN(njRotateX, floor->ang_x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, width, width, length);
+    njSimpleDrawObject(shadow_object);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+#endif
+
 /* draw the spike and advance its spin. it does both only when draw_in_view
  * passes, in view on a frame's first step */
 static void uni_a_spike_draw_spinning(struct task_work *work,
@@ -372,6 +415,9 @@ static void uni_a_spike_draw_spinning(struct task_work *work,
 static void uni_a_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef SA_US
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the spike ahead of its draw, on a frame's first step
@@ -390,6 +436,9 @@ static void uni_a_spike_draw(struct task *task)
     TURN(njRotateX, work->ang.x);
     draw_tree(&togeball_object);
     njPopMatrix(1);
+#ifdef SA_US
+    uni_shadow_draw(work, record);
+#endif
 }
 
 static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
@@ -578,6 +627,9 @@ static void uni_b_spike_draw_spinning(struct task_work *work,
 static void uni_b_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef SA_US
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the spike ahead of its draw, on a frame's first step
@@ -596,6 +648,9 @@ static void uni_b_spike_draw(struct task *task)
     TURN(njRotateX, work->ang.x);
     draw_tree(&togeball_object);
     njPopMatrix(1);
+#ifdef SA_US
+    uni_shadow_draw(work, record);
+#endif
 }
 
 static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
@@ -844,6 +899,9 @@ static void uni_c_fireball_draw_burning(struct task_work *work,
 static void uni_c_fireball_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef SA_US
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the fireball ahead of its draw, on a frame's first step
@@ -863,6 +921,9 @@ static void uni_c_fireball_draw(struct task *task)
     njScale(NULL, 0.6F, 0.6F, 0.6F);
     draw_model(uni_c_ball_object[0].model);
     njPopMatrix(1);
+#ifdef SA_US
+    uni_shadow_draw(work, record);
+#endif
 }
 
 static void uni_c_fireball_fall_with_body(struct task *task,
@@ -1186,6 +1247,10 @@ static void uni_take_hit(struct task_work *work, struct lockon_target *record)
      * stays as it was */
     ENEMY_MARK_BEATEN(work);
     work->scl.z = 0.35F;
+#ifdef SA_US
+    /* the US release stops the uni's paused draw once it is hit */
+    work->collision->owner->draw = NULL;
+#endif
 }
 
 static void uni_move(struct task_work *work, struct lockon_target *record)
@@ -1235,6 +1300,9 @@ static void uni_a_draw_body(struct task_work *work,
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_a_object);
     njPopMatrix(1);
+#ifdef SA_US
+    uni_shadow_draw(work, record);
+#endif
 }
 
 static void uni_a_draw(struct task *task)
@@ -1273,6 +1341,9 @@ static void uni_c_draw_body(struct task_work *work,
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_c_object);
     njPopMatrix(1);
+#ifdef SA_US
+    uni_shadow_draw(work, record);
+#endif
 }
 
 static void uni_c_draw(struct task *task)
