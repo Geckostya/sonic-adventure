@@ -303,6 +303,21 @@ static Bool mail_put_address(void)
     return FALSE;
 }
 
+#ifdef SA_US
+/* the US release puts only the console's area at mail_cursor, not its id */
+static Bool mail_put_console_id(void)
+{
+    struct console_record *console;
+    char area;
+
+    kbCfgIni(0);
+    console = kbCfgGetId();
+    area = console->area;
+    *mail_cursor++ = area;
+    return TRUE;
+}
+
+#else
 /* put the console's id in base64 at mail_cursor, then its area */
 static Bool mail_put_console_id(void)
 {
@@ -323,6 +338,7 @@ static Bool mail_put_console_id(void)
     return TRUE;
 }
 
+#endif
 /* put the Chao's record at mail_cursor in base64: the head and the Chao,
  * scrambled once the crc is set. mail_put_save, mail_put_mission and
  * mail_put_race do the same with their records. each returns TRUE */
@@ -334,7 +350,10 @@ static Bool mail_put_chao(struct chao *chao)
 
     mail.chao = *chao;
     mail.head.magic = CHAO_MAGIC;
+#ifndef SA_US
+    /* the US release sends no play history */
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -352,7 +371,10 @@ static Bool mail_put_save(void)
 
     mail.save = saves[save_slot];
     mail.head.magic = SAVE_MAGIC;
+#ifndef SA_US
+    /* the US release sends no play history */
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -372,7 +394,10 @@ static Bool mail_put_mission(int mission, int time, int character)
     mail.values[1] = time;
     mail.values[2] = character;
     mail.head.magic = MISSION_MAGIC;
+#ifndef SA_US
+    /* the US release sends no play history */
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -412,7 +437,10 @@ static Bool mail_put_race(int race, Uint8 frames)
     mail.values[1] = time;
     mail.values[2] = character;
     mail.head.magic = CART_MAGIC;
+#ifndef SA_US
+    /* the US release sends no play history */
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;

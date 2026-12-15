@@ -532,6 +532,11 @@ static void menu_step(struct task *task)
     const struct menu *menu = work->menu;
     Sint8 cursor;
     Uint32 buttons;
+#ifdef SA_US
+    Sint8 moved;
+    int i;
+    Float best, dist, dy2, dy, dx, y, x;
+#endif
 
     menu_cursor_step(&work->alpha, &work->blink, &work->pulse);
     work->cursor_color = CURSOR_ITEM_COLOR;
@@ -565,6 +570,9 @@ static void menu_step(struct task *task)
         }
         break;
     case MENU_CHOOSE:
+#ifdef SA_US
+        moved = FALSE;
+#endif
         work->tint = 0xffffffff;
         work->scale_x = work->scale_y = 1.0F;
         switch (menu->kind) {
@@ -582,6 +590,67 @@ static void menu_step(struct task *task)
                                  (njCos(work->blink) + 1.0F) * 0.5F);
             break;
         }
+#ifdef SA_US
+        cursor = work->cursor;
+        if (menu->kind == MENU_US_KIND_2) {
+            /* new in the US release: the third kind moves the cursor to the
+             * nearest item in the pressed direction, rows counting double */
+            if (pad_press_repeat[0] &
+                (PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR)) {
+                x = menu->items[work->cursor].x;
+                y = menu->items[work->cursor].y;
+                for (i = 0; i < menu->count; i++) {
+                    dx = menu->items[i].x - x;
+                    dy = menu->items[i].y - y;
+                    dy2 = dy * 2.0F;
+                    dist = dx * dx + dy2 * dy2;
+                    if (i != work->cursor &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KL) || dx < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KR) || dx > 5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KU) || dy < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KD) || dy > 5.0F) &&
+                        (!moved || dist < best)) {
+                        best = dist;
+                        moved = TRUE;
+                        work->cursor = i;
+                    }
+                }
+            }
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].prev) &&
+                   work->cursor > 0) {
+            work->cursor = menu_prev_item(work->disabled, work->cursor);
+            moved = TRUE;
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].next) &&
+                   work->cursor < menu->count - 1) {
+            work->cursor =
+                menu_next_item(work->disabled, work->cursor, menu->count);
+            moved = TRUE;
+        }
+        if (!moved) {
+            buttons = pad_press_repeat[0];
+            if ((buttons & PDD_DGT_TA) | (buttons & PDD_DGT_ST)) {
+                /* the US release never chooses the allowed item by A */
+                if (!menu_list_has(work->disabled, work->cursor) &&
+                    work->cursor != work->us_allowed) {
+                    work->step = 0;
+                    work->mode = MENU_CHOSEN;
+                    if (menu->sounds != NULL) {
+                        sound_play(work->cursor == menu->cancel
+                                       ? menu->sounds->cancel
+                                       : menu->sounds->select,
+                                   0, 0, 0);
+                    }
+                }
+            } else if ((buttons & PDD_DGT_TB) | (buttons & PDD_DGT_TX)) {
+                work->cursor = menu->cancel;
+                work->step = 0;
+                work->mode = MENU_CHOSEN;
+                if (menu->sounds != NULL) {
+                    sound_play(menu->sounds->cancel, 0, 0, 0);
+                }
+            }
+        }
+#else
         cursor = work->cursor;
         if ((pad_press_repeat[0] & menu_keys[menu->kind].prev) &&
             work->cursor > 0) {
@@ -619,6 +688,7 @@ static void menu_step(struct task *task)
                 sound_play(menu->sounds->cancel, 0, 0, 0);
             }
         }
+#endif
         if (cursor != work->cursor) {
             work->idle = 0;
             work->pulse = PULSE_MOVED;
@@ -708,6 +778,76 @@ void menu_kill(void)
     }
 }
 
+#ifdef SA_US
+#pragma inline(menu_us_clear_idle)
+static void menu_us_clear_idle(Sint16 idle)
+{
+    struct menu_work *work = menu_task->extra;
+
+    work->idle = idle;
+}
+
+/* the US release sets the allowed item and the idle count itself, through
+ * menu_task each time */
+void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
+{
+    struct menu_work *work;
+
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->us_allowed = -1;
+    menu_set_cursor(cursor);
+    menu_us_clear_idle(0);
+    work = menu_task->extra;
+    work->blink = 0;
+    work->mode = MENU_CHOOSE;
+}
+
+/* new in the US release: menu_show with an allowed item */
+void menu_show_allowing(const struct menu *menu, Sint8 cursor,
+                        Sint8 *disabled, Sint8 allowed)
+{
+    struct menu_work *work;
+
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->us_allowed = allowed;
+    menu_set_cursor(cursor);
+    menu_us_clear_idle(0);
+    work = menu_task->extra;
+    work->blink = 0;
+    work->mode = MENU_CHOOSE;
+}
+
+void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
+{
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    ((struct menu_work *)menu_task->extra)->mode = MENU_OPEN;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->us_allowed = -1;
+    menu_set_cursor(cursor);
+    menu_us_clear_idle(0);
+    if (menu->sounds != NULL) {
+        sound_play(menu->sounds->open, 0, 0, 0);
+    }
+}
+
+/* new in the US release: menu_popup with an allowed item */
+void menu_popup_allowing(const struct menu *menu, Sint8 cursor,
+                         Sint8 *disabled, Sint8 allowed)
+{
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    ((struct menu_work *)menu_task->extra)->mode = MENU_OPEN;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->us_allowed = allowed;
+    menu_set_cursor(cursor);
+    menu_us_clear_idle(0);
+    if (menu->sounds != NULL) {
+        sound_play(menu->sounds->open, 0, 0, 0);
+    }
+}
+
+#else
 void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
 {
     struct menu_work *work;
@@ -740,6 +880,7 @@ void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
     }
 }
 
+#endif
 void menu_popup_default(const struct menu *menu)
 {
     menu_popup(menu, 0, NULL);

@@ -114,6 +114,14 @@ void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
 /* show menu as menu_show does, but grow it open with the open sound before
  * it waits for a choice */
 void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
+#ifdef SA_US
+/* menu_show and menu_popup, but A also refuses item allowed, which isn't
+ * disabled */
+void menu_show_allowing(const struct menu *menu, Sint8 cursor,
+                        Sint8 *disabled, Sint8 allowed);
+void menu_popup_allowing(const struct menu *menu, Sint8 cursor,
+                         Sint8 *disabled, Sint8 allowed);
+#endif
 /* menu_popup with the cursor on item 0, and no item disabled */
 void menu_popup_default(const struct menu *menu);
 /* the item chosen once the menu has closed, or -1 */
