@@ -20,6 +20,9 @@
 #define TEXT_8_LENGTH 8
 #define TEXT_9_LENGTH 2
 #include "ev0110/script/text.inc"
+#ifdef SA_US
+#include "shared/us_talk.h"
+#endif
 
 extern NJS_ACTION sonic_stand_action;
 
@@ -49,12 +52,20 @@ void ev0110_script(int phase)
         event_camera_set_pos(EVENT_EASE_SMOOTH, 150, -10.33F, 705.81F,
                              -1066.96F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 120, 0x00ff, 0xe376, 0);
+#ifdef SA_US
+        US_TALK_PLAYER(2, TEXT_4, TEXT_4_EN);
+#else
         event_talk_start(event_get_player(2), TEXT_4);
+#endif
         event_talk_start(event_get_player(0), TEXT_5);
         event_voice_play(2057);
         event_message_show(TEXT_1);
         event_wait(120);
+#ifdef SA_US
+        US_TALK_STOP_PLAYER(2);
+#else
         event_talk_stop(event_get_player(2));
+#endif
         event_play_action(event_get_player(0), &ev0110_tails_action,
                           &tails_texlist, 1.0F, EVENT_REPEAT, 0);
         event_wait(60);
@@ -81,7 +92,11 @@ void ev0110_script(int phase)
         event_wait(30);
         event_talk_start(event_get_player(2), TEXT_7);
         event_look_clear(event_get_player(2));
+#ifdef SA_US
+        US_TALK_PLAYER(2, TEXT_8, TEXT_8_EN);
+#else
         event_talk_start(event_get_player(2), TEXT_8);
+#endif
         event_voice_play(2059);
         event_message_show(TEXT_3);
         event_wait(30);

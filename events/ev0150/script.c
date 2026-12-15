@@ -21,7 +21,11 @@ void ev0150_script(int phase)
         event_take_control();
         stream_request_music(MUSIC_EGCARER1);
         event_voice_play(562);
+#ifdef SA_US
+        event_message_wait(70, TEXT_1);
+#else
         event_message_show(TEXT_1);
+#endif
         event_voice_wait();
         event_message_clear();
         break;

@@ -101,9 +101,9 @@ static void collision_draw_shape(struct collision_shape *shape,
  * written object.model, SHC loads the model field's own address, and 30 of
  * the 399 words of the four functions that use it differ */
 #ifdef SA_US
-/* @hack spelling: the US compiler folds the address above into the model
- * field's, so the model is read 4 bytes past the object's address by hand */
-#define MARKER_MODEL(object) (*(NJS_MODEL **)((char *)&(object) + 4))
+/* @hack spelling: the array view keeps SHC 5.1r03 from folding the field
+ * offset into the address in the pool. All five loads use @(4,Rn). */
+#define MARKER_MODEL(object) ((*(NJS_OBJECT (*)[1])&(object))->model)
 #else
 #define MARKER_MODEL(object) ((&(object))->model)
 #endif

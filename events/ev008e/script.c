@@ -51,14 +51,22 @@ void ev008e_script(int phase)
         event_talk_start(event_get_player(0), TEXT_3);
         event_wait(7);
         event_voice_play(1612);
+#ifdef SA_US
+        event_message_show(TEXT_1);
+#else
         event_message_wait(0, TEXT_1);
+#endif
         event_wait(60);
         event_camera_set_pos(EVENT_EASE_SMOOTH, 0, 7.35F, -36.92F, 1351.2F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 0, 0x0300, 0xffdc, 0);
         event_camera_set_pos(EVENT_EASE_SMOOTH, 100, 7.13F, -41.63F, 1415.03F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 100, 0x0300, 0xffdc, 0);
         event_voice_play(1613);
+#ifdef SA_US
+        event_message_show(TEXT_2);
+#else
         event_message_wait(0, TEXT_2);
+#endif
         event_wait(100);
         event_message_close();
         break;

@@ -64,6 +64,13 @@
 struct task *us_player_task_8c07cfa0(Uint8 player);
 #endif
 
+/* Maximum distance from Big when pulling a hooked fish out of the water. */
+#ifdef SA_US
+#define LURE_CATCH_DISTANCE 50.0F
+#else
+#define LURE_CATCH_DISTANCE 150.0F
+#endif
+
 /* Big's act of Ice Cap, where he fishes in pens */
 #define ICECAP_POND STAGE_ACT(STAGE_ICECAP, 3)
 
@@ -2112,7 +2119,7 @@ static void fishing_lure_reset(struct task *task)
     sound_stop(SE_REEL);
 }
 
-/* take the lure out of the water. a hooked fish within 150 of player 0
+/* take the lure out of the water. a hooked fish within reach of player 0
  * comes with it, as LURE_CATCH, and the camera looks at Big. a fish
  * further off is killed, and the lure comes back empty as LURE_BACK, as
  * with no fish, with the camera on it. at Hot Shelter, the camera looks at
@@ -2135,7 +2142,7 @@ static void fishing_lure_leave_water(struct task *task)
         }
         if (fishing_flags & FISHING_HOOKED) {
             stream_restart_music();
-            if (njDistanceP2P(&work->pos, &player->pos) < 150.0F) {
+            if (njDistanceP2P(&work->pos, &player->pos) < LURE_CATCH_DISTANCE) {
                 work->mode = LURE_CATCH;
                 camera_override(fishing_camera_step_point, 0, CAMERA_LOOK_AT);
                 fishing_look_at_big(task);

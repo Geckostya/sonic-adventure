@@ -16,6 +16,9 @@
 #define TEXT_6_LENGTH 1
 #define TEXT_7_LENGTH 1
 #include "ev0014/script/text.inc"
+#ifdef SA_US
+#include "shared/us_talk.h"
+#endif
 
 extern NJS_ACTION sonic_stand_action;
 extern NJS_ACTION sonic_trot_action;
@@ -54,6 +57,21 @@ void ev0014_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 270, 741.32F, 55.09F, 1760.51F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 270, 0xfdc5, 0xa83a, 0);
         event_talk_stop(event_get_player(0));
+#ifdef SA_US
+        if (us_voice_language_8c754c00 == 1) {
+            event_talk_start(event_get_player(0), TEXT_4);
+        }
+        event_voice_play(1051);
+        if (us_voice_language_8c754c00 == 0) {
+            event_talk_start(event_get_player(0), TEXT_5);
+        }
+        event_message_show(TEXT_1);
+        event_wait(80);
+        US_TALK_STOP();
+        event_voice_play(1052);
+        event_talk_start(event_get_player(0), TEXT_6);
+        event_message_show(TEXT_2);
+#else
         event_talk_start(event_get_player(0), TEXT_4);
         event_voice_play(1051);
         event_message_wait(0, TEXT_1);
@@ -61,17 +79,27 @@ void ev0014_script(int phase)
         event_voice_play(1052);
         event_talk_start(event_get_player(0), TEXT_5);
         event_message_wait(0, TEXT_2);
+#endif
         event_wait(25);
         event_play_action(event_get_player(0), &ev0014_sonic_action_0,
                           &sonic_texlist, 0.2F, 0, 4);
         event_wait(40);
         event_talk_stop(event_get_player(0));
+#ifdef SA_US
+        event_talk_start(event_get_player(0), TEXT_7);
+        event_wait(30);
+        event_voice_play(1053);
+        event_talk_stop(event_get_player(0));
+        US_TALK_START(TEXT_8, TEXT_9);
+        event_message_show(TEXT_3);
+#else
         event_talk_start(event_get_player(0), TEXT_6);
         event_wait(30);
         event_voice_play(1053);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_7);
         event_message_wait(0, TEXT_3);
+#endif
         event_wait(5);
         event_play_action(event_get_player(0), &sonic_stand_action,
                           &sonic_texlist, 0.5F, 0, 16);

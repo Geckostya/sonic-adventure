@@ -2024,6 +2024,55 @@ void sound_test(void)
     }
 }
 
+#ifdef SA_US
+/* the US release loads the English (_e) voices when the voice language is
+ * English */
+void sound_load_voice(void)
+{
+    int character;
+
+    character = get_character();
+    switch (character) {
+    case CHARACTER_KNUCKLES:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_knuckles.mlt");
+        } else {
+            sound_load_file("v_knuckles_e.mlt");
+        }
+        break;
+    case CHARACTER_AMY:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_amy.mlt");
+        } else {
+            sound_load_file("v_amy_e.mlt");
+        }
+        break;
+    case CHARACTER_E102:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_e102.mlt");
+        } else {
+            sound_load_file("v_e102_e.mlt");
+        }
+        break;
+    case CHARACTER_BIG:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_big.mlt");
+        } else {
+            sound_load_file("v_big_e.mlt");
+        }
+        break;
+    case CHARACTER_SONIC:
+    case CHARACTER_TAILS:
+    default:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file("v_sonictails_e.mlt");
+        }
+        break;
+    }
+}
+#else
 void sound_load_voice(void)
 {
     int character;
@@ -2056,12 +2105,15 @@ void sound_load_voice(void)
         break;
     }
 }
+#endif
 
 void sound_fx_zone_step(struct task *task)
 {
     struct task_work *work;
     NJS_ARGB color;
+#ifndef SA_US
     Float scale;
+#endif
     Float radius;
     Float dx;
     Float dy;
@@ -2074,8 +2126,13 @@ void sound_fx_zone_step(struct task *task)
     if (placement_editing(task)) {
         njPushMatrix(NULL);
         njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+#ifdef SA_US
+        njScale(NULL, work->scl.x * 0.1F, work->scl.x * 0.1F,
+                work->scl.x * 0.1F);
+#else
         scale = work->scl.x * 0.1F;
         njScale(NULL, scale, scale, scale);
+#endif
         draw_tree(&marker_object);
         njPopMatrix(1);
     } else if (edit_mode == 1) {
@@ -2084,8 +2141,13 @@ void sound_fx_zone_step(struct task *task)
         njSetConstantMaterial(&color);
         njPushMatrix(NULL);
         njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+#ifdef SA_US
+        njScale(NULL, work->scl.x * 0.1F, work->scl.x * 0.1F,
+                work->scl.x * 0.1F);
+#else
         scale = work->scl.x * 0.1F;
         njScale(NULL, scale, scale, scale);
+#endif
         draw_tree(&marker_object);
         njPopMatrix(1);
         color.a = 0.0F;
@@ -2311,6 +2373,36 @@ static Bool se_is_alt(int se)
     return FALSE;
 }
 
+#ifdef SA_US
+/* the US release loads the English (_e) voices when the voice language is
+ * English */
+void sound_load_alt_voice(void)
+{
+    switch (battle_rival) {
+    case CHARACTER_SONIC:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("alt_sonictails.mlt");
+        } else {
+            sound_load_file("alt_sonictails_e.mlt");
+        }
+        break;
+    case CHARACTER_KNUCKLES:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("alt_knuckles.mlt");
+        } else {
+            sound_load_file("alt_knuckles_e.mlt");
+        }
+        break;
+    case CHARACTER_E102:
+        if (us_voice_language_8c754c00 == 0) {
+            sound_load_file("alt_e102.mlt");
+        } else {
+            sound_load_file("alt_e102_e.mlt");
+        }
+        break;
+    }
+}
+#else
 void sound_load_alt_voice(void)
 {
     switch (battle_rival) {
@@ -2325,6 +2417,7 @@ void sound_load_alt_voice(void)
         break;
     }
 }
+#endif
 
 void sound_load_alt_field(void)
 {

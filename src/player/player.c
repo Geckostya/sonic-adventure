@@ -8895,7 +8895,7 @@ void death_zone_step(struct task *task)
     /* the US release also drops the player out of Mystic Ruins act 0 below
      * this height */
     if (stage_get_stage_act() == STAGE_ACT(STAGE_MYSTIC_RUINS, 0) &&
-        work->pos.y < -432.079F) {
+        work->pos.y < -432.07904052734375F) {
         player_fall_in_zone(task, 0);
     }
 #endif

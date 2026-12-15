@@ -8,6 +8,10 @@
 #define TEXT_2_LENGTH 5
 #include "ev0120/script/text.inc"
 
+#ifdef SA_US
+#include "shared/us_talk.h"
+#endif
+
 void ev0120_script(int phase)
 {
     switch (phase) {
@@ -39,12 +43,20 @@ void ev0120_script(int phase)
                                   0.0F, 4.0F, 0.0F, 0);
         event_wait(4);
         event_voice_play(1631);
+#ifdef SA_US
+        US_TALK_START(TEXT_2, TEXT_3);
+#else
         event_talk_start(event_get_player(0), TEXT_2);
+#endif
         event_message_show(TEXT_1);
         event_camera_set_pos_heading(EVENT_EASE_LINEAR, 120,
                                      event_get_player(0), 20.0F, 4.0F, 6.0F);
         event_voice_wait();
+#ifdef SA_US
+        US_TALK_STOP();
+#else
         event_talk_stop(event_get_player(0));
+#endif
         event_message_clear();
         break;
     case EVENT_END:

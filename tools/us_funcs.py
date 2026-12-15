@@ -23,6 +23,7 @@ address, bytes, US address, status, and prints the matched bytes.
 """
 
 import difflib
+from functools import lru_cache
 import os
 import re
 import struct
@@ -34,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import us_match as um  # noqa: E402
 from config import Config  # noqa: E402
 
-OBJDUMP = '/c/Projects/sonic-adventure/tools/sh-elf/bin/sh-elf-objdump.exe'
+OBJDUMP = os.environ.get('SH_OBJDUMP', '../sonic-adventure/tools/sh-elf/bin/sh-elf-objdump.exe')
 US_LO = 0x8C010000
 
 
@@ -88,7 +89,7 @@ def build(config, cmds, source):
     if listing.exists():
         listing.unlink()
     saved = os.environ.get('US_FLAGS', '')
-    os.environ['US_FLAGS'] = saved + f' -listfile={listing} -show=object'
+    os.environ['US_FLAGS'] = saved + f' -listfile={listing.as_posix()} -show=object'
     try:
         obj, log = um.compile_us(source, cmds[source])
     finally:
@@ -186,12 +187,19 @@ def place_functions(config, source, base, ours, us_data, at):
     return out
 
 
+@lru_cache(maxsize=1)
+def masked_pair(ours, base, us_data, file_lo, file_hi, us_file_lo, us_file_hi):
+    """Mask the two sections once for all functions of the same object."""
+    return (um.masked(ours, base, file_lo, file_hi),
+            um.masked(us_data[us_file_lo - US_LO:us_file_hi - US_LO], us_file_lo,
+                      us_file_lo, us_file_hi))
+
+
 def judge(ours, base, off, n, us_data, us_start, us_n, maps, file_lo, file_hi, us_file_lo, us_file_hi):
     """status string for one function."""
-    mine = um.masked(ours, base, file_lo, file_hi)[off // 2:(off + n) // 2]
+    mine, theirs = masked_pair(ours, base, us_data, file_lo, file_hi, us_file_lo, us_file_hi)
+    mine = mine[off // 2:(off + n) // 2]
     us_bytes = us_data[us_start - US_LO:us_start - US_LO + n]
-    theirs = um.masked(us_data[us_file_lo - US_LO:us_file_hi - US_LO], us_file_lo,
-                       us_file_lo, us_file_hi)
     k = (us_start - us_file_lo) // 2
     theirs = theirs[k:k + n // 2]
     same = sum(x == y for x, y in zip(mine, theirs))

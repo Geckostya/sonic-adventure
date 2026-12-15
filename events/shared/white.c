@@ -6,6 +6,9 @@
 
 #include "event/play.h"
 #include "shared/white.h"
+#ifdef SA_US
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the white's modes, in work->mode, in the order it runs them */
@@ -180,6 +183,11 @@ static void event_white_draw(struct task *task)
     NJS_POINT2 points[4];
     NJS_COLOR colors[4];
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     polygon.p = points;
     polygon.col = colors;
     polygon.tex = NULL;

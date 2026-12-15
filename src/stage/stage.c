@@ -126,12 +126,22 @@
 #define CONTINUE_FRAMES 1200
 
 /* the voices Sonic, Knuckles and Amy clear a stage or a boss with */
+#ifdef SA_US
+/* the US release renumbers the voices: Sonic 19 lower, Knuckles 10, Amy 1 */
+#define SE_SONIC_CLEAR 0x569
+#define SE_SONIC_CLEAR_BOSS 0x56c
+#define SE_KNUCKLES_CLEAR 0x537
+#define SE_KNUCKLES_CLEAR_BOSS 0x53a
+#define SE_AMY_CLEAR 0x4fe
+#define SE_AMY_CLEAR_BOSS 0x500
+#else
 #define SE_SONIC_CLEAR 0x57c
 #define SE_SONIC_CLEAR_BOSS 0x57f
 #define SE_KNUCKLES_CLEAR 0x541
 #define SE_KNUCKLES_CLEAR_BOSS 0x544
 #define SE_AMY_CLEAR 0x4ff
 #define SE_AMY_CLEAR_BOSS 0x501
+#endif
 
 /* the frames title_card_load shows the title card for, before the stage
  * loads */
@@ -297,6 +307,13 @@ static void stage_keep_previous(void);
 static void stage_set_next_return(void);
 static void stage_set_next_exit_from(Uint16 stage, Uint16 act);
 static Bool stage_set_next_boss(void);
+
+#ifdef SA_US
+/* event/play.c's current event, -1 for none (static there; US 0x8c19c0f0) */
+extern int event_current;
+/* 1 while the video runs at 50 Hz (see main.c) */
+extern int us_video_mode_8c754c04;
+#endif
 
 /* the events that play once as a character comes to a stage and act, and
  * those that play once as it clears one. once event 253 is over, its task
@@ -720,6 +737,12 @@ static Sint16 pause_enabled = 1; /* 1 lets start open the pause menu */
 /* where the player comes back to the field, or NULL; stage_place_player
  * uses it once */
 static struct return_point *return_point = NULL;
+#ifdef SA_US
+/* at 50 Hz (us_video_mode_8c754c04 1), the frames since the last extra
+ * step: the US release gives an action stage one every fifth frame, or
+ * every third at 30 fps, to keep its speed */
+static Sint8 slow_frames = 0;
+#endif
 
 /* each stage's task step, in its module, or NULL */
 static void (*stage_steps[STAGE_COUNT])(struct task *task) = {
@@ -2546,7 +2569,9 @@ Sint16 stage_step_field(void)
     Sint16 delta;
     int found;
     NJS_COLOR color;
+#ifndef SA_US
     Uint32 press;
+#endif
 
     switch (stage_mode) {
     case STAGE_TITLE_CARD:
@@ -2655,6 +2680,92 @@ Sint16 stage_step_field(void)
             break;
         }
 #endif
+#ifdef SA_US
+        result = end_kind();
+        if (result == STAGE_END_QUIT) {
+            forget_end();
+            stage_mode = STAGE_QUIT_FADE;
+            fade_out_start();
+            pad_disable();
+            time_stop();
+            pause_enabled = 0;
+        } else if (result == STAGE_END_CLEAR) {
+            forget_end();
+            if (!story_ended) {
+                if (event_ending) {
+                    stage_mode = STAGE_LEAVE;
+                    stop_play();
+                } else {
+                    stage_mode = STAGE_CLEAR_FADE;
+                    fade_out_start();
+                }
+            } else {
+                draw_off = TRUE;
+                stage_mode = STAGE_ENDING;
+            }
+            pad_disable();
+            time_stop();
+            pause_enabled = 0;
+        } else if (result == STAGE_END_MISS) {
+            forget_end();
+            if (lives_count() > 0) {
+                fade_out_start();
+                stage_mode = STAGE_MISS_FADE;
+            } else {
+                game_over_start();
+                stage_mode = STAGE_GAME_OVER_FADE;
+            }
+            pad_disable();
+            time_stop();
+            pause_enabled = 0;
+        } else if (result == STAGE_END_GO_TO) {
+            forget_end();
+            stage_mode = STAGE_GO_TO_FADE;
+            if (event_ending) {
+                field_go_next();
+            } else {
+                fade_out_start();
+            }
+            pad_disable();
+            time_stop();
+            pause_enabled = 0;
+        } else if (result == STAGE_END_RESTART &&
+                   stage_current == STAGE_ALIFE_RACE) {
+            forget_end();
+            stage_mode = STAGE_RESTART_FADE;
+            fade_out_start();
+            pad_disable();
+            time_stop();
+            pause_enabled = 0;
+        } else if ((per_info[0]->press & PDD_DGT_ST) || demo_event_ended) {
+            if (recording_kind != RECORDING_OFF) {
+                if (demo_event >= 0 && demo_event_ended) {
+                    stop_play();
+                    forget_end();
+                    stage_mode = STAGE_QUIT;
+                } else {
+                    stage_end(STAGE_END_QUIT);
+                }
+                if (!demo_event_ended) {
+                    recording_kind = RECORDING_OFF;
+                }
+            } else if (pad_records[0].on & PDD_DGT_ST) {
+                if (pause_enabled == 1 && !event_in_control()) {
+                    sound_play(SE_PAUSE, 0, 0, 0);
+                    pause_choice = PAUSE_CONTINUE;
+                    stage_mode = STAGE_PAUSE;
+                    sound_pause();
+                    sound_mute();
+                }
+            }
+        } else {
+            /* the US release drops the triggers' frame naming */
+            if ((per_info[0]->press & HUD_BUTTONS) &&
+                (per_info[0]->on & HUD_BUTTONS) == HUD_BUTTONS) {
+                hud_hidden = ~hud_hidden;
+            }
+        }
+#else
         if (end_kind() == STAGE_END_QUIT) {
             forget_end();
             stage_mode = STAGE_QUIT_FADE;
@@ -2749,6 +2860,7 @@ Sint16 stage_step_field(void)
                 hud_hidden = ~hud_hidden;
             }
         }
+#endif
         break;
     case STAGE_PAUSE:
         stage_run_paused();
@@ -2762,7 +2874,9 @@ Sint16 stage_step_field(void)
             } else if (pause_choice == PAUSE_RESTART) {
                 pause_restart();
             } else {
+#ifndef SA_US
                 history_write();
+#endif
                 stop_play();
                 stage_mode = STAGE_QUIT;
                 if (stage_current >= STAGE_ALIFE_SS &&
@@ -2789,7 +2903,9 @@ Sint16 stage_step_field(void)
         story_step();
         stage_run_field();
         if (result != 0) {
+#ifndef SA_US
             history_write();
+#endif
             stop_play();
             forget_end();
             stage_mode = STAGE_LEAVE;
@@ -2797,7 +2913,9 @@ Sint16 stage_step_field(void)
         break;
     case STAGE_MISS_FADE:
         result = fade_out_step();
+#ifndef SA_US
         stage_run_field();
+#endif
         if (result != 0) {
             stop_play();
             forget_end();
@@ -2805,6 +2923,11 @@ Sint16 stage_step_field(void)
             stage_mode = STAGE_AGAIN;
             ring_reset();
         }
+#ifdef SA_US
+        else {
+            stage_run_field();
+        }
+#endif
         break;
     case STAGE_GAME_OVER_FADE:
         result = game_over_step(continue_choice);
@@ -2819,10 +2942,17 @@ Sint16 stage_step_field(void)
     case STAGE_GO_TO_FADE:
         result = fade_out_step();
         story_step();
+#ifndef SA_US
         stage_run_field();
+#endif
         if (result != 0) {
             field_go_next();
         }
+#ifdef SA_US
+        else {
+            stage_run_field();
+        }
+#endif
         break;
     case STAGE_QUIT_FADE:
         result = fade_out_step();
@@ -2843,16 +2973,29 @@ Sint16 stage_step_field(void)
         return STAGE_STEP_STAFF_ROLL;
     case STAGE_RESTART_FADE:
         result = fade_out_step();
+#ifndef SA_US
         stage_run_field();
+#endif
         /* the race starts over from the act it loaded with */
         if (result != 0) {
             stop_play();
             forget_end();
             delta = act_loaded - act_current;
+#ifdef SA_US
+            stage_mode = STAGE_AGAIN;
+#endif
             placement_change_act(delta);
             stage_change_act(delta);
+#ifndef SA_US
             stage_mode = STAGE_AGAIN;
+#endif
         }
+#ifdef SA_US
+        else {
+            /* the US release holds the race still while it fades */
+            stage_run_still();
+        }
+#endif
         break;
     case STAGE_LEAVE:
         stage_unload();
@@ -2883,7 +3026,9 @@ Sint16 stage_step_field(void)
         continue_timer = CONTINUE_FRAMES;
         heap_init();
         task_init();
+#ifndef SA_US
         history_write();
+#endif
         vmu_request(VMU_REQUEST_GAME_OVER);
         stream_reset();
         stream_request_interlude(MUSIC_CONTINUE);
@@ -2999,6 +3144,9 @@ static void stage_reset_counts(void)
     restart_clear();
     world_reset_gravity();
     if (stage_current <= STAGE_ACTION_LAST ||
+#ifdef SA_US
+        stage_current == STAGE_CART ||
+#endif
         stage_current == STAGE_SUNABOARD) {
         ring_reset();
     }
@@ -3006,6 +3154,12 @@ static void stage_reset_counts(void)
 
 static void stage_reset_play(void)
 {
+#ifdef SA_US
+    /* the US release seeds the random numbers for a demo */
+    if (demo_playing == 1) {
+        srand(0xdead0cab);
+    }
+#endif
     pause_enabled = 0;
     debug_hidden = -1;
     /* a recording and its playback start from the same random numbers */
@@ -3026,6 +3180,9 @@ static void stage_reset_play(void)
     pad_enable_player(3); /* 3, like any number but 0 and 1, means both */
     ring_reset_stagger();
     score_reset();
+#ifdef SA_US
+    slow_frames = 0;
+#endif
 }
 
 static void stage_load(void)
@@ -3199,6 +3356,18 @@ static int stage_run_action(void)
     for (frame_step = 0, limit = ACTION_LIMIT;
          frame_step < frame_step_count + extra;) {
         stage_run_step();
+#ifdef SA_US
+        /* PAL: an extra step every fifth frame, every third at 30 fps */
+        if (us_video_mode_8c754c04 == 1 && frame_step == 0) {
+            slow_frames++;
+            if (frame_step_count == 2 && slow_frames == 3) {
+                extra++;
+            } else if (slow_frames >= 5) {
+                extra++;
+                slow_frames = 0;
+            }
+        }
+#endif
 #ifdef NONMATCHING
         present_step();
         quit |= pad_quit_pressed(0);
@@ -3279,6 +3448,18 @@ static int stage_run_field(void)
     for (frame_step = 0, limit = FIELD_LIMIT;
          frame_step < frame_step_count + extra;) {
         stage_run_step();
+#ifdef SA_US
+        /* PAL: as in stage_run_action */
+        if (us_video_mode_8c754c04 == 1 && frame_step == 0) {
+            slow_frames++;
+            if (frame_step_count == 2 && slow_frames == 3) {
+                extra++;
+            } else if (slow_frames >= 5) {
+                extra++;
+                slow_frames = 0;
+            }
+        }
+#endif
 #ifdef NONMATCHING
         present_step();
         quit |= pad_quit_pressed(0);
@@ -3318,6 +3499,10 @@ static int stage_run_field(void)
  * the gardens, and a player on a last life get no restart. it returns 0 */
 static int stage_run_paused(void)
 {
+#ifdef SA_US
+    /* the US release reads the press before the scan, and drops it */
+    (void)*(volatile Uint32 *)&per_info[0]->press;
+#endif
     pad_scan();
     frame_step = 0;
     task_draw_all();
@@ -3500,6 +3685,10 @@ static void stage_unload(void)
     case STAGE_SHOOTING2:
         texture_release_regular();
         texture_load_regular(0);
+#ifdef SA_US
+        /* the US release also forgets the current event */
+        *(volatile int *)&event_current = -1;
+#endif
         break;
     }
 }
