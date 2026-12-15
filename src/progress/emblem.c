@@ -609,11 +609,6 @@ static void shine_draw(struct task *task)
     struct shine_work *work = (struct shine_work *)task->work;
     Float scale = work->scale;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     njSetTexture(&emblem_texlist);
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_USE_ALPHA);
@@ -627,6 +622,10 @@ static void shine_draw(struct task *task)
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     draw_attr_restore();
 }
+
+#ifdef SA_US
+Bool event_in_control(void);
+#endif
 
 static void show_count_step(struct task *task)
 {
@@ -646,6 +645,13 @@ static void show_count_step(struct task *task)
     if (hud_hidden < 0) {
         return;
     }
+#ifdef SA_US
+    /* the US release ends the display as an event takes control */
+    if (event_in_control()) {
+        task_kill(task);
+        return;
+    }
+#endif
     switch (work->mode) {
     case SHOW_INIT:
         work->scale = 1.0F;
@@ -689,7 +695,11 @@ static void show_count_step(struct task *task)
         break;
     case SHOW_FADE:
         work->fade -= 0.025F;
+#ifdef SA_US
+        if (work->fade <= 0.0F || event_in_control()) {
+#else
         if (work->fade <= 0.0F) {
+#endif
             pad_enable();
             task_kill(task);
             return;
@@ -698,6 +708,11 @@ static void show_count_step(struct task *task)
     case SHOW_HOLD:
         break;
     }
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     sprite.tlist = &show_count_texlist;
     sprite.tanim = show_count_texanims;
     sprite.sx = work->scale;
@@ -710,7 +725,11 @@ static void show_count_step(struct task *task)
     /* @hack spelling: &points[0], which loads the points' address into R5 and
      * the colors' into R4 (0x8c0ad524, 0x8c0ad530); as points, the two swap
      * places and 21 of 290 words differ */
+#ifdef SA_US
+    quad->p = points;
+#else
     quad->p = &points[0];
+#endif
     quad->col = colors;
     quad->tex = NULL;
     quad->num = 4;
@@ -749,12 +768,21 @@ struct task *emblem_start_count_display(void)
 {
     struct task *task;
 
+#ifdef SA_US
+    /* the US release creates the task first, and loads the texture only
+     * once it has one */
+    if ((task = task_create(TASK_WORK, 1, show_count_step)) != NULL) {
+        stream_destroy();
+        njLoadTexture(&show_count_texlist);
+        stream_reset();
+#else
     stream_destroy();
     njLoadTexture(&show_count_texlist);
     stream_reset();
     /* @hack spelling: task assigned in the test, as in shine_create
      * (0x8c0ad680, 0x8c0ad682); assigned apart, 3 of 41 words differ */
     if ((task = task_create(TASK_WORK, 1, show_count_step)) != NULL) {
+#endif
         WORK(task)->mode = SHOW_INIT;
         WORK(task)->pos.x = SCREEN_MIDDLE_X;
         WORK(task)->pos.y = 256.0F;

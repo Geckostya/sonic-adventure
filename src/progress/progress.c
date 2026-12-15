@@ -391,6 +391,9 @@ void story_set_next_stage(int section)
 {
     struct story_record *record;
     struct story_section *first;
+#ifdef SA_US
+    Uint8 *flags;
+#endif
 
     if (!story_is_enabled()) {
         return;
@@ -421,6 +424,27 @@ void story_set_next_stage(int section)
         stage_set_entrance(player_record->entrance);
     }
     battle_rival = -1;
+#ifdef SA_US
+    /* the US release restarts Sonic in the sewers once he has the Light
+     * Shoes but hasn't left them, and E-102 inside the Egg Carrier once he has
+     * the booster but hasn't taken the egg lift */
+    flags = event_flags;
+    if (get_character() == CHARACTER_SONIC &&
+        flags[FLAG_SONIC_SS_ENTRANCE_SEWER] == 1 &&
+        flags[FLAG_SONIC_SS_EXIT_SEWER] == 0 &&
+        flags[FLAG_SONIC_LIGHT_SHOES] == 1) {
+        stage_set_entrance(0);
+        stage_set_stage_act(STAGE_STATION_SQUARE, STATION_SQUARE_GESUI);
+    }
+    if (get_character() == CHARACTER_E102) {
+        Uint8 *f = flags;
+
+        if (f[FLAG_E102_EC_EGG_LIFT] == 0 && f[FLAG_E102_BOOSTER] == 1) {
+            stage_set_entrance(0);
+            stage_set_stage_act(STAGE_EGG_CARRIER_INSIDE, 0);
+        }
+    }
+#endif
 }
 
 void story_start_act(void)
@@ -504,9 +528,13 @@ void story_step(void)
     if (bitmap_pages_active()) {
         return;
     }
+    /* the US release drops this test: the story steps while an event has
+     * control too */
+#ifndef SA_US
     if (event_in_control()) {
         return;
     }
+#endif
     /* @hack redundant: the store of STORY_NO_WAIT in an else, which puts it
      * through R3 (0x8c095442, 0x8c095444); without it, the store goes through
      * R2 and 2 of 181 words differ */
@@ -995,6 +1023,8 @@ static void story_fade_out_step(struct task *task)
  * ended. the last story sets none of them */
 static void story_complete(void)
 {
+    /* the US release also sets each character's three flags after its
+     * stage clears (unnamed here) as the story completes */
     if (story_character == STORY_LAST) {
         return;
     }
@@ -1005,6 +1035,11 @@ static void story_complete(void)
         event_flags[FLAG_SONIC_BOAT] = 1;
         event_flags[FLAG_SONIC_RAFT] = 1;
         event_flags[FLAG_SONIC_UNK_82] = 1;
+#ifdef SA_US
+        event_flags[183] = 1;
+        event_flags[184] = 1;
+        event_flags[185] = 1;
+#endif
         break;
     case CHARACTER_TAILS:
         event_flags[FLAG_CLEAR_TAILS] = 1;
@@ -1012,6 +1047,11 @@ static void story_complete(void)
         event_flags[FLAG_TAILS_BOAT] = 1;
         event_flags[FLAG_TAILS_RAFT] = 1;
         event_flags[FLAG_TAILS_UNK_83] = 1;
+#ifdef SA_US
+        event_flags[238] = 1;
+        event_flags[239] = 1;
+        event_flags[240] = 1;
+#endif
         break;
     case CHARACTER_KNUCKLES:
         event_flags[FLAG_KNUCKLES_EC_SINK] = 1;
@@ -1020,6 +1060,11 @@ static void story_complete(void)
         event_flags[FLAG_KNUCKLES_BOAT] = 1;
         event_flags[FLAG_KNUCKLES_RAFT] = 1;
         event_flags[FLAG_KNUCKLES_UNK_84] = 1;
+#ifdef SA_US
+        event_flags[295] = 1;
+        event_flags[296] = 1;
+        event_flags[297] = 1;
+#endif
         break;
     case CHARACTER_AMY:
         event_flags[FLAG_CLEAR_AMY] = 1;
@@ -1027,6 +1072,11 @@ static void story_complete(void)
         event_flags[FLAG_AMY_BOAT] = 1;
         event_flags[FLAG_AMY_RAFT] = 1;
         event_flags[FLAG_AMY_UNK_85] = 1;
+#ifdef SA_US
+        event_flags[347] = 1;
+        event_flags[348] = 1;
+        event_flags[349] = 1;
+#endif
         break;
     case CHARACTER_BIG:
         event_flags[FLAG_BIG_EC_SINK] = 1;
@@ -1035,6 +1085,11 @@ static void story_complete(void)
         event_flags[FLAG_BIG_BOAT] = 1;
         event_flags[FLAG_BIG_RAFT] = 1;
         event_flags[FLAG_BIG_UNK_87] = 1;
+#ifdef SA_US
+        event_flags[474] = 1;
+        event_flags[475] = 1;
+        event_flags[476] = 1;
+#endif
         break;
     case CHARACTER_E102:
         event_flags[FLAG_CLEAR_E102] = 1;
@@ -1042,6 +1097,11 @@ static void story_complete(void)
         event_flags[FLAG_E102_BOAT] = 1;
         event_flags[FLAG_E102_RAFT] = 1;
         event_flags[FLAG_E102_UNK_86] = 1;
+#ifdef SA_US
+        event_flags[418] = 1;
+        event_flags[419] = 1;
+        event_flags[420] = 1;
+#endif
         break;
     }
     if (!event_flag_check(FLAG_ALL_CLEAR)) {
