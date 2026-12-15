@@ -66,32 +66,31 @@ void native_hook_textures_released(void *texlist)
     (void)texlist;
 }
 
-/* a stage's first frame of play runs three steps on the console, not two.
- * stage_run_action gives a frame one step more when its second ends 1.9
- * vsyncs or longer after the frame began, by the SH-4's timer 1, and the
- * first frame of a stage draws all of it for the first time, which takes
- * the console several vsyncs. here the timer's registers read as zeros and
- * no frame is late, so the frame would run its two. the step's count in a
- * frame then lies one off the console's for the whole stage, and what runs
- * on a frame's first step alone, as the camera's fit to the ground does,
- * runs on the other step: a demo's player, whose heading follows the
- * camera, parts from its recording. so the first frame after stage_start
- * clears its limit after its second step, as a cone's slope does
+/* a frame of play that reads the disc runs three steps on the console, not
+ * two. stage_run_action gives a frame one step more when its second ends
+ * 1.9 vsyncs or longer after the frame began, by the SH-4's timer 1, and a
+ * read of the disc takes the console longer than that. a stage's first
+ * frame reads where a task of its loads textures as it starts, as Speed
+ * Highway's and Ice Cap's do and Red Mountain's doesn't. here the timer's
+ * registers read as zeros and no frame is late, so the frame would run its
+ * two. the step's count in a frame then lies one off the console's from
+ * there on, and what runs on a frame's first step alone, as the camera's
+ * fit to the ground does, runs on the other step: a demo's player, whose
+ * heading follows the camera, parts from its recording. so a frame whose
+ * first two steps read the disc clears its limit, as a cone's slope does
  * (stage_run_action) */
 extern int frame_step;
 extern int stage_limit_cleared;
-static int stage_fresh;
+static unsigned frame_reads;
 
 void native_hook_stage_start(void)
 {
-    stage_fresh = 1;
 }
 
 void native_hook_stage_step(void)
 {
     native_debug_stage_step();
-    if (stage_fresh && frame_step == 1) {
-        stage_fresh = 0;
+    if (frame_step == 1 && native_disc_reads() != frame_reads) {
         stage_limit_cleared = 1;
     }
 }
@@ -102,6 +101,7 @@ void native_hook_frame_end(void)
 
 void native_hook_frame_waited(void)
 {
+    frame_reads = native_disc_reads();
 }
 
 void native_hook_task_flags(unsigned int flags)

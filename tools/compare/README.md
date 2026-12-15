@@ -93,10 +93,16 @@ two hold the same numbers until the code does something else: the first
 pair that differs names the step and the player's mode, and so the function
 to read in the disc's code.
 
-Found so: the US disc's board turning in the air, and a stage's first
-frame, which runs three steps on the console (ENGINE.md, Numbers). With
-both, the reference's Speed Highway and Ice Cap demos hold Flycast's bits
-at every frame's end, from their first step to their last. The US disc's
-hold them for the first 5.5 s of Speed Highway, and then part by a last
-bit of the place: its collision code was compiled another way, and fuses
-other products.
+Found so: the US disc's board turning in the air, and the third step of a
+frame that reads the disc (ENGINE.md, Numbers). With them the reference's
+six recorded demos hold Flycast's bits at every frame's end, from their
+first step to their last. The US disc's hold them for the first seconds,
+6 of Speed Highway, and then part by a last bit of the place: its collision
+code was compiled another way, and fuses other products.
+
+A demo other than the first plays at once where `demo_next` is written
+before the first starts: `5000 poke demo_next 3` in a script, and
+`flycast.memory.write32` at the 5000th blank in `trace.lua`. 1 is Speed
+Highway, 3 Ice Cap, 5 Red Mountain, 7 Hot Shelter, 9 Windy Valley and 11
+Big's Emerald Coast. The US disc keeps `demo_next` at 0x8c19a8e4 and the
+reference at 0x8c1b0844.

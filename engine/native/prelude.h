@@ -106,5 +106,8 @@ int native_board_air_turns(void);
  * its tint. it returns 0 where the reference's draw stands
  * (engine/sa1/title.c) */
 int native_title_draw(int mode, unsigned int tint);
+/* whether the title takes Start yet: always in the reference, and in a
+ * release that draws its own title once that title shows PRESS START */
+int native_title_takes_start(void);
 
 #endif

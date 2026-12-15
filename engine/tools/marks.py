@@ -254,6 +254,10 @@ SITES = {
          '        screen_blend_alpha(), screen_quad_tint(work->tint);\n'
          '        if (!native_title_draw((int)work->mode, work->tint)) {\n'
          '            card_screen_draw_title(work->z);\n        }\n'),
+        # the US title reads no Start before it shows PRESS START (engine/sa1/title.c)
+        ('        if ((pad_press_repeat[0] & PDD_DGT_ST) && textures_ready == TRUE) {\n',
+         '        if ((pad_press_repeat[0] & PDD_DGT_ST) && textures_ready == TRUE &&\n'
+         '            native_title_takes_start()) {\n'),
     ],
     # a summary's voices are the release's data, by the release's numbers
     'modules/advertise/sound.c': [
