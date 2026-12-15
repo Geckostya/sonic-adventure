@@ -42,9 +42,32 @@
 #define SE_PUSH_START 1207
 #define SE_HURT 1212
 #define SE_SNAP 803
+#ifdef SA_US
+#define SE_CATCH 1303
+#define SE_CATCH_GOAL 1292
+#define SE_CATCH_CHAOS 1295
+#else
 #define SE_CATCH 1311
 #define SE_CATCH_GOAL 1297
 #define SE_CATCH_CHAOS 1300
+#endif
+#ifdef SA_US
+#define SE_CAUGHT_VOICE 1283 /* as ZERO catches him, US only */
+/* his voice, now and then, as he climbs along a ledge */
+#define SE_LEDGE_VOICE 1210
+
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+/* new in the US release (0x8c08a71e): returns the word at 0x8c752be8 */
+extern Uint32 us_counter_8c08a71e(void);
+/* new in the US release (0x8c07b2b8): see amy.c */
+void us_player_set_8c07b2b8(Uint8 player, Uint32 index);
+/* new in the US release (0x8c06cb40): turns the player toward what it
+ * touches, through angle_approach; FALSE when it touches nothing */
+Bool us_player_face_hit_8c06cb40(struct task_work *work,
+                                 struct task_motion *motion);
+#endif
 
 /* how many steps the catch shows, unless a press of the action button ends
  * it */
@@ -172,9 +195,15 @@ static Bool big_try_request_holding(struct task_work *work,
                                     struct player *record);
 static Bool big_can_float(struct task_work *work, struct task_motion *motion,
                           struct player *record);
+#ifdef SA_US
+static Bool big_can_start_float(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record);
+#else
 static Bool big_belt_in_water(struct task_work *work,
                               struct task_motion *motion,
                               struct player *record);
+#endif
 static Bool big_try_float(struct task_work *work, struct task_motion *motion,
                           struct player *record);
 static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
@@ -213,6 +242,10 @@ static void big_snap_line(struct task_work *work, struct task_motion *motion,
                           struct player *record);
 static void big_take_camera(void);
 static void big_give_camera(void);
+#ifdef SA_US
+static void big_stand(struct task_work *work, struct task_motion *motion,
+                      struct player *record);
+#endif
 
 /* his actions, which record->anim.action indexes by enum big_action */
 static struct player_action big_actions[] = {
@@ -427,7 +460,13 @@ void big_step(struct task *task)
     struct task_motion *motion = task->motion;
     struct player *record = motion->record;
 
+#ifdef SA_US
+    /* the US release doesn't stand him on a task while he floats or swims */
+    if ((work->flags & COLLISION_ON_TOP) && motion->speed.y <= 0.0F &&
+        work->mode != BIG_FLOAT && work->mode != BIG_SWIM) {
+#else
     if ((work->flags & COLLISION_ON_TOP) && motion->speed.y <= 0.0F) {
+#endif
         work->flags |= PLAYER_ON_TASK;
         /* his collision's owner is his own task, so these stores copy his
          * own angles back unchanged */
@@ -486,7 +525,18 @@ void big_step(struct task *task)
         collision_init(task, big_shapes, COLLISION_PLAYER, 1, 2);
         work->collision->shapes->radius = record->consts.radius;
         work->mode = BIG_STAND;
+#ifdef SA_US
+        /* the US release clears his idle count, and loads only his own
+         * textures in Chaos 7's stage */
+        record->idle_steps = 0;
+        if (IN_STAGE(STAGE_CHAOS7)) {
+            texture_load_pvm("BIG", &big_texlist);
+        } else {
+            texture_load_character(CHARACTER_BIG);
+        }
+#else
         texture_load_character(CHARACTER_BIG);
+#endif
         big_look_create(PLAYER_VARS(work)->player, big_look_nodes);
         record->anim.welds = big_welds;
         child = task_create(TASK_WORK, 3, big_mouth_start);
@@ -1166,8 +1216,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             break;
         }
         if (record->anim.action != ACTION_STOP) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     case BIG_PUSH:
@@ -1219,8 +1273,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (record->anim.action != ACTION_HURT &&
             record->anim.action != ACTION_HURT_LAND) {
             if (big_try_stop(work, motion, record)) {
+#ifdef SA_US
+                big_stand(work, motion, record);
+#else
                 work->mode = BIG_STAND;
                 record->anim.action = ACTION_STAND;
+#endif
                 break;
             } else {
                 work->mode = BIG_WALK;
@@ -1249,8 +1307,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
              * into R0 for the else's stores (0x8c0ebaac, 0x8c0ebab6). tested as
              * one with &&, they load into R2 and 7 of 4304 words differ */
         } else if (record->anim.action != ACTION_CRASH_END) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     case BIG_SLIDE:
@@ -1273,8 +1335,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         if (njScalor(&motion->speed) < record->consts.slide_speed ||
             record->contact->normal.y > 0.98F) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     case BIG_SWING:
@@ -1284,8 +1350,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         if (record->anim.action != ACTION_SWING) {
             work->flags &= ~PLAYER_GUARD;
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             /* @hack redundant: a redundant break, which puts work in R3, not
              * R2, for BIG_POSE's test (0x8c0ebc20); without it, 3 of 4304 words
              * differ */
@@ -1403,8 +1473,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         if (!big_eyes_above_water(work, motion, record)) {
             big_give_camera();
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             break;
         }
         if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].release,
@@ -1452,8 +1526,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
                 }
             }
             big_give_camera();
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
             break;
         }
@@ -1511,8 +1589,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
                 }
             }
             big_give_camera();
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
             break;
         }
@@ -1744,9 +1826,17 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (big_try_request(work, motion, record)) {
             break;
         }
+#ifdef SA_US
+        if (!big_can_float(work, motion, record)) {
+#else
         if (!big_belt_in_water(work, motion, record)) {
+#endif
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             break;
         }
         if (big_try_float_cast(work, motion, record)) {
@@ -1776,7 +1866,11 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         if (big_try_request(work, motion, record)) {
             break;
         }
+#ifdef SA_US
+        if (!big_can_float(work, motion, record)) {
+#else
         if (!big_belt_in_water(work, motion, record)) {
+#endif
             work->mode = BIG_WALK;
             record->anim.action = ACTION_WALK;
             break;
@@ -1948,8 +2042,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
             record->anim.action != ACTION_THROW &&
             record->anim.action != ACTION_PUT_DOWN &&
             record->anim.action != ACTION_PUT_DOWN_SMALL) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         break;
     case BIG_HOLD_STOP:
@@ -2064,8 +2162,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         if (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
                          pad_grab_buttons)) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             big_let_go(work, motion, record);
             sound_stop(SE_PUSH);
         }
@@ -2201,8 +2303,12 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         }
         if (record->held == NULL ||
             record->held->work->id != CARRY_KIND_SMALL) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
             big_let_go(work, motion, record);
             break;
         }
@@ -2245,7 +2351,16 @@ static void big_destroy(struct task *task)
 
     player_free(PLAYER_VARS(work)->player);
     sound_stop_id((int)work);
+#ifdef SA_US
+    /* the US release releases only his own textures in Chaos 7's stage */
+    if (IN_STAGE(STAGE_CHAOS7)) {
+        njReleaseTexture(&big_texlist);
+    } else {
+        texture_release_character(CHARACTER_BIG);
+    }
+#else
     texture_release_character(CHARACTER_BIG);
+#endif
 }
 
 /* place his shapes, turned with him: his body's center_y up from his
@@ -2314,6 +2429,13 @@ static void big_draw(struct task *task)
     }
     draw_attr_restore();
     draw_set_palette(0);
+#ifdef SA_US
+    /* the US release also updates his shadow in the draw while the stage is
+     * paused */
+    if (stage_paused()) {
+        shadow_update(work, &record->shadow);
+    }
+#endif
 }
 
 static void big_set_stand_action(struct task_work *work,
@@ -2346,6 +2468,10 @@ static void big_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > 1800) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as he starts to fidget */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -2432,6 +2558,14 @@ static void big_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = BIG_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == 16.0F) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 2.0F;
             if (record->anim.frame >= 32.0F) {
@@ -2461,6 +2595,13 @@ static void big_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = BIG_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            else if (record->anim.frame == 30.0F) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -2603,10 +2744,17 @@ static Bool big_follow_event(struct task_work *work, struct task_motion *motion,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -2735,8 +2883,12 @@ static Bool big_try_request(struct task_work *work, struct task_motion *motion,
         work->flags &= ~PLAYER_ON_PATH;
         break;
     case PLAYER_MODE_RESET:
+#ifdef SA_US
+        big_stand(work, motion, record);
+#else
         work->mode = BIG_STAND;
         record->anim.action = ACTION_STAND;
+#endif
         if (work->flags & PLAYER_BALL) {
             work->flags &= ~PLAYER_GUARD;
         }
@@ -2763,9 +2915,21 @@ static Bool big_try_request(struct task_work *work, struct task_motion *motion,
         work->flags |= PLAYER_ON_PATH;
         break;
     case PLAYER_MODE_BREATHE:
+#ifdef SA_US
+        /* the US release takes no breath while he reels or catches */
+        record->underwater_steps = 0;
+        if (big_reeling_or_catching(work)) {
+            work->submode = 0;
+            return TRUE;
+        } else {
+            work->mode = BIG_BREATHE;
+            record->anim.action = ACTION_BREATHE;
+        }
+#else
         work->mode = BIG_BREATHE;
         record->anim.action = ACTION_BREATHE;
         record->underwater_steps = 0;
+#endif
         work->flags &= ~PLAYER_GUARD;
         work->flags &= ~PLAYER_ON_PATH;
         break;
@@ -2956,6 +3120,43 @@ static Bool big_try_request_holding(struct task_work *work,
     return TRUE;
 }
 
+#ifdef SA_US
+/* the US release floats him only with the water 2 above his middle, and
+ * jump held stops it only when it wasn't pressed this step. this also
+ * answers what big_belt_in_water did, which the US release drops */
+static Bool big_can_float(struct task_work *work, struct task_motion *motion,
+                          struct player *record)
+{
+    if ((record->upgrades & PLAYER_BIG_LIFE_BELT) &&
+        (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                      pad_jump_buttons) ||
+         PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                     pad_jump_buttons)) &&
+        (record->shadow.above_flags & WORLD_WATER) &&
+        (record->shadow.above > work->collision->shapes->center.y + 2.0F ||
+         !(work->flags & PLAYER_ON_GROUND))) {
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* in the US release, he starts to float only with the water 5 above his
+ * middle */
+static Bool big_can_start_float(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record)
+{
+    if ((record->upgrades & PLAYER_BIG_LIFE_BELT) &&
+        !PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                     pad_jump_buttons) &&
+        (record->shadow.above_flags & WORLD_WATER) &&
+        (record->shadow.above > work->collision->shapes->center.y + 5.0F ||
+         !(work->flags & PLAYER_ON_GROUND))) {
+        return TRUE;
+    }
+    return FALSE;
+}
+#else
 static Bool big_can_float(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
@@ -2979,11 +3180,16 @@ static Bool big_belt_in_water(struct task_work *work,
     }
     return FALSE;
 }
+#endif
 
 static Bool big_try_float(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
+#ifdef SA_US
+    if (big_can_start_float(work, motion, record)) {
+#else
     if (big_can_float(work, motion, record)) {
+#endif
         work->mode = BIG_FLOAT;
         record->anim.action = ACTION_FLOAT;
         return TRUE;
@@ -2998,7 +3204,13 @@ static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
      * leaves return FALSE at the function's end (MOV #0,R0 at 0x8c0ef20a,
      * where BF/S at 0x8c0ef1d0 branches). as an early return on the ground,
      * return FALSE follows the test, and 33 of 43 words differ */
+#ifdef SA_US
+    /* the US release lets him fall only when he was off the ground the step
+     * before too */
+    if (!((work->flags | record->last_flags) & PLAYER_ON_GROUND)) {
+#else
     if (!(work->flags & PLAYER_ON_GROUND)) {
+#endif
         if (work->flags & PLAYER_HOLDING) {
             if (player_carry_flags(work) & PLAYER_CAN_CARRY) {
                 work->mode = BIG_HOLD_FALL;
@@ -3028,8 +3240,12 @@ static Bool big_try_stop(struct task_work *work, struct task_motion *motion,
                 big_set_stand_action(work, motion, record);
             }
         } else {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         }
         return TRUE;
     }
@@ -3047,6 +3263,34 @@ static Bool big_try_grab(struct task_work *work, struct task_motion *motion,
     if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
                     pad_grab_buttons)) {
         if ((flags = player_carry_flags(work)) != 0) {
+#ifdef SA_US
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = BIG_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = BIG_LIFT;
+                    if (work->collision->hit->owner->work->id ==
+                        CARRY_KIND_SMALL) {
+                        record->anim.action = ACTION_LIFT_SMALL;
+                    } else {
+                        record->anim.action = ACTION_LIFT;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = BIG_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+            }
+#else
             switch (player_face_wall(work, motion)) {
             default:
                 return FALSE;
@@ -3077,6 +3321,7 @@ static Bool big_try_grab(struct task_work *work, struct task_motion *motion,
                 record->anim.action = ACTION_GRIP_START;
                 return TRUE;
             }
+#endif
         }
     }
     return FALSE;
@@ -3095,7 +3340,18 @@ static Bool big_try_take_lifted(struct task_work *work,
      * (0x8c0ef406); without them, it reserves 8 and 2 of 72 words differ */
     NJS_VECTOR unused;
 
+#ifdef SA_US
+    /* the US release stands him, holding nothing, once he touches nothing
+     * to lift */
+    if (!us_player_face_hit_8c06cb40(work, motion)) {
+        big_stand(work, motion, record);
+        record->held = NULL;
+        work->flags &= ~PLAYER_HOLDING;
+        return FALSE;
+    }
+#else
     player_approach_touched(work, motion);
+#endif
     if (record->anim.frame < 8.0F) {
         return FALSE;
     }
@@ -3115,8 +3371,14 @@ static Bool big_try_take_lifted(struct task_work *work,
          * BIG_STAND in R2 for the stores below (0x8c0ef47c, 0x8c0ef47e).
          * without it, the two trade and 4 of 72 words differ */
     }
+#ifdef SA_US
+    big_stand(work, motion, record);
+    record->held = NULL;
+    work->flags &= ~PLAYER_HOLDING;
+#else
     work->mode = BIG_STAND;
     record->anim.action = ACTION_STAND;
+#endif
     return FALSE;
 }
 
@@ -3150,8 +3412,12 @@ static Bool big_try_throw(struct task_work *work, struct task_motion *motion,
         return TRUE;
     } else if (!(work->flags & PLAYER_HOLDING)) {
         if (work->flags & PLAYER_ON_GROUND) {
+#ifdef SA_US
+            big_stand(work, motion, record);
+#else
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#endif
         } else {
             work->mode = BIG_FALL;
             record->anim.action = ACTION_FALL;
@@ -3323,8 +3589,12 @@ static Bool big_try_grip(struct task_work *work, struct task_motion *motion,
         return TRUE;
     } else {
         big_let_go(work, motion, record);
+#ifdef SA_US
+        big_stand(work, motion, record);
+#else
         work->mode = BIG_STAND;
         record->anim.action = ACTION_STAND;
+#endif
         return TRUE;
     }
     /* @hack redundant: a return no path reaches, which the NO_STICK test's
@@ -3390,8 +3660,12 @@ static void big_carry(struct task_work *work, struct task_motion *motion,
             big_let_go(work, motion, record);
             if (record->held == NULL) {
                 if (work->flags & PLAYER_ON_GROUND) {
+#ifdef SA_US
+                    big_stand(work, motion, record);
+#else
                     work->mode = BIG_STAND;
                     record->anim.action = ACTION_STAND;
+#endif
                 } else {
                     work->mode = BIG_FALL;
                     record->anim.action = ACTION_FALL;
@@ -3912,6 +4186,15 @@ static void big_snap_line(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
     camera_restore_high();
+#ifdef SA_US
+    /* the US release lifts the camera 10 above player 0 and pulls it in
+     * close beside him */
+    camera_work->pos.y = player_work[0]->pos.y + 10.0F;
+    camera_work->pos.x = player_work[0]->pos.x +
+                         (camera_work->pos.x - player_work[0]->pos.x) * 0.01F;
+    camera_work->pos.z = player_work[0]->pos.z +
+                         (camera_work->pos.z - player_work[0]->pos.z) * 0.01F;
+#endif
     record->anim.action = ACTION_SNAP;
     work->mode = BIG_SNAPPED;
     sound_play(SE_SNAP, 0, 0, 0);
@@ -3938,3 +4221,14 @@ static void big_give_camera(void)
         camera_restore();
     }
 }
+
+#ifdef SA_US
+/* new in the US release: stand, with the idle count back to 0 */
+static void big_stand(struct task_work *work, struct task_motion *motion,
+                      struct player *record)
+{
+    work->mode = BIG_STAND;
+    record->anim.action = ACTION_STAND;
+    record->idle_steps = 0;
+}
+#endif
