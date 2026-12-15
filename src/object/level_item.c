@@ -23,6 +23,7 @@
 #include "player/player.h"
 #include "player/textures.h"
 #include "progress/progress.h"
+#include "save/card.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
 #include "system/bitmap.h"
@@ -918,6 +919,10 @@ static void level_item_take(struct task *task)
             }
             level_item_set_flag(level_item_current->kind);
             level_item_current->flags &= ~ITEM_SHOWN;
+#ifdef SA_US
+            /* The US release saves immediately after recording the item. */
+            save_write();
+#endif
         } else if (level_item_current->time == TAKE_STEPS) {
             work->mode = LEVEL_ITEM_HINT;
         } else if (level_item_current->time < TAKE_STEPS / 2 &&
