@@ -21,13 +21,23 @@ static int layout_fields(const char *format, int *offsets)
 
     for (; *format != '\0'; format++, i++) {
         switch (*format) {
+#ifdef SA_US
+        case 'c':
+        case 'C':
+#else
         case 'C':
         case 'c':
+#endif
             offsets[i] = offset;
             offset++;
             break;
+#ifdef SA_US
+        case 's':
+        case 'S':
+#else
         case 'S':
         case 's':
+#endif
             offset += offset % 2;
             offsets[i] = offset;
             offset += 2;
@@ -35,6 +45,16 @@ static int layout_fields(const char *format, int *offsets)
                 align = 2;
             }
             break;
+#ifdef SA_US
+        case 'l':
+        case 'L':
+        case 'I':
+        case 'i':
+        case 'F':
+        case 'f':
+        case 'A':
+        case 'a':
+#else
         case 'A':
         case 'F':
         case 'I':
@@ -43,6 +63,7 @@ static int layout_fields(const char *format, int *offsets)
         case 'f':
         case 'i':
         case 'l':
+#endif
             pad = offset % 4;
             if (pad != 0) {
                 offset += 4 - pad;
@@ -177,8 +198,13 @@ int path_curve_sample(struct path_curve *curve)
                 case 'l':
                     SAMPLE(Uint32);
                     break;
+#ifdef SA_US
+                case 'L':
+                case 'A':
+#else
                 case 'A':
                 case 'L':
+#endif
                 case 'a':
                     SAMPLE(Sint32);
                     break;
