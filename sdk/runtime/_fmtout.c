@@ -252,9 +252,15 @@ int _fmtout(int mode, int (*put)(int c, FILE *stream), void *destination,
                 length = strlen(text);
                 break;
             }
+#ifdef SA_US
+            case 'f':
+            case 'e':
+            case 'E':
+#else
             case 'e':
             case 'E':
             case 'f':
+#endif
             case 'g':
             case 'G':
                 _xtostr(&arguments, buffer, *format, parts);
