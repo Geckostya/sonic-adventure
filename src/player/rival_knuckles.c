@@ -77,6 +77,10 @@ enum punch_phase {
 #define VOICE_HIT 0xa6 /* as it takes a hit */
 #endif
 
+#ifdef SA_US
+extern int us_voice_language_8c754c00;
+#endif
+
 /* the y1 RIVAL_CLIMB writes to player 1's pad: its stick pushed up */
 #define STICK_UP (-127)
 
@@ -237,7 +241,17 @@ static void rival_knuckles_step(struct task *task)
                 if (rival->kind == BATTLE_KNUCKLES_SONIC) {
                     stream_request_voice(VOICE_LAST_SONIC);
                 } else if (rival->kind == BATTLE_KNUCKLES_TAILS) {
+#ifdef SA_US
+                    /* US: with English voices it says Sonic's line to Tails
+                     * too */
+                    if (us_voice_language_8c754c00 == 0) {
+                        stream_request_voice(VOICE_LAST_TAILS);
+                    } else {
+                        stream_request_voice(VOICE_LAST_SONIC);
+                    }
+#else
                     stream_request_voice(VOICE_LAST_TAILS);
+#endif
                 }
             }
         }

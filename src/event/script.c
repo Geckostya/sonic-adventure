@@ -59,6 +59,9 @@ static void *script_next_run(void *run, enum script_runs kind);
 static void run_pages(struct script_page *pages);
 static void run_lines(char **lines);
 static void run_timed(char **lines);
+#ifdef SA_US
+static void run_timed_steps(char **lines);
+#endif
 static void message_start(void *run, void *arg, Bool voice);
 static void message_end(void);
 static void message_runner_step(struct task *task);
@@ -87,6 +90,70 @@ static void message_runner_step(struct task *task);
         }                                                                      \
     } while (0)
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+
+#define LANGUAGES 5
+/* a stage's tables in the US release: one per language, each of the rows
+ * rows after the one before */
+#define SCRIPT_LANGUAGES(t, rows)                                              \
+    {                                                                          \
+        (t), (t) + (rows), (t) + 2 * (rows), (t) + 3 * (rows),                 \
+            (t) + 4 * (rows)                                                   \
+    }
+#define NO_SCRIPTS                                                             \
+    {                                                                          \
+        NULL                                                                   \
+    }
+
+/* each stage's script tables by language, or null where script_pick runs
+ * the field's. the US table has no row for STAGE_NONE */
+static const struct script_row *stage_scripts[STAGE_COUNT][LANGUAGES] = {
+    NO_SCRIPTS, /* STAGE_PRACTICE */
+    SCRIPT_LANGUAGES(beach_script_table, BEACH_SCRIPT_ROWS), /* STAGE_BEACH */
+    SCRIPT_LANGUAGES(windy_script_table, WINDY_SCRIPT_ROWS), /* STAGE_WINDY */
+    SCRIPT_LANGUAGES(twinkle_script_table, TWINKLE_SCRIPT_ROWS), /* STAGE_TWINKLE */
+    SCRIPT_LANGUAGES(highway_script_table, HIGHWAY_SCRIPT_ROWS), /* STAGE_HIGHWAY */
+    SCRIPT_LANGUAGES(mountain_script_table, MOUNTAIN_SCRIPT_ROWS), /* STAGE_MOUNTAIN */
+    SCRIPT_LANGUAGES(sky_deck_script_table, SKY_DECK_SCRIPT_ROWS), /* STAGE_SKY_DECK */
+    SCRIPT_LANGUAGES(ruin_script_table, RUIN_SCRIPT_ROWS), /* STAGE_RUIN */
+    SCRIPT_LANGUAGES(icecap_script_table, ICECAP_SCRIPT_ROWS), /* STAGE_ICECAP */
+    SCRIPT_LANGUAGES(casino_script_table, CASINO_SCRIPT_ROWS), /* STAGE_CASINO */
+    SCRIPT_LANGUAGES(final_script_table, FINAL_SCRIPT_ROWS), /* STAGE_FINAL */
+    NO_SCRIPTS, /* 11, unnamed */
+    SCRIPT_LANGUAGES(shelter_script_table, SHELTER_SCRIPT_ROWS), /* STAGE_SHELTER */
+    NO_SCRIPTS, /* 13, unnamed */
+    NO_SCRIPTS, /* 14, unnamed */
+    NO_SCRIPTS, /* STAGE_CHAOS0 */
+    NO_SCRIPTS, /* STAGE_CHAOS2 */
+    NO_SCRIPTS, /* STAGE_CHAOS4 */
+    NO_SCRIPTS, /* STAGE_CHAOS6 */
+    NO_SCRIPTS, /* STAGE_CHAOS7 */
+    NO_SCRIPTS, /* STAGE_EGGMOBILE1 */
+    NO_SCRIPTS, /* STAGE_EGGMOBILE2 */
+    NO_SCRIPTS, /* STAGE_EGGMOBILE3 */
+    NO_SCRIPTS, /* STAGE_EGGMANROBO */
+    NO_SCRIPTS, /* STAGE_E101 */
+    NO_SCRIPTS, /* STAGE_E101_R */
+    NO_SCRIPTS, /* STAGE_STATION_SQUARE */
+    NO_SCRIPTS, /* STAGE_STATION_SQUARE_2 */
+    NO_SCRIPTS, /* STAGE_STATION_SQUARE_3 */
+    NO_SCRIPTS, /* STAGE_EGG_CARRIER */
+    NO_SCRIPTS, /* STAGE_EGG_CARRIER_2 */
+    NO_SCRIPTS, /* STAGE_EGG_CARRIER_3 */
+    NO_SCRIPTS, /* STAGE_EGG_CARRIER_INSIDE */
+    NO_SCRIPTS, /* STAGE_MYSTIC_RUINS */
+    NO_SCRIPTS, /* STAGE_PAST */
+    NO_SCRIPTS, /* STAGE_CART */
+    NO_SCRIPTS, /* STAGE_SHOOTING1 */
+    NO_SCRIPTS, /* STAGE_SHOOTING2 */
+    NO_SCRIPTS, /* STAGE_SUNABOARD */
+    SCRIPT_LANGUAGES(station_square_garden_script_table, 7), /* STAGE_ALIFE_SS */
+    SCRIPT_LANGUAGES(egg_carrier_garden_script_table, 2), /* STAGE_ALIFE_EG */
+    SCRIPT_LANGUAGES(mystic_ruins_garden_script_table, 2), /* STAGE_ALIFE_MR */
+    NO_SCRIPTS, /* STAGE_ALIFE_RACE */
+};
+#else
 /* each stage's script table, or null where script_pick runs the field's */
 static const struct script_row *stage_scripts[STAGE_ROWS] = {
     NULL, /* STAGE_PRACTICE */
@@ -134,6 +201,7 @@ static const struct script_row *stage_scripts[STAGE_ROWS] = {
     NULL, /* STAGE_ALIFE_RACE */
     NULL, /* STAGE_NONE */
 };
+#endif
 /* the tables script_set_table and script_set_lines_table set */
 static struct script_row *field_scripts = NULL;
 static struct script_row *lines_scripts = NULL;
@@ -152,11 +220,24 @@ static Uint8 *message_shown_next;
 /* the flag of the message holding the window, or null */
 static Uint8 *message_shown;
 static struct bitmap message_window;
+#ifdef SA_US
+/* the steps run_timed_steps shows each line for */
+static int message_timed_steps;
+#endif
 
 void message_show_timed(char **lines)
 {
     message_start((void *)run_timed, (void *)lines, FALSE);
 }
+
+#ifdef SA_US
+/* US: as message_show_timed, with each line shown for steps */
+void message_show_timed_steps(char **lines, int steps)
+{
+    message_timed_steps = steps;
+    message_start((void *)run_timed_steps, (void *)lines, FALSE);
+}
+#endif
 
 void message_set_shown(Uint8 *shown)
 {
@@ -186,11 +267,20 @@ Bool script_pick(int row, struct script_pages *pick)
     void *runs;
     void *run;
 
+#ifdef SA_US
+    /* US: the stage's table for the language */
+    table = stage_scripts[STAGE_OF(stage_get_stage_act())]
+                         [us_language_8c754bfc] != NULL
+                ? stage_scripts[STAGE_OF(stage_get_stage_act())]
+                               [us_language_8c754bfc]
+                : field_scripts;
+#else
     if (stage_scripts[STAGE_OF(stage_get_stage_act())] != NULL) {
         table = stage_scripts[STAGE_OF(stage_get_stage_act())];
     } else {
         table = field_scripts;
     }
+#endif
     if (table != NULL) {
         script = table[row].script;
         runs = table[row].runs;
@@ -216,10 +306,18 @@ Bool script_pick_lines(int row, struct script_lines *lines)
     if (table != NULL) {
         script = table[row].script;
         runs = table[row].runs;
+#ifdef SA_US
+        /* US: the pick starts as script_pick's, which repairs the unset flag
+         * the tag below names */
+        pick.voice = -1;
+        pick.flag = -1;
+        pick.pages = NULL;
+#else
 #ifdef NONMATCHING
         /* repairs the unset flag the tag below names: pick.flag starts at
          * -1, as in script_pick. -1 names no flag */
         pick.flag = -1;
+#endif
 #endif
         lines->lines = (char **)script_run(&pick, script, runs, RUNS_LINES);
         /* @bug uninitialized: nothing sets pick.flag but the script's
@@ -644,6 +742,23 @@ static void run_timed(char **lines)
     }
     message_finish(&message_window);
 }
+
+#ifdef SA_US
+/* a message thread's run, as run_timed but for message_timed_steps */
+static void run_timed_steps(char **lines)
+{
+    char *text;
+    char **line = lines;
+
+    message_holding = TRUE;
+    pause_disable();
+    while ((text = *line++) != NULL && !message_cut_short) {
+        message_show(&message_window, text);
+        WAIT_STEPS(&message_window, message_timed_steps);
+    }
+    message_finish(&message_window);
+}
+#endif
 
 /* start a message: a runner task that waits for the window, then runs run
  * on arg on a thread of its own. voice is TRUE for a voiced message. the

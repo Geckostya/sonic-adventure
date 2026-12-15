@@ -28,6 +28,10 @@
 #define JOIN_REACH 40.0F
 #define HANG_REACH 10.0F
 #define LEDGE_REACH 5.0F
+#ifdef SA_US
+/* US: Big's ledge reach */
+#define BIG_LEDGE_REACH 10.0F
+#endif
 /* a stretch takes the camera when a player comes within CAMERA_REACH of
  * one of its points. it can hand the camera back once the player is out of
  * its box grown by CAMERA_LEAVE. it can also do so once any of its points
@@ -431,6 +435,9 @@ void path_ledge_step(struct task *task)
     struct path *path = PATH_VARS(work)->path;
     struct task_work *player;
     NJS_VECTOR to;
+#ifdef SA_US
+    Float reach;
+#endif
     int number;
     int i;
     int j;
@@ -468,6 +475,15 @@ void path_ledge_step(struct task *task)
         LOW(work).x -= LEDGE_REACH;
         LOW(work).y -= LEDGE_REACH;
         LOW(work).z -= LEDGE_REACH;
+#ifdef SA_US
+        /* US: Big reaches twice as far, so his box grows across again */
+        if (get_character() == CHARACTER_BIG) {
+            HIGH(work).x += LEDGE_REACH;
+            HIGH(work).z += LEDGE_REACH;
+            LOW(work).x -= LEDGE_REACH;
+            LOW(work).z -= LEDGE_REACH;
+        }
+#endif
         work->mode = PATH_RUN;
         break;
     case PATH_RUN:
@@ -503,12 +519,23 @@ void path_ledge_step(struct task *task)
                 if (player->pos.z < LOW(work).z) {
                     continue;
                 }
+#ifdef SA_US
+                if (get_character() == CHARACTER_BIG) {
+                    reach = BIG_LEDGE_REACH;
+                } else {
+                    reach = LEDGE_REACH;
+                }
+#endif
                 for (j = 0; j < path->count; j++) {
                     to.x = path->points[j].pos.x;
                     to.y = path->points[j].pos.y;
                     to.z = path->points[j].pos.z;
                     njSubVector(&to, &player->pos);
+#ifdef SA_US
+                    if (njScalor(&to) < reach) {
+#else
                     if (njScalor(&to) < LEDGE_REACH) {
+#endif
                         break;
                     }
                 }
@@ -690,6 +717,7 @@ static void path_camera_init(struct task *task)
     task->step = path_camera_step;
 }
 
+#ifndef SA_US
 /* SHC places functions in source order, so path_camera_4 stays before
  * path_camera_0, as the image has it (0x8c06fa22) */
 void path_camera_4(struct task *task)
@@ -697,6 +725,7 @@ void path_camera_4(struct task *task)
     task->work->submode = 4;
     path_camera_init(task);
 }
+#endif
 
 void path_camera_0(struct task *task)
 {
@@ -721,6 +750,15 @@ void path_camera_3(struct task *task)
     task->work->submode = 3;
     path_camera_init(task);
 }
+
+#ifdef SA_US
+/* the US image has path_camera_4 in order */
+void path_camera_4(struct task *task)
+{
+    task->work->submode = 4;
+    path_camera_init(task);
+}
+#endif
 
 void path_camera_5(struct task *task)
 {
@@ -752,6 +790,8 @@ void path_camera_9(struct task *task)
     path_camera_init(task);
 }
 
+#ifndef SA_US
+/* the US release has no path_camera_10 to path_camera_13 */
 void path_camera_10(struct task *task)
 {
     task->work->submode = 10;
@@ -775,3 +815,4 @@ void path_camera_13(struct task *task)
     task->work->submode = 13;
     path_camera_init(task);
 }
+#endif
