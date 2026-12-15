@@ -205,7 +205,9 @@ static void camera_editor_step(struct task *task)
         task->destructor = camera_editor_destroy;
         return;
     case CAMERA_EDITOR_CLOSED:
+#ifndef SA_US
     case CAMERA_EDITOR_WAIT:
+#endif
         break;
     case CAMERA_EDITOR_OPENING:
         camera_editor_open(work);
@@ -221,6 +223,11 @@ static void camera_editor_step(struct task *task)
         pause_enable();
         camera_editor_close(work);
         return;
+#ifdef SA_US
+    /* SHC emits the US wait test after the closing test. */
+    case CAMERA_EDITOR_WAIT:
+        break;
+#endif
     }
 }
 
