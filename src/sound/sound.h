@@ -148,10 +148,10 @@ void sound_send_queue(void);
 /* fun_8c09a47e, sound_end_act, sound_pause and sound_resume do nothing.
  * the stage calls sound_end_act as an act ends, and sound_pause and
  * sound_resume around a pause */
-void fun_8c09a47e(void);
-void sound_end_act(void);
-void sound_pause(void);
-void sound_resume(int unused);
+SOUND_DONE fun_8c09a47e(void);
+SOUND_DONE sound_end_act(void);
+SOUND_DONE sound_pause(void);
+SOUND_DONE sound_resume(int unused);
 
 /* ask for an fx level on outputs 0 and 1: level, or the most, 15. the next
  * sound_send_queue sends it, and the outputs keep it until another is sent.

@@ -1928,20 +1928,32 @@ void sound_send_queue(void)
     }
 }
 
-void fun_8c09a47e(void)
+SOUND_DONE fun_8c09a47e(void)
 {
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_end_act(void)
+SOUND_DONE sound_end_act(void)
 {
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_pause(void)
+SOUND_DONE sound_pause(void)
 {
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_resume(int unused)
+SOUND_DONE sound_resume(int unused)
 {
+#ifdef SA_US
+    return 0;
+#endif
 }
 
 /* set fx outputs 0 and 1 to level */
