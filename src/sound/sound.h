@@ -60,17 +60,25 @@ void sound_set_space(void);
  * sound_load_file does. it then resets the fx levels, qsound and the
  * channels. it ends sound_mute's hold on the queue, and nothing else of it */
 void sound_load_stage(void);
+/* the US release's loaders and slot controls return 0, where the JP
+ * release's return nothing */
+#ifdef SA_US
+#define SOUND_DONE int
+#else
+#define SOUND_DONE void
+#endif
+
 /* read the file name into WORK_AREA, overwriting it, and send it to the
  * sound memory. sound_load_file sends a file of banks, and the others one
  * bank of their kind as number bank. name must be a file on the disc that
  * fits WORK_AREA in whole 2048-byte sectors. no failure is reported */
-void sound_load_file(const char *name);
-void sound_load_shot_bank(int bank, const char *name);
-void sound_load_sequence_bank(int bank, const char *name);
-void sound_load_program_bank(int bank, const char *name);
+SOUND_DONE sound_load_file(const char *name);
+SOUND_DONE sound_load_shot_bank(int bank, const char *name);
+SOUND_DONE sound_load_sequence_bank(int bank, const char *name);
+SOUND_DONE sound_load_program_bank(int bank, const char *name);
 /* send the file of banks at data to the sound memory, as sound_load_file
  * does from WORK_AREA */
-void sound_download(void *data);
+SOUND_DONE sound_download(void *data);
 /* play number from bank in slot now. slot must be below 38. slots 0 to 31
  * are midi channels, and each slot from 32 on plays sequences on a port of
  * its own. priority counts only on a sequence slot */
@@ -121,16 +129,16 @@ void sound_stop_id(int id);
 /* set the volume, pan or pitch of every slot playing for id, from the next
  * update. the pitch is a midi bend. a volume set here replaces the falloff
  * by distance */
-void sound_set_volume(int id, int volume);
-void sound_set_pan(int id, int pan);
-void sound_set_pitch(int id, int pitch);
+SOUND_DONE sound_set_volume(int id, int volume);
+SOUND_DONE sound_set_pan(int id, int pan);
+SOUND_DONE sound_set_pitch(int id, int pitch);
 
 /* silence every slot and the streams, and hold the queue. sound_unmute sends
  * each slot its last volume again, and lets the queue run */
-void sound_mute(void);
-void sound_unmute(void);
+SOUND_DONE sound_mute(void);
+SOUND_DONE sound_unmute(void);
 /* stop and free every slot, now */
-void sound_kill_all(void);
+SOUND_DONE sound_kill_all(void);
 /* carry out the queue, once a step of the game. it starts what the queue
  * holds, sends each playing slot what changed and counts its updates down.
  * it then sends the qsound places that changed, and an fx level asked for.

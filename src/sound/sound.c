@@ -921,7 +921,7 @@ done:
 }
 #endif
 
-void sound_load_file(const char *name)
+SOUND_DONE sound_load_file(const char *name)
 {
     Sint32 size;
     GDFS file;
@@ -933,9 +933,12 @@ void sound_load_file(const char *name)
     LOADER_MUST_READ(file, name, sectors, WORK_AREA);
     gdFsClose(file);
     sound_send_multi_unit(WORK_AREA);
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_load_shot_bank(int bank, const char *name)
+SOUND_DONE sound_load_shot_bank(int bank, const char *name)
 {
     Sint32 size;
     GDFS file;
@@ -947,9 +950,12 @@ void sound_load_shot_bank(int bank, const char *name)
     LOADER_MUST_READ(file, name, sectors, WORK_AREA);
     gdFsClose(file);
     sound_send_shot_bank(WORK_AREA, bank, size);
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_load_sequence_bank(int bank, const char *name)
+SOUND_DONE sound_load_sequence_bank(int bank, const char *name)
 {
     Sint32 size;
     GDFS file;
@@ -961,9 +967,12 @@ void sound_load_sequence_bank(int bank, const char *name)
     LOADER_MUST_READ(file, name, sectors, WORK_AREA);
     gdFsClose(file);
     sound_send_sequence_bank(WORK_AREA, bank, size);
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_load_program_bank(int bank, const char *name)
+SOUND_DONE sound_load_program_bank(int bank, const char *name)
 {
     Sint32 size;
     GDFS file;
@@ -975,11 +984,17 @@ void sound_load_program_bank(int bank, const char *name)
     LOADER_MUST_READ(file, name, sectors, WORK_AREA);
     gdFsClose(file);
     sound_send_program_bank(WORK_AREA, bank, size);
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_download(void *data)
+SOUND_DONE sound_download(void *data)
 {
     sound_send_multi_unit(data);
+#ifdef SA_US
+    return 0;
+#endif
 }
 
 /* a sequence slot plays sequence number of bank at priority. a channel
@@ -1594,7 +1609,7 @@ void sound_stop_id(int id)
     }
 }
 
-void sound_set_volume(int id, int volume)
+SOUND_DONE sound_set_volume(int id, int volume)
 {
     int slot;
 
@@ -1605,9 +1620,12 @@ void sound_set_volume(int id, int volume)
             sound_slots[slot].flags |= SLOT_VOLUME;
         }
     }
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_set_pan(int id, int pan)
+SOUND_DONE sound_set_pan(int id, int pan)
 {
     int slot;
 
@@ -1618,9 +1636,12 @@ void sound_set_pan(int id, int pan)
             sound_slots[slot].flags |= SLOT_PAN;
         }
     }
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_set_pitch(int id, int pitch)
+SOUND_DONE sound_set_pitch(int id, int pitch)
 {
     int slot;
 
@@ -1630,9 +1651,12 @@ void sound_set_pitch(int id, int pitch)
             sound_slots[slot].flags |= SLOT_PITCH;
         }
     }
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_mute(void)
+SOUND_DONE sound_mute(void)
 {
     int slot;
 
@@ -1641,9 +1665,12 @@ void sound_mute(void)
         sound_slot_set_volume(VOLUME_LEAST, slot);
     }
     stream_mute();
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_unmute(void)
+SOUND_DONE sound_unmute(void)
 {
     int slot;
 
@@ -1652,9 +1679,12 @@ void sound_unmute(void)
         sound_slot_set_volume(sound_volumes[slot], slot);
     }
     stream_unmute();
+#ifdef SA_US
+    return 0;
+#endif
 }
 
-void sound_kill_all(void)
+SOUND_DONE sound_kill_all(void)
 {
     int slot;
 
@@ -1663,6 +1693,9 @@ void sound_kill_all(void)
         sound_slots[slot].flags |= SLOT_STOP;
         sound_slot_stop(slot);
     }
+#ifdef SA_US
+    return 0;
+#endif
 }
 
 /* the slot's volume less the falloff by its distance from the camera, from
