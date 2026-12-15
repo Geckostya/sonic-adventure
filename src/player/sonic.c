@@ -409,6 +409,13 @@ enum sonic_action {
 /* how near a target must be for a homing attack, and for a light dash's
  * attack when there's no rival */
 #define TARGET_RANGE 400.0F
+/* the US release cuts the homing attack's reach to 100 (the light dash's
+ * attack keeps TARGET_RANGE) */
+#ifdef SA_US
+#define HOMING_RANGE 100.0F
+#else
+#define HOMING_RANGE TARGET_RANGE
+#endif
 
 /* a homing attack flies at HOMING_SPEED, or SUPER_HOMING_SPEED when he's
  * super, and turns by up to HOMING_TURN a step, or SUPER_HOMING_TURN. a
@@ -2372,9 +2379,16 @@ static void sonic_choose_mode(struct task_work *work,
          * the two trade and 8 of 7698 words differ */
 #ifdef SA_US
         /* the US release also ends a light dash that runs 360 steps
-         * without meeting a ring */
-        if (record->own.sonic.dash_steps-- <= 0 ||
-            record->own.sonic.steps++ > 360) {
+         * without meeting a ring (a ring restarts the count).
+         * @hack spelling: the run-out test jumps into the 360-step stop, and
+         * that stop has an empty else; as one `||` test the light dash's
+         * record and count trade R2/R3 (9 words), without the empty else the
+         * ring test's work and collision do (3 words) */
+        if (record->own.sonic.dash_steps-- <= 0) {
+            goto us_stop;
+        }
+        if (record->own.sonic.steps++ > 360) {
+us_stop:
 #else
         if (record->own.sonic.dash_steps-- > 0) {
         } else {
@@ -2390,6 +2404,8 @@ static void sonic_choose_mode(struct task_work *work,
             break;
 #ifdef SA_US
         } else {
+        }
+        {
             struct collision_work *hit = work->collision->hit;
 
             if (hit != NULL) {
@@ -5112,13 +5128,18 @@ static void sonic_homing(struct task_work *work, struct task_motion *motion,
             if (angle_distance(work->ang.y, (Angle)(atan2f(-to.z, -to.x) *
                                                     ANGLE_PER_RADIAN)) >
                     HOMING_CONE ||
-                !(best_distance < TARGET_RANGE * TARGET_RANGE)) {
+                !(best_distance < HOMING_RANGE * HOMING_RANGE)) {
                 best = NULL;
-                best_distance = TARGET_RANGE * TARGET_RANGE;
+                best_distance = HOMING_RANGE * HOMING_RANGE;
             }
         } else {
-            best_distance = TARGET_RANGE * TARGET_RANGE;
+#ifdef SA_US
             best = NULL;
+            best_distance = HOMING_RANGE * HOMING_RANGE;
+#else
+            best_distance = HOMING_RANGE * HOMING_RANGE;
+            best = NULL;
+#endif
         }
         for (; near->work != NULL; near++) {
             /* @hack spelling: shape set inside the copy of its center, which
@@ -6708,7 +6729,9 @@ static Bool sonic_try_release(struct task_work *work,
                               struct task_motion *motion, struct player *record)
 {
     struct near_task *near;
+#ifndef SA_US
     struct near_task *each;
+#endif
     struct task_work *held;
     struct task_work *target;
     struct collision_shape *shape;
@@ -6736,6 +6759,16 @@ static Bool sonic_try_release(struct task_work *work,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            target = near->work;
+            distance = near->distance;
+            for (; near->work != NULL; near++) {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+            }
+#else
             each = near;
             target = each->work;
             distance = each->distance;
@@ -6745,6 +6778,7 @@ static Bool sonic_try_release(struct task_work *work,
                     target = each->work;
                 }
             }
+#endif
             shape = target->collision->shapes;
             toss.x = target->pos.x + shape->center.x - work->pos.x;
             toss.y = target->pos.y + shape->center.y - work->pos.y;
