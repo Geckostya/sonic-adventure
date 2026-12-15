@@ -382,11 +382,6 @@ static void camera_task_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     camera_apply_view(work);
 }
 
