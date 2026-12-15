@@ -509,11 +509,33 @@ void amy_shock_ring_step(struct task *task)
         njPopMatrix(1);
     }
     njPopMatrix(1);
+#else
+    shock_ring_draw(task);
 #endif
     placement_try_leave(task);
 }
 
 /* the wave, a model, spreads and swells as the ring does, and lasts as long */
+#ifdef SA_US
+/* the wave's draw, which also runs while the stage is paused */
+static void shock_wave_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        njScaleV(NULL, &work->scl);
+        draw_tree(&amy_shock_object);
+        njPopMatrix(1);
+    }
+}
+#endif
+
 void amy_shock_wave_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -522,6 +544,9 @@ void amy_shock_wave_step(struct task *task)
         work->scl.x = SHOCK_RADIUS;
         VARS(work)->life = 1.0F;
         work->mode = SHOCK_SPREAD;
+#ifdef SA_US
+        task->draw = shock_wave_draw;
+#endif
     }
     /* @hack spelling: -1.0F / SHOCK_STEPS added, which keeps the image's FADD
      * and its negative constant (0x8c0e9bc4); as -= 1.0F / SHOCK_STEPS, SHC
@@ -537,6 +562,9 @@ void amy_shock_wave_step(struct task *task)
     work->scl.x += SHOCK_GROWTH;
     work->scl.y = njSin((Angle)(VARS(work)->life * 32768.0F)) * SHOCK_SWELL;
     work->scl.z = work->scl.x;
+#ifdef SA_US
+    shock_wave_draw(task);
+#else
 #ifdef NONMATCHING
     /* the wave has no callback, so a split frame's pass replays step 0's draw
      * of it for the second picture. step 1 draws the wave for that picture
@@ -560,5 +588,6 @@ void amy_shock_wave_step(struct task *task)
         present_untimed(FALSE);
 #endif
     }
+#endif
     placement_try_leave(task);
 }
