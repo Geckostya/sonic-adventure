@@ -101,7 +101,7 @@ def compile_us(source, command):
         k, v = pair.split('=', 1)
         env[k] = v
     env['SHC_TMP'] = str(tmp)
-    argv = shlex.split('tools/' + cmd)
+    argv = shlex.split('tools/' + cmd) + shlex.split(os.environ.get('US_FLAGS', ''))
     argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
             (a + f',{DEFINE}' if a.startswith('-define=') else a) for a in argv]
     run = subprocess.run(argv, env=env, capture_output=True, text=True)
@@ -333,7 +333,7 @@ def diff(image, source):
     us = us_data[at - us_lo:at - us_lo + len(ours) + 64]
     names = {a: n for a, n in config.symbols()}
     for tag, data, b in (('ours', ours, base), ('us', us, at)):
-        path = OUT / 'diff' / f'{tag}.bin'
+        path = Path(os.environ.get('US_DIFF', OUT / 'diff')) / f'{tag}.bin'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     print(f'ours {base:#x} us {at:#x} ratio {ratio:.3f} first {None if first is None else hex(2 * first)}')

@@ -669,6 +669,13 @@ void heap_free(void *mem)
     }
     block = mem;
     block--;
+#ifdef SA_US
+    /* a block still on the free list, freed again, hangs here */
+    if (block->next != NULL && block->prev != NULL) {
+        for (;;) {
+        }
+    }
+#endif
     before = block->before;
     after = block->after;
     if (before != NULL && (before->next != NULL || before->prev != NULL) &&
