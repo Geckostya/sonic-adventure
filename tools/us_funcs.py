@@ -96,7 +96,24 @@ def build(config, cmds, source):
     if obj is None:
         raise SystemExit(f'{source}: compile failed\n{log}')
     LISTED[source] = listed_functions(listing)
+    if not LISTED[source] and obj.with_suffix('.lis').exists():
+        # a source of inline assembly: asmsh's listing places its functions
+        LISTED[source] = assembled_functions(obj.with_suffix('.lis'))
     return um.link_code(config, source, obj)
+
+
+def assembled_functions(listing):
+    """(name, offset) of each function asmsh's listing gives in section P."""
+    out, section = [], None
+    for line in open(listing, errors='replace'):
+        m = re.search(r'\.SECTION\s+(\w+)', line)
+        if m:
+            section = m.group(1)
+            continue
+        m = re.match(r'\s*\d+\s+([0-9A-F]{8})\s+\d+\s+\S+:\s+; function: (\S+)', line)
+        if m and section == 'P':
+            out.append((m.group(2), int(m.group(1), 16)))
+    return out
 
 
 def listed_functions(listing):

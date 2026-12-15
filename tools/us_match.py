@@ -126,10 +126,24 @@ def compile_us(source, command):
     argv = shlex.split('tools/' + cmd) + shlex.split(os.environ.get('US_FLAGS', ''))
     argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
             (a + f',{DEFINE}' + os.environ.get('US_DEFINE', '') if a.startswith('-define=') else a) for a in argv]
+    # a source of inline assembly goes through SHC's assembly output and
+    # asmsh, as the Makefile builds it
+    asm = '-code=asmcode' in argv
+    if asm:
+        src = obj.with_suffix('.src')
+        argv = [f'-objectfile={src}' if a.startswith('-objectfile=') else a for a in argv]
     run = subprocess.run(argv, env=env, capture_output=True, text=True)
     log = run.stdout + run.stderr
     if run.returncode or re.search(r' \((E|F)\) ', log):
         return None, log
+    if asm:
+        dos = lambda p: str(p).replace('/', '\\')
+        run = subprocess.run(['tools/shc-v5.0r32/asmsh.exe', dos(src), f'-object={dos(obj)}',
+                              f'-list={dos(obj.with_suffix(".lis"))}', '-cpu=sh4', '-endian=little',
+                              '-sjis', '-private'], capture_output=True, text=True)
+        log += run.stdout + run.stderr
+        if run.returncode or re.search(r' \((E|F)\) ', run.stdout + run.stderr):
+            return None, log
     return obj, log
 
 

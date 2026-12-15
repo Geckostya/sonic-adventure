@@ -11,3 +11,7 @@ src/enemy/uni.c at=0x8c0fdee0
 src/hud/menu.c parts=2
 src/enemy/charger.c absent=1
 src/enemy/hiyoko.c absent=1
+src/system/thread.c shc=5.0r10
+src/system/matrix_push.c shc=5.0r10
+src/draw/action.c shc=5.0r10
+src/draw/action_link.c shc=5.0r10
