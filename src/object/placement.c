@@ -789,6 +789,34 @@ static void clear_placements(void)
  * placement_count, but placement from placements[0]. the two agree only
  * because placement_count is 0 whenever add_placements runs */
 static void add_placements(void)
+#ifdef SA_US
+{
+    struct set_entry *entry;
+    struct placement *placement;
+    Uint32 count;
+    int i;
+    int last;
+
+    if (placement_entries == NULL) {
+        return;
+    }
+    entry = placement_entries;
+    count = *placement_file_count;
+    if (placement_count + count > PLACEMENT_COUNT) {
+        last = PLACEMENT_COUNT;
+    } else {
+        last = placement_count + count;
+    }
+    placement = &placements[placement_count];
+    for (i = placement_count; i <= last; i++, placement++) {
+        placement->flags |= PLACEMENT_ACTIVE;
+        placement->tasks = 0;
+        placement->state = 0;
+        placement->entry = entry++;
+    }
+    placement_count = last;
+}
+#else
 {
     struct set_entry *entry;
     struct placement *placement;
@@ -837,10 +865,28 @@ static void add_placements(void)
     placement_forget_reaches();
 #endif
 }
+#endif
 
 /* stop placing every placement but the held ones, and destroy their live
  * tasks. it clears PLACEMENT_SAVED without freeing the saved pose */
 static void release_placements(void)
+#ifdef SA_US
+/* the US release leaves placement_count alone, so compact_placements keeps
+ * the held placements */
+{
+    int i;
+
+    for (i = 0; i < placement_count; i++) {
+        if (!(placements[i].flags & PLACEMENT_HELD)) {
+            placements[i].flags &= ~(PLACEMENT_ACTIVE | PLACEMENT_KEEP |
+                                     PLACEMENT_USED | PLACEMENT_SAVED);
+            if (placements[i].flags & PLACEMENT_LIVE) {
+                placements[i].task->step = task_destroy;
+            }
+        }
+    }
+}
+#else
 {
     int kept;
     int i;
@@ -863,9 +909,38 @@ static void release_placements(void)
     }
     placement_count = kept;
 }
+#endif
 
 /* move the held placements to the front, and clear the rest */
 static void compact_placements(void)
+#ifdef SA_US
+/* the US points each moved placement's task at its new place. a moved
+ * placement's old slot is then cleared as an unheld one is, even when it is
+ * the slot it moved to */
+{
+    int kept;
+    int i;
+
+    for (kept = i = 0; i < placement_count; i++) {
+        if (placements[i].flags & PLACEMENT_HELD) {
+            placements[i].flags &= ~PLACEMENT_HELD;
+            placements[kept] = placements[i];
+            placements[kept].task->placement = &placements[kept];
+            kept++;
+        }
+        if (!(placements[i].flags & PLACEMENT_SAVED)) {
+            placements[i].flags = 0;
+            placements[i].entry = NULL;
+        } else {
+            placements[i].flags = 0;
+            placements[i].entry = NULL;
+            heap_free(placements[i].leave.pose);
+            placements[i].leave.pose = NULL;
+        }
+    }
+    placement_count = kept;
+}
+#else
 {
     int kept;
     int i;
@@ -886,6 +961,7 @@ static void compact_placements(void)
     }
     placement_count = kept;
 }
+#endif
 
 void placement_reset(void)
 {
@@ -912,12 +988,26 @@ void placement_reset(void)
     }
 }
 
+#ifdef SA_US
+Bool stage_us_running(void);
+
+/* the US asks for the change only while the stage runs */
+void placement_change_act(Sint16 change)
+{
+    if (stage_us_running()) {
+        act_ready = FALSE;
+        change_asked = TRUE;
+        placed_act += change;
+    }
+}
+#else
 void placement_change_act(Sint16 change)
 {
     act_ready = FALSE;
     change_asked = TRUE;
     placed_act += change;
 }
+#endif
 
 Bool placement_far_from_camera(struct task *task)
 {

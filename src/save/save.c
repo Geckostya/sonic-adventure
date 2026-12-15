@@ -286,8 +286,14 @@ void save_load(void)
 
     save = saves[save_slot];
     play_time = save.play_time;
+#ifdef SA_US
+    /* the US takes the lives of the character playing, and leaves the
+     * character alone */
+    lives = save.lives[lives_index[get_character()]];
+#else
     lives = save.lives[lives_index[save.character]];
     set_character_number(save.character);
+#endif
     stage_last_cleared = save.stage;
     unpack_event_flags(&save);
     unpack_events_played(&save);
