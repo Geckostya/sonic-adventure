@@ -608,7 +608,12 @@ void lives_add(Sint16 count)
     lives += (Sint8)count;
     /* a Sint8 past 127 wraps below 0, as does a loss at 0. either way the
      * lives become 127 */
+#ifdef SA_US
+    /* the US release wraps a gain alone: a loss at 0 leaves -1 */
+    if (lives < 0 && count > 0) {
+#else
     if (lives < 0) {
+#endif
         lives = 127;
     }
     if (stage_group() == STAGE_GROUP_FIELD) {
