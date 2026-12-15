@@ -242,7 +242,11 @@ static Bool in_garden(void)
     if (player_work[0] != NULL && event_in_control() != TRUE &&
         vmu.game_mode == GAME_MODE_FIELD &&
         (IN_STAGE(STAGE_ALIFE_SS) || IN_STAGE(STAGE_ALIFE_EG) ||
+#ifdef SA_US
+         IN_STAGE(STAGE_ALIFE_MR) || IN_STAGE(STAGE_ALIFE_RACE))) {
+#else
          IN_STAGE(STAGE_ALIFE_MR))) {
+#endif
         return TRUE;
     }
     return FALSE;
