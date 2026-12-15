@@ -143,7 +143,9 @@ struct g2_dma_register_banks {
 
 struct g2_dma_channel {
     SYE_G2_DMA_TYPE type;
-    Uint8 unk_04[4];
+#ifndef SA_US
+    Uint8 unk_04[4]; /* Shinobi 1.41 drops it */
+#endif
     Uint32 g2_address;
     Uint32 root_bus_address;
     Uint32 length;
