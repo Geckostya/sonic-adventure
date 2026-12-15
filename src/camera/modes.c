@@ -732,13 +732,31 @@ static void camera_step_magonote(struct camera_view *view)
         NJS_MATRIX matrix;
         NJS_VECTOR unit;
         Angle angle;
+#ifdef SA_US
+        struct task_work *turn_z;
+        struct task_work *turn_x;
+#endif
 
         unit.x = 1.0F;
         unit.y = unit.z = 0.0F;
         njUnitMatrix(&matrix);
+#ifdef SA_US
+        TURN_MATRIX_VIA(njRotateZ, &matrix,
+                        (turn_z = player_work[0])->ang.z, angle);
+        TURN_MATRIX_VIA(njRotateX, &matrix,
+                        (turn_x = player_work[0])->ang.x, angle);
+        TURN_MATRIX_VIA(njRotateY, &matrix, -player_work[0]->ang.y, angle);
+        /* @hack redundant: the pointers' addresses, never used, which keep
+         * their unread stores in the frame */
+        if (0) {
+            lp = (NJS_POINT3 *)&turn_z;
+            lp = (NJS_POINT3 *)&turn_x;
+        }
+#else
         TURN_MATRIX_VIA(njRotateZ, &matrix, player_work[0]->ang.z, angle);
         TURN_MATRIX_VIA(njRotateX, &matrix, player_work[0]->ang.x, angle);
         TURN_MATRIX_VIA(njRotateY, &matrix, -player_work[0]->ang.y, angle);
+#endif
         njCalcVector(&matrix, &unit, hp);
     }
     hp->z = njSqrt((hp->x * hp->x) + (hp->z * hp->z));
@@ -2159,8 +2177,9 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
 #ifdef SA_US
             if (*index >= last) {
                 return 0;
+            } else {
+                *out = p1;
             }
-            *out = p1;
 #else
             if (*index < last) {
                 *out = p1;
@@ -2280,6 +2299,11 @@ void camera_step_path(struct camera_view *view)
     Float z;
     Float blend;
     NJS_VECTOR *pull;
+#ifdef SA_US
+    struct task_work *turn_z;
+    struct task_work *turn_x;
+    struct task_work *turn_y;
+#endif
 
     stretch = CAMERA_VARS(camera_work)->path;
     if (stretch->path != stretch_last || view->steps++ == 0 ||
@@ -2317,9 +2341,23 @@ void camera_step_path(struct camera_view *view)
         way.z = 0.0F;
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &player_work[0]->pos);
+#ifdef SA_US
+        TURN_VIA(njRotateZ, (turn_z = player_work[0])->ang.z, angle);
+        TURN_VIA(njRotateX, (turn_x = player_work[0])->ang.x, angle);
+        TURN_VIA(njRotateY, (turn_y = player_work[0])->ang.y, angle);
+        /* @hack redundant: the pointers' addresses, never used, which keep
+         * their unread stores in the frame (US 0x8c021c6e, 0x8c021c82,
+         * 0x8c021c96) */
+        if (0) {
+            pull = (NJS_VECTOR *)&turn_z;
+            pull = (NJS_VECTOR *)&turn_x;
+            pull = (NJS_VECTOR *)&turn_y;
+        }
+#else
         TURN_VIA(njRotateZ, player_work[0]->ang.z, angle);
         TURN_VIA(njRotateX, player_work[0]->ang.x, angle);
         TURN_VIA(njRotateY, player_work[0]->ang.y, angle);
+#endif
         njCalcPoint(NULL, &way, &followed);
         njPopMatrix(1);
         if (reset) {
