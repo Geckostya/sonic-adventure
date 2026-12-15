@@ -1486,6 +1486,26 @@ static NJS_OBJECT *mesh_add_tree(NJS_OBJECT *object, Sint32 flags,
     return object->sibling;
 }
 
+#ifdef SA_US
+#ifndef NONMATCHING
+/* the US release adds polygon_distance2 by FIPR (US 0x8c028bc0, 28 bytes).
+ * nothing calls it. the shipped body is an inline_asm-style FIPR FV4,FV4 on
+ * the differences in FR4 to FR6 and 0 in FR7; SHC takes #pragma inline_asm
+ * only under -code=asmcode, so this stand-in, through SHC's _builtin_fipr,
+ * runs 66 bytes and doesn't match */
+Float polygon_distance2_fipr(Float *from, Float *to)
+{
+    Float v[4];
+
+    v[0] = *from++ - *to++;
+    v[1] = *from++ - *to++;
+    v[2] = *from - *to;
+    v[3] = 0.0F;
+    return _builtin_fipr(v, v);
+}
+#endif
+#endif
+
 Float polygon_distance2(Float *from, Float *to)
 {
     Float x;
@@ -1660,6 +1680,10 @@ int polygon_collect_near(struct polygon_ball *ball)
     Float dz;
     Float distance2;
     Float limit;
+#ifdef SA_US
+    Float *at;
+    Float *pos;
+#endif
 
     near_polygon_count = 0;
     near = near_polygons;
@@ -1683,7 +1707,11 @@ int polygon_collect_near(struct polygon_ball *ball)
         last = mesh->last;
         z = ball->pos.z;
         low = z - mesh->span - reach;
+#ifdef SA_US
+        high = mesh->span + reach + z;
+#else
         high = z + mesh->span + reach;
+#endif
         if (polygon->center.z < low && last->center.z > high) {
             while (polygon->center.z <= low) {
                 if ((polygon = polygon->next) == NULL) {
@@ -1695,6 +1723,23 @@ int polygon_collect_near(struct polygon_ball *ball)
             for (; polygon != NULL && polygon->center.z < high;
                  polygon = polygon->next) {
                 limit = (reach2 + polygon->radius) * NEAR_SCALE;
+#ifdef SA_US
+                /* the US release tests the sum after each axis */
+                at = &polygon->center.x;
+                pos = &ball->pos.x;
+                dx = *at++ - *pos++;
+                if ((distance2 = dx * dx) > limit) {
+                    continue;
+                }
+                dy = *at++ - *pos++;
+                if ((distance2 += dy * dy) > limit) {
+                    continue;
+                }
+                dz = *at - *pos;
+                if ((distance2 += dz * dz) > limit) {
+                    continue;
+                }
+#else
                 dx = polygon->center.x;
                 dy = polygon->center.y;
                 dz = polygon->center.z;
@@ -1705,6 +1750,7 @@ int polygon_collect_near(struct polygon_ball *ball)
                 if (distance2 > limit) {
                     continue;
                 }
+#endif
                 if (!mesh->near) {
                     mesh->near = near;
                 }
@@ -1723,6 +1769,23 @@ int polygon_collect_near(struct polygon_ball *ball)
             for (polygon = last; polygon->center.z > low && polygon != NULL;
                  polygon = polygon->prev) {
                 limit = (reach2 + polygon->radius) * NEAR_SCALE;
+#ifdef SA_US
+                /* the US release tests the sum after each axis */
+                at = &polygon->center.x;
+                pos = &ball->pos.x;
+                dx = *at++ - *pos++;
+                if ((distance2 = dx * dx) > limit) {
+                    continue;
+                }
+                dy = *at++ - *pos++;
+                if ((distance2 += dy * dy) > limit) {
+                    continue;
+                }
+                dz = *at - *pos;
+                if ((distance2 += dz * dz) > limit) {
+                    continue;
+                }
+#else
                 dx = polygon->center.x;
                 dy = polygon->center.y;
                 dz = polygon->center.z;
@@ -1733,6 +1796,7 @@ int polygon_collect_near(struct polygon_ball *ball)
                 if (distance2 > limit) {
                     continue;
                 }
+#endif
                 if (!mesh->near) {
                     mesh->near = near;
                 }
