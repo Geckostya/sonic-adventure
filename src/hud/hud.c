@@ -756,7 +756,14 @@ static void draw_rings_lives(void)
         sprite->p.x = 46.0F;
         sprite->p.y = 52.0F;
         if (rings == 0) {
+#ifdef SA_US
+            /* the US release holds the blink while the game pauses */
+            if (!stage_paused()) {
+                ring_blink += 0x400;
+            }
+#else
             ring_blink += 0x400;
+#endif
             sine = njSin(ring_blink);
             bright = 1.0F - (sine * sine);
         } else {
