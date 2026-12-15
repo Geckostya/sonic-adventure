@@ -14,6 +14,7 @@
 #include "player/e102_effects.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#include "stage/stage.h"
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -69,7 +70,12 @@ static void dash_panel_draw(struct task *task)
     draw_action(VARS(work)->action, VARS(work)->frame);
 #endif
     njPopMatrix(1);
+#ifdef SA_US
+    /* the US release holds the panel's turn while the game pauses */
+    if (!placement_editing(task) && !stage_paused()) {
+#else
     if (!placement_editing(task)) {
+#endif
         /* @hack spelling: the frame advanced inside the test, which compares
          * the sum in FR2 as it stores it (FCMP/GT FR2,FR1 at 0x8c05cc06);
          * advanced before it, SHC reloads the frame, the function runs 2
