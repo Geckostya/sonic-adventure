@@ -1458,6 +1458,9 @@ static void download_item_draw(struct task *task)
     int texture;
     Uint32 saved;
     int bank;
+#ifdef SA_US
+    NJS_MODEL *mesh;
+#endif
 
     work = (struct item_work *)task->work;
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 100.0F)) {
@@ -1532,7 +1535,15 @@ static void download_item_draw(struct task *task)
         color.r = color.g = color.b = 0.0F;
         njSetConstantMaterial(&color);
     }
+#ifdef SA_US
+    /* the US release keeps the model's mesh in a frame slot */
+    material = (mesh = model->model)->mats;
+    if (0) {
+        material = (NJS_MATERIAL *)&mesh;
+    }
+#else
     material = model->model->mats;
+#endif
     saved = material->attr_texId;
     material->attr_texId = texture;
     njSetTexture(texlist);

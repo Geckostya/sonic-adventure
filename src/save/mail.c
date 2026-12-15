@@ -1182,8 +1182,10 @@ static void mail_unscramble(Uint8 *data, int size)
     Uint32 key = 0;
     Uint32 word;
 
-    for (size >>= 2; size != 0; size--) {
-        word = key ^ SCRAMBLE_MASK;
+    size >>= 2;
+    size++;
+    while (--size != 0) {
+        word = SCRAMBLE_MASK ^ key;
         *data++ ^= word;
         *data++ ^= word >> 8;
         *data++ ^= word >> 16;
@@ -1192,35 +1194,39 @@ static void mail_unscramble(Uint8 *data, int size)
     }
 }
 
+/* the six bits a base64 character stands for, 0 for any other */
+#pragma inline(base64_value)
+static int base64_value(int ch)
+{
+    if (ch >= 'A' && ch <= 'Z') {
+        return ch - 'A';
+    }
+    if (ch >= 'a' && ch <= 'z') {
+        return ch - 'a' + 26;
+    }
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0' + 52;
+    }
+    if (ch == '+') {
+        return 62;
+    }
+    if (ch == '/') {
+        return 63;
+    }
+    return 0;
+}
+
 /* decode the base64 at text, up to a null or '=', to to */
 static void base64_decode(char *text, Uint8 *to)
 {
     int ch;
     int bits;
     int value;
-    int six;
 
     ch = 0;
     bits = value = ch;
-    while ((ch = *text) != 0) {
-        text++;
-        if (ch == '=') {
-            break;
-        }
-        if (ch >= 'A' && ch <= 'Z') {
-            six = ch - 'A';
-        } else if (ch >= 'a' && ch <= 'z') {
-            six = ch - 'a' + 26;
-        } else if (ch >= '0' && ch <= '9') {
-            six = ch - '0' + 52;
-        } else if (ch == '+') {
-            six = 62;
-        } else if (ch == '/') {
-            six = 63;
-        } else {
-            six = 0;
-        }
-        value = (value << 6) | six;
+    while ((ch = *text) != 0 && (text++, ch != '=')) {
+        value = (value << 6) | base64_value(ch);
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
@@ -1240,14 +1246,14 @@ static Bool mail_read_race(char *name, int race, int frames)
     int j;
     Uint8 *at;
     Uint8 *data;
+    Uint8 *to;
     union {
         Sint32 words[2];
         struct race_entry race;
     } entry;
     struct race_entry *old;
 
-    size = us_save_read_file_8c011a84(name);
-    if (size == -1) {
+    if ((size = us_save_read_file_8c011a84(name)) == -1) {
         for (i = 0; i < 8; i++) {
             for (j = 0; j < 6; j++) {
                 race_mail.races[i][j].minutes = 59;
@@ -1269,8 +1275,9 @@ static Bool mail_read_race(char *name, int race, int frames)
     data = heap_alloc(0x1000);
     base64_decode((char *)at, data);
     mail_unscramble(data, sizeof(race_mail));
+    to = (Uint8 *)&race_mail;
     for (i = 0; i < sizeof(race_mail); i++) {
-        ((Uint8 *)&race_mail)[i] = data[i];
+        to[i] = data[i];
     }
     entry.words[0] = race;
     entry.words[1] = frames;
@@ -1281,8 +1288,7 @@ static Bool mail_read_race(char *name, int race, int frames)
             entry.race.frames[0]) {
         heap_free(data);
         return FALSE;
-    }
-    if (old->minutes * 3600 + old->seconds * 60 + old->frames[0] == 0) {
+    } else if (old->minutes * 3600 + old->seconds * 60 + old->frames[0] == 0) {
         heap_free(data);
         return FALSE;
     }
