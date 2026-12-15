@@ -269,6 +269,31 @@ static void event_music_step(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* the US release: after event 0x166, which keeps the field's music,
+ * MUSIC_STEPS steps after its end only reset the streams */
+static void event_music_reset_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (work->mode == COUNT_START) {
+        work->timer = 0;
+        work->mode = COUNT_STEPS;
+        work->submode = stage_get_stage_act();
+    } else {
+        work->timer++;
+        if (TASK_TIMER(work) == MUSIC_STEPS) {
+            if (event_current < 0 &&
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+                work->submode == (Uint8)stage_get_stage_act()) {
+                stream_reset();
+            }
+            task_destroy(task);
+        }
+    }
+}
+#endif
+
 /* keep the draw off for an event's first START_STEPS steps */
 static void event_start_step(struct task *task)
 {
@@ -340,6 +365,11 @@ static void event_leave(void)
     if (!kept) {
         task_create(TASK_WORK, 0, event_music_step);
     }
+#ifdef SA_US
+    else if (event_current == 0x166) {
+        task_create(TASK_WORK, 0, event_music_reset_step);
+    }
+#endif
     event_current = -1;
 }
 
@@ -575,6 +605,12 @@ void event_message_show(const char *text)
     struct event_thread *thread = thread_get_data(NULL);
     struct bitmap *window = &thread->window;
 
+#ifdef SA_US
+    /* the US release shows nothing for a null text */
+    if (text == NULL) {
+        return;
+    }
+#endif
 #ifdef NONMATCHING
     /* a skip shows no message, and clears the window as a fade out would */
     if (event_skipping) {
@@ -615,6 +651,11 @@ void event_message_printf(const char *format, ...)
     char text[128];
     va_list args;
 
+#ifdef SA_US
+    if (format == NULL) {
+        return;
+    }
+#endif
     va_start(args, format);
     string_vformat(text, format, args);
     va_end(args);
@@ -626,12 +667,25 @@ void event_message_wait_printf(int steps, const char *format, ...)
     char text[128];
     va_list args;
 
+#ifdef SA_US
+    /* @bug the US release's test is backwards: it formats and shows the
+     * text only for a null format, and for any other only waits the steps */
+    if (format == NULL) {
+        va_start(args, format);
+        string_vformat(text, format, args);
+        va_end(args);
+        steps += play_time_get();
+        event_message_show(text);
+        steps -= play_time_get();
+    }
+#else
     va_start(args, format);
     string_vformat(text, format, args);
     va_end(args);
     steps += play_time_get();
     event_message_show(text);
     steps -= play_time_get();
+#endif
     if (steps > 0) {
         event_wait(steps);
     }
@@ -965,7 +1019,10 @@ static void event_pad_set(int port, const struct event_pad_key *key)
 {
     Uint32 on = key->buttons | PDD_DGT_ST;
 
+#ifndef SA_US
+    /* the US release leaves the port's id as it is */
     pad_records[port].id = PDD_DEV_CONTROLLER;
+#endif
     pad_records[port].press = on & ~pad_records[0].old;
     pad_records[port].release = pad_records[0].old & ~on;
     pad_records[port].on = on;

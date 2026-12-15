@@ -108,7 +108,14 @@
 
 /* the file holds up to MESSAGES messages of MESSAGE_SIZE bytes, by number.
  * the mission shows the first four itself */
+#ifdef SA_US
+#define MESSAGES 80
+/* in a file from 500 on, the English messages follow the Japanese ones,
+ * this many on */
+#define LANGUAGE_MESSAGES 16
+#else
 #define MESSAGES 16
+#endif
 #define MESSAGE_SIZE 64
 #define MESSAGE_ALL_TAKEN 0 /* a take brings the count to items_needed */
 #define MESSAGE_CLEARED 1 /* the goal is reached in time */
@@ -389,6 +396,12 @@ static Bool sound_loaded;
 static Bool models_loaded[2];
 static Bool files_read[10];
 static int dat_8c751494;
+#ifdef SA_US
+/* the number of the file read, as card_newest_download gives it. files
+ * from 500 on may hold English messages */
+static int download_number;
+extern int us_language_8c754bfc;
+#endif
 static Bool messages_loaded[MESSAGES];
 static char messages[MESSAGES][MESSAGE_SIZE];
 /* a bit for each counted item taken */
@@ -403,8 +416,13 @@ static int retry_draws;
 static Bool items_in_act;
 static NJS_OBJECT *file_model_a;
 static NJS_OBJECT *file_model_b;
-/* the message shown, one page and a null */
+/* the message shown, one page and a null. the US release puts the
+ * language ahead of the page */
+#ifdef SA_US
+static char *message_pages[3];
+#else
 static char *message_pages[2];
+#endif
 /* the scale and height a taken item comes back to, which every item
  * shares */
 static Float taken_scale[3];
@@ -509,6 +527,9 @@ void download_start(void)
     download_task = task_create(TASK_WORK, 3, download_step);
     file_mission = 0;
     number = card_newest_download(save_drive);
+#ifdef SA_US
+    download_number = number;
+#endif
     if (number >= 0) {
         /* @hack spelling: the copy filled through a pointer, which SHC holds in
          * R14 (MOV R15,R14 at 0x8c0362f6); through file itself, the digits
@@ -619,6 +640,41 @@ static void download_load_messages(char *text, int count)
             odd = 0;
             for (j = 0; j < MESSAGE_SIZE; j++) {
                 ch = *text++;
+#ifdef SA_US
+                /* the US release: in an English game, files from 500 on
+                 * mark a tab with '~' and a new line with '@', a byte each */
+                if (download_number >= 500) {
+                    if (us_language_8c754bfc == 0) {
+                        if (ch == 't' && odd == 0) {
+                            ch = '\t';
+                            odd--;
+                        }
+                        if (ch == 'n' && odd == 0) {
+                            ch = '\n';
+                            odd--;
+                        }
+                    } else {
+                        if (ch == '~') {
+                            ch = '\t';
+                        }
+                        if (ch == '@') {
+                            ch = '\n';
+                        }
+                    }
+                } else {
+                    if (ch == 't' && odd == 0) {
+                        ch = '\t';
+                        odd--;
+                    }
+                    if (ch == 'n' && odd == 0) {
+                        ch = '\n';
+                        odd--;
+                    }
+                }
+                messages[i][j] = ch;
+                odd++;
+                odd &= 1;
+#else
                 if (ch == 't' && odd == 0) {
                     ch = '\t';
                     odd--;
@@ -630,6 +686,7 @@ static void download_load_messages(char *text, int count)
                 messages[i][j] = ch;
                 odd++;
                 odd &= 1;
+#endif
             }
         }
     }
@@ -1054,6 +1111,19 @@ static void download_draw(struct task *task)
 /* download_task's destructor: release the banks' textures, and mark the
  * sound, the banks and the models unloaded. it leaves download_task NULL
  * and download_running FALSE */
+#ifdef SA_US
+/* the US release clears the sound flag a word a pass, inline */
+#pragma inline(clear_words)
+static void clear_words(void *mem, int size)
+{
+    Uint32 *word = mem;
+
+    while (word < (Uint32 *)((char *)mem + size)) {
+        *word++ = 0;
+    }
+}
+#endif
+
 static void download_destroy(struct task *task)
 {
     /* @hack spelling: the sound flag cleared through a pointer, which loads its
@@ -1061,8 +1131,12 @@ static void download_destroy(struct task *task)
      * 9 of 43 words differ */
     Bool *loaded;
 
+#ifdef SA_US
+    clear_words(&sound_loaded, sizeof(sound_loaded));
+#else
     loaded = &sound_loaded;
     *loaded = FALSE;
+#endif
     if (banks_loaded[0]) {
         njReleaseTexture(&bank_a_texlist);
         banks_loaded[0] = FALSE;
@@ -1139,6 +1213,9 @@ static void download_item_step(struct task *task)
     Float dx;
     Float dy;
     Float dz;
+#ifdef SA_US
+    int language;
+#endif
 
     work = (struct item_work *)task->work;
     shown = TRUE;
@@ -1289,11 +1366,29 @@ static void download_item_step(struct task *task)
                     if (no_rings) {
                         id = MESSAGE_NO_RINGS;
                     }
+#ifdef SA_US
+                    /* the US release: in an English game, a file from 500
+                     * on shows the English message, LANGUAGE_MESSAGES on,
+                     * and passes the language ahead of the page */
+                    if (download_number < 500) {
+                        language = 0;
+                    } else {
+                        language = us_language_8c754bfc;
+                    }
+                    id += language * LANGUAGE_MESSAGES;
+                    if (messages_loaded[id]) {
+                        message_pages[0] = (char *)language;
+                        message_pages[1] = messages[id];
+                        message_pages[2] = NULL;
+                        bitmap_show_pages(message_pages);
+                    }
+#else
                     if (messages_loaded[id]) {
                         message_pages[0] = messages[id];
                         message_pages[1] = NULL;
                         bitmap_show_pages(message_pages);
                     }
+#endif
                 }
                 if ((work->kind & ITEM_SOUND) && shown) {
                     Uint8 second;
@@ -1553,6 +1648,9 @@ static void download_item_collide(struct task *task)
 static void mission_clear_step(struct task *task)
 {
     struct task_work *work;
+#ifdef SA_US
+    int language;
+#endif
 
     work = task->work;
     if (mission_state != MISSION_CLEARED) {
@@ -1572,8 +1670,20 @@ static void mission_clear_step(struct task *task)
              * of messages_loaded). with one message loaded, it shows
              * MESSAGE_CLEARED's bytes, which this file didn't load */
             if (messages_loaded[0]) {
+#ifdef SA_US
+                if (download_number < 500) {
+                    language = 0;
+                } else {
+                    language = us_language_8c754bfc;
+                }
+                message_pages[0] = (char *)language;
+                message_pages[1] = messages[language * LANGUAGE_MESSAGES +
+                                            MESSAGE_CLEARED];
+                message_pages[2] = NULL;
+#else
                 message_pages[0] = messages[MESSAGE_CLEARED];
                 message_pages[1] = NULL;
+#endif
                 bitmap_show_pages(message_pages);
             }
             task_kill(task);
