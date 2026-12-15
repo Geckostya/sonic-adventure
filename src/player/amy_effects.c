@@ -306,10 +306,10 @@ void amy_heart_create(NJS_POINT3 *pos)
         task->work->scl.x = way.x * 0.25F;
         task->work->scl.y = way.y * 0.25F;
         task->work->scl.z = way.z * 0.25F;
-        task->work->pos = *pos;
 #ifdef SA_US
         task->draw = heart_drift_draw;
 #endif
+        task->work->pos = *pos;
     }
 }
 
