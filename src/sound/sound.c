@@ -2401,17 +2401,19 @@ void sound_load_alt_voice(void)
     case CHARACTER_KNUCKLES:
         if (us_voice_language_8c754c00 == 0) {
             sound_load_file("alt_knuckles.mlt");
+            break;
         } else {
             sound_load_file("alt_knuckles_e.mlt");
+            break;
         }
-        break;
     case CHARACTER_E102:
         if (us_voice_language_8c754c00 == 0) {
             sound_load_file("alt_e102.mlt");
+            break;
         } else {
             sound_load_file("alt_e102_e.mlt");
+            break;
         }
-        break;
     }
 }
 #else

@@ -746,14 +746,18 @@ static void fog_draw(void)
          * 0x8c0a9974) and, together, &quad in R7 and 0xff00 in R9 (0x8c0a9908,
          * 0x8c0a9912); without one, 33 of 889 words differ, and without
          * both, 108 */
+#ifndef SA_US
         if (0) {
             fog_editor_set_color((Uint32 *)&quad[0]);
         }
+#endif
         /* @hack redundant: the same call again, a second use of &quad[0] for
          * the registers above; without it, 33 of 889 words differ */
+#ifndef SA_US
         if (0) {
             fog_editor_set_color((Uint32 *)&quad[0]);
         }
+#endif
         for (; i < FOG_TABLE_ENTRIES; i++) {
             /* level = *row before the loop doesn't step row, so pass i reads
              * entry i - 1. the quad's right edge, at x = 128 + i * 2, takes
@@ -763,7 +767,11 @@ static void fog_draw(void)
             /* @hack spelling: the first or spelled out here too, which has R8
              * hold &quad_col[2] (0x8c0a9958, 0x8c0a9994); with |=, R8 holds
              * &quad_col and 346 of 889 words differ */
+#ifdef SA_US
+            gray |= level * 255 >> 8;
+#else
             gray = gray | level * 255 >> 8;
+#endif
             gray <<= 8;
             gray |= level * 255 >> 8;
             gray <<= 8;

@@ -1586,9 +1586,13 @@ void light_load_act(void)
 /* @hack type: a source's offset cut to a Sint16, which keeps the image's
  * EXTS.W before each source's address in light_editor_step's unreached
  * presses (0x8c012dc4, 0x8c012de4); subscripted, 96 of 961 words differ */
+#ifdef SA_US
+#define SOURCE(sources, i) (&(sources)[i])
+#else
 #define SOURCE(sources, i)                                                     \
     ((struct light_source *)((char *)(sources) +                               \
                              (Sint16)((i) * sizeof(struct light_source))))
+#endif
 
 /* a pass of the light editor. it makes the six palettes opaque, deletes
  * the Ninja lights of the sources in use, and shows the mode's heading and
@@ -1650,9 +1654,11 @@ static void light_editor_step(void)
      * run: it keeps njDeleteLight's address in R10 and source_lights' in R9
      * (0x8c0127b4, 0x8c0127b8); without it, the two trade and 10 of 1365 words
      * differ */
+#ifndef SA_US
     if (0) {
         light_editor_mode = EDIT_OFF;
     }
+#endif
 #ifdef NONMATCHING
     /* repairs the unset rows the tag after the switch names. the palette, file
      * and host modes have no rows, so the wrap puts light_editor_row at 0 */
@@ -1789,9 +1795,11 @@ static void light_editor_step(void)
              * slot, where the image has a nop, the addresses of njDeleteLight
              * and source_lights trade R10 and R9, pos.x and pos.y trade FR7 and
              * FR6, and 25 of 1365 words differ */
+#ifndef SA_US
             if (0) {
                 light_editor_choice = CHOICE_NONE;
             }
+#endif
         } else {
             njPrintC(NJM_LOCATION(7, 26), "[VMS->PC] ->PC");
         }
@@ -1878,9 +1886,11 @@ static void light_editor_step(void)
                  * which keeps the loop's pos.y and pos.z in FR7 and FR5;
                  * without it, they take FR5 and FR7 and 10 of 1365 words
                  * differ */
+#ifndef SA_US
                 if (0) {
                     least = pos.z;
                 }
+#endif
                 light_picked = best;
                 light_sources[best].used = FALSE;
                 light_point_x = light_sources[best].pos.x;
