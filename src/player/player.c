@@ -1183,7 +1183,11 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
         } else {
             if (record->speed.x > 0.0F) {
                 x += push.x;
+#ifdef SA_US
+                if (x * push.x < 0.0F) {
+#else
                 if (push.x * x < 0.0F) {
+#endif
                     x = 0.0F;
                 }
             } else if (!pushed &&
@@ -1255,7 +1259,11 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
                 push.z += grip;
             }
             z = acc.z + push.z;
+#ifdef SA_US
+            if (acc.z != 0.0F && push.z != 0.0F && z * acc.z < 0.0F) {
+#else
             if (acc.z != 0.0F && push.z != 0.0F && acc.z * z < 0.0F) {
+#endif
                 z = 0.0F;
             }
             acc.z = z;
@@ -1441,7 +1449,11 @@ static void player_accel_cling(struct task_work *work,
             } else {
                 if (record->speed.x > 0.0F) {
                     x += push.x;
+#ifdef SA_US
+                    if (x * push.x < 0.0F) {
+#else
                     if (push.x * x < 0.0F) {
+#endif
                         x = 0.0F;
                     }
                 } else if (!pushed &&
@@ -1515,7 +1527,11 @@ static void player_accel_cling(struct task_work *work,
                 push.z += grip;
             }
             z = acc.z + push.z;
+#ifdef SA_US
+            if (acc.z != 0.0F && push.z != 0.0F && z * acc.z < 0.0F) {
+#else
             if (acc.z != 0.0F && push.z != 0.0F && acc.z * z < 0.0F) {
+#endif
                 z = 0.0F;
             }
             acc.z = z;
@@ -1615,7 +1631,11 @@ static void player_accel_level(struct task_work *work,
         if (push.x < 0.0F) {
             if (record->speed.x > 0.0F) {
                 sum = x + push.x;
+#ifdef SA_US
+                if (sum * push.x < 0.0F) {
+#else
                 if (push.x * sum < 0.0F) {
+#endif
                     sum = 0.0F;
                 }
             } else {
@@ -1665,7 +1685,11 @@ static void player_accel_level(struct task_work *work,
             push.z += grip;
         }
         z = acc.z + push.z;
+#ifdef SA_US
+        if (acc.z != 0.0F && push.z != 0.0F && z * acc.z < 0.0F) {
+#else
         if (acc.z != 0.0F && push.z != 0.0F && acc.z * z < 0.0F) {
+#endif
             z = 0.0F;
         }
         acc.z = z;
@@ -1827,7 +1851,11 @@ static void player_accel_ground_event(struct task_work *work,
     } else if (push.x < 0.0F) {
         if (record->speed.x > 0.0F) {
             x = acc.x + push.x;
+#ifdef SA_US
+            if (x * push.x < 0.0F) {
+#else
             if (push.x * x < 0.0F) {
+#endif
                 x = 0.0F;
             }
         } else if (push.x == 0.0F &&
@@ -1881,7 +1909,11 @@ static void player_accel_ground_event(struct task_work *work,
             push.z += friction;
         }
         sum = acc.z + push.z;
+#ifdef SA_US
+        if (acc.z != 0.0F && push.z != 0.0F && sum * acc.z < 0.0F) {
+#else
         if (acc.z != 0.0F && push.z != 0.0F && acc.z * sum < 0.0F) {
+#endif
             sum = 0.0F;
         }
         acc.z = sum;
@@ -2375,7 +2407,11 @@ void player_accel_wall(struct task_work *work, struct task_motion *motion,
             push.z += grip;
         }
         sum = acc.z + push.z;
+#ifdef SA_US
+        if (acc.z != 0.0F && push.z != 0.0F && sum * acc.z < 0.0F) {
+#else
         if (acc.z != 0.0F && push.z != 0.0F && acc.z * sum < 0.0F) {
+#endif
             sum = 0.0F;
         }
         acc.z = sum;
@@ -2546,7 +2582,11 @@ void player_accel_board(struct task_work *work, struct task_motion *motion,
     if (push.x < 0.0F) {
         if (record->speed.x > 0.0F) {
             x = acc.x + push.x;
+#ifdef SA_US
+            if (x * push.x < 0.0F) {
+#else
             if (push.x * x < 0.0F) {
+#endif
                 x = 0.0F;
             }
             acc.x = x;
@@ -2782,7 +2822,11 @@ void player_accel_board_brake(struct task_work *work,
     if (push.x < 0.0F) {
         if (record->speed.x > 0.0F) {
             x = acc.x + push.x;
+#ifdef SA_US
+            if (x * push.x < 0.0F) {
+#else
             if (push.x * x < 0.0F) {
+#endif
                 x = 0.0F;
             }
             acc.x = x;
@@ -5577,10 +5621,21 @@ static void player_deflect(struct task_work *work,
     }
 
     direction = ball->speed;
+#ifdef SA_US
+    /* the US release turns the player only when the ball is moving */
+    if (njScalor(&direction) > 0.19999999F) {
+        next_direction = ball->hit.speed;
+        njUnitVector(&direction);
+        njUnitVector(&next_direction);
+        work->ang.y -=
+            vector_angle(&direction, &next_direction, &ball->normal);
+    }
+#else
     next_direction = ball->hit.speed;
     njUnitVector(&direction);
     njUnitVector(&next_direction);
     work->ang.y -= vector_angle(&direction, &next_direction, &ball->normal);
+#endif
     if (angle_distance(player_motion[PLAYER_VARS(work)->player]->aim.y,
                        work->ang.y) > 0x6000) {
         work->ang.y += 0x8000;
