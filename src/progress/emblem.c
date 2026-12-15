@@ -609,6 +609,11 @@ static void shine_draw(struct task *task)
     struct shine_work *work = (struct shine_work *)task->work;
     Float scale = work->scale;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     njSetTexture(&emblem_texlist);
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_USE_ALPHA);
