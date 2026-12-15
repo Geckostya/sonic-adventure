@@ -3985,6 +3985,9 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     Bool none;
     int result = 0;
     int ret;
+#ifdef SA_US
+    struct collision_work *owner_hit;
+#endif
 #ifndef SA_US
     void (*calc_vector)(NJS_MATRIX *, NJS_VECTOR *, NJS_VECTOR *);
 #endif
@@ -4114,19 +4117,31 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     } else if (work->collision->flags & COLLISION_HIT) {
 #ifdef SA_US
         /* the US release checks the hit has an owner */
-        if (work->collision->hit->owner != NULL) {
-            other = work->collision->hit->owner->work;
-            if (other != NULL && other->id == OTTOTTO_ID &&
-                (work->flags & PLAYER_ON_LAND) && !(record->speed.y > 0.0F) &&
-                (record->speed.x >= record->consts.running_speed ||
-                 (work->flags & PLAYER_BALL))) {
-                if (angle_distance(0x4000 - work->ang.y, other->ang.y) <
-                    0x3000) {
-                    result = PLAYER_TEETERING;
-                    player_clear_speed(motion, record);
+        owner_hit = work->collision->hit;
+        do {
+            if (owner_hit->owner == NULL) {
+                break;
+            }
+            other = owner_hit->owner->work;
+            {
+                if (other == NULL) {
+                    break;
+                }
+                if (other->id != OTTOTTO_ID) {
+                    break;
+                }
+                if ((work->flags & PLAYER_ON_LAND) &&
+                    !(record->speed.y > 0.0F) &&
+                    (record->speed.x >= record->consts.running_speed ||
+                     (work->flags & PLAYER_BALL))) {
+                    if (angle_distance(0x4000 - work->ang.y, other->ang.y) <
+                        0x3000) {
+                        result = PLAYER_TEETERING;
+                        player_clear_speed(motion, record);
+                    }
                 }
             }
-        }
+        } while (0);
 #else
         other = work->collision->hit->owner->work;
         none = other == NULL;
@@ -6582,6 +6597,40 @@ static Uint32 player_collide_pinball(struct task_work *work,
         sorted[taken] = candidates[saved];
         taken++;
     }
+#ifdef SA_US
+    k = count - 1;
+    if (record->ground_task != NULL) {
+        last = &sorted[k];
+        for (j = 0; j < count; j++) {
+            if (hit == TRUE && j == saved) {
+                hit = FALSE;
+            } else {
+                entry = &candidates[j];
+                if (record->ground_object == entry->object) {
+                    *last = *entry;
+                } else {
+                    sorted[taken] = *entry;
+                    taken++;
+                }
+            }
+        }
+    } else {
+        last = &sorted[k];
+        for (j = count - 1; j >= 0; j--) {
+            if (hit == TRUE && j == saved) {
+                hit = FALSE;
+            } else {
+                entry = &candidates[j];
+                if (record->ground_object == entry->object) {
+                    *last = *entry;
+                } else {
+                    sorted[taken] = *entry;
+                    taken++;
+                }
+            }
+        }
+    }
+#else
     last = &sorted[count - 1];
     k = count - 1;
     if (record->ground_task != NULL) {
@@ -6613,6 +6662,7 @@ static Uint32 player_collide_pinball(struct task_work *work,
             }
         }
     }
+#endif
     ball->pos.x = work->pos.x + normal.x;
     ball->pos.y = work->pos.y + normal.y;
     ball->pos.z = work->pos.z + normal.z;
