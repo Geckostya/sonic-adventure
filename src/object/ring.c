@@ -114,6 +114,9 @@ static NJS_SPRITE ring_sprite;
 
 static void ring_draw(struct task *task);
 static void ring_draw_sparkle(struct task_work *work);
+#ifdef SA_US
+static void ring_draw_sparkle_paused(struct task *task);
+#endif
 static void lost_ring_step(struct task *task);
 static void ring_sprite_init(struct task_work *work, NJS_SPRITE *sprite);
 static void ring_destroy(struct task *task);
@@ -191,6 +194,9 @@ void ring_step(struct task *task)
                         sound_play(SE_RING, 0, 0, 0);
                     }
                 }
+#ifdef SA_US
+                task->draw = ring_draw_sparkle_paused;
+#endif
             }
         }
         if (edit_mode == 0 && !ring_attract(work)) {
@@ -279,6 +285,14 @@ static void ring_draw(struct task *task)
     }
 }
 
+#ifdef SA_US
+/* a taken ring's draw, which also runs while the stage is paused */
+static void ring_draw_sparkle_paused(struct task *task)
+{
+    ring_draw_sparkle(task->work);
+}
+#endif
+
 /* draw a taken ring's three sparkles, each starting later than the last
  * and drawn off it along x and z. once the third passes SPARKLE_END, set
  * the mode to RING_DONE */
@@ -289,9 +303,20 @@ static void ring_draw_sparkle(struct task_work *work)
     int frame[3];
     int i;
 
+#ifdef SA_US
+    if (!stage_paused()) {
+        RING(work)->spin += 0.8F;
+        work->scl.x += 0.8F;
+        work->scl.z += 0.8F;
+    }
+    if (frame_step) {
+        return;
+    }
+#else
     RING(work)->spin += 0.8F;
     work->scl.x += 0.8F;
     work->scl.z += 0.8F;
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
