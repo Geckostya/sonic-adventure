@@ -1217,6 +1217,11 @@ static void score_draw_back(Float x, Float y, Float width, Float height)
     Float sx;
     Float sy;
 
+#ifdef SA_US
+    if (frame_step) {
+        return;
+    }
+#endif
     half_width = (width + 1.0F) * 16.0F;
     half_height = (height + 1.0F) * 16.0F;
     left = x - half_width;
