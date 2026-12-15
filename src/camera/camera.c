@@ -29,7 +29,11 @@
 #define SURVEY_START (PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR)
 #define SURVEY_END (PDD_DGT_TA | PDD_DGT_TB | PDD_DGT_TX | PDD_DGT_TY)
 /* the pad starts the survey only once camera_restored_steps passes this */
+#ifdef SA_US
+#define SURVEY_DELAY 30
+#else
 #define SURVEY_DELAY 10
+#endif
 
 /* the adjust modes run only once camera_steps passes this */
 #define ADJUST_DELAY 60
