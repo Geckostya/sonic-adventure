@@ -1165,6 +1165,8 @@ static void uni_take_hit(struct task_work *work, struct lockon_target *record)
      * (0x8c10df30); without it, the function runs 6 bytes short and 28 of
      * 31 words differ */
     (void)work->collision->hit_shape;
+#ifndef SA_US
+    /* the US release asks enemy_take_hit alone */
     collision = work->collision;
     /* @hack redundant: the hit handed to enemy_ignore, which keeps its load
      * into R4 in the delay slot of the COLLISION_HIT test's branch
@@ -1174,6 +1176,7 @@ static void uni_take_hit(struct task_work *work, struct lockon_target *record)
     if (!(collision->flags & COLLISION_HIT)) {
         return;
     }
+#endif
     if (!enemy_take_hit(work, record)) {
         return;
     }

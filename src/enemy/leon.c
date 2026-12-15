@@ -1580,11 +1580,14 @@ static void leon_take_hit(struct task_work *work, struct lockon_target *record)
      * never uses (MOV.W @R3,R3 at 0x8c103cbc). without it, 33 of 35 words
      * differ */
     (void)work->collision->hit_shape;
+#ifndef SA_US
+    /* the US release asks enemy_take_hit alone */
     collision = work->collision;
     enemy_ignore(collision->hit);
     if (!(collision->flags & COLLISION_HIT)) {
         return;
     }
+#endif
     if (!enemy_take_hit(work, record)) {
         return;
     }

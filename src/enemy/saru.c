@@ -2452,6 +2452,8 @@ static void saru_take_hit(struct task_work *work, struct lockon_target *record)
     /* @hack redundant: hit_shape read and dropped, which keeps its MOV.W
      * (0x8c10a2ae); without it, 24 of 27 words differ */
     (void)work->collision->hit_shape;
+#ifndef SA_US
+    /* the US release asks enemy_take_hit alone */
     collision = work->collision;
     /* @hack redundant: the hit handed to enemy_ignore, which keeps its load
      * into R4 in the delay slot of the COLLISION_HIT test's branch
@@ -2460,6 +2462,7 @@ static void saru_take_hit(struct task_work *work, struct lockon_target *record)
     if (!(collision->flags & COLLISION_HIT)) {
         return;
     }
+#endif
     if (!enemy_take_hit(work, record)) {
         return;
     }
