@@ -2002,13 +2002,59 @@ static void camera_step_along_path(struct camera_view *view)
     }
 }
 
+#ifdef SA_US
+/* sonic.c's, non-static in the US release */
+struct task_work *sonic_restart_attack(struct task_work *work,
+                                       struct player *record);
+#endif
+
 void camera_step_eyes(struct camera_view *view)
 {
+#ifdef SA_US
+    /* the US release looks at what player 0 would light-attack, eased a
+     * quarter of the way there per unit of distance (up to 2), unless he
+     * falls out of the stage */
+    struct task_work *target;
+    NJS_VECTOR to;
+    struct player *record;
+    Float distance;
+
+    record = player_get(0);
+    if (!(record->effects & PLAYER_FALLING) &&
+        (target = sonic_restart_attack(player_work[0], record)) != NULL) {
+        to = target->pos;
+        to.x -= camera_state->target.x;
+        to.y -= camera_state->target.y;
+        to.z -= camera_state->target.z;
+        distance = njScalor(&to);
+        if (!(distance < 0.39999998F)) {
+            if (!(distance < 2.0F)) {
+                distance = 2.0F;
+            }
+            distance *= 0.25F;
+            to.x = to.x * distance + camera_state->target.x;
+            to.y = to.y * distance + camera_state->target.y;
+            to.z = to.z * distance + camera_state->target.z;
+        } else {
+            to = target->pos;
+        }
+        camera_state->target.x = to.x;
+        camera_state->target.y = to.y;
+        camera_state->target.z = to.z;
+    } else {
+        camera_state->target.x = player_work[0]->pos.x;
+        camera_state->target.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->target.z = player_work[0]->pos.z;
+    }
+    camera_place_look_at(camera_work);
+#else
     camera_state->target.x = player_work[0]->pos.x;
     camera_state->target.y =
         player_work[0]->pos.y + player_get(0)->consts.eye_height;
     camera_state->target.z = player_work[0]->pos.z;
     camera_place_look_at(camera_work);
+#endif
 }
 
 /* the squared distance between two points */
@@ -2110,18 +2156,34 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
              * frame slot (0x8c022406); written next, next takes R9 and 134 of
              * 239 words differ */
             *index = i + 1;
+#ifdef SA_US
+            if (*index >= last) {
+                return 0;
+            }
+            *out = p1;
+#else
             if (*index < last) {
                 *out = p1;
             } else {
                 return 0;
             }
+#endif
         } else {
+#ifdef SA_US
             *index = i > 0 ? i - 1 : 0;
             if (*index > 0) {
                 *out = p0;
             } else {
                 return 0;
             }
+#else
+            *index = i > 0 ? i - 1 : 0;
+            if (*index > 0) {
+                *out = p0;
+            } else {
+                return 0;
+            }
+#endif
         }
         return 1;
     }
@@ -3070,7 +3132,9 @@ void camera_step_follow(struct camera_view *view)
 {
     NJS_POINT3 previous;
     NJS_VECTOR vector;
+#ifndef SA_US
     struct angles ang;
+#endif
     /* @hack spelling: vector and camera_work's x angle through eye and pitch,
      * which keep their addresses in R11 and R9 (0x8c023d72, 0x8c023fd6); by
      * name, 214 and 148 of 570 words differ */
@@ -3102,6 +3166,10 @@ void camera_step_follow(struct camera_view *view)
     if (camera_get_mode() >= CAMERA_MODE_KNUCKLES2 &&
         camera_get_mode() <= CAMERA_MODE_COL_KNUCKLES2) {
         if (camera_get_steps() < 5) {
+#ifdef SA_US
+            struct angles ang;
+
+#endif
             vector = trail_offset;
             ang.x = KNUCKLES_PITCH;
             ang.y = 0x4000 - player_work[0]->ang.y;
@@ -3158,7 +3226,32 @@ void camera_step_follow(struct camera_view *view)
     if (distance > 60.0F) {
         distance = 60.0F + ((distance - 60.0F) * 0.9F);
         if (distance > 90.0F) {
+#ifdef SA_US
+            /* the US release closes right in, to 20, where a sweep from
+             * where the camera was toward player 0 is stopped short */
+            NJS_VECTOR way;
+            NJS_POINT3 from;
+
+            from = previous;
+            way.x = player_work[0]->pos.x - previous.x;
+            way.y = player_work[0]->pos.y - previous.y;
+            way.z = player_work[0]->pos.z - previous.z;
+            njUnitVector(&way);
+            way.x *= 10.0F;
+            way.y *= 20.0F;
+            way.z *= 10.0F;
+            if (camera_sweep_hits(&from, &way, NULL, 4.0F)) {
+                if (njScalor(&way) < 3.0F) {
+                    distance = 20.0F;
+                } else {
+                    distance = 90.0F;
+                }
+            } else {
+                distance = 90.0F;
+            }
+#else
             distance = 90.0F;
+#endif
         }
     } else if (distance < 35.0F) {
         distance *= 1.06F;
@@ -3189,6 +3282,9 @@ void camera_step_follow(struct camera_view *view)
         }
     }
     camera_push_out(&camera_state->pos);
+#ifdef SA_US
+    camera_push_out_swept(&previous, &camera_state->pos);
+#endif
     camera_sweep_unless_c(&previous, &camera_state->pos);
     camera_roll_with_gravity(view);
 }
