@@ -23,6 +23,11 @@
 #include "system/texlists.h"
 #include "system/util.h"
 
+#ifdef SA_US
+/* the US aura reads the play time itself (stage/stage.h) */
+extern int play_time;
+#endif
+
 #define TEXT_1_LENGTH 8
 #define TEXT_2_LENGTH 8
 #define TEXT_3_LENGTH 8
@@ -522,7 +527,11 @@ void bubbles_start(struct task *task)
     struct task_work *work = task->work;
     /* @hack type: i unsigned, which SHC tests with CMP/HS (0x8c0baac2); as
      * an int, 1 of 63 words differ */
+#ifdef SA_US
+    Uint8 i;
+#else
     Uint32 i;
+#endif
 
     task->draw = bubbles_draw;
     task->step = bubbles_step;
@@ -1110,6 +1119,12 @@ static void ball_jitter_step(struct task *task)
 
     if (TASK_TIMER(work)++ >= BALL_STEPS) {
         task_kill(task);
+#ifdef SA_US
+        /* the US release also clears the draw, so the paused pass stops
+         * drawing the ball */
+        task->draw = NULL;
+        return;
+#endif
     } else {
         ball_jitter_draw(task);
     }
@@ -1155,6 +1170,11 @@ static void ball_follow_step(struct task *task)
 
     if (TASK_TIMER(work)++ >= BALL_STEPS) {
         task_kill(task);
+#ifdef SA_US
+        /* the US release also clears the draw, so the paused pass stops
+         * drawing the ball */
+        task->draw = NULL;
+#endif
         return;
     }
     ball_follow_draw(task);
@@ -1200,6 +1220,11 @@ static void ball_shrink_step(struct task *task)
 
     if (TASK_TIMER(work)++ >= SHRINK_STEPS) {
         task_kill(task);
+#ifdef SA_US
+        /* the US release also clears the draw, so the paused pass stops
+         * drawing the ball */
+        task->draw = NULL;
+#endif
         return;
     }
     ball_shrink_draw(task);
@@ -1348,6 +1373,9 @@ static void dash_step(struct task *task)
      * and 2 of 370 words differ */
     if (TASK_TIMER(work)++ >= DASH_STEPS) {
         task_kill(task);
+#ifdef SA_US
+        task->draw = NULL;
+#endif
         return;
     } else if ((work->flags & DASH_SECOND_SET) &&
                TASK_TIMER(work) >= SECOND_SET_END) {
@@ -1378,13 +1406,30 @@ static void dash_step(struct task *task)
             njSubVector(&vec, &offset);
             dash_angles(&vec, &work->ang.x);
             work->scl.x = njScalor(&vec) * (1.0F / STREAK_LENGTH);
+#ifdef SA_US
+            /* the US release ends a streak 5 or more lengths long */
+            if (work->scl.x >= 5.0F) {
+                task_kill(task);
+                return;
+            }
+#endif
             work->scl.y = 1.0F;
             work->scl.z = 1.0F;
             record = player_motion[DASH(work)->player]->record;
+#ifdef SA_US
+            /* the US release also takes the second set when the record
+             * shows no dash two steps back */
+            if (((record->own.sonic.dashes[0] & 4) != 0 &&
+                 (record->own.sonic.dashes[0] & 2) == 0) ||
+                (record->own.sonic.dashes[0] & 4) == 0) {
+                work->flags |= DASH_SECOND_SET;
+            }
+#else
             if ((record->own.sonic.dashes[0] & 4) &&
                 !(record->own.sonic.dashes[0] & 2)) {
                 work->flags |= DASH_SECOND_SET;
             }
+#endif
         }
     } else if (TASK_TIMER(work) == 2) {
         struct task_work *player = player_work[DASH(work)->player];
@@ -1505,7 +1550,11 @@ void aura_draw(struct task_work *work, struct task_motion *motion,
     } else {
         action.motion = record->anim.blend->motion;
     }
+#ifdef SA_US
+    phase = (Float)(play_time & 0x7f);
+#else
     phase = (Float)(play_time_get() & 0x7f);
+#endif
     if (phase >= 64.0F) {
         phase = 128.0F - phase;
     }
@@ -1707,7 +1756,9 @@ static void trail_fade(struct task *task)
     /* @hack redundant: work set and never read, which leaves fading in R5
      * and the constant 1 in R7 (0x8c0bc512, 0x8c0bc534); without it, the
      * two trade registers and 5 of 40 words differ */
+#ifndef SA_US
     work = task->work;
+#endif
     strip = STRIP(task);
     color = strip->col;
     trail_draw(task);
@@ -1721,6 +1772,9 @@ static void trail_fade(struct task *task)
     }
     if (!fading) {
         task_kill(task);
+#ifdef SA_US
+        task->draw = NULL;
+#endif
     }
 }
 
@@ -1786,8 +1840,12 @@ static void trail_start(struct task *task)
         if ((uvs = heap_alloc(size)) == NULL) {
             heap_free(colors);
             heap_free(points);
+#ifndef SA_US
             task_kill(task);
             return;
+#else
+            goto fail;
+#endif
         }
         strip->p = points;
         strip->col = colors;
@@ -1812,10 +1870,16 @@ static void trail_start(struct task *task)
         task->destructor = trail_destroy;
         if (strip->num < 3 || strip->num >= TRAIL(work)->count) {
             task_kill(task);
+#ifdef SA_US
+            task->draw = NULL;
+#endif
             return;
         }
         trail_draw(task);
     } else {
+#ifdef SA_US
+    fail:
+#endif
         task_kill(task);
     }
 }
@@ -2007,6 +2071,10 @@ void charge_create(struct task_work *work, int count)
         trail_work->tick = look;
     } else {
         task_kill(charge);
+#ifdef SA_US
+        /* the US release leaves the killed charge without a collision */
+        return;
+#endif
     }
     collision_init(charge, &charge_shape, COLLISION_ATTACK, 1, 1);
     charge->draw = charge_draw;
