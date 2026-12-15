@@ -41,6 +41,7 @@ US_LO = 0x8C010000
 def scratch():
     p = Path(os.environ.get('US_OUT', 'build/us/funcs'))
     p.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault('US_SCRATCH', str(p))
     return p
 
 
@@ -216,6 +217,7 @@ def source_rows(config, cmds, source, us_data, version, maps):
 
 
 def table(image, only):
+    scratch()
     config = Config(image)
     cmds = um.load_commands(image)
     us_data = um.image_file(image).read_bytes()

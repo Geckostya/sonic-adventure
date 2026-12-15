@@ -84,15 +84,37 @@ def load_commands(image):
     return dict(line.rstrip('\n').split('\t', 1) for line in open(OUT / f'{image}.commands'))
 
 
+PER_SOURCE = {}
+
+
+def per_source():
+    if not PER_SOURCE:
+        PER_SOURCE[None] = {}
+        path = Path('versions/us/shc.txt')
+        if path.exists():
+            for line in open(path):
+                t = line.split('#')[0].split()
+                if t:
+                    PER_SOURCE[t[0]] = dict(x.split('=', 1) for x in t[1:])
+    return PER_SOURCE
+
+
 def compile_us(source, command):
-    obj = OUT / 'obj' / (source[:-2] + '.obj')
-    tmp = OUT / 'tmp' / source[:-2]
+    # US_SCRATCH keeps one run's objects apart from another's
+    scratch = Path(os.environ.get('US_SCRATCH', OUT))
+    obj = scratch / 'obj' / (source[:-2] + '.obj')
+    tmp = scratch / 'tmp' / source[:-2]
     obj.parent.mkdir(parents=True, exist_ok=True)
     tmp.mkdir(parents=True, exist_ok=True)
     release = os.environ.get('US_SHC')
+    extra = os.environ.get('US_EXTRA')
+    # versions/us/shc.txt sets a source's own compiler or -extra=a, as
+    # 'SOURCE shc=5.1r03 extra=800', over the defaults the environment gives
+    own = per_source().get(source, {})
+    release = own.get('shc', release)
+    extra = own.get('extra', extra)
     if release:
         command = re.sub(r'shc-v5\.[01]r\d+', f'shc-v{release}', command)
-    extra = os.environ.get('US_EXTRA')
     if extra:
         command = command.replace('-extra=a=800', f'-extra=a={extra}')
     env_part, cmd = command.split(' tools/', 1)
@@ -130,7 +152,7 @@ def link_code(config, source, obj):
     # names the reference never gives, new in the US text, bind out of the way
     missing = sorted({u[1:] for u in used if u.startswith('_')} - known)
     ex += [(0x8CF00000 + 4 * i, n) for i, n in enumerate(missing)]
-    out = OUT / 'link' / source[:-2]
+    out = Path(os.environ.get('US_SCRATCH', OUT)) / 'link' / source[:-2]
     out.parent.mkdir(parents=True, exist_ok=True)
     syms = define(out.with_name(out.name + '_syms.src'), ex, [])
     written = place([obj, syms], sorted(starts), out)
