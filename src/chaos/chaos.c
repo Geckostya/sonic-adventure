@@ -148,8 +148,18 @@ void chaos_setup(struct task_work *work, struct chaos *chaos, int form)
      * which loads chaos_puddle's address into R3 ahead of a store
      * (0x8c0fbd6a, 0x8c0fbd6c); as chaos_puddle.model, 11 of 82 words
      * differ */
+#ifdef SA_US
+    /* @hack spelling: the array view keeps SHC 5.1r03 from folding model's
+     * offset into the pool word: the US loads each object's address and
+     * reads model at @(4,Rn) (0x8c0f0c98, 0x8c0f0ca2) */
+    (*(NJS_OBJECT (*)[1])&chaos_puddle)->model->mats->attr_texId =
+        puddle_texture;
+    (*(NJS_OBJECT (*)[1])&chaos_blob)->model->mats->attr_texId =
+        puddle_texture;
+#else
     (&chaos_puddle)->model->mats->attr_texId = puddle_texture;
     (&chaos_blob)->model->mats->attr_texId = puddle_texture;
+#endif
     work->scl.x = work->scl.y = work->scl.z = 1.0F;
     if (form == CHAOS_4) {
         chaos_face_off(work);
@@ -203,6 +213,95 @@ static void chaos_follow_ground(struct task_work *work, NJS_POINT3 *points)
         work->pos.y;
 }
 
+#ifdef SA_US
+/* the US release drops the normal test, with its unset normal: once the
+ * rim heights are eased, each point takes its kept height */
+void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
+                         NJS_OBJECT *object)
+{
+    Sint32 count = object->model->nbPoint;
+    int i;
+    int index;
+    Angle ang;
+    NJS_POINT3 *point;
+    NJS_POINT3 *origin;
+    struct puddle_point *kept;
+
+    switch (chaos->puddle_mode) {
+    case PUDDLE_MAKE:
+        puddle_points = heap_alloc(count * sizeof(struct puddle_point));
+        point = object->model->points;
+        i = 0;
+        kept = puddle_points;
+        for (; i < count; kept++) {
+            kept->ang = (Angle)(atan2f(point->z, point->x) * ANGLE_PER_RADIAN);
+            kept->weight =
+                njSqrt((point->x * point->x) + (point->z * point->z)) * 0.2F;
+            kept->pos = *point++;
+            i = i + 1;
+        }
+        /* fall through */
+    case PUDDLE_RESET:
+        for (i = 0; i < TRAIL_STEPS; i++) {
+            puddle_trail[i] = work->pos;
+        }
+        point = object->model->points;
+        i = 0;
+        kept = puddle_points;
+        for (; i < count; i = i + 1) {
+            *point++ = kept->pos;
+            kept++;
+        }
+        chaos->puddle_mode = PUDDLE_FLOW;
+        break;
+    case PUDDLE_FLOW:
+        for (i = TRAIL_STEPS - 1; i > 0; i--) {
+            puddle_trail[i] = puddle_trail[i - 1];
+        }
+        puddle_trail[0] = work->pos;
+        origin = &puddle_trail[0];
+        point = object->model->points;
+        i = 0;
+        kept = puddle_points;
+        for (; i < count; i++) {
+            ang = angle_difference(kept->ang, work->ang.y);
+            ang = (Uint16)(ang < 0 ? -ang : ang);
+            if (ang >= NJM_DEG_ANG(90)) {
+                ang = (ang - NJM_DEG_ANG(90)) * TRAIL_STEPS / NJM_DEG_ANG(90);
+                index = CLAMP(ang, 0, TRAIL_STEPS - 1);
+            } else {
+                index = 0;
+            }
+            point->x = kept->pos.x + puddle_trail[index].x - origin->x;
+            point->z = kept->pos.z + puddle_trail[index].z - origin->z;
+            point++;
+            kept++;
+        }
+        chaos_follow_ground(work, object->model->points);
+        point = object->model->points;
+        kept = puddle_points;
+        i = 0;
+        while (i < count) {
+            ang = kept->ang;
+            point->y = kept->pos.y;
+            point++;
+            kept++;
+            i++;
+        }
+        break;
+    case PUDDLE_FREE:
+        point = object->model->points;
+        i = 0;
+        kept = puddle_points;
+        for (; i < count; i++) {
+            *point++ = kept->pos;
+            kept++;
+        }
+        heap_free(puddle_points);
+        break;
+    }
+}
+#else
 void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
                          NJS_OBJECT *object)
 {
@@ -359,6 +458,7 @@ void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
         break;
     }
 }
+#endif
 
 void chaos_draw_axes(Float scale, NJS_COLOR *color)
 {
