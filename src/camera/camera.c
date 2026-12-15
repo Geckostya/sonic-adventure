@@ -107,6 +107,13 @@ Uint8 dat_8c6c0c30[4];
 NJS_POINT3 camera_player_last;
 NJS_POINT3 camera_last_pos;
 Bool camera_in_dry_box;
+#ifdef SA_US
+/* new in the US release: the points player 0's eyes passed, one each time
+ * they move more than 1, in a ring that camera_trail_next indexes */
+#define CAMERA_TRAIL 50
+NJS_POINT3 camera_trail[CAMERA_TRAIL];
+Sint32 camera_trail_next;
+#endif
 
 /* the camera's work as it was before the mode's step */
 static struct task_work *const camera_last = &camera_last_record;
@@ -131,6 +138,10 @@ static char camera_level_labels[CAMERA_LEVELS][16] = {
 };
 /* camera_ease's countdown, which nothing sets */
 static Sint32 camera_ease_left = 0;
+#ifdef SA_US
+/* a plane collision, in its own frame, for camera_push_out_swept */
+static NJS_PLANE push_plane = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};
+#endif
 /* the tint's colors under water, one for each corner of its quad */
 static NJS_COLOR tint_colors[4] = {
 #include "camera/camera/tint_colors.inc"
@@ -167,8 +178,17 @@ static Bool push_out_of_sphere(struct camera_collision *collision,
                                NJS_POINT3 *pos);
 static Bool push_out_of_block(struct camera_collision *collision,
                               NJS_POINT3 *pos);
+#ifdef SA_US
+static Bool push_back_from_plane(struct camera_collision *collision,
+                                 NJS_POINT3 *from, NJS_POINT3 *pos);
+#endif
 static void camera_draw_tint(void);
 static void camera_task_draw_tint(struct task *task);
+#ifdef SA_US
+void camera_trail_reset(void);
+void camera_trail_record(void);
+NJS_POINT3 *camera_trail_back(int steps);
+#endif
 
 void camera_set_start_mode(Sint8 mode)
 {
@@ -269,6 +289,27 @@ static void camera_start_at_player(void)
 /* keep what the camera runs, to go back to as a level's mode ends. slot is
  * that level. the slot keeps the collision's adjust mode, not the one
  * running */
+#ifdef SA_US
+/* the US release fixes the read from camera_collisions[-1]: with no
+ * collision, the slot keeps adjust mode RELATIVE3C */
+#define SAVE_SLOT(slot)                                                        \
+    do {                                                                       \
+        /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */                      \
+        camera_control->saved_level[slot] = camera_control->level;             \
+        camera_control->saved_collision[slot] = camera_control->collision;     \
+        camera_control->saved_flags[slot] = camera_control->flags;             \
+        camera_control->saved_mode[slot] = camera_control->mode;               \
+        camera_control->saved_step[slot] = camera_control->step;               \
+        if (camera_control->collision != -1) {                                 \
+            camera_control->saved_adjust[slot] =                               \
+                camera_collisions[camera_control->collision].adjust;           \
+        } else {                                                               \
+            camera_control->saved_adjust[slot] = CAMERA_ADJUST_RELATIVE3C;     \
+        }                                                                      \
+        camera_control->saved_adjust_step[slot] =                              \
+            camera_adjusts[camera_control->saved_adjust[slot]].step;           \
+    } while (0)
+#else
 #define SAVE_SLOT(slot)                                                        \
     do {                                                                       \
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */                      \
@@ -290,6 +331,7 @@ static void camera_start_at_player(void)
                                .adjust]                                        \
                 .step;                                                         \
     } while (0)
+#endif
 
 /* go back to what slot keeps */
 #define RESTORE_SLOT(slot)                                                     \
@@ -385,6 +427,25 @@ static void camera_task_draw(struct task *task)
     camera_apply_view(work);
 }
 
+#ifdef SA_US
+/* new in the US release (US 0x8c04fe4a): TRUE while the stage plays, fades
+ * in from black or starts the act again */
+Bool stage_us_running(void);
+
+/* the US release changes act only while the stage runs */
+void camera_change_act(Sint16 by)
+{
+    if (stage_us_running()) {
+        camera_act += by;
+        camera_collision_count =
+            (Sint32 *)camera_layouts[camera_stage][camera_act];
+        camera_collisions = camera_layouts[camera_stage][camera_act] + 1;
+        camera_set_default_mode();
+        camera_steps = 0;
+        camera_restored_steps = 0;
+    }
+}
+#else
 void camera_change_act(Sint16 by)
 {
     camera_act += by;
@@ -394,6 +455,7 @@ void camera_change_act(Sint16 by)
     camera_steps = 0;
     camera_restored_steps = 0;
 }
+#endif
 
 /* the first step takes the work, the next starts the camera at player 0,
  * and each step after runs the collisions, the mode and the view */
@@ -418,6 +480,9 @@ static void camera_task_step(struct task *task)
         camera_apply_view(work);
         work->mode = CAMERA_TASK_RUN;
         task->draw = camera_task_draw_tint;
+#ifdef SA_US
+        camera_trail_reset();
+#endif
         break;
     case CAMERA_TASK_RUN:
         camera_step_count++;
@@ -457,6 +522,9 @@ static void camera_task_step(struct task *task)
         camera_apply_view(work);
         camera_draw_tint();
         camera_settle_adjust(work, camera_last);
+#ifdef SA_US
+        camera_trail_record();
+#endif
         camera_pick_next_mode();
         if (camera_action_state == ACTION_ASKED) {
             camera_action_state = ACTION_PLAYED;
@@ -750,6 +818,15 @@ static void camera_apply_view(struct task_work *work)
 {
     if (camera_action_state != ACTION_NONE) {
         njCameraAction(camera_action, camera_action_frame);
+#ifdef SA_US
+        /* the US release levels the camera's work in the Egg Carrier while
+         * an action plays */
+        switch (stage_get_stage_act() >> 8) {
+        case STAGE_EGG_CARRIER_INSIDE:
+            camera_work->ang.y = 0;
+            break;
+        }
+#endif
     } else {
         njRotateViewZAbsolute(&view, work->ang.z);
         njRotateViewXAbsolute(&view, work->ang.x);
@@ -1333,6 +1410,16 @@ int camera_get_mode(void)
     return camera_control->mode;
 }
 
+#ifdef SA_US
+/* new in the US release: run mode's step, as no collision's */
+void camera_switch_mode(int mode)
+{
+    camera_control->collision = -1;
+    camera_control->mode = mode;
+    camera_control->step = camera_modes[mode].step;
+}
+#endif
+
 /* if the camera is still from last to work, adjust mode NORMAL becomes
  * SLOW. NONE, NORMAL_S, SLOW and SLOW_S become NONE. camera_set_adjust
  * zeroes the adjust mode's steps, so a still camera at NONE zeroes them
@@ -1453,6 +1540,34 @@ int camera_push_out(NJS_POINT3 *pos)
     return count;
 }
 
+#ifdef SA_US
+/* new in the US release: for each COLI plane the camera crossed moving from
+ * from to pos, put it back at from */
+int camera_push_out_swept(NJS_POINT3 *from, NJS_POINT3 *pos)
+{
+    struct camera_collision *collision;
+    Uint16 stage;
+    int count = 0;
+    Sint16 i;
+
+    stage = stage_get_stage_act();
+    if (!camera_layouts[stage >> 8][stage & 0xff]) {
+        return 0;
+    }
+    collision = &camera_collisions[*camera_collision_count - 1];
+    for (i = *camera_collision_count - 1; i > 0; i--, collision--) {
+        if (camera_modes[collision->mode].level == CAMERA_LEVEL_COLI) {
+            switch (collision->type) {
+            case CAMCOL_PLANE:
+                count += push_back_from_plane(collision, from, pos);
+                break;
+            }
+        }
+    }
+    return count;
+}
+#endif
+
 static Bool sphere_holds(const struct camera_collision *collision,
                          const NJS_POINT3 *point)
 {
@@ -1486,6 +1601,95 @@ static Bool push_out_of_sphere(struct camera_collision *collision,
     }
     return FALSE;
 }
+
+#ifdef SA_US
+/* new in the US release: if the move from from to pos crosses the plane
+ * while closing on the look point, put pos back at from and drop the
+ * adjust mode. always FALSE */
+static Bool push_back_from_plane(struct camera_collision *collision,
+                                 NJS_POINT3 *from, NJS_POINT3 *pos)
+{
+    Angle ang;
+
+    {
+        NJS_VECTOR d;
+        Float distance;
+        Float range;
+
+        d.x = collision->col_pos.x - pos->x;
+        d.y = collision->col_pos.y - pos->y;
+        d.z = collision->col_pos.z - pos->z;
+        distance = (d.x * d.x) + (d.y * d.y) + (d.z * d.z);
+        range = (collision->col_scl.x * collision->col_scl.x) +
+                (collision->col_scl.y * collision->col_scl.y);
+        if (distance > range) {
+            return FALSE;
+        }
+    }
+    {
+        NJS_VECTOR away[2];
+
+        away[0].x = from->x - collision->dir_pos.x;
+        away[0].y = from->y - collision->dir_pos.y;
+        away[0].z = from->z - collision->dir_pos.z;
+        away[1].x = pos->x - collision->dir_pos.x;
+        away[1].y = pos->y - collision->dir_pos.y;
+        away[1].z = pos->z - collision->dir_pos.z;
+        if (njScalor(&away[0]) > njScalor(&away[1])) {
+            return FALSE;
+        }
+    }
+    {
+        NJS_MATRIX matrix;
+        NJS_LINE line;
+        NJS_POINT3 before;
+        NJS_POINT3 after;
+        NJS_POINT3 point;
+        NJS_POINT3 hit;
+
+        before = *from;
+        after = *pos;
+        njUnitMatrix(&matrix);
+        njTranslate(&matrix, collision->col_pos.x, collision->col_pos.y,
+                    collision->col_pos.z);
+        TURN_MATRIX_VIA(njRotateX, &matrix, collision->col_ang_x, ang);
+        TURN_MATRIX_VIA(njRotateY, &matrix, collision->col_ang_y, ang);
+        njInvertMatrix(&matrix);
+        njCalcPoint(&matrix, &before, &point);
+        before = point;
+        njCalcPoint(&matrix, &after, &point);
+        after = point;
+        if (before.z < 0.0F && after.z < 0.0F) {
+            return FALSE;
+        }
+        if (before.z > 0.0F && after.z > 0.0F) {
+            return FALSE;
+        }
+        line.px = before.x;
+        line.py = before.y;
+        line.pz = before.z;
+        line.vx = after.x - before.x;
+        line.vy = after.y - before.y;
+        line.vz = after.z - before.z;
+        njDistanceL2PL(&line, &push_plane, &hit);
+        if (hit.x > collision->col_scl.x) {
+            return FALSE;
+        }
+        if (hit.x < -collision->col_scl.x) {
+            return FALSE;
+        }
+        if (hit.y > collision->col_scl.y) {
+            return FALSE;
+        }
+        if (hit.y < -collision->col_scl.y) {
+            return FALSE;
+        }
+    }
+    *pos = *from;
+    camera_set_adjust(CAMERA_ADJUST_NONE);
+    return FALSE;
+}
+#endif
 
 /* push pos out through the block's nearest face, if the block holds it.
  * TRUE if it did */
@@ -1601,8 +1805,20 @@ static void camera_draw_tint(void)
     Sint16 y;
     Bool dry;
 
+#ifdef SA_US
+    /* the US release draws the tint as the task's draw, so it skips a
+     * paused step and keeps camera_in_dry_box while paused */
+    if (frame_step) {
+        return;
+    }
+    dry = camera_in_dry_box;
+    if (!stage_paused()) {
+        camera_in_dry_box = FALSE;
+    }
+#else
     dry = camera_in_dry_box;
     camera_in_dry_box = FALSE;
+#endif
     if (dry == TRUE) {
         return;
     }
@@ -1763,6 +1979,10 @@ static void camera_draw_tint(void)
             njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
             draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
             njDrawPolygon2D(&polygon, 4, 0.0F, NJD_FILL | NJD_TRANSPARENT);
+#ifdef SA_US
+            /* the US release draws the tint again, a little nearer */
+            njDrawPolygon2D(&polygon, 4, 0.01F, NJD_FILL | NJD_TRANSPARENT);
+#endif
         }
     }
 }
@@ -1775,10 +1995,59 @@ Bool camera_sweep_hits(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
 
 static void camera_task_draw_tint(struct task *task)
 {
-#ifdef SA_US
-    if (frame_step) {
-        return;
-    }
-#endif
     camera_draw_tint();
 }
+
+#ifdef SA_US
+/* fill the trail with player 0's place */
+void camera_trail_reset(void)
+{
+    int i;
+
+    for (i = 0; i < CAMERA_TRAIL; i++) {
+        camera_trail[i] = player_work[0]->pos;
+    }
+    camera_trail_next = 0;
+}
+
+/* add player 0's eyes to the trail once they are more than 1 from the
+ * last point */
+void camera_trail_record(void)
+{
+    NJS_VECTOR move;
+    NJS_POINT3 *last;
+    int i;
+
+    if (camera_trail_next == 0) {
+        i = CAMERA_TRAIL - 1;
+    } else {
+        i = camera_trail_next - 1;
+    }
+    last = &camera_trail[i];
+    move.x = player_work[0]->pos.x - last->x;
+    move.y = player_work[0]->pos.y - last->y +
+             player_get(0)->consts.eye_height;
+    move.z = player_work[0]->pos.z - last->z;
+    if (njScalor(&move) > 1.0F) {
+        camera_trail[camera_trail_next].x = player_work[0]->pos.x;
+        camera_trail[camera_trail_next].y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_trail[camera_trail_next].z = player_work[0]->pos.z;
+        camera_trail_next++;
+        if (camera_trail_next >= CAMERA_TRAIL) {
+            camera_trail_next = 0;
+        }
+    }
+}
+
+/* the trail's point steps back from the next */
+NJS_POINT3 *camera_trail_back(int steps)
+{
+    int i = camera_trail_next - steps;
+
+    if (i < 0) {
+        i += CAMERA_TRAIL;
+    }
+    return &camera_trail[i];
+}
+#endif

@@ -1641,6 +1641,33 @@ void camera_start_swing(struct task_work *work, Float height, Float distance,
     pad_disable();
 }
 
+#ifdef SA_US
+/* new in the US release: camera_start_swing, with the swing starting at
+ * twice distance, not four times */
+void camera_start_swing_near(struct task_work *work, Float height,
+                             Float distance, int swing_steps)
+{
+    camera_swing_done = 0;
+    camera_swing_work = work;
+    camera_swing_height = height;
+    camera_swing_near = distance;
+    camera_swing_distance = distance * 2.0F;
+    camera_swing_close_step =
+        (camera_swing_near - camera_swing_distance) * (1.0F / 60.0F);
+    camera_swing_target.x = camera_state->target.x = camera_swing_work->pos.x;
+    camera_swing_target.y = camera_state->target.y =
+        camera_swing_work->pos.y + height;
+    camera_swing_target.z = camera_state->target.z = camera_swing_work->pos.z;
+    camera_swing_turn = (Angle)(90.0F / swing_steps * ANGLE_PER_DEGREE);
+    camera_state->ang_x = camera_state->ang_z = 0;
+    camera_swing_heading = camera_state->ang_y = work->ang.y + 0xa000;
+    camera_swing_turned = 0;
+    point_on_heading(camera_swing_distance, &camera_state->pos);
+    camera_swing_phase = SWING_CLOSING;
+    pad_disable();
+}
+#endif
+
 /* LINE's step. the camera sits 40 across from player 0, beyond him from
  * the view's target, and 20 above him. it looks at the view's target,
  * lowered to player 0's height less 0.3 * 1.25 of their distance across */
