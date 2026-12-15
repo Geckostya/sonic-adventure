@@ -3685,12 +3685,12 @@ static void stage_unload(void)
     case STAGE_SHOOTING2:
         texture_release_regular();
         texture_load_regular(0);
-#ifdef SA_US
-        /* the US release also forgets the current event */
-        *(volatile int *)&event_current = -1;
-#endif
         break;
     }
+#ifdef SA_US
+    /* The US release clears the event for every stage, not just the shooters. */
+    event_current = -1;
+#endif
 }
 
 static void later_step(struct task *task)
