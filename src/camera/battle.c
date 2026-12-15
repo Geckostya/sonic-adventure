@@ -7,6 +7,9 @@
 #include "camera/camera.h"
 #include "player/player.h"
 #include "player/rival.h"
+#ifdef SA_US
+#include "stage/stage.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
@@ -171,10 +174,21 @@ static void battle_camera_step(struct camera_view *view)
              * into one call of FACE's own (BSR at 0x8c04bd92); as one call
              * after the if, SHC merges it with BETWEEN's, 223 of 463 words
              * differ and the code runs 32 bytes short */
+#ifdef SA_US
+        }
+        /* @hack spelling: the aim in an if (1), which keeps FACE's own
+         * call (BSR at 0x8c048e62) and its jump in on a zero vector; as a
+         * plain call SHC 5.1 jumps to BETWEEN's instead, and with a call in
+         * each arm, as in JP, R11 and R12 swap */
+        if (1) {
+            battle_camera_aim(camera, player, rival);
+        }
+#else
             battle_camera_aim(camera, player, rival);
         } else {
             battle_camera_aim(camera, player, rival);
         }
+#endif
         break;
     case BATTLE_CAMERA_BETWEEN:
         if (record != NULL) {
@@ -197,6 +211,17 @@ static void battle_camera_step(struct camera_view *view)
         battle_camera_aim(camera, player, rival);
         break;
     }
+#ifdef SA_US
+    /* the US release keeps the camera within the Egg Carrier's deck */
+    if (IN_STAGE(STAGE_EGG_CARRIER)) {
+        if (camera->pos.z > 3560.0F) {
+            camera->pos.z = 3560.0F;
+        }
+        if (camera->pos.z < 3180.0F) {
+            camera->pos.z = 3180.0F;
+        }
+    }
+#endif
     camera_state->target.x = camera->target.x;
     camera_state->target.y = camera->target.y;
     camera_state->target.z = camera->target.z;

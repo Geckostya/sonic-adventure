@@ -272,6 +272,9 @@ void ribbon_update(void)
     int index;
     struct task *task;
     struct ribbon_bead *bead;
+#ifdef SA_US
+    Angle ang;
+#endif
 
     ribbon_update_ang += NJM_DEG_ANG(1);
     count = ABS((int)((ribbon_rate + ribbon_extra_rate) * rand() *
@@ -297,9 +300,15 @@ void ribbon_update(void)
         pose_get_matrix(ribbon_nodes[i].node, &ribbon_node_matrix);
         njMultiMatrix(NULL, &ribbon_node_matrix);
         njTranslateV(NULL, &ribbon_nodes[i].pos);
+#ifdef SA_US
+        TURN_VIA(njRotateX, ribbon_nodes[i].ang.x, ang);
+        TURN_VIA(njRotateY, ribbon_nodes[i].ang.y, ang);
+        TURN_VIA(njRotateZ, ribbon_nodes[i].ang.z, ang);
+#else
         TURN(njRotateX, ribbon_nodes[i].ang.x);
         TURN(njRotateY, ribbon_nodes[i].ang.y);
         TURN(njRotateZ, ribbon_nodes[i].ang.z);
+#endif
         njGetMatrix(&ribbon_matrices[i]);
         njPopMatrix(1);
     }
@@ -335,15 +344,24 @@ void ribbon_spawn(void)
 void ribbon_place_nodes(void)
 {
     int i;
+#ifdef SA_US
+    Angle ang;
+#endif
 
     for (i = 0; i < ribbon_node_count; i++) {
         njPushMatrix(NULL);
         pose_get_matrix(ribbon_nodes[i].node, &ribbon_node_matrix);
         njMultiMatrix(NULL, &ribbon_node_matrix);
         njTranslateV(NULL, &ribbon_nodes[i].pos);
+#ifdef SA_US
+        TURN_VIA(njRotateX, ribbon_nodes[i].ang.x, ang);
+        TURN_VIA(njRotateY, ribbon_nodes[i].ang.y, ang);
+        TURN_VIA(njRotateZ, ribbon_nodes[i].ang.z, ang);
+#else
         TURN(njRotateX, ribbon_nodes[i].ang.x);
         TURN(njRotateY, ribbon_nodes[i].ang.y);
         TURN(njRotateZ, ribbon_nodes[i].ang.z);
+#endif
         njGetMatrix(&ribbon_matrices[i]);
         njPopMatrix(1);
     }

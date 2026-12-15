@@ -28,7 +28,11 @@
 /* how far a fade task's alpha moves each step, out of 255. the black and
  * back task holds its alpha at 255, and its steps draw nothing, until its
  * held count passes FADE_TASK_HOLD, which takes 62 steps */
+#ifdef SA_US
+#define FADE_TASK_RATE 6.0F
+#else
 #define FADE_TASK_RATE 4.0F
+#endif
 #define FADE_TASK_HOLD 60
 
 #define COMING_SOON_CALLS 120
@@ -57,6 +61,10 @@ enum fade_back_mode {
 
 static void fade_task_to_black(struct task *task);
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+#endif
+
 static Uint8 fading = 0;
 /* two tables of sprites in the game over's textures. nothing here draws
  * them */
@@ -66,10 +74,13 @@ static NJS_TEXANIM game_over_piece_texanims[8] = {
 static NJS_TEXANIM game_over_texanims[6] = {
 #include "draw/fade/game_over_texanims.inc"
 };
-/* the coming soon screen: three squares across, and two down */
+#ifndef SA_US
+/* the coming soon screen: three squares across, and two down. the US
+ * release drops it */
 static NJS_TEXANIM coming_soon_texanims[COMING_SOON_SPRITES] = {
 #include "draw/fade/coming_soon_texanims.inc"
 };
+#endif
 /* the quad fade_draw_cover draws in fade_cover's color: the whole screen */
 static NJS_POINT2 cover_points[4] = {
 #include "draw/fade/cover_points.inc"
@@ -280,11 +291,25 @@ Sint16 fade_out_step(void)
             fade_set_cover_black(255);
             njSetBackColor(0xff000000, 0xff000000, 0xff000000);
             return -1;
+#ifdef SA_US
+        /* the US release ends the fade only once it reaches 255, and sets
+         * 255 where the last step would pass it */
+        } else if (fade_level != 255) {
+            if (fade_level < 255 - FADE_RATE) {
+                fade_level += FADE_RATE;
+            } else {
+                fade_level = 255;
+            }
+        } else {
+            fading = 0;
+        }
+#else
         } else if (fade_level < 255 - FADE_RATE) {
             fade_level += FADE_RATE;
         } else {
             fading = 0;
         }
+#endif
     }
     return 0;
 }
@@ -489,7 +514,16 @@ Sint16 game_over_step(int choice)
         game_over_draw(choice);
     } else if (fading == 0) {
         stream_destroy();
+#ifdef SA_US
+        /* the US release loads English textures by the language */
+        if (us_language_8c754bfc == 0) {
+            texture_load_pvm("GAMEOVER", &game_over_texlist);
+        } else {
+            texture_load_pvm("GAMEOVER_E", &game_over_texlist);
+        }
+#else
         texture_load_pvm("GAMEOVER", &game_over_texlist);
+#endif
         njSetBackColor(0xff000000, 0xff000000, 0xff000000);
         fade_hold = 0;
         game_over_draw(choice);
@@ -503,6 +537,8 @@ Sint16 game_over_step(int choice)
     return 0;
 }
 
+#ifndef SA_US
+/* the US release has no coming soon screen */
 static void coming_soon_draw(void)
 {
     NJS_SPRITE sprite;
@@ -543,6 +579,7 @@ Sint16 coming_soon_step(void)
     coming_soon_draw();
     return 0;
 }
+#endif
 
 static void fade_task_draw(struct task *task)
 {
@@ -559,7 +596,11 @@ static void fade_task_draw(struct task *task)
     quad.tex = NULL;
     quad.num = 4;
     color.argb.b = color.argb.g = color.argb.r = 0;
+#ifdef SA_US
+    color.argb.a = VARS(work)->alpha * (1.0F / 255.0F);
+#else
     color.argb.a = VARS(work)->alpha;
+#endif
     quad.p[0].x = 0.0F;
     quad.p[0].y = 0.0F;
     quad.col[0].color = color.color;
@@ -598,6 +639,10 @@ void fade_task_black_and_back(struct task *task)
         }
         break;
     case FADE_BACK_HOLD:
+#ifdef SA_US
+        /* the US release draws the black while it holds */
+        fade_task_draw(task);
+#endif
         if (VARS(work)->held++ > FADE_TASK_HOLD) {
             work->mode = FADE_BACK_LIGHTEN;
         }
@@ -660,6 +705,10 @@ static void fade_task_to_black(struct task *task)
         }
         break;
     case FADE_END:
+#ifdef SA_US
+        /* the US release draws the black once more as it ends */
+        fade_task_draw(task);
+#endif
         task_kill(task);
         break;
     }
