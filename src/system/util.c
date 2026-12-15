@@ -294,6 +294,69 @@ void bitmap_clear(struct bitmap *bitmap)
 /* code's glyph, for a byte or a two-byte Shift JIS code. a byte below a
  * space takes the space's glyph. a two-byte code past the last level 1
  * kanji reads past font_wide, unchecked */
+#ifdef SA_US
+/* the US release reads its glyphs and widths from a font chosen by the
+ * language. a byte past high moves down by high less low, and a font
+ * without wide glyphs draws its first ASCII glyph for a two-byte code */
+struct us_font {
+    const Uint8 *map;
+    const Sint8 *widths;
+    const Uint8 *ascii;
+    const Uint8 *wide;
+    Uint8 low;
+    Uint8 high;
+};
+extern int us_language_8c754bfc;
+extern struct us_font us_fonts_8c15497c[];
+
+#pragma inline(us_font_current)
+static struct us_font *us_font_current(void)
+{
+    return &us_fonts_8c15497c[us_language_8c754bfc];
+}
+
+static const Uint8 *font_glyph(int code)
+{
+    struct us_font *font = us_font_current();
+    int high;
+    int low;
+    int row;
+    int index;
+
+    low = font->low;
+    high = font->high;
+    if (code < 0x100) {
+        if (code > high) {
+            code -= high - low;
+        }
+        code -= ' ';
+        if (code < 0) {
+            code = 0;
+        }
+        if (font->map != NULL) {
+            code = font->map[code] - ' ';
+        }
+        return &font->ascii[code * GLYPH_SIZE * GLYPH_ROW];
+    } else if (font->wide != NULL) {
+        row = (Uint8)(code >> 8);
+        index = (Uint8)code;
+        row -= 0x81;
+        if (index <= 0x7e) {
+            index -= 0x40;
+        } else {
+            index -= 0x41;
+        }
+        index += row * WIDE_ROW;
+        if (index >= WIDE_KANJI) {
+            index -= WIDE_KANJI_SKIP;
+        } else if (index >= WIDE_KANA) {
+            index -= WIDE_KANA_SKIP;
+        }
+        return &font->wide[index * GLYPH_SIZE * GLYPH_ROW];
+    }
+    return font->ascii;
+}
+#else
 static const Uint8 *font_glyph(int code)
 {
     int row;
@@ -323,9 +386,31 @@ static const Uint8 *font_glyph(int code)
         return (const Uint8 *)&font_wide[index * GLYPH_WORDS];
     }
 }
+#endif
 
 /* code's width in dots: GLYPH_SIZE for a two-byte code. a byte below a
  * space reads before font_widths */
+#ifdef SA_US
+static int font_width(int code)
+{
+    struct us_font *font = us_font_current();
+    int high;
+    int low;
+
+    low = font->low;
+    high = font->high;
+    if (code < 0x100) {
+        if (code > high) {
+            code -= high - low;
+        }
+        if (font->map != NULL) {
+            code = font->map[code - ' '];
+        }
+        return font->widths[code - ' '] + 1;
+    }
+    return GLYPH_SIZE;
+}
+#else
 static int font_width(int code)
 {
 #ifdef NONMATCHING
@@ -344,6 +429,7 @@ static int font_width(int code)
     }
     return GLYPH_SIZE;
 }
+#endif
 
 void bitmap_newline(struct bitmap *bitmap)
 {
@@ -362,6 +448,9 @@ static void bitmap_put_char(struct bitmap *bitmap, int code)
     int texture_width;
     Uint16 ink[2];
     Uint16 *pixel;
+#ifdef SA_US
+    Uint16 *pixels;
+#endif
     int y;
     Uint32 rows;
     Uint32 row;
@@ -388,8 +477,13 @@ static void bitmap_put_char(struct bitmap *bitmap, int code)
     }
     if (bitmap->cursor_y < bitmap->texture_height &&
         bitmap->cursor_y + GLYPH_SIZE - 1 >= 0) {
+#ifdef SA_US
+        pixels = bitmap->pixels;
+        pixel = pixels + bitmap->cursor_x + (bitmap->cursor_y * texture_width);
+#else
         pixel = bitmap->pixels + bitmap->cursor_x +
                 (bitmap->cursor_y * texture_width);
+#endif
         y = bitmap->cursor_y;
         rows = GLYPH_SIZE;
         if (y < 0) {
@@ -403,6 +497,13 @@ static void bitmap_put_char(struct bitmap *bitmap, int code)
          * down itself, width takes R9, the function runs 2 bytes shorter, and
          * 106 of 192 words differ */
         for (row = rows; row != 0; row--) {
+#ifdef SA_US
+            /* the US release skips a row that lies before the pixels */
+            if (pixel < pixels) {
+                pixel += GLYPH_SIZE;
+                glyph += GLYPH_ROW;
+            } else
+#endif
             for (i = 0; i < GLYPH_ROW; i++) {
                 bits = *glyph++;
                 *pixel++ = ink[bits & 1];
@@ -441,12 +542,25 @@ void bitmap_print(struct bitmap *bitmap, const char *text)
     } else if (*text == '\a') {
         bitmap_print_block(bitmap, text + 1);
     } else {
+#ifdef SA_US
+        struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+        int low = font->low;
+        int high = font->high;
+
+        while ((code = (Uint8)*text++) != 0) {
+            if (code >= low && code <= high) {
+                code = (code << 8) | (Uint8)*text++;
+            }
+            bitmap_put_char(bitmap, code);
+        }
+#else
         while ((code = (Uint8)*text++) != 0) {
             if (code >= 0x80) {
                 code = (code << 8) | (Uint8)*text++;
             }
             bitmap_put_char(bitmap, code);
         }
+#endif
     }
 }
 
@@ -454,9 +568,18 @@ void bitmap_print(struct bitmap *bitmap, const char *text)
 static void bitmap_print_line(struct bitmap *bitmap, const char *text)
 {
     int code;
+#ifdef SA_US
+    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    int low = font->low;
+    int high = font->high;
+#endif
 
     while ((code = (Uint8)*text++) != 0) {
+#ifdef SA_US
+        if (code >= low && code <= high) {
+#else
         if (code >= 0x80) {
+#endif
             code = (code << 8) | (Uint8)*text++;
         }
         bitmap_put_char(bitmap, code);
@@ -472,6 +595,11 @@ static void bitmap_print_centered(struct bitmap *bitmap, const char *text)
     const char *next;
     int width;
     int code;
+#ifdef SA_US
+    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    int low = font->low;
+    int high = font->high;
+#endif
 
     while (*text != '\0') {
         next = text;
@@ -485,7 +613,11 @@ static void bitmap_print_centered(struct bitmap *bitmap, const char *text)
             if (code == '\n') {
                 break;
             }
+#ifdef SA_US
+            if (code >= low && code <= high) {
+#else
             if (code >= 0x80) {
+#endif
                 code = (code << 8) | (Uint8)*next++;
             }
             width += font_width(code) + bitmap->letter_spacing;
@@ -509,13 +641,22 @@ static void bitmap_print_block(struct bitmap *bitmap, const char *text)
     int width;
     int widest;
     int x;
+#ifdef SA_US
+    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    int low = font->low;
+    int high = font->high;
+#endif
 
     widest = 0;
     next = text;
     do {
         width = 0;
         while ((code = (Uint8)*next++) != 0 && code != '\n') {
+#ifdef SA_US
+            if (code >= low && code <= high) {
+#else
             if (code & 0x80) {
+#endif
                 code = (code << 8) | (Uint8)*next++;
             }
             width += font_width(code) + bitmap->letter_spacing;
@@ -536,7 +677,11 @@ static void bitmap_print_block(struct bitmap *bitmap, const char *text)
          * longer, and 16 of 81 words differ */
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
         while ((code = *next++) != 0 && code != '\n') {
+#ifdef SA_US
+            if (code >= low && code <= high) {
+#else
             if (code & 0x80) {
+#endif
                 next++;
             }
         }
@@ -708,10 +853,14 @@ static void choice_run(void)
         njDrawPolygon2D(&polygon, 4, -1.2F, NJD_FILL | NJD_TRANSPARENT);
         njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
 #ifdef SA_US
-        }
-#endif
+        /* and draws the window and yields only then too */
         bitmap_draw(bitmap);
         thread_yield();
+        }
+#else
+        bitmap_draw(bitmap);
+        thread_yield();
+#endif
     }
     bitmap_fade_out(bitmap);
     thread_set_status(NULL, chosen + 1);
@@ -902,6 +1051,125 @@ static void pages_run_wait(char **pages)
     pages_active = 0;
 }
 
+#ifdef SA_US
+void bitmap_show_pages_language(char **pages);
+void bitmap_show_pages_held(char **pages);
+
+/* new in the US release: pages_run, for pages whose first entry is the
+ * language to print them in, which us_language_8c754bfc holds while each
+ * page prints */
+static void pages_run_language(char **pages)
+{
+    struct bitmap bitmap;
+    Bool shown;
+    char *text;
+    char **page;
+    Sint8 saved;
+    Sint8 language;
+
+    language = (Sint8)(int)pages[0];
+    page = pages + 1;
+    shown = FALSE;
+    while ((text = *page++) != NULL) {
+        if (!shown) {
+            bitmap_init_window(&bitmap);
+            saved = us_language_8c754bfc;
+            us_language_8c754bfc = language;
+            bitmap_print(&bitmap, text);
+            us_language_8c754bfc = saved;
+            bitmap_queue_add(&bitmap);
+            bitmap_fade_in(&bitmap);
+            shown = TRUE;
+        } else {
+            bitmap_fade_out_text(&bitmap);
+            bitmap_clear(&bitmap);
+            saved = us_language_8c754bfc;
+            us_language_8c754bfc = language;
+            bitmap_print(&bitmap, text);
+            us_language_8c754bfc = saved;
+            bitmap_queue_add(&bitmap);
+            bitmap_fade_in_text(&bitmap);
+        }
+        bitmap_wait_skip(&bitmap, PAGE_STEPS);
+    }
+    if (shown) {
+        bitmap_fade_out(&bitmap);
+        bitmap_release(&bitmap);
+    }
+    pages_active = 0;
+}
+
+void bitmap_show_pages_language(char **pages)
+{
+    pages_active = 1;
+    /* NOLINTNEXTLINE(clang-diagnostic-pedantic) */
+    thread_create(pages_run_language, (void *)pages, 0);
+}
+
+/* new in the US release: pages_run, for pages whose first entry is a
+ * word the owner sets: each page shows for PAGE_STEPS steps while it is 1,
+ * and the pages end once it is anything else */
+static void pages_run_held(char **pages)
+{
+    struct bitmap bitmap;
+    Bool shown;
+    char *text;
+    char **page;
+    int steps;
+
+    shown = FALSE;
+    page = pages + 1;
+    goto next;
+    do {
+        if (!shown) {
+            bitmap_init_window(&bitmap);
+            bitmap_clear(&bitmap);
+            bitmap_print(&bitmap, text);
+            bitmap_queue_add(&bitmap);
+            bitmap_fade_in(&bitmap);
+            shown = TRUE;
+        } else {
+            bitmap_fade_out_text(&bitmap);
+            bitmap_clear(&bitmap);
+            bitmap_print(&bitmap, text);
+            bitmap_queue_add(&bitmap);
+            bitmap_fade_in_text(&bitmap);
+        }
+        for (steps = PAGE_STEPS; steps-- != 0 && text != NULL;) {
+            switch ((int)pages[0]) {
+            case 1:
+                bitmap_draw(&bitmap);
+                thread_yield();
+                break;
+            case -1:
+                text = NULL;
+                break;
+            default:
+                text = NULL;
+                break;
+            }
+        }
+        if (text == NULL) {
+            break;
+        }
+    next:
+        text = *page++;
+    } while (text != NULL);
+    if (shown) {
+        bitmap_fade_out(&bitmap);
+    }
+    bitmap_release(&bitmap);
+    pages_active = 0;
+}
+
+void bitmap_show_pages_held(char **pages)
+{
+    pages_active = 1;
+    /* NOLINTNEXTLINE(clang-diagnostic-pedantic) */
+    thread_create(pages_run_held, (void *)pages, 0);
+}
+
+#endif
 void bitmap_show_pages_until_b(char **pages)
 {
     pages_active = 1;
