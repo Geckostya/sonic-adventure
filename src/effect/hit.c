@@ -129,6 +129,7 @@ void hit_create(NJS_POINT3 *pos, Float scale)
          * which stores FR15, as the caller left it, to the flash's z, y and x
          * (0x8c0a40e0, 0x8c0a40e6, 0x8c0a40ea); without it, the function runs
          * 12 bytes short and 68 of 71 words differ */
+#ifndef SA_US
         /* NOLINTBEGIN(clang-diagnostic-uninitialized) */
         walk -= sizeof(Float);
         *(Float *)walk = z;
@@ -137,8 +138,11 @@ void hit_create(NJS_POINT3 *pos, Float scale)
         walk -= sizeof(Float);
         *(Float *)walk = x;
         /* NOLINTEND(clang-diagnostic-uninitialized) */
+#endif
         x = y = z = 0.0F;
+#ifndef SA_US
         walk += 3 * sizeof(Float);
+#endif
         walk -= sizeof(Float);
         *(Float *)walk = z;
         walk -= sizeof(Float);
