@@ -100,7 +100,13 @@ static void collision_draw_shape(struct collision_shape *shape,
  * the image loads and reads 4 bytes past (MOV.L @(4,R4),R4 at 0x8c0a61d4);
  * written object.model, SHC loads the model field's own address, and 30 of
  * the 399 words of the four functions that use it differ */
+#ifdef SA_US
+/* @hack spelling: the US compiler folds the address above into the model
+ * field's, so the model is read 4 bytes past the object's address by hand */
+#define MARKER_MODEL(object) (*(NJS_MODEL **)((char *)&(object) + 4))
+#else
 #define MARKER_MODEL(object) ((&(object))->model)
+#endif
 
 static void collision_draw_sphere(struct collision_shape *shape,
                                   struct task_work *work)
