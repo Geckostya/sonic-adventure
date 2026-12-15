@@ -86,6 +86,11 @@ Float shadow_draw_slope(struct task_work *work, Float scale,
  * it draws the shadow on the surface below, when that is less than 20000
  * down */
 void shadow_update(struct task_work *work, struct shadow *shadow);
+#ifdef SA_US
+/* US: shadow_update's draw of the shadow below, which character draws call
+ * while the stage is paused */
+void shadow_draw_below(struct task_work *work, struct shadow *shadow);
+#endif
 #ifdef NONMATCHING
 /* here each shadow function hands its shadow to port.h's
  * present_shadow, which says when it draws */

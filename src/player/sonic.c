@@ -4556,10 +4556,10 @@ static void sonic_draw(struct task *task)
     draw_set_palette(0);
     draw_attr_restore();
 #ifdef SA_US
-    /* the US release also updates his shadow in the draw while the stage is
+    /* the US release also draws his shadow while the stage is
      * paused */
     if (stage_paused()) {
-        shadow_update(work, &record->shadow);
+        shadow_draw_below(work, &record->shadow);
     }
 #endif
 }

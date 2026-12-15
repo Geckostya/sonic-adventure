@@ -3570,10 +3570,10 @@ static void tails_draw(struct task *task)
         njPopMatrix(1);
     }
     draw_set_palette(0);
-    /* the US release keeps his shadow up to date while the stage is
+    /* the US release also draws his shadow while the stage is
      * paused */
     if (stage_paused()) {
-        shadow_update(work, &record->shadow);
+        shadow_draw_below(work, &record->shadow);
     }
 }
 #else
