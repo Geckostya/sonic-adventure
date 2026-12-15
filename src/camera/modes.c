@@ -25,6 +25,13 @@
 #include "system/util.h"
 #include "system/vector.h"
 
+#ifdef SA_US
+/* new in the US release, in camera.c after camera_push_out (US
+ * 0x8c01b782): walks the COLI collisions like camera_push_out and, for
+ * each block (type 1), moves pos by the way from from. returns a count */
+int camera_push_out_swept(NJS_POINT3 *from, NJS_POINT3 *pos);
+#endif
+
 /* whether a trigger is pulled: a trigger let go reads 0 */
 /* @hack spelling: the trigger shifted up a byte and offset by 32768, which
  * SHC tests as SHLL8 and TST (0x8c01ecfa, 0x8c01ecfc). a trigger is a
@@ -198,7 +205,7 @@ static void camera_roll_with_gravity(struct camera_view *view)
      * (0x8c01e9d0) and squared from registers; set before the sum, x and z
      * take registers, the function runs 32 bytes short and 171 of 177 words
      * differ */
-#ifdef NONMATCHING
+#if defined(NONMATCHING) || defined(SA_US)
     /* keeps SHC's angle. C leaves the tag's spelling undefined, so this side
      * sets x and z first, as SHC's code does */
     x = up.x;
@@ -209,16 +216,31 @@ static void camera_roll_with_gravity(struct camera_view *view)
     angle = (Angle)(asinf(njSqrt(((x = up.x) * x) + ((z = up.z) * z))) *
                     ANGLE_PER_RADIAN);
 #endif
+#ifdef SA_US
+    look.y = 0.0F;
+    up.y = 0.0F;
+#else
     up.y = look.y = 0.0F;
+#endif
     njUnitVector(&look);
     njUnitVector(&up);
+#ifdef SA_US
+    cross = (up.x * look.z) - (up.z * look.x);
+#else
     cross = (look.z * up.x) - (look.x * up.z);
+#endif
+#ifdef SA_US
+    dot = (up.z * look.z) + (up.x * look.x);
+#else
     dot = (up.x * look.x) + (up.z * look.z);
+#endif
     scale = 1.0F - (dot * dot);
     /* @hack redundant: wide set from dot and then overwritten: SHC deletes
      * the store, but its test of dot keeps look.z in FR7 and cross in FR6
      * (0x8c01ea08, 0x8c01ea28); without it, 6 of 177 words differ */
+#ifndef SA_US
     wide = dot ? camera_state->ang_x : 0;
+#endif
     wide = (angle & 0x8000) ? (angle | 0xffff0000) : (angle & 0xffff);
     if (cross >= 0.0F) {
         camera_state->ang_z = (Angle)((float)wide * scale);
@@ -334,6 +356,9 @@ static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
      * (0x8c01eed8, 0x8c01ef1c); as two vectors, 154 of 158 words differ and
      * the function runs 32 bytes short */
     NJS_VECTOR to_player[2];
+#ifdef SA_US
+    Bool slow = FALSE;
+#endif
 
     if (camera_adjust_is_c()) {
         *last = *pos;
@@ -348,6 +373,34 @@ static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
     to_player[1].x = player_work[0]->pos.x - pos->x;
     to_player[1].y = player_work[0]->pos.y - pos->y;
     to_player[1].z = player_work[0]->pos.z - pos->z;
+#ifdef SA_US
+    /* the US release lets a hit move through while L or R is held, and
+     * then eases the camera a tenth of the way from last toward pos */
+    if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
+        if (camera_sweep_hits(last, &move, NULL, 8.0F)) {
+            if (pad_records[0].on & (PDD_DGT_TR | PDD_DGT_TL)) {
+                slow = TRUE;
+            } else {
+                pos->x = last->x + move.x;
+                pos->y = last->y + move.y;
+                pos->z = last->z + move.z;
+            }
+        }
+    } else if (camera_sweep_hits(last, &move, NULL, 4.0F)) {
+        if (pad_records[0].on & (PDD_DGT_TR | PDD_DGT_TL)) {
+            slow = TRUE;
+        } else {
+            pos->x = last->x + move.x;
+            pos->y = last->y + move.y;
+            pos->z = last->z + move.z;
+        }
+    }
+    if (slow) {
+        pos->x = last->x + ((pos->x - last->x) * 0.1F);
+        pos->y = last->y + ((pos->y - last->y) * 0.1F);
+        pos->z = last->z + ((pos->z - last->z) * 0.1F);
+    }
+#else
     if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
         if (camera_sweep_hits(last, &move, NULL, 8.0F)) {
             pos->x = last->x + move.x;
@@ -359,6 +412,7 @@ static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
         pos->y = last->y + move.y;
         pos->z = last->z + move.z;
     }
+#endif
 }
 
 /* stop the camera's move from last to pos where a sweep hits. the sweep's
@@ -371,6 +425,9 @@ static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
      * (0x8c01f05c, 0x8c01f094); as two vectors, 142 of 147 words differ and
      * the function runs 32 bytes short */
     NJS_VECTOR to_player[2];
+#ifdef SA_US
+    Bool slow = FALSE;
+#endif
 
     ray.x = pos->x - last->x;
     ray.y = pos->y - last->y;
@@ -381,6 +438,33 @@ static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
     to_player[1].x = player_work[0]->pos.x - pos->x;
     to_player[1].y = player_work[0]->pos.y - pos->y;
     to_player[1].z = player_work[0]->pos.z - pos->z;
+#ifdef SA_US
+    /* as in camera_sweep_unless_c, L or R lets a hit ease through */
+    if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
+        if (camera_sweep_hits(last, &ray, NULL, 8.0F)) {
+            if (pad_records[0].on & (PDD_DGT_TR | PDD_DGT_TL)) {
+                slow = TRUE;
+            } else {
+                pos->x = last->x + ray.x;
+                pos->y = last->y + ray.y;
+                pos->z = last->z + ray.z;
+            }
+        }
+    } else if (camera_sweep_hits(last, &ray, NULL, 4.0F)) {
+        if (pad_records[0].on & (PDD_DGT_TR | PDD_DGT_TL)) {
+            slow = TRUE;
+        } else {
+            pos->x = last->x + ray.x;
+            pos->y = last->y + ray.y;
+            pos->z = last->z + ray.z;
+        }
+    }
+    if (slow) {
+        pos->x = last->x + ((pos->x - last->x) * 0.1F);
+        pos->y = last->y + ((pos->y - last->y) * 0.1F);
+        pos->z = last->z + ((pos->z - last->z) * 0.1F);
+    }
+#else
     if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
         if (camera_sweep_hits(last, &ray, NULL, 8.0F)) {
             pos->x = last->x + ray.x;
@@ -392,6 +476,7 @@ static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
         pos->y = last->y + ray.y;
         pos->z = last->z + ray.z;
     }
+#endif
 }
 
 /* FOLLOW's step. the camera sits manual_distance from its target, at
@@ -957,6 +1042,31 @@ void camera_step_board(struct camera_view *view)
         camera_state->pos.x += dir.x * (length - distance);
         camera_state->pos.y += dir.y * (length - distance);
         camera_state->pos.z += dir.z * (length - distance);
+#ifdef SA_US
+        /* the US release falls back and rises only on land, by how far
+         * player 0's level speed is below 1, back along the camera's own
+         * heading, and then pushes the camera out of the world */
+        if (player_work[0]->flags & PLAYER_ON_LAND) {
+            dir = player_motion[0]->speed;
+            dir.y = 0.0F;
+            slowness = (-njScalor(&dir) + 1.0F) * 1.0F;
+            if (slowness < 0.0F) {
+                slowness = 0.0F;
+            }
+            dir.x = 0.0F;
+            dir.y = slowness * 3.0F;
+            dir.z = -(slowness * 60.0F);
+            njPushMatrix(_unit_matrix_);
+            TURN_VIA(njRotateX, -camera_work->ang.x, angle);
+            TURN_VIA(njRotateY, -camera_work->ang.y - 0x4000, angle);
+            njCalcVector(NULL, &dir, &dir);
+            njPopMatrix(1);
+            camera_state->pos.x += dir.x;
+            camera_state->pos.y += dir.y;
+            camera_state->pos.z += dir.z;
+        }
+        camera_push_out(&camera_state->pos);
+#else
         slowness = (-njScalor(&player_motion[0]->speed) + 3.0F) * 0.33333333F;
         if (slowness < 0.0F) {
             slowness = 0.0F;
@@ -968,6 +1078,7 @@ void camera_step_board(struct camera_view *view)
         camera_state->pos.x += dir.x;
         camera_state->pos.y += dir.y;
         camera_state->pos.z += dir.z;
+#endif
         dir = previous;
         normal = player_get(0)->ground_normal;
         normal.x *= 4.0F;
@@ -1020,6 +1131,10 @@ static void board_fixed_view(struct camera_view *view)
     camera_state->target.x = player_work[0]->pos.x - (dir.x * distance);
     camera_state->target.y = player_work[0]->pos.y - (dir.y * distance);
     camera_state->target.z = player_work[0]->pos.z - (dir.z * distance);
+#ifdef SA_US
+    /* the US release pushes the camera out of the world first */
+    camera_push_out(&camera_state->pos);
+#endif
     origin = previous;
     normal = player_get(0)->ground_normal;
     normal.x *= 4.0F;
@@ -1191,6 +1306,9 @@ static void camera_step_point(struct camera_view *view)
             camera_state->target.z + (view->distance * direction.z);
     }
     camera_push_out(&camera_state->pos);
+#ifdef SA_US
+    camera_push_out_swept(&camera, &camera_state->pos);
+#endif
     camera_ease(&camera, &camera_state->pos);
     if (!(Uint16)view->ang_x) {
         camera_sweep_unless_c(&camera, &camera_state->pos);
@@ -1619,6 +1737,9 @@ static void camera_step_klamath(struct camera_view *view)
     camera_state->target.y +=
         camera_klamath_height * (length - view->distance) / length;
     camera_push_out(&camera_state->pos);
+#ifdef SA_US
+    camera_push_out_swept(&camera, &camera_state->pos);
+#endif
     camera_ease(&camera, &camera_state->pos);
     camera_sweep_unless_c(&camera, &camera_state->pos);
     camera_roll_with_gravity(view);
