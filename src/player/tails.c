@@ -270,14 +270,25 @@ enum tails_action_index {
 #define SE_TIRED 1384
 #endif
 /* his board's tricks */
+#ifdef SA_US
+#define SE_TRICK_1 1346
+#define SE_TRICK_2 1347
+#define SE_TRICK_3 1360
+#define SE_TRICK_4 1361
+#else
 #define SE_TRICK_1 1359
 #define SE_TRICK_2 1360
 #define SE_TRICK_3 1378
 #define SE_TRICK_4 1379
+#endif
 
 /* his clear's sound, and his voice when he loses a race: VOICE_HIGHWAY_LOST
  * on Speed Highway, and VOICE_LOST in his other races */
+#ifdef SA_US
+#define SE_CLEAR 1348
+#else
 #define SE_CLEAR 1362
+#endif
 #ifdef SA_US
 #define VOICE_HIGHWAY_LOST 225
 #define VOICE_LOST 214
@@ -587,7 +598,11 @@ extern NJS_ACTION tails_circle_right_action;
 extern NJS_ACTION tails_circle_down_action;
 extern NJS_ACTION tails_circle_land_action;
 
+#ifdef SA_US
+static Bool tails_board_score(int points);
+#else
 static void tails_board_score(int points);
+#endif
 static void tails_stand(struct task_work *work, struct player *record);
 static void tails_choose_mode(struct task_work *work,
                               struct task_motion *motion,
@@ -957,6 +972,18 @@ static NJS_MATRIX tails_matrix3;
 
 /* add a board trick's points to the score, but only when the trial menu
  * picked a mini game */
+#ifdef SA_US
+/* the US release reports whether the points were added */
+static Bool tails_board_score(int points)
+{
+    if (game_mode == GAME_MODE_TRIAL &&
+        menu_state.trial[0] == MENU_TRIAL_MINI_GAME) {
+        score_add(points);
+        return TRUE;
+    }
+    return FALSE;
+}
+#else
 static void tails_board_score(int points)
 {
     if (game_mode == GAME_MODE_TRIAL &&
@@ -964,6 +991,7 @@ static void tails_board_score(int points)
         score_add(points);
     }
 }
+#endif
 
 void tails_step(struct task *task)
 {
@@ -1361,16 +1389,17 @@ void tails_step(struct task *task)
             player_take_speed(work, motion, record);
             tails_set_board_action(work, motion, record);
         }
+#ifdef SA_US
+        /* the US release throws spray as he rides, and twice as he crashes */
+        player_board_spray(work, motion, record);
+#endif
         break;
     case TAILS_BOARD_BRAKE:
         player_accel_board_brake(work, motion, record);
         player_apply_accel(work, motion, record);
         player_collide(work, motion, record);
         player_take_speed(work, motion, record);
-#ifndef SA_US
-        /* the US release throws no spray as he brakes */
         player_board_spray(work, motion, record);
-#endif
         break;
     case TAILS_BOARD_FALL:
         player_turn_upright(work, motion, record);
@@ -1401,6 +1430,9 @@ void tails_step(struct task *task)
         player_collide(work, motion, record);
         player_take_speed(work, motion, record);
         player_board_spray(work, motion, record);
+#ifdef SA_US
+        player_board_spray(work, motion, record);
+#endif
         break;
     case TAILS_SLOPE_ROLL:
         player_accel_slope(work, motion, record);
@@ -1509,6 +1541,20 @@ static void tails_stand(struct task_work *work, struct player *record)
 
 /* he starts to fly. as player 0, where stage_before_bosses holds, he hands the
  * camera to camera_step_follow and sets TAILS_FLIGHT_CAMERA */
+#ifdef SA_US
+/* the US release leaves the camera alone in Casino Park */
+#define START_FLIGHT(work)                                                     \
+    do {                                                                       \
+        TAILS_STATE(work) |= TAILS_FLYING;                                     \
+        TAILS_FLAGS(work) &= ~TAILS_STOP_FLYING;                               \
+        if (PLAYER_VARS(work)->player == 0 && stage_before_bosses() &&         \
+            (stage_get_stage_act() & STAGE_MASK) !=                            \
+                STAGE_ACT(STAGE_CASINO, 0)) {                                  \
+            TAILS_FLAGS(work) |= TAILS_FLIGHT_CAMERA;                          \
+            camera_override(camera_step_follow, 20, CAMERA_LOOK_AT);           \
+        }                                                                      \
+    } while (0)
+#else
 #define START_FLIGHT(work)                                                     \
     do {                                                                       \
         TAILS_STATE(work) |= TAILS_FLYING;                                     \
@@ -1518,6 +1564,7 @@ static void tails_stand(struct task_work *work, struct player *record)
             camera_override(camera_step_follow, 20, CAMERA_LOOK_AT);           \
         }                                                                      \
     } while (0)
+#endif
 
 /* what Tails does next, from the pads, what he touches and what's asked
  * of him */
@@ -2346,8 +2393,17 @@ static void tails_choose_mode(struct task_work *work,
         }
         break;
     case TAILS_TAIL_ATTACK:
+#ifdef SA_US
+        /* the US release leaves his mode and action to the request */
+        if (tails_try_request(work, motion, record)) {
+            TAILS_STATE(work) &= ~TAILS_ATTACKING;
+            break;
+        }
+        if (record->anim.action == ACTION_STAND) {
+#else
         if (tails_try_request(work, motion, record) ||
             record->anim.action == ACTION_STAND) {
+#endif
             work->mode = TAILS_STAND;
             record->anim.action = ACTION_STAND;
             TAILS_STATE(work) &= ~TAILS_ATTACKING;
@@ -3305,7 +3361,15 @@ static void tails_draw(struct task *task)
         } else {
             if (record->anim.state != PLAYER_ANIM_BLENDING) {
                 if (work->flags & PLAYER_BALL) {
+#ifdef SA_US
+                    /* the US release holds the ball's flicker in a pause */
+                    if (!stage_paused()) {
+                        work->tick++;
+                    }
+                    if (work->tick & BALL_TICKS) {
+#else
                     if (++work->tick & BALL_TICKS) {
+#endif
                         action = ACTION_BALL;
                     }
                 }
@@ -3443,6 +3507,76 @@ static void tails_draw(struct task *task)
             return;
         }
 #endif
+#ifdef SA_US
+        /* in flight, or with TAILS_TAIL_SPIN set, his flying tails spin.
+         * in his tail attack, or with TAILS_TAIL_STILL set, they stay
+         * still. otherwise his tails wave, and spin up as he runs. the US
+         * release does none of it in a pause */
+        if (!stage_paused()) {
+            /* @hack spelling: ?: in place of ||, as below; with ||,
+             * tails_spin_tails's address goes in R2 for R3 */
+            if ((record->anim.action == ACTION_FLY ||
+                 record->anim.action == ACTION_FLY_TIRING ||
+                 record->anim.action == ACTION_FLY_TIRED ||
+                 record->anim.action == ACTION_FLY_FAST ||
+                 record->anim.action == ACTION_HOVER)
+                    ? 1
+                    : (TAILS_FLAGS(work) & TAILS_TAIL_SPIN)) {
+                tails_spin_tails(work, record);
+            } else if ((record->anim.action >= ACTION_ATTACK &&
+                        record->anim.action <= ACTION_ATTACK_UP_RIGHT) ||
+                       (TAILS_FLAGS(work) & TAILS_TAIL_STILL)) {
+                tails_fly_tail0->ang[0] = 0;
+                tails_fly_tail1->ang[0] = 0;
+            } else {
+                tails_wave_tails();
+                if (record->anim.action == ACTION_FULL_SPEED ||
+                    record->anim.action == ACTION_SPRINT ||
+                    record->anim.action == ACTION_RUN) {
+                    record->own.tails.spin += 0.01F;
+                } else {
+                    record->own.tails.spin -= 0.01F;
+                }
+                if (0.0F >= record->own.tails.spin) {
+                    record->own.tails.spin = 0.0F;
+                    if ((Uint16)tails_tail0->ang[0] < TAIL_SETTLE_ZONE) {
+                        tails_tail0->ang[0] = 0;
+                        tails_tail1->ang[0] = 0;
+                    } else {
+                        tails_tail0->ang[0] += (step = TAIL_SETTLE_STEP);
+                        tails_tail1->ang[0] += step;
+                    }
+                } else if (record->own.tails.spin >= 1.0F) {
+                    record->own.tails.spin = 1.0F;
+                    tails_tail1_end->model = tails_fly_tail1_model;
+                    tails_tail0_end->model = tails_fly_tail0_model;
+                } else {
+                    model_blend(tails_tail1_wave_model, tails_fly_tail1_model,
+                                tails_tail1_blend_model,
+                                record->own.tails.spin);
+                    model_blend(tails_tail0_wave_model, tails_fly_tail0_model,
+                                tails_tail0_blend_model,
+                                record->own.tails.spin);
+                    tails_tail1_end->model = tails_tail1_blend_model;
+                    tails_tail0_end->model = tails_tail0_blend_model;
+                }
+                tails_tail0->ang[0] +=
+                    (int)((0.2F + ((1.0F - 0.2F) * record->own.tails.spin)) *
+                          4096.0F);
+                tails_tail1->ang[0] = tails_tail0->ang[0] +
+                                      (int)(record->own.tails.spin * 32768.0F);
+            }
+        }
+        njPopMatrix(1);
+    }
+    draw_set_palette(0);
+    /* the US release keeps his shadow up to date while the stage is
+     * paused */
+    if (stage_paused()) {
+        shadow_update(work, &record->shadow);
+    }
+}
+#else
         /* in flight, or with TAILS_TAIL_SPIN set, his flying tails spin.
          * in his tail attack, or with TAILS_TAIL_STILL set, they stay
          * still. otherwise his tails wave, and spin up as he runs */
@@ -3529,6 +3663,7 @@ static void tails_draw(struct task *task)
     }
     draw_set_palette(0);
 }
+#endif
 
 /* his action as he stands. on ground within 25 degrees of level, he idles,
  * and fidgets once he has stood FIDGET_STEPS. on ground up to 45 degrees
@@ -5456,9 +5591,16 @@ static void tails_wave_tails(void)
     model_calc_face_normals(model);
     model_calc_point_normals(model);
 #endif
+#ifdef SA_US
+    /* @hack spelling: under SHC 5.1 the second copy's model is read first */
+    model = tails_tail0_wave_model;
+    point_count = tails_tail_wave_shape[0].nbPoint;
+    source_points = tails_tail_wave_shape[0].points;
+#else
     point_count = tails_tail_wave_shape[0].nbPoint;
     source_points = tails_tail_wave_shape[0].points;
     model = tails_tail0_wave_model;
+#endif
     points = model->points;
     tails_bend_points(tails_wave_blend, source_points, points,
                       (tails_wave_phase + TAIL_LEAD) & 0xff00, point_count);
@@ -6619,12 +6761,25 @@ void tails_clear(void)
         } else {
             tails_voice_later(VOICE_HIGHWAY_LOST);
         }
+#ifdef SA_US
+        /* the US release shows no race result in a mini game picked from
+         * the trial menu */
+        if (game_mode == GAME_MODE_TRIAL &&
+            menu_state.trial[0] == MENU_TRIAL_MINI_GAME) {
+            return;
+        }
+#endif
         task_create(TASK_WORK, 3, race_result_step);
         break;
     case STAGE_WINDY:
     case STAGE_SKY_DECK:
+#ifdef SA_US
+    case STAGE_CASINO:
+    case STAGE_ICECAP:
+#else
     case STAGE_ICECAP:
     case STAGE_CASINO:
+#endif
         if (capsule_get() != NULL) {
             if (capsule_get_player() != 1) {
                 race_set_won();
@@ -6640,6 +6795,12 @@ void tails_clear(void)
         } else {
             tails_voice_later(VOICE_LOST);
         }
+#ifdef SA_US
+        if (game_mode == GAME_MODE_TRIAL &&
+            menu_state.trial[0] == MENU_TRIAL_MINI_GAME) {
+            return;
+        }
+#endif
         task_create(TASK_WORK, 3, race_result_step);
         break;
     default:
