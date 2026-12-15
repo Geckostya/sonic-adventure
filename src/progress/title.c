@@ -896,6 +896,9 @@ Sint16 title_step(void)
         }
         pad_enable();
         pad_scan();
+#ifdef SA_US
+        /* the US release drops the history print */
+#else
         /* up, y and b held, without x or a, print the choice's plays and
          * clears */
         if ((pad_records[0].on & PDD_DGT_KU) &&
@@ -930,6 +933,7 @@ Sint16 title_step(void)
             njPrintD(NJM_LOCATION(34, 25), plays, 5);
             njPrintD(NJM_LOCATION(34, 26), clears, 5);
         }
+#endif
         title_move_choice();
         if (PAD_BUTTONS(pad_press_live[0], pad_choose_buttons)) {
             if ((pad_held_live[0] & PDD_DGT_TX) &&
@@ -1007,6 +1011,9 @@ Sint16 title_step(void)
             title_mode = TITLE_CONTROLS_TO_RULES;
             sound_play(SE_CHOOSE, 0, 0, 0);
             title_timer = PAGE_FRAMES;
+#ifdef SA_US
+            /* the US release counts no plays here */
+#else
             entry = title_characters[title_choice];
             if (entry > CHARACTER_TIKAL) {
                 entry--;
@@ -1015,6 +1022,7 @@ Sint16 title_step(void)
                 entry--;
             }
             history_count_play(entry);
+#endif
         }
         title_draw_controls();
         break;
@@ -1400,7 +1408,9 @@ static void title_fade_draw_white(void)
     NJS_POINT2COL polygon;
     int alpha = 255 - title_fade_level;
     Uint32 color;
+#ifndef SA_US
     Uint32 attr;
+#endif
 
     if (alpha <= 0) {
         return;
@@ -1419,8 +1429,16 @@ static void title_fade_draw_white(void)
     polygon.col = colors;
     polygon.tex = NULL;
     polygon.num = 4;
+#ifdef SA_US
+    if (color == 0xffffffff) {
+        njDrawPolygon2D(&polygon, 4, -0.01F, NJD_FILL);
+    } else {
+        njDrawPolygon2D(&polygon, 4, -0.01F, NJD_FILL | NJD_TRANSPARENT);
+    }
+#else
     attr = color == 0xffffffff ? NJD_FILL : NJD_FILL | NJD_TRANSPARENT;
     njDrawPolygon2D(&polygon, 4, -0.01F, attr);
+#endif
 }
 
 /* draw the loading screen with the fade's alpha: opaque at a level of 0,

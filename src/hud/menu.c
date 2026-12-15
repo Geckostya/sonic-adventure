@@ -81,6 +81,10 @@ struct menu_work {
     Sint8 cursor;
     Uint8 alpha; /* the cursor's, from its pulse */
     Sint8 disabled[DISABLED_SIZE]; /* items to skip, ending in a negative */
+#ifdef SA_US
+    /* new in the US release: an item menu_list_has never finds, or -1 */
+    int us_allowed;
+#endif
 };
 
 struct menu_scale {
@@ -90,6 +94,11 @@ struct menu_scale {
 struct menu_keys {
     Uint32 prev, next;
 };
+
+#ifdef SA_US
+/* new in the US release: a third kind of menu, drawn as a row */
+#define MENU_US_KIND_2 ((enum menu_kind)2)
+#endif
 
 static void program_select_draw(void);
 static Bool menu_list_has(Sint8 *list, Sint8 value);
@@ -315,6 +324,9 @@ static void menu_reset(struct menu_work *work)
     work->idle = 0;
     work->step = 0;
     menu_set_disabled(NULL);
+#ifdef SA_US
+    work->us_allowed = -1;
+#endif
 }
 
 /* copy disabled, a list of items to skip that a negative ends, or clear
@@ -322,7 +334,11 @@ static void menu_reset(struct menu_work *work)
 static void menu_set_disabled(Sint8 *disabled)
 {
     struct menu_work *work = menu_task->extra;
+#ifdef SA_US
+    Sint8 *clear;
+#else
     int i;
+#endif
     int j = 0;
 
     if (disabled != NULL) {
@@ -330,9 +346,18 @@ static void menu_set_disabled(Sint8 *disabled)
             work->disabled[j++] = *disabled;
         } while (*disabled++ >= 0);
     } else {
+#ifdef SA_US
+        /* the US release fills the list two bytes a pass */
+        clear = work->disabled;
+        while (clear < &work->disabled[DISABLED_SIZE]) {
+            *clear++ = -1;
+            *clear++ = -1;
+        }
+#else
         for (i = 0; i < DISABLED_SIZE; i++) {
             work->disabled[i] = -1;
         }
+#endif
     }
 }
 
@@ -347,6 +372,12 @@ static Bool menu_list_has(Sint8 *list, Sint8 value)
         }
         list++;
     }
+#ifdef SA_US
+    /* the US release never finds the menu's allowed item */
+    if (value == ((struct menu_work *)menu_task->extra)->us_allowed) {
+        found = FALSE;
+    }
+#endif
     return found;
 }
 
@@ -426,7 +457,11 @@ static void menu_draw_items(struct menu_work *work)
             scale_x = work->scale_x * 1.0F;
             scale_y = work->scale_y * 1.0F;
         }
+#ifdef SA_US
+        if (work->us_allowed != i && menu_list_has(work->disabled, i)) {
+#else
         if (menu_list_has(work->disabled, i)) {
+#endif
             color = (work->item_color & 0xffffff) | 0x30000000;
             tint = 0xb0ffffff;
         } else {
@@ -435,6 +470,9 @@ static void menu_draw_items(struct menu_work *work)
         }
         switch (menu->kind) {
         case MENU_ROW:
+#ifdef SA_US
+        case MENU_US_KIND_2:
+#endif
             menu_draw_row_item(color, x, y, menu->z - 6.0F,
                                menu->item_scale_x * scale_x,
                                menu->item_scale_y * scale_y);
@@ -459,6 +497,9 @@ static void menu_draw_items(struct menu_work *work)
             menu->item_scale_y * work->scale_y * work->pulse * CURSOR_SCALE;
         switch (menu->kind) {
         case MENU_ROW:
+#ifdef SA_US
+        case MENU_US_KIND_2:
+#endif
             menu_draw_row_cursor(
                 alpha, menu->x + (menu->items[work->cursor].x * work->scale_x),
                 menu->y + (menu->items[work->cursor].y * work->scale_y),
@@ -497,6 +538,9 @@ static void menu_step(struct task *task)
     if (menu != NULL) {
         switch (menu->kind) {
         case MENU_ROW:
+#ifdef SA_US
+        case MENU_US_KIND_2:
+#endif
             work->item_color = ROW_ITEM_COLOR;
             break;
         case MENU_COLUMN:
@@ -525,6 +569,9 @@ static void menu_step(struct task *task)
         work->scale_x = work->scale_y = 1.0F;
         switch (menu->kind) {
         case MENU_ROW:
+#ifdef SA_US
+        case MENU_US_KIND_2:
+#endif
             work->cursor_color =
                 menu_blend_color(ROW_ITEM_COLOR, CURSOR_ITEM_COLOR,
                                  (njCos(work->blink) + 1.0F) * 0.5F);

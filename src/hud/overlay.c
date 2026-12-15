@@ -185,6 +185,16 @@ enum pause_part {
     PART_COUNT
 };
 
+#ifdef SA_US
+/* the US release adds the three words in English after the JP parts */
+#define PART_RESTART_E ((enum pause_part)PART_COUNT)
+#define PART_CONTINUE_E ((enum pause_part)(PART_COUNT + 1))
+#define PART_QUIT_E ((enum pause_part)(PART_COUNT + 2))
+#define PAUSE_SPRITES (PART_COUNT + 3)
+#else
+#define PAUSE_SPRITES PART_COUNT
+#endif
+
 /* the back's tiles: BACK_COLUMNS by BACK_ROWS, each TILE_SIZE pixels
  * square */
 /* each shadow lies this many pixels down and right of what casts it */
@@ -323,7 +333,7 @@ static NJS_TEXLIST pause_texlist = {
 
 /* indexed by pause_part. pause_draw_back sets the colors of the tiles and
  * their shadows at each draw */
-static struct pause_sprite pause_sprites[PART_COUNT] = {
+static struct pause_sprite pause_sprites[PAUSE_SPRITES] = {
     {64, 16, {0xff12b4ff, 0xff12b4ff, 0xff12b4ff, 0xff12b4ff}, 0x594b1},
     {64, 16, {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, 0x594b2},
     {64, 16, {0xffec9800, 0xffffeb00, 0xffec9800, 0xffffeb00}, 0x594b0},
@@ -335,6 +345,11 @@ static struct pause_sprite pause_sprites[PART_COUNT] = {
     {8, 8, {0xa0000000, 0xa0000000, 0xa0000000, 0xa0000000}, 0x594ae},
     {8, 8, {0xa0000000, 0xa0000000, 0xa0000000, 0xa0000000}, 0x594cc},
     {8, 8, {0xa0000000, 0xa0000000, 0xa0000000, 0xa0000000}, 0x594cd},
+#ifdef SA_US
+    {64, 16, {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, 0x989749},
+    {64, 16, {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, 0x989748},
+    {64, 16, {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, 0x98974a},
+#endif
 };
 
 /* the back's colors at its top and at its bottom */
@@ -353,6 +368,16 @@ static NJS_POINT2 pause_banner_scale = {1.0F, 1.0F};
 /* the card's one texture, which each create function points at an entry
  * of mission_card_textures */
 static NJS_TEXLIST mission_card_texlist;
+
+#ifdef SA_US
+/* US 0x8c754bfc, new in the US release: the text language, 0 for Japanese */
+extern int us_language_8c754bfc;
+/* US 0x8c161cf0, new in the US release: the cards' Japanese textures. the
+ * other languages use mission_card_textures, whose names end in a letter
+ * the card swaps for the language's from US 0x8c161ce8 */
+extern NJS_TEXNAME us_mission_card_textures_jp_8c161cf0[];
+extern char us_mission_card_letters_8c161ce8[];
+#endif
 
 static void pause_draw_sprite(enum pause_part part, NJS_POINT3 *pos,
                               NJS_POINT2 *scale);
@@ -379,8 +404,13 @@ static int mission_card_find(int character, int stage)
             case STAGE_BEACH:
                 card = CARD_S_2MIN;
                 break;
+#ifdef SA_US
+            case STAGE_CASINO:
+            case STAGE_SKY_DECK:
+#else
             case STAGE_SKY_DECK:
             case STAGE_CASINO:
+#endif
                 card = CARD_S_5MIN;
                 break;
             case STAGE_ICECAP:
@@ -663,6 +693,9 @@ void mission_card_create(void)
     int character;
     int card;
     struct task *task;
+#ifdef SA_US
+    char *name;
+#endif
 
     stage = stage_get_stage_act() >> 8;
     character = get_character();
@@ -683,7 +716,21 @@ void mission_card_create(void)
     if (card < 0) {
         return;
     }
+#ifdef SA_US
+    if (us_language_8c754bfc == 0) {
+        mission_card_texlist.textures =
+            &us_mission_card_textures_jp_8c161cf0[card];
+    } else {
+        mission_card_texlist.textures = &mission_card_textures[card];
+        name = mission_card_texlist.textures->filename;
+        while (*name != '\0') {
+            name++;
+        }
+        *--name = us_mission_card_letters_8c161ce8[us_language_8c754bfc];
+    }
+#else
     mission_card_texlist.textures = &mission_card_textures[card];
+#endif
     mission_card_texlist.nbTexture = 1;
     njLoadTexture(&mission_card_texlist);
     task = task_create(TASK_WORK, 1, mission_card_step);
@@ -703,6 +750,9 @@ void mission_card_create_score(void)
     int character;
     int card;
     struct task *task;
+#ifdef SA_US
+    char *name;
+#endif
 
     stage = stage_get_stage_act() >> 8;
     character = get_character();
@@ -713,7 +763,21 @@ void mission_card_create_score(void)
     if (card < 0) {
         return;
     }
+#ifdef SA_US
+    if (us_language_8c754bfc == 0) {
+        mission_card_texlist.textures =
+            &us_mission_card_textures_jp_8c161cf0[card];
+    } else {
+        mission_card_texlist.textures = &mission_card_textures[card];
+        name = mission_card_texlist.textures->filename;
+        while (*name != '\0') {
+            name++;
+        }
+        *--name = us_mission_card_letters_8c161ce8[us_language_8c754bfc];
+    }
+#else
     mission_card_texlist.textures = &mission_card_textures[card];
+#endif
     mission_card_texlist.nbTexture = 1;
     njLoadTexture(&mission_card_texlist);
     task = task_create(TASK_WORK, 1, mission_card_step);
@@ -779,9 +843,22 @@ void pause_draw(enum pause_choice choice)
     njSetTexture(&pause_texlist);
     pause_draw_back();
     pause_draw_banner();
+#ifdef SA_US
+    if (us_language_8c754bfc == 0) {
+        pause_draw_choice(PART_CONTINUE, -48, choice == PAUSE_CONTINUE, 0.0F);
+        pause_draw_choice(PART_RESTART, 0, choice == PAUSE_RESTART, 0.0F);
+        pause_draw_choice(PART_QUIT, 48, choice == PAUSE_QUIT, 0.0F);
+    } else {
+        pause_draw_choice(PART_CONTINUE_E, -48, choice == PAUSE_CONTINUE,
+                          0.0F);
+        pause_draw_choice(PART_RESTART_E, 0, choice == PAUSE_RESTART, 0.0F);
+        pause_draw_choice(PART_QUIT_E, 48, choice == PAUSE_QUIT, 0.0F);
+    }
+#else
     pause_draw_choice(PART_CONTINUE, -48, choice == PAUSE_CONTINUE, 0.0F);
     pause_draw_choice(PART_RESTART, 0, choice == PAUSE_RESTART, 0.0F);
     pause_draw_choice(PART_QUIT, 48, choice == PAUSE_QUIT, 0.0F);
+#endif
     MATERIAL_SET(0.0F, 0.0F, 0.0F, 0.0F);
 }
 
@@ -792,8 +869,18 @@ void pause_draw_no_restart(int choice)
     njSetTexture(&pause_texlist);
     pause_draw_back();
     pause_draw_banner();
+#ifdef SA_US
+    if (us_language_8c754bfc == 0) {
+        pause_draw_choice(PART_CONTINUE, -32, choice == 0, 0.0F);
+        pause_draw_choice(PART_QUIT, 32, choice == 1, 0.0F);
+    } else {
+        pause_draw_choice(PART_CONTINUE_E, -32, choice == 0, 0.0F);
+        pause_draw_choice(PART_QUIT_E, 32, choice == 1, 0.0F);
+    }
+#else
     pause_draw_choice(PART_CONTINUE, -32, choice == 0, 0.0F);
     pause_draw_choice(PART_QUIT, 32, choice == 1, 0.0F);
+#endif
     MATERIAL_SET(0.0F, 0.0F, 0.0F, 0.0F);
 }
 
@@ -823,6 +910,57 @@ static void pause_draw_sprite(enum pause_part part, NJS_POINT3 *pos,
 /* draw the back's tiles around (312, 232). BACK_COLOR gives each row its
  * colors at its top and at its bottom. each tile casts a shadow, and each
  * corner tile flips to face its corner */
+#ifdef SA_US
+/* the US release draws the tiles without their shadows */
+static void pause_draw_back(void)
+{
+    struct tile tile;
+    /* the row's top and bottom colors. the shadows' two stay, unused */
+    NJS_BGRA color[4];
+    NJS_POINT3 pos;
+    NJS_POINT2 scale;
+    Float share;
+
+    for (tile.y = 0; tile.y < BACK_ROWS; tile.y++) {
+        share = tile.y * (1.0F / BACK_ROWS);
+        BACK_COLOR(color[0], share);
+        share = (tile.y + 1) * (1.0F / BACK_ROWS);
+        BACK_COLOR(color[1], share);
+        for (tile.x = 0; tile.x < BACK_COLUMNS; tile.x++) {
+            pos.x = ((tile.x - MIDDLE_COLUMN) * TILE_SIZE) + 320;
+            pos.y = ((tile.y - MIDDLE_ROW) * TILE_SIZE) + 240;
+            pos.z = 10.0F;
+            if (tile.x == 0 && tile.y == 0) {
+                scale.x = 1.0F;
+                scale.y = 1.0F;
+                SPRITE_COLORS(PART_CORNER, color[0], color[1]);
+                pause_draw_sprite(PART_CORNER, &pos, &scale);
+            } else if (tile.x == 0 && tile.y == BACK_ROWS - 1) {
+                scale.x = 1.0F;
+                scale.y = -1.0F;
+                SPRITE_COLORS(PART_CORNER, color[1], color[0]);
+                pause_draw_sprite(PART_CORNER, &pos, &scale);
+            } else if (tile.x == BACK_COLUMNS - 1 && tile.y == 0) {
+                scale.x = -1.0F;
+                scale.y = 1.0F;
+                SPRITE_COLORS(PART_CORNER, color[0], color[1]);
+                pause_draw_sprite(PART_CORNER, &pos, &scale);
+            } else if (tile.x == BACK_COLUMNS - 1 && tile.y == BACK_ROWS - 1) {
+                scale.x = -1.0F;
+                scale.y = -1.0F;
+                SPRITE_COLORS(PART_CORNER, color[1], color[0]);
+                pause_draw_sprite(PART_CORNER, &pos, &scale);
+            } else {
+                scale.x = 1.0F;
+                scale.y = 1.0F;
+                SPRITE_COLORS(PART_MIDDLE, color[0], color[1]);
+                pause_draw_sprite(PART_MIDDLE, &pos, &scale);
+            }
+        }
+    }
+}
+
+#else
 static void pause_draw_back(void)
 {
     struct tile tile;
@@ -906,6 +1044,7 @@ static void pause_draw_back(void)
         }
     }
 }
+#endif
 
 static void pause_draw_banner(void)
 {
