@@ -327,8 +327,8 @@ enum sonic_action {
 #ifdef SA_US
 #define SE_CAUGHT 1390
 #define SE_SONIC_DOWN 1392 /* his own, in place of SE_DOWN */
-#define SE_TRICK_BIG 1400
-#define SE_TRICK 1401
+#define SE_TRICK_BIG 1397
+#define SE_TRICK 1398
 #else
 #define SE_CAUGHT 1409
 #define SE_SONIC_DOWN 1411 /* his own, in place of SE_DOWN */
@@ -713,7 +713,12 @@ static void sonic_homing_start(struct task_work *work,
                                struct player *record);
 static void sonic_homing(struct task_work *work, struct task_motion *motion,
                          struct player *record);
+#ifdef SA_US
+/* camera/modes.c calls it in the US release */
+struct task_work *sonic_restart_attack(struct task_work *work,
+#else
 static struct task_work *sonic_restart_attack(struct task_work *work,
+#endif
                                               struct player *record);
 static Bool sonic_light_attack(struct task_work *work,
                                struct task_motion *motion,
@@ -1385,7 +1390,14 @@ void sonic_step(struct task *task)
         player_accel_ground(work, motion, record);
         player_apply_accel(work, motion, record);
         if (player_collide(work, motion, record) == PLAYER_CRASHED) {
+#ifdef SA_US
+            /* the US release plays the crash for player 0 alone */
+            if (PLAYER_VARS(work)->player == 0) {
+                sound_play(SE_CRASH, 0, 0, 0);
+            }
+#else
             sound_play(SE_CRASH, 0, 0, 0);
+#endif
             work->mode = SONIC_CRASH;
             record->anim.action = ACTION_CRASH;
             player_crash_burst(work);
@@ -1929,7 +1941,28 @@ void sonic_step(struct task *task)
         player_take_speed(work, motion, record);
         player_board_spray(work, motion, record);
         break;
+#ifdef SA_US
+    /* the US release shakes the camera, and now and then him, by the
+     * stick's push as he rolls */
+    case SONIC_SLOPE_ROLL: {
+        Float stroke;
+        NJS_VECTOR shake;
+        Angle ang;
+
+        if (player_read_stick(work, NULL, &stroke) && stroke != 0.0F) {
+            ang = RANDOM_ANGLE();
+            shake.x = njSin(ang) * stroke;
+            shake.z = njCos(ang) * stroke;
+            shake.y = 0.0F;
+            camera_add_offset(&shake);
+            if (rand() * RAND_SCALE > 0.8F) {
+                player_set_accel(PLAYER_VARS(work)->player, shake.x * 0.5F,
+                                 shake.y, shake.z * 0.1F);
+            }
+        }
+#else
     case SONIC_SLOPE_ROLL:
+#endif
         player_accel_slope(work, motion, record);
         player_collide(work, motion, record);
         if (work->flags & PLAYER_ON_LAND) {
@@ -1942,7 +1975,24 @@ void sonic_step(struct task *task)
             sonic_ball_follow_create(work);
         }
         break;
+#ifdef SA_US
+    }
+    case SONIC_SLOPE_ROLL_FALL: {
+        Float stroke;
+        NJS_VECTOR shake;
+        Angle ang;
+
+        if (player_read_stick(work, NULL, &stroke) && stroke != 0.0F) {
+            ang = RANDOM_ANGLE();
+            shake.x = njSin(ang) * stroke;
+            shake.z = njCos(ang) * stroke;
+            shake.y = 0.0F;
+            camera_add_offset(&shake);
+        }
+    }
+#else
     case SONIC_SLOPE_ROLL_FALL:
+#endif
         player_turn_upright(work, motion, record);
         player_accel_roll(work, motion, record);
         player_apply_accel(work, motion, record);
@@ -2303,7 +2353,9 @@ static void sonic_choose_mode(struct task_work *work,
         }
         break;
     case SONIC_LIGHT_DASH: {
+#ifndef SA_US
         NJS_POINT3 pos;
+#endif
 
         if (sonic_try_request(work, motion, record)) {
             record->own.sonic.dash_steps = 0;
@@ -2318,8 +2370,15 @@ static void sonic_choose_mode(struct task_work *work,
          * stop in the else, which puts work in R2 and SONIC_STOP in R3 for its
          * stores (0x8c0b01b4, 0x8c0b01b6); as one test of the steps run out,
          * the two trade and 8 of 7698 words differ */
+#ifdef SA_US
+        /* the US release also ends a light dash that runs 360 steps
+         * without meeting a ring */
+        if (record->own.sonic.dash_steps-- <= 0 ||
+            record->own.sonic.steps++ > 360) {
+#else
         if (record->own.sonic.dash_steps-- > 0) {
         } else {
+#endif
             work->mode = SONIC_STOP;
             record->anim.action = ACTION_SKID;
             if (record->speed.x > LIGHT_DASH_END_SPEED) {
@@ -2329,7 +2388,23 @@ static void sonic_choose_mode(struct task_work *work,
             record->own.sonic.dash_steps = 0;
             sound_stop(SE_LIGHT_DASH);
             break;
+#ifdef SA_US
+        } else {
+            struct collision_work *hit = work->collision->hit;
+
+            if (hit != NULL) {
+                struct task *owner = hit->owner;
+
+                if (owner != NULL && owner->work->id == RING_ID) {
+                    record->own.sonic.steps = 0;
+                }
+            }
         }
+        {
+            NJS_POINT3 pos;
+#else
+        }
+#endif
         /* pos is where his history has him a step back */
         player_get_history(PLAYER_VARS(work)->player, 1, &pos, NULL);
         if (!(njDistanceP2P(&pos, &work->pos) > LIGHT_DASH_STOP)) {
@@ -2347,6 +2422,9 @@ static void sonic_choose_mode(struct task_work *work,
              * code runs longer and 6830 of 7698 words differ */
             break;
         }
+#ifdef SA_US
+        }
+#endif
         break;
     }
     case SONIC_PATH_SPIN:
@@ -3521,6 +3599,11 @@ static void sonic_choose_mode(struct task_work *work,
         }
         break;
     case SONIC_WALL_CRASH:
+#ifdef SA_US
+        if (sonic_try_request(work, motion, record)) {
+            break;
+        }
+#endif
         if (record->anim.action != ACTION_WALL_CRASH) {
             work->mode = SONIC_WALL_RUN;
             record->anim.action = ACTION_WALK;
@@ -5121,7 +5204,12 @@ static void sonic_homing(struct task_work *work, struct task_motion *motion,
  * return its target, or null for none. the target is the nearest item or
  * enemy near him, but the rival where the rival is nearer. with no task
  * near him, there's none, rival or not */
+#ifdef SA_US
+/* the US release calls it from camera/modes.c too */
+struct task_work *sonic_restart_attack(struct task_work *work,
+#else
 static struct task_work *sonic_restart_attack(struct task_work *work,
+#endif
                                               struct player *record)
 {
     struct near_task *near;
