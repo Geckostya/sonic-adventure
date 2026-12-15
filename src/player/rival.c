@@ -538,6 +538,14 @@ static void rival_sonic_step(struct task *self)
                 rival->player_work->collision->flags |= COLLISION_TARGET;
                 press |= JUMP_BUTTONS;
                 rival->mode = RIVAL_STRIKE;
+#elif defined(SA_US)
+                /* the US release stores the distance npc_angle_to gave */
+                rival->distance2 = across;
+                if (rival->distance2 < rival->range[2] * rival->range[2]) {
+                    rival->player_work->collision->flags |= COLLISION_TARGET;
+                    press |= JUMP_BUTTONS;
+                    rival->mode = RIVAL_STRIKE;
+                }
 #else
                 /* NOLINTNEXTLINE(clang-diagnostic-uninitialized) */
                 rival->distance2 = (dx * dx) + (dy * dy) + (dz * dz);
@@ -844,8 +852,14 @@ static void rival_rings_place(struct task *task, struct battle *battle)
                         invisible_bound_step);
         child->work->pos.x = -13.0F;
         child->work->pos.y = 1525.0F;
+#ifdef SA_US
+        /* the US release moves the Egg Carrier bound and narrows it */
+        child->work->pos.z = 3368.0F;
+        child->work->scl.x = 150.0F;
+#else
         child->work->pos.z = 3338.0F;
         child->work->scl.x = 200.0F;
+#endif
         break;
     }
 }
@@ -953,7 +967,10 @@ void rival_push_apart(Uint8 player, Uint8 other, Float speed)
     struct task_work *other_work;
     NJS_VECTOR away;
 
+#ifndef SA_US
+    /* the US release pushes the players apart without the sound */
     sound_play(SE_PUSH_APART, 0, 0, 0);
+#endif
     work = player_work[player];
     other_work = player_work[other];
     if (work != NULL && other_work != NULL) {

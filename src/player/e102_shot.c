@@ -698,6 +698,15 @@ void e102_shoot(struct task *task, struct player *record, struct e102 *e102)
             if (extra->target == NULL) {
                 continue;
             }
+#ifdef SA_US
+            /* the US release stops the placement of each target he marks, or
+             * else its parent's */
+            if (extra->target->placement != NULL) {
+                placement_stop(extra->target);
+            } else if (extra->target->parent->placement != NULL) {
+                placement_stop(extra->target->parent);
+            }
+#endif
             if (extra->target->work == NULL) {
                 continue;
             }

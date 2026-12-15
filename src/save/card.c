@@ -2103,6 +2103,12 @@ int light_place_point_and_test(NJS_MODEL *model)
     return touches;
 }
 
+#ifdef SA_US
+/* the US release draws nothing for the light editor */
+void light_editor_draw(void)
+{
+}
+#else
 void light_editor_draw(void)
 {
     int i;
@@ -2167,6 +2173,7 @@ void light_editor_draw(void)
         }
     }
 }
+#endif
 
 void editor_take_buttons(int port, Uint32 buttons)
 {

@@ -526,7 +526,12 @@ void chao_breed(struct chao *first, struct chao *second, struct chao *child)
     } else if (pick < 0.7F) {
         child->charm = (first->charm + second->charm) / 2;
     } else {
+#ifdef SA_US
+        /* the US release sets charm here, where the Japanese drops it */
+        child->charm = (int)(rand() * RAND_SCALE * 20.0F) + 90;
+#else
         rand(); /* a number drawn and dropped: charm keeps what it held */
+#endif
     }
     child->breed = (int)(rand() * RAND_SCALE * 20.0F);
     child->sleep = (int)(rand() * RAND_SCALE * 200.0F);
@@ -586,6 +591,11 @@ struct chao *chao_find_empty(void)
             break;
         }
     }
+#ifdef SA_US
+    /* the US release clears the record it finds (and, with none, calls
+     * memset on NULL) */
+    memset(found, 0, sizeof(struct chao));
+#endif
     return found;
 }
 
