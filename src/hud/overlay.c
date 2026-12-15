@@ -625,6 +625,11 @@ static void mission_card_step(struct task *task)
             return;
         }
     }
+#ifdef SA_US
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     sprite.tlist = &mission_card_texlist;
     sprite.tanim = &mission_card_texanim;
     sprite.sx = work->scale_x;
@@ -733,6 +738,11 @@ void press_start_step(struct task *task)
     NJS_ARGB color;
 
     work = WORK(task);
+#ifdef SA_US
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     sprite.tlist = &press_start_texlist;
     sprite.tanim = &press_start_texanim;
     sprite.sx = 1.0F;
