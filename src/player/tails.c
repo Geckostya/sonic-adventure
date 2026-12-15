@@ -254,13 +254,21 @@ enum tails_action_index {
 };
 
 #define SE_TAIL_ATTACK 734
+#ifdef SA_US
+#define SE_CRASH 1129 /* the US release plays the next sound */
+#else
 #define SE_CRASH 1128
+#endif
 #define SE_LIFT 1130
 #define SE_THROW 1131
 #define SE_PUSH_START 1132
 #define SE_FLY 1133
 #define SE_HURT 1139
+#ifdef SA_US
+#define SE_TIRED 1366
+#else
 #define SE_TIRED 1384
+#endif
 /* his board's tricks */
 #define SE_TRICK_1 1359
 #define SE_TRICK_2 1360
@@ -276,6 +284,26 @@ enum tails_action_index {
 #else
 #define VOICE_HIGHWAY_LOST 229
 #define VOICE_LOST 218
+#endif
+
+#ifdef SA_US
+/* his voice, now and then, as he climbs along a ledge */
+#define SE_LEDGE_VOICE 1138
+#define SE_CAUGHT_VOICE 1283 /* as ZERO catches him, US only */
+
+/* new in the US release (0x8c07dce0): picks an idle voice for the player by
+ * the stage and the character, and plays it */
+void player_idle_voice(struct task_work *work);
+/* new in the US release (0x8c08a71e): returns the word at 0x8c752be8 */
+extern Uint32 us_counter_8c08a71e(void);
+/* new in the US release (0x8c07b2b8): for the player of the first argument,
+ * stores the word the second picks from a table at 0x8c19c32c at offset 12
+ * of what its task's +112 points to (a face or mouth, perhaps) */
+void us_player_set_8c07b2b8(Uint8 player, Uint32 index);
+/* new in the US release (0x8c07dc2a): sets down what the player held clear
+ * of the player */
+void player_put_down_held(struct task_work *work, struct task_work *held,
+                          struct player *record);
 #endif
 
 /* the steps he can climb, the jump button held, before his flight is
@@ -1339,7 +1367,10 @@ void tails_step(struct task *task)
         player_apply_accel(work, motion, record);
         player_collide(work, motion, record);
         player_take_speed(work, motion, record);
+#ifndef SA_US
+        /* the US release throws no spray as he brakes */
         player_board_spray(work, motion, record);
+#endif
         break;
     case TAILS_BOARD_FALL:
         player_turn_upright(work, motion, record);
@@ -3527,6 +3558,10 @@ static void tails_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#ifdef SA_US
+            /* the US release plays an idle voice as he starts to fidget */
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3691,6 +3726,14 @@ static void tails_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = TAILS_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == 16.0F) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 2.0F;
             if (record->anim.frame >= 32.0F) {
@@ -3720,6 +3763,14 @@ static void tails_ledge_move(struct task_work *work, struct task_motion *motion,
                 work->mode = TAILS_LEDGE;
                 record->speed.x = 0.0F;
             }
+#ifdef SA_US
+            /* the US release gives him a voice now and then as he goes on */
+            else if (record->anim.frame == 30.0F) {
+                if ((us_counter_8c08a71e() & 127) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3908,7 +3959,13 @@ static Bool tails_try_hurt(struct task_work *work, struct player *record)
             work->mode = TAILS_HURT;
             record->anim.action = ACTION_HURT;
             work->flags &= ~PLAYER_HURT;
+#ifdef SA_US
+            /* the US release sets his value 8 through its new call in place
+             * of the mouth script */
+            us_player_set_8c07b2b8(PLAYER_VARS(work)->player, 8);
+#else
             player_mouth_set_script(PLAYER_VARS(work)->player, 8);
+#endif
             record->speed.y = record->consts.jump_speed;
             record->speed.x = -record->consts.running_speed;
             work->flags &= ~PLAYER_ATTACKING;
@@ -3996,10 +4053,17 @@ static Bool tails_follow_event(struct task_work *work)
     struct event_work *event = work->event;
 
     switch (event->action) {
+#ifdef SA_US
+    case EVENT_ACTION_RUN:
+    case EVENT_ACTION_MOVE:
+    case EVENT_ACTION_PUSH:
+    case EVENT_ACTION_DONE:
+#else
     case EVENT_ACTION_DONE:
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -4223,6 +4287,18 @@ static Bool tails_try_request(struct task_work *work,
             record->speed.x > record->consts.running_speed) {
             work->flags |= PLAYER_ON_PATH;
         }
+#ifdef SA_US
+        /* the US release ends his tail attack as he joins a path at a run,
+         * and runs on */
+        if (work->mode == TAILS_TAIL_ATTACK &&
+            record->speed.x > record->consts.running_speed) {
+            work->flags |= PLAYER_ON_PATH;
+            work->mode = TAILS_WALK;
+            record->anim.action = ACTION_RUN;
+            TAILS_STATE(work) &= ~TAILS_ATTACKING;
+            break;
+        }
+#endif
         return FALSE;
     case PLAYER_MODE_BOARD:
         work->mode = TAILS_BOARD_FALL;
@@ -4288,7 +4364,11 @@ static Bool tails_try_request(struct task_work *work,
             tails_sound(work, SE_HURT);
             work->mode = TAILS_HURT;
             record->anim.action = ACTION_HURT;
+#ifdef SA_US
+            us_player_set_8c07b2b8(0, 8);
+#else
             player_mouth_set_script(0, 8);
+#endif
             record->speed.y = record->consts.jump_speed;
             record->speed.x = -record->consts.running_speed;
             work->flags &= ~PLAYER_ATTACKING;
@@ -4569,7 +4649,11 @@ static Bool tails_try_request_holding(struct task_work *work,
             tails_sound(work, SE_HURT);
             work->mode = TAILS_HURT;
             record->anim.action = ACTION_HURT;
+#ifdef SA_US
+            us_player_set_8c07b2b8(0, 8);
+#else
             player_mouth_set_script(0, 8);
+#endif
             record->speed.y = record->consts.jump_speed;
             record->speed.x = -record->consts.running_speed;
             work->flags &= ~PLAYER_ATTACKING;
@@ -4736,6 +4820,33 @@ static Bool tails_try_grab(struct task_work *work, struct task_motion *motion,
     if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
                     pad_grab_buttons)) {
         if ((flags = player_carry_flags(work)) != 0) {
+#ifdef SA_US
+            /* the US release names the four cases with the tests inside */
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = TAILS_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = TAILS_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = TAILS_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+            }
+#else
             /* @hack spelling: the four cases, which hold every value
              * player_face_wall gives, end in an empty statement, and the
              * tests follow the switch. the last compare is then a BF to the
@@ -4767,6 +4878,7 @@ static Bool tails_try_grab(struct task_work *work, struct task_motion *motion,
                 record->anim.action = ACTION_GRIP_START;
                 return TRUE;
             }
+#endif
         }
     }
     return FALSE;
@@ -4933,6 +5045,10 @@ static Bool tails_try_release(struct task_work *work, struct player *record)
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#ifdef SA_US
+            /* the US release sets it down clear of him */
+            player_put_down_held(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -5130,7 +5246,13 @@ static Bool tails_try_tail_attack(struct task_work *work, struct player *record)
 {
     NJS_OBJECT *object;
 
+#ifdef SA_US
+    /* the US release lets him attack only off a path */
+    if ((pad_records[PLAYER_VARS(work)->player].press & pad_action_buttons) &&
+        !(work->flags & PLAYER_ON_PATH)) {
+#else
     if (pad_records[PLAYER_VARS(work)->player].press & pad_action_buttons) {
+#endif
         work->mode = TAILS_TAIL_ATTACK;
         record->anim.action = ACTION_ATTACK;
         TAILS_STATE(work) |= TAILS_ATTACKING;
