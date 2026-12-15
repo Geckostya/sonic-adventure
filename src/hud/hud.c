@@ -380,10 +380,11 @@ static NJS_SPRITE digit_sprite = {
 extern int us_language_8c754bfc;
 /* the US release adds a fourth sprite, the result for the other text
  * language */
-static NJS_SPRITE mission_sprites[4] = {
+#define MISSION_SPRITES 4
 #else
-static NJS_SPRITE mission_sprites[3] = {
+#define MISSION_SPRITES 3
 #endif
+static NJS_SPRITE mission_sprites[MISSION_SPRITES] = {
 #include "hud/hud/mission_sprites.inc"
 };
 
