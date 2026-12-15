@@ -1687,7 +1687,13 @@ static void robo_take_hit(struct task_work *work, struct lockon_target *record)
     /* @hack redundant: a discarded read of hit_shape, which the image makes and
      * never uses (MOV.W @R3,R3 at 0x8c107116). without it, the function
      * runs 6 bytes short and 29 of 31 words differ */
+#ifdef SA_US
+    /* SHC 5.1 drops a plain discarded read */
+    collision = work->collision;
+    (void)*(volatile Sint16 *)&collision->hit_shape;
+#else
     (void)work->collision->hit_shape;
+#endif
 #ifndef SA_US
     /* the US release asks enemy_take_hit alone */
     collision = work->collision;

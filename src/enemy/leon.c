@@ -25,6 +25,9 @@
 #endif
 #include "system/task.h"
 #include "system/util.h"
+#ifdef SA_US
+#include "stage/stage.h"
+#endif
 
 #define TEXT_1_LENGTH 3
 #define TEXT_2_LENGTH 12
@@ -1579,7 +1582,13 @@ static void leon_take_hit(struct task_work *work, struct lockon_target *record)
     /* @hack redundant: a discarded read of hit_shape, which the image makes and
      * never uses (MOV.W @R3,R3 at 0x8c103cbc). without it, 33 of 35 words
      * differ */
+#ifdef SA_US
+    /* SHC 5.1 drops a plain discarded read */
+    collision = work->collision;
+    (void)*(volatile Sint16 *)&collision->hit_shape;
+#else
     (void)work->collision->hit_shape;
+#endif
 #ifndef SA_US
     /* the US release asks enemy_take_hit alone */
     collision = work->collision;
@@ -1928,9 +1937,18 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
     njPushMatrix(NULL);
     njTranslate(NULL, 0.0F, 2.2F, -5.5F);
     njPushMatrix(NULL);
+#ifdef SA_US
+    njScale(NULL, 2.0F, 2.0F, 1.0F);
+#else
     njScale(NULL, size, size, 1.0F);
+#endif
     draw_model(&leon_tail_segment_model);
     njPopMatrix(1);
+#ifdef SA_US
+    /* the US release leaves the tail and the tongue's shapes as they are
+     * while the game is paused */
+    if (!stage_paused()) {
+#endif
     if (work->flags & LEON_TONGUE_OUT) {
         CURL(record) -= 0.8F;
         if (CURL(record) < CURL_OUT) {
@@ -1954,6 +1972,9 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
         work->collision->shapes[1].flags |= SHAPE_OFF;
         work->collision->shapes[2].flags |= SHAPE_OFF;
     }
+#ifdef SA_US
+    }
+#endif
     yaw = -yaw;
     for (i = 0; i < 9; i++) {
         pitch += (Angle)((CURL(record) + (njSin(record->phase) * 0.6F)) *
@@ -2028,6 +2049,18 @@ static void leon_draw_blend(struct task_work *work,
         link.frame[1] = 0.0F;
         draw_action_link(&action, BLEND(record));
     }
+#ifdef SA_US
+    /* the US release holds the blend while the game is paused */
+    if (!stage_paused()) {
+        BLEND(record) += 0.07F;
+        if (BLEND(record) > 1.0F) {
+            BLEND(record) = 0.0F;
+            record->frame = 0.0F;
+            work->submode = LEON_PLAYING;
+            record->action = record->next_action;
+        }
+    }
+#else
     BLEND(record) += 0.07F;
     if (BLEND(record) > 1.0F) {
         BLEND(record) = 0.0F;
@@ -2035,6 +2068,7 @@ static void leon_draw_blend(struct task_work *work,
         work->submode = LEON_PLAYING;
         record->action = record->next_action;
     }
+#endif
     {
         NJS_POINT3 offset = {0.0F, 0.0F, 0.0F};
 
@@ -2088,6 +2122,10 @@ static void leon_draw_blend(struct task_work *work,
     njScale(NULL, 2.0F, 2.0F, 1.0F);
     draw_model(&leon_tail_segment_model);
     njPopMatrix(1);
+#ifdef SA_US
+    /* the US release holds the tail while the game is paused */
+    if (!stage_paused()) {
+#endif
     if (work->flags & LEON_TONGUE_OUT) {
         CURL(record) -= 0.8F;
         if (CURL(record) < CURL_OUT) {
@@ -2107,6 +2145,9 @@ static void leon_draw_blend(struct task_work *work,
             TAIL_LIFT(record) = LIFT_IN;
         }
     }
+#ifdef SA_US
+    }
+#endif
     yaw = -yaw;
     for (i = 0; i < 9; i++) {
         pitch += (Angle)((CURL(record) + (njSin(record->phase) * 0.6F)) *
@@ -2407,6 +2448,34 @@ static void leon_hit(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#ifdef SA_US
+/* the US release draws the leon from task->draw too, so it shows while the
+ * game is paused */
+static void leon_body_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    leon_draw_body(work, record);
+}
+
+static void leon_blend_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    leon_draw_blend(work, record);
+}
+
+#pragma inline(leon_kill)
+static void leon_kill(struct task *task, struct task_work *work,
+                      struct lockon_target *record)
+{
+    enemy_end(task, work, record);
+    placement_kill(task);
+}
+#endif
+
 /* each step, knuckles_find_piece notes the leon's place as where its piece
  * of the master emerald lies. the piece goes to Knuckles as the leon
  * bursts. while the leon is wholly seen, its body can hurt players and be
@@ -2433,23 +2502,48 @@ static void leon_step(struct task *task)
     switch (work->mode) {
     case LEON_WAIT:
         leon_wait(work, record);
+#ifdef SA_US
+        task->draw = leon_body_draw;
+#endif
         break;
     case LEON_STALK:
         leon_stalk(work, record);
+#ifdef SA_US
+        if (work->submode == LEON_BLENDING) {
+            task->draw = leon_blend_draw;
+        } else {
+            task->draw = leon_body_draw;
+        }
+#endif
         break;
     case LEON_LICK:
         leon_lick(work, record);
+#ifdef SA_US
+        if (work->submode == LEON_BLENDING) {
+            task->draw = leon_blend_draw;
+        } else {
+            task->draw = leon_body_draw;
+        }
+#endif
         break;
     case LEON_HIT:
         leon_hit(work, record);
+#ifdef SA_US
+        task->draw = leon_body_draw;
+#endif
         break;
     case LEON_BURST:
         knuckles_take_piece(PIECE(record), &work->pos);
         leon_burst(work, record);
+#ifdef SA_US
+        leon_kill(task, work, record);
+        task->draw = NULL;
+#else
         /* @hack spelling: the two calls as one expression, which keeps the call
          * to placement_kill a JSR (0x8c105a88). as two statements, SHC makes
          * it a tail jump, and 5 of 147 words differ */
         enemy_end(task, work, record), placement_kill(task);
+#endif
         return;
     }
     leon_fade(work, record);
