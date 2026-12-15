@@ -423,13 +423,21 @@ Bool polygon_contains(NJS_POINT3 *point, NJS_POINT3 *corners,
     /* @hack type: the offset's Floats moved as three Sint32 words through
      * words_copy, which SHC expands to MOV.L moves; without it, member by
      * member, 54 of 96 words differ */
+#ifdef SA_US
+    words_copy((Sint32 *)&offsets[0], (Sint32 *)&offsets[i], 3);
+#else
     words_copy((Sint32 *)offsets, (Sint32 *)&offsets[i], 3);
+#endif
     for (i = 0; i < count; i++) {
         /* @hack type: the next offset's index narrowed to a Sint16, which SHC
          * scales apart from i's (ADD #1,R5 at 0x8c06a338); as i + 1, SHC
          * adds 12 to &offsets[i] in a fourth saved register, R11, and 85 of
          * 96 words differ */
+#ifdef SA_US
+        vector_cross(&offsets[i], &offsets[i + 1], &cross);
+#else
         vector_cross(&offsets[i], &offsets[(Sint16)(i + 1)], &cross);
+#endif
         if (vector_dot(&cross, normal) <= 0.000001F) {
             return FALSE;
         }
@@ -509,6 +517,12 @@ Bool mirror_add(struct task_work *work, NJS_MODEL *model)
      * 0x8c06a506); as the quads' test alone, 12 of 153 words differ */
     if ((meshset->type_matId & NJD_MESHSET_MASK) != NJD_MESHSET_4) {
     } else {
+#ifdef SA_US
+        mirror = mirrors.mirrors;
+        points = model->points;
+        mirror += slot;
+        meshes = meshset->meshes;
+#else
         meshes = meshset->meshes;
         /* @hack type: mirror set to the list's first ahead of points, then
          * moved on by an offset narrowed to a Sint16, the image's MULS.W and
@@ -520,6 +534,7 @@ Bool mirror_add(struct task_work *work, NJS_MODEL *model)
         points = model->points;
         mirror = (struct mirror *)((char *)mirror +
                                    (Sint16)(slot * sizeof(*mirror)));
+#endif
         quad = mirror->quads;
         mirror->count = count = meshset->nbMesh;
         njPushMatrix(&_unit_matrix_);
@@ -773,11 +788,18 @@ void jump_aim(struct jump *jump)
     Float speed;
     Angle ang;
 
+#ifdef SA_US
+    dx = *target++ - *pos++;
+    dy = *target++ - *pos++;
+    dz = *target - *pos;
+    speed = njSqrt((dx * dx) + (dz * dz)) / time;
+#else
     dx = *target++ - *pos++;
     dy = *target++ - *pos++;
     dz = *target - *pos;
     level = njSqrt((dx * dx) + (dz * dz));
     speed = level / time;
+#endif
     ang = (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
     jump->speed.x = speed * njCos(ang);
     jump->speed.z = speed * njSin(ang);

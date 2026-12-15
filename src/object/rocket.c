@@ -1277,13 +1277,14 @@ static void rocket_jet_draw(struct task *task)
 
 #ifdef SA_US
     /* the US release holds the jet's flicker while the game pauses */
-    frame = jet->frame;
     if (!stage_paused()) {
-        frame += 1.0F;
+        frame = jet->frame + 1.0F;
         if (frame >= 3.0F) {
             frame = 0.0F;
         }
         jet->frame = frame;
+    } else {
+        frame = jet->frame;
     }
 #else
     frame = jet->frame + 1.0F;

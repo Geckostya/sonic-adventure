@@ -159,6 +159,15 @@ static Float blink_green = 0.0F;
 static Float blink_blue = 0.0F;
 #endif
 
+/* the US release builds the piece and the blink as two objects: US_PART 1
+ * is the piece, and 2 the blink. a build of no US_PART builds both */
+#ifdef US_PART
+#define PIECE_PART US_PART
+#else
+#define PIECE_PART 0
+#endif
+#if PIECE_PART != 2
+
 /* a glint draws at the scale in its scl.x, frames 1 to 3 on its first
  * three steps. its fourth step kills it */
 static void piece_glint_step(struct task *task)
@@ -290,7 +299,7 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
 #ifdef SA_US
     /* the US release holds the spin while paused, and adds it once */
     if (!stage_paused()) {
-        *ang = *ang + 0x100;
+        *ang += 0x100;
     }
     TURN(njRotateY, *ang);
 #else
@@ -376,9 +385,17 @@ void piece_start(struct task *task)
 /* the US release draws a place's piece from task->draw as well */
 static void piece_draw_task(struct task *task)
 {
-    struct task_work *work = task->work;
+    struct task_work *work;
 
+#ifdef NONMATCHING
+    work = task->work;
     piece_draw(&work->pos, &work->ang.y);
+#else
+    /* @hack order: work assigned inside the second argument, which SHC
+     * evaluates first; it keeps task and work in an 8-byte frame and reads
+     * work back from it (0x8c05b71c). C leaves the order unspecified */
+    piece_draw(&work->pos, &(work = task->work)->ang.y);
+#endif
 }
 
 #endif
@@ -397,26 +414,39 @@ static void piece_step(struct task *task)
         return;
     }
     if (edit_mode != 0) {
+#ifdef SA_US
+        if (!(!(++TASK_TIMER(work) & 16) ||
+              ((Uint8)PIECE_ID(work) >= PIECE_ID_FIRST &&
+               (Uint8)PIECE_ID(work) <= PIECE_ID_LAST &&
+               PIECE_KIND(work) <= PIECE_MARK))) {
+            task->draw = NULL;
+        } else {
+            piece_draw(&work->pos, &work->ang.y);
+            task->draw = piece_draw_task;
+            if (PIECE_KIND(work) == PIECE_MARK) {
+                piece_draw_marker(&work->pos);
+            }
+        }
+#else
         if (!(++TASK_TIMER(work) & 16) ||
             ((Uint8)PIECE_ID(work) >= PIECE_ID_FIRST &&
              (Uint8)PIECE_ID(work) <= PIECE_ID_LAST &&
              PIECE_KIND(work) <= PIECE_MARK)) {
             piece_draw(&work->pos, &work->ang.y);
-#ifdef SA_US
-            task->draw = piece_draw_task;
-#endif
             if (PIECE_KIND(work) == PIECE_MARK) {
                 piece_draw_marker(&work->pos);
             }
         }
-#ifdef SA_US
-        else {
-            task->draw = NULL;
-        }
 #endif
         return;
+#ifdef SA_US
+    }
+    if (get_character() != CHARACTER_KNUCKLES || player == NULL ||
+        !knuckles_find_piece(PIECE_ID(work), &work->pos)) {
+#else
     } else if (get_character() != CHARACTER_KNUCKLES || player == NULL ||
                !knuckles_find_piece(PIECE_ID(work), &work->pos)) {
+#endif
         placement_kill(task);
         return;
     }
@@ -516,6 +546,9 @@ void piece_taken_step(struct task *task)
     piece_draw(&work->pos, &work->ang.y);
 }
 
+#endif
+#if PIECE_PART != 1
+
 /* the blink faces the camera at a scale that keeps its size on the screen,
  * and draws only at a depth between 1 and 500. its top is red while
  * |sin(phase)| is at least 0.5, and yellow otherwise. its bottom is yellow.
@@ -568,8 +601,14 @@ static void blink_draw(struct task *task)
                            NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE |
                                NJD_SPRITE_COLOR);
         }
+#ifndef SA_US
         njPopMatrix(1);
+#endif
     }
+#ifdef SA_US
+    /* the US release pops the matrix when the blink is off screen too */
+    njPopMatrix(1);
+#endif
 }
 
 static void blink_step(struct task *task)
@@ -585,3 +624,4 @@ void target_blink_start(struct task *task)
     task->step = blink_step;
     task->draw = blink_draw;
 }
+#endif
