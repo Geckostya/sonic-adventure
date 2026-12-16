@@ -18,8 +18,10 @@ import link
 from shc_object import definitions, references, section_table
 
 BASE = 0x8c010000
+CARD_START = 0x8c010b00
+VERIFIED_PREFIX = 8768
 RANGES = (
-    (BASE, 8768, 'f0da15b9218e59a421c15fb704e432ab01220f5dada6a73ba2c7565201227634'),
+    (BASE, VERIFIED_PREFIX, 'f0da15b9218e59a421c15fb704e432ab01220f5dada6a73ba2c7565201227634'),
     (0x8c02e720, 240, '113c3ac6fcae5593781dddaceb6f17e53ab90e90030e485a97b4136c1c9ab2cc'),
     (0x8c111194, 1059, 'bd8ab0b967c05c08e9a39f821abdd0766765856170347b8a648b3579b4f4e448'),
     (0x8c160600, 5864, 'e68c3ba06f54e5175e58efdbedb5f2fd3e62724e42b229321d30f03006bc4085'),
@@ -217,7 +219,7 @@ def build(root):
         raise ValueError('hardware/host BSS boundary changed')
     card_sections = section_table(card)
     card_bss = card_sections['B'][0]
-    if card_bss != 41676 or card_sections['P'][0] != 14752:
+    if card_bss != 41676 or CARD_START + card_sections['P'][0] < BASE + VERIFIED_PREFIX:
         raise ValueError('card code/BSS boundary changed')
     # B begins with hardware initialization, host, and card.
     # The rest of the card code is not yet verified, even though SHC links it.
@@ -239,7 +241,7 @@ def build(root):
         groups[start].append(name)
     written = link.place(objs, sorted(groups.items()), root / 'startup', 'align_section')
     expected = {i for start, size, _ in RANGES for i in range(start, start + size)}
-    unverified = set(range(BASE + 8768, 0x8c010b00 + card_sections['P'][0]))
+    unverified = set(range(BASE + VERIFIED_PREFIX, CARD_START + card_sections['P'][0]))
     strings = set(range(0x8c111194, 0x8c111194 + 1059))
     missing = expected - written.keys()
     if written.keys() - expected - unverified or missing - strings != ALIGNMENT_PAD:

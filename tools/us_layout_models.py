@@ -1,0 +1,167 @@
+"""Link a matched US code object and the actual generated models it uses.
+
+Replay recompiles both parts, checks every output digest, and never opens
+the original US image. Discovery only infers model addresses from the
+reference; the emitted bytes always come from the linked objects.
+"""
+import argparse
+from collections import defaultdict, deque
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+
+import link
+import us_match as matcher
+from shc_object import definitions, references, section_table
+from us_layout_start import assemble, compile_c
+from us_verify import binaries, checked_original
+
+def place_groups(entries):
+    out=defaultdict(list)
+    for addr,sec in entries:
+        out[addr].append(sec)
+    return sorted(out.items())
+
+def build(root, spec, proof=None):
+    mode = "discover" if proof is not None else "replay"
+    entry = spec["code"]
+    source = entry["source"]
+    os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
+    game,err=matcher.compile_us(source,matcher.load_commands("1st_read")[source])
+    if not game: raise ValueError(err)
+
+    base=0x8c010000
+    generated=Path(spec["data"]).read_text()
+    defrx=re.compile(r"(?ms)^([A-Za-z_][A-Za-z_0-9]*)(\s+)([A-Za-z_]\w*)(\[[^\n]*?\])? = \{.*?^\};")
+    items={m[3]:m for m in defrx.finditer(generated)}
+    roots = spec["roots"]
+    todo = list(roots)
+    defs={}
+    while todo:
+        name=todo.pop()
+        if name in defs: continue
+        m=items[name]
+        defs[name]=m
+        todo.extend(sorted(set(re.findall(r"\w+",m[0]))&items.keys()-defs.keys()))
+    parsed=list(defs.items())
+    deps_c="#include <ninja.h>\n"+"\n".join(f"extern {d[1]} {name}{d[4] or ''};" for name,d in parsed)+"\n"
+    deps_c+="\n".join(f"#pragma section X{i}\n{d[0]}" for i,(name,d) in enumerate(parsed))+"\n"
+    p=root/"smodels.c"
+    p.write_bytes(deps_c.encode())
+    asset=compile_c(p,Path("tools/shc-v5.1r03"),asm=False)
+    sections=section_table(asset)
+    defs_num=definitions(asset)
+    for name,(s,o) in defs_num.items():
+        assert o==0 and s is not None
+    sec_for={name[1:]:list(sections)[s] for name,(s,o) in defs_num.items()}
+    assert set(sec_for)==defs.keys()
+    missing=references(asset)-defs_num.keys()
+    assert not missing, missing
+    asset_sizes={name:sections[s][0] for name,s in sec_for.items()}
+    print(len(asset_sizes),"generated declarations",sum(asset_sizes.values()),"bytes")
+
+    if mode=="discover":
+        ref = checked_original(Path("orig/us/1ST_READ.BIN"), binaries()[0]["1ST_READ.BIN"])
+        fake={name:0x8e000000+0x10000*i for i,name in enumerate(sec_for)}
+        inv={addr:name for name,addr in fake.items()}
+        assert all(n<0x10000 for n in asset_sizes.values())
+        shape=link.place([asset],place_groups((fake[n],s) for n,s in sec_for.items()),root/"shape")
+        assert len(shape)>0
+        pos={name:entry["imports"]["_"+name] for name in roots}
+        queue=deque(sorted(pos))
+        while queue:
+            name=queue.popleft()
+            here=pos[name]; marker=fake[name]; size=asset_sizes[name]
+            for i in range(0,size-3,4):
+                word=int.from_bytes(bytes(shape.get(marker+i+j,0) for j in range(4)),"little")
+                dependency=inv.get(word)
+                if dependency is None:continue
+                delta=here+i-base
+                got=int.from_bytes(ref[delta:delta+4],"little")
+                if not base<=got<base+len(ref):raise ValueError((name,dependency,hex(got)))
+                if dependency in pos:
+                    if pos[dependency]!=got:raise ValueError((dependency,hex(pos[dependency]),hex(got)))
+                else:
+                    pos[dependency]=got
+                    queue.append(dependency)
+        assert pos.keys()==sec_for.keys(),sorted(sec_for.keys()-pos.keys())
+    else:
+        pos = spec["placements"]
+
+    asset_where=[(pos[n],sec_for[n]) for n in sec_for]
+    if any(addr%sections[sec][1] for addr,sec in asset_where):
+        asm=compile_c(p,Path("tools/shc-v5.1r03"))
+        text=asm.read_bytes().decode("latin-1")
+        pattern=r"(?m)^\s*\.SECTION\s+(DX\d+),DATA,ALIGN=4[ \t]*[\r]?\n"
+        marks=list(re.finditer(pattern,text))
+        prefix=text[:marks[0].start()]
+        end=text.rfind(".END")
+        end=text.rfind("\n",0,end)+1
+        bodies={m[1]:text[m.end():marks[i+1].start() if i+1<len(marks) else end]
+                for i,m in enumerate(marks)}
+        if set(bodies)!=set(sections):raise ValueError((bodies.keys(),sections.keys()))
+        out=[prefix]
+        groups=[]
+        end_at=-1
+        for addr,sec in sorted(asset_where):
+            aligned=addr&~3
+            if not groups or aligned>=end_at:
+                groups.append((aligned,sec))
+                end_at=aligned
+                out.append(f"        .SECTION {sec},DATA,ALIGN=4\n")
+            if addr<end_at: raise ValueError((sec,hex(addr),hex(end_at)))
+            if addr>end_at:out.append(f"        .RES.B {addr-end_at}\n")
+            out.append(bodies[sec].rstrip()+"\n")
+            end_at=addr+sections[sec][0]
+        asm.write_bytes(("".join(out)+"        .END\n").encode("latin-1"))
+        asset=assemble(asm)
+        asset_where=groups
+        print("placed assets in",len(groups),"aligned groups")
+
+    imports={n[1:]:a for n,a in entry["imports"].items() if n[1:] not in pos}
+    seed=link.define(root/"anchors.src",sorted((addr,n) for n,addr in imports.items()),[])
+    where=[(addr,sec) for sec,(addr,size) in entry["sections"].items()]
+    where.extend(asset_where)
+    w=link.place([game,asset,seed],place_groups(where),root/"joint")
+    got={}
+    for name,size in asset_sizes.items():
+        addr=pos[name]
+        data=bytes(w.get(i,0) for i in range(addr,addr+size))
+        got[name]=sha256(data).hexdigest()
+        if mode=="discover" and data!=ref[addr-base:addr-base+size]:
+            raise ValueError(f"{name} differs at {addr:#010x}")
+    for sec,desired in entry["stored"].items():
+        addr,size=entry["sections"][sec]
+        data=bytes(w.get(i,0) for i in range(addr,addr+size))
+        if sha256(data).hexdigest()!=desired:
+            raise ValueError(f"switch.c {sec} digest changed")
+    if mode=="discover":
+        proof.write_bytes((json.dumps({**spec, "placements": pos, "hashes": got}, indent=2, sort_keys=True) + "\n").encode())
+    else:
+        if got != spec["hashes"]:
+            raise ValueError("generated model digests changed")
+    total = sum(asset_sizes.values()) + sum(entry["sections"][s][1] for s in entry["stored"])
+    print(f"{source}: {total} exact bytes in one link ({mode})")
+
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("scratch", type=Path, help="new short directory under build/")
+    parser.add_argument("--discover", type=Path, metavar="OUTPUT",
+                        help="create a new manifest from verified reference placements")
+    args = parser.parse_args()
+    root = args.scratch.resolve().relative_to(Path.cwd().resolve())
+    if not root.is_relative_to("build") or root == Path("build"):
+        parser.error("scratch must be a new directory under build/")
+    if args.discover is not None and args.discover.exists():
+        parser.error("discovery output already exists")
+    root.mkdir(parents=True, exist_ok=False)
+    build(root, json.loads(args.manifest.read_text()), args.discover)
+
+
+if __name__ == "__main__":
+    main()
