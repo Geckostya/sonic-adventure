@@ -820,7 +820,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe == "shinobi-r03-settings-code":
         src = Path(source)
-        if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c"}:
+        if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c", "lcdvms.c"}:
             raise ValueError(f"{source}: expected a Shinobi settings source")
         copy = root / src.name
         copy.write_bytes(src.read_bytes())
@@ -835,6 +835,8 @@ def build(root, spec, proof=None, unit='smodels'):
         # The JP build strings are not used by these verified routines.
         # Keep the RTC calendar tables and work storage, not the build tag.
         code = body["P"]
+        if src.name == "lcdvms.c":
+            code += body["B"]
         if src.name == "sg_syrtc.c":
             tag = re.search(r"(?m)^\w+:[^\n]*\n[ \t]*\.DATA\.B[ \t]+H'0A[^\n]*\n"
                             r"[ \t]*\.SDATA[ \t]+\"syRtc Ver ", body["C"])
@@ -847,6 +849,20 @@ def build(root, spec, proof=None, unit='smodels'):
         out = root / "settings_code.src"
         out.write_bytes((header + code + "\n          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-vmsapi-us-bss":
+        if source != "sdk/shinobi/vmsapi.c":
+            raise ValueError(f"{source}: expected VMS backup interface")
+        # The US frame-function server does not allocate the old DMA chain ID.
+        # Leaving that unused JP slot would overlap the native VMU LCD buffer.
+        body = Path(source).read_bytes()
+        key = b"SYCHAIN buChID;"
+        if body.count(key) != 1:
+            raise ValueError("expected the legacy VMS DMA chain identifier")
+        copy = root / "vmsapi.c"
+        copy.write_bytes(body.replace(key, b"#ifndef SA_US\nSYCHAIN buChID;\n#endif"))
+        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
+                         flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe == "shinobi-r03-native-0":
         src = Path(source)
         if src.parent != Path("sdk/shinobi") or not re.fullmatch(r"[a-zA-Z0-9_]+\.c", src.name):
@@ -1136,7 +1152,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-settings-code", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
