@@ -1385,8 +1385,8 @@ def run(args):
         if args.again or (not todo and args.forever):
             # nothing new: try the misses again, the least tried first, each
             # a few times at most, with other seeds
-            again = sorted((counts[(s, f, source_hash(s))], k, s, f) for k, (s, f) in enumerate(rows)
-                           if counts[(s, f, source_hash(s))] < args.tries)
+            again = sorted((counts.get((s, f, source_hash(s)), 0), k, s, f) for k, (s, f) in enumerate(rows)
+                           if counts.get((s, f, source_hash(s)), 0) < args.tries)
             todo += [(s, f) for _, _, s, f in again if (s, f) not in todo]
         busy = bool(todo)
         if busy:
