@@ -10,7 +10,8 @@ one works on one function. run works through the list (default
 build/us/regswap.tsv: SOURCE<TAB>FUNCTION<TAB>SIMILARITY<TAB>note, # for
 comments), N functions at a time, M minutes each (default 30), and skips a
 function whose source text it already tried. With --forever it reads the
-list again when done, every 10 minutes, for an unattended night.
+list again when done, every 10 minutes, for an unattended night, and
+gives each miss --tries attempts in all (default 4) with other seeds.
 
 The permuter reads the source and never writes it. It takes the text as
 SA_US sees it (#ifdef SA_US blocks resolved), rewrites only FUNCTION's
@@ -25,7 +26,11 @@ and one line per attempt to build/us/permute/results.tsv. A MATCH there is
 confirmed with us_funcs.py's own judge. Rewrites: commutative operands
 swapped, comparisons mirrored, !x and x == 0 traded, adjacent declarations
 or independent statements swapped, declarators reordered, an initialiser
-split from its declaration, register added or dropped, x++ / ++x / x += 1.
+split from its declaration, register added or dropped, x++ / ++x / x += 1,
+a variable split from an assignment on, a declaration moved into or out of
+a block, G.f / (&G)->f, p->f / (*p).f, a[i] / *(a + i), an assignment
+taken into or out of an if's test, x op= y / x = x op y, a counting loop's
+a[i] walked by a pointer (alone or beside i), and for as while or do-while.
 Each rewrite keeps the meaning in the cases it accepts, but check the
 result reads right before committing it, and keep JP's text under #else.
 
@@ -850,10 +855,149 @@ def m_compound(toks, rng):
     return toks[:s] + new + toks[e:], f'= {st[0].s} {st[3].s} -> {st[3].s}='
 
 
+# where m_index_walk looks for an array's element type: the source's US
+# text and every header under src/, set by permute
+CONTEXT = {'text': ''}
+
+
+def element_type(name, func_text):
+    """the C type of name[i], from name's declaration as an array or a
+    pointer: in the function, then the source, then the headers."""
+    n = re.escape(name)
+    lead = r'(?:^|[;{(,])\s*(?:(?:extern|static|const|register)\s+)*'
+    for text in (func_text, CONTEXT['text']):
+        m = re.search(lead + r'((?:struct\s+|union\s+|enum\s+|unsigned\s+|signed\s+)?[A-Za-z_]\w*)'
+                      r'\s*(\**)\s*' + n + r'\s*\[', text, re.M)
+        if m and m.group(1) not in KEYWORDS:
+            return m.group(1) + (' ' + m.group(2) if m.group(2) else '')
+        m = re.search(lead + r'((?:struct\s+|union\s+|enum\s+|unsigned\s+|signed\s+)?[A-Za-z_]\w*)'
+                      r'\s*(\*+)\s*' + n + r'\s*[,;)=]', text, re.M)
+        if m and m.group(1) not in KEYWORDS:
+            return m.group(1) + (' ' + m.group(2)[1:] if len(m.group(2)) > 1 else '')
+    return None
+
+
+def counting_loops(toks):
+    """for (i = 0; i < LIMIT; i++) { ... }: (for, i, limit start, limit end,
+    body open, body close)."""
+    out = []
+    for k, t in enumerate(toks):
+        if t.s != 'for' or k + 6 >= len(toks) or toks[k + 1].s != '(':
+            continue
+        close = match_fwd(toks, k + 1)
+        if close is None or close + 1 >= len(toks) or toks[close + 1].s != '{':
+            continue
+        i = toks[k + 2].s
+        if toks[k + 2].kind != 'id' or toks[k + 3].s != '=' or toks[k + 4].s != '0' or toks[k + 5].s != ';':
+            continue
+        if toks[k + 6].s != i or toks[k + 7].s != '<':
+            continue
+        semi = next((j for j in range(k + 8, close) if toks[j].s == ';'), None)
+        if semi is None:
+            continue
+        step = [x.s for x in toks[semi + 1:close]]
+        if step not in ([i, '++'], ['++', i]):
+            continue
+        out.append((k, i, k + 8, semi, close + 1, match_fwd(toks, close + 1)))
+    return out
+
+
+def m_index_walk(toks, rng):
+    """for (i = 0; i < n; i++) ... a[i] ... as a walk of a pointer through
+    a: alone, or beside i."""
+    cands = []
+    lo, hi = body_range(toks)
+    for k, i, ls, le, bo, bc in counting_loops(toks):
+        if bc is None:
+            continue
+        idx = uses(toks, i, bo, bc)
+        if not idx or uses(toks, i, bc, hi):
+            continue
+        arrays = {toks[j - 2].s for j in idx if toks[j - 1].s == '[' and j + 1 < len(toks)
+                  and toks[j + 1].s == ']' and toks[j - 2].kind == 'id'
+                  and not (j > 2 and toks[j - 3].s in ('.', '->'))}
+        if len(arrays) != 1 or any(toks[j - 1].s != '[' or toks[j + 1].s != ']' for j in idx):
+            continue
+        a = arrays.pop()
+        if any(toks[j - 2].s != a for j in idx):
+            continue
+        typ = element_type(a, join(toks))
+        if typ:
+            cands.append((k, i, ls, le, bo, bc, a, typ))
+    if not cands:
+        return None
+    k, i, ls, le, bo, bc, a, typ = rng.choice(cands)
+    p = fresh(toks, a + '_p')
+    T = lambda s, ws='', kind='op': Tok(s, ws, kind)
+    limit = [Tok(x.s, x.ws, x.kind) for x in toks[ls:le]]
+    body = []
+    j = bo
+    while j <= bc:
+        if j + 3 <= bc and toks[j].s == a and toks[j + 1].s == '[' and toks[j + 2].s == i and toks[j + 3].s == ']' \
+                and not (toks[j - 1].s in ('.', '->')):
+            body += [T('(', toks[j].ws), T('*'), T(p, '', 'id'), T(')')]
+            j += 4
+        else:
+            body.append(toks[j])
+            j += 1
+    keep_i = rng.random() < 0.5
+    if keep_i:
+        head = [T('for', toks[k].ws, 'id'), T('(', ' '), T(i, '', 'id'), T('=', ' '), T('0', ' ', 'num'),
+                T(','), T(p, ' ', 'id'), T('=', ' '), T(a, ' ', 'id'), T(';'), T(i, ' ', 'id'), T('<', ' ')] + \
+            limit + [T(';'), T(i, ' ', 'id'), T('++'), T(','), T(p, ' ', 'id'), T('++'), T(')')]
+    else:
+        head = [T('for', toks[k].ws, 'id'), T('(', ' '), T(p, '', 'id'), T('=', ' '), T(a, ' ', 'id'), T(';'),
+                T(p, ' ', 'id'), T('<', ' '), T(a, ' ', 'id'), T('+', ' '), T('(', ' ')] + limit + \
+            [T(')'), T(';'), T(p, ' ', 'id'), T('++'), T(')')]
+    decl = [T(typ.split()[0], '\n    ', 'id')] + [T(w, ' ', 'id' if w != '*' else 'op') for w in typ.split()[1:]] + \
+        [T('*', ' '), T(p, '', 'id'), T(';')]
+    out = toks[:k] + head + body + toks[bc + 1:]
+    return out[:lo + 1] + decl + out[lo + 1:], f'{a}[{i}] as a walk of {p}' + (f' beside {i}' if keep_i else '')
+
+
+def m_loop_form(toks, rng):
+    """for (a; b; c) { ... } as a; while (b) { ... c; } or as
+    a; if (b) { do { ... c; } while (b); }."""
+    cands = []
+    for k, t in enumerate(toks):
+        if t.s != 'for' or toks[k + 1].s != '(' or toks[k - 1].s not in (';', '{', '}'):
+            continue
+        close = match_fwd(toks, k + 1)
+        if close is None or close + 1 >= len(toks) or toks[close + 1].s != '{':
+            continue
+        semis = [j for j in range(k + 2, close) if toks[j].s == ';']
+        if len(semis) != 2 or semis[1] + 1 == close or semis[0] + 1 == semis[1]:
+            continue
+        bc = match_fwd(toks, close + 1)
+        if bc is None or any(x.s == 'continue' for x in toks[close + 1:bc]):
+            continue
+        cands.append((k, semis, close, bc))
+    if not cands:
+        return None
+    k, (s1, s2), close, bc = rng.choice(cands)
+    T = lambda s, ws='', kind='op': Tok(s, ws, kind)
+    cp = lambda xs: [Tok(x.s, x.ws, x.kind) for x in xs]
+    init, cond, step = cp(toks[k + 2:s1]), cp(toks[s1 + 1:s2]), cp(toks[s2 + 1:close])
+    ws = toks[k].ws
+    inner = cp(toks[close + 2:bc])
+    stepst = [T(step[0].s, '\n' + ws.split('\n')[-1] + '    ', step[0].kind)] + step[1:] + [T(';')]
+    pre = ([T(init[0].s, ws, init[0].kind)] + init[1:] + [T(';')]) if init else []
+    if rng.random() < 0.6:
+        loop = [T('while', ws if not init else ws, 'id'), T('(', ' ')] + cond + [T(')'), T('{', ' ')] + \
+            inner + stepst + [T('}', toks[bc].ws)]
+        what = 'for as while'
+    else:
+        loop = [T('if', ws, 'id'), T('(', ' ')] + cond + [T(')'), T('{', ' '), T('do', ' ', 'id'), T('{', ' ')] + \
+            inner + stepst + [T('}', toks[bc].ws), T('while', ' ', 'id'), T('(', ' ')] + cp(cond) + \
+            [T(')'), T(';'), T('}', toks[bc].ws)]
+        what = 'for as do-while'
+    return toks[:k] + pre + loop + toks[bc + 1:], what
+
+
 REWRITES = [(m_commute, 4), (m_swap_decls, 3), (m_swap_stmts, 2), (m_not, 1),
             (m_declarators, 1), (m_split_init, 1), (m_register, 1), (m_step, 1),
             (m_split_var, 2), (m_move_decl, 2), (m_spelling, 3), (m_assign_test, 2),
-            (m_compound, 1)]
+            (m_compound, 1), (m_index_walk, 2), (m_loop_form, 2)]
 
 
 def rewrite(toks, rng):
@@ -1006,6 +1150,8 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
     uf.scratch()
     original = Path(source).read_text(encoding='latin-1')
     text = us_text(original)
+    CONTEXT['text'] = text + '\n'.join(h.read_text(encoding='latin-1', errors='replace')
+                                        for h in sorted(Path('src').rglob('*.h')))
     t = Target(image, source, name)
     start, brace, end = find_function(text, name)
     head, func, tail = text[:start], text[start:end], text[end:]
@@ -1163,24 +1309,34 @@ def wanted(listfile):
 
 
 def tried():
-    done = set()
+    """attempts so far by (source, function, source hash), and the matched
+    (source, function) pairs."""
+    counts, matched = {}, set()
     path = ROOT / 'results.tsv'
     if path.exists():
         for line in open(path):
             t = line.rstrip('\n').split('\t')
             if len(t) >= 5:
-                done.add((t[1], t[2], t[3]))
+                key = (t[1], t[2], t[3])
+                counts[key] = counts.get(key, 0) + 1
                 if t[4] == 'MATCH':
-                    done.add((t[1], t[2], 'MATCH'))
-    return done
+                    matched.add((t[1], t[2]))
+    return counts, matched
 
 
 def run(args):
     while True:
-        done = tried()
-        todo = [(s, f) for s, f in wanted(args.list)
-                if Path(s).exists() and (s, f, source_hash(s)) not in done and (s, f, 'MATCH') not in done]
-        if todo:
+        counts, matched = tried()
+        rows = [(s, f) for s, f in wanted(args.list) if Path(s).exists() and (s, f) not in matched]
+        todo = [(s, f) for s, f in rows if (s, f, source_hash(s)) not in counts]
+        if not todo and args.forever:
+            # nothing new: try the misses again, the least tried first, each
+            # a few times at most, with other seeds
+            again = sorted((counts[(s, f, source_hash(s))], k, s, f) for k, (s, f) in enumerate(rows)
+                           if counts[(s, f, source_hash(s))] < args.tries)
+            todo = [(s, f) for _, _, s, f in again]
+        busy = bool(todo)
+        if busy:
             print(f'{time.strftime("%H:%M")}: {len(todo)} to try', flush=True)
         live = []
         while todo or live:
@@ -1196,7 +1352,8 @@ def run(args):
             live = [(w, p) for w, p in live if p.poll() is None]
         if not args.forever:
             return
-        time.sleep(600)
+        if not busy:
+            time.sleep(600)
 
 
 def main():
@@ -1213,6 +1370,8 @@ def main():
     b.add_argument('--minutes', type=float, default=30)
     b.add_argument('--list', default='build/us/regswap.tsv')
     b.add_argument('--forever', action='store_true')
+    b.add_argument('--tries', type=int, default=4,
+                   help='with --forever, how often to try an unchanged miss again (default 4)')
     args = ap.parse_args()
     (one if args.what == 'one' else run)(args)
 
