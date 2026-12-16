@@ -323,6 +323,39 @@ def build(root, spec, proof=None, unit='smodels'):
                 patched = root / "point_loops.src"
                 patched.write_bytes(text.encode("latin-1"))
             game = assemble(patched, "-sjis", "-private")
+    elif recipe == "fog-editor-r03-layout":
+        if source != "src/debug/fog_editor.c":
+            raise ValueError(f"{source}: expected fog editor")
+        os.environ.update(US_SCRATCH=root.as_posix(), US_SHC="5.1r03", US_EXTRA="1800")
+        command = matcher.load_commands("1st_read")[source].replace("-code=machinecode", "-code=asmcode")
+        compiled, log = matcher.compile_us(source, command)
+        if compiled is None:
+            raise ValueError(f"{source}: could not generate assembly: {log}")
+        text = compiled.with_suffix(".src").read_text(encoding="latin-1")
+        directive = r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[ \t]*\n"
+        declarations = {n: op for op, n in re.findall(directive, text)}
+        body = re.sub(directive, "", text)
+        draw = re.search(r"(?m)^(\w+):[ \t]*; function: fog_draw[^\n]*\n", body)
+        density = re.search(r"(?m)^(\w+):[ \t]*; function: fog_edit_density[^\n]*\n", body)
+        data = re.search(r"(?m)^[ \t]*\.SECTION\s+D,DATA,", body)
+        if not (draw and density and data and draw.start() < density.start() < data.start()):
+            raise ValueError("fog editor's compiler function order changed")
+        head, tail = body[:draw.start()], body[density.start():data.start()]
+        remainder = head + tail + body[data.start():]
+        active = set(re.findall(r"\b[_A-Za-z_]\w*\b", re.sub(r";[^\n]*", "", remainder)))
+        removed = set(re.findall(r"(?m)^(\w+):", body[draw.start():density.start()]))
+        if active & removed != {draw[1]}:
+            raise ValueError("fog editor has new cross-function labels")
+        # fog_draw has a different US extent; keep its original call target but
+        # assemble the two other compiler groups at their own original positions.
+        alias = "_us_fog_draw"
+        declarations[alias] = "IMPORT"
+        header = "".join(f"          .{op:<10} {name}\n" for name, op in declarations.items()
+                         if name in active or name == alias)
+        emitted = head + "          .SECTION    FP,CODE,ALIGN=32\n          .RES.W      5\n" + tail + body[data.start():]
+        out = root / "fog_sections.src"
+        out.write_bytes((header + re.sub(r"\b" + draw[1] + r"\b", alias, emitted)).encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "texture-names-r03":
         if source != "src/system/texture.c":
             raise ValueError(f"{source}: expected the game's texture inventory")
@@ -513,7 +546,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
