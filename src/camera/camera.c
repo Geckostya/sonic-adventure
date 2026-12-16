@@ -1964,8 +1964,15 @@ static void camera_draw_tint(void)
         {
             NJS_POINT2 quad[4];
 
+#ifdef SA_US
+            /* @hack spelling: y assigned inside the test, as the US release
+             * builds it; set as a statement of its own, 10 halfwords of
+             * camera_draw_tint differ (found by tools/us_permute.py) */
+            if ((y = (Sint16)screen.y) < 0 || y > 480) {
+#else
             y = (Sint16)screen.y;
             if (y < 0 || y > 480) {
+#endif
                 y = 0;
             }
             polygon.p = quad;
