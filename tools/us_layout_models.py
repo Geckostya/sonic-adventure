@@ -311,8 +311,12 @@ def native_intensity_vertex_headers(text, sections):
         ("V2", "L1", 0, ("_njStartVertexTexOpaqueIntens",)),
         ("V3", "L1", 0, ("_njStartVertexTexTransIntens",)),
         ("V4", "L1", 0, ("_njStartVertexTexOpaqueIntensH",)),
+        ("V5", "L2", 0, ("_njStartVertexTexTransIntensH",)),
+        ("V6", "L2", 0, ("_njStartModifier", "_njStartTransModifier", "_njEndModifier")),
+        ("V7", "L2", 0, ("_njEndVertex",)),
     )
-    literals = {"L0": group0, "L1": group1}
+    literals = {"L0": group0, "L1": group1, "L2": group0[:7] + ("__nj_listtype_",),
+                "L3": ("H'00030000", "H'81000000", "H'20000000", "H'81000040")}
     loads = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)")
     pools = {}
 
@@ -356,9 +360,10 @@ def native_intensity_vertex_headers(text, sections):
                     continue
                 if match := loads.match(line):
                     label, offset, reg, word = match.groups()
-                    if lookup(label, int(offset)) != word or word not in literals[pool]:
+                    if lookup(label, int(offset)) != word or (word not in literals[pool] and not (pool == "L2" and word in literals["L3"])):
                         raise ValueError(f"{name}: unexpected compiler literal {label}+{offset}: {word}")
-                    addr = sections[pool][0] + 4 * literals[pool].index(word)
+                    resolved_pool = pool if word in literals[pool] else "L3"
+                    addr = sections[resolved_pool][0] + 4 * literals[resolved_pool].index(word)
                     distance = addr - ((pc & ~3) + 4)
                     if distance % 4 or not 0 <= distance <= 1020:
                         raise ValueError(f"{name}: native intensity pool exceeds reach")
