@@ -89,6 +89,14 @@
     ((((b)->u - (a)->u) * ((point)->v - (a)->v)) -                             \
      (((b)->v - (a)->v) * ((point)->u - (a)->u)))
 
+#ifdef SA_US
+/* EDGE_SIDE in the plane of z and x, the point's members read through its
+ * address cast to a Float array, which SHC 5.1 forms again for each read */
+#define EDGE_SIDE_ZX_FLOATS(a, b, point)                                       \
+    ((((b)->z - (a)->z) * (((Float *)(point))[0] - (a)->x)) -                  \
+     (((b)->x - (a)->x) * (((Float *)(point))[2] - (a)->z)))
+#endif
+
 /* the normal made a unit vector, or straight up when it has no length */
 #ifdef SA_US
 /* the US release writes the normal's members through its address cast to a
@@ -957,9 +965,15 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         more = FALSE;
                     }
                     if (njAbs(at.y) <= ball->radius) {
+#ifdef SA_US
+                        e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
+                        e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
+                        e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
+#else
                         e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                         e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                         e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
+#endif
                         if (e1 * e2 >= 0.0F && e2 * e3 >= 0.0F &&
                             e1 * e3 >= 0.0F) {
                             hit = TRUE;
@@ -3966,7 +3980,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         WEIGH_JP(x);
         *--edge = y;
         *--edge = x;
-        WEIGH_JP(x0);
+        WEIGH(x0);
         pos.x = ball->pos.x - x0;
         pos.y = ball->pos.y - y0;
         pos.z = ball->pos.z - z0;
@@ -4031,9 +4045,15 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
                 at.z = pos.z + speed.z;
             }
             if (njAbs(at.y) <= ball->radius) {
+#ifdef SA_US
+                e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
+                e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
+                e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
+#else
                 e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                 e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                 e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
+#endif
                 if (e1 * e2 >= 0.0F && e2 * e3 >= 0.0F && e1 * e3 >= 0.0F) {
                     hit = TRUE;
                     break;
@@ -4348,9 +4368,15 @@ Bool polygon_cast_ray(struct ray_query *query)
                     at.x = -(dir.x * origin.y / dir.y) + origin.x;
                     at.z = -(dir.z * origin.y / dir.y) + origin.z;
                     at.y = 0.0F;
+#ifdef SA_US
+                    e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
+                    e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
+                    e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
+#else
                     e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                     e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                     e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
+#endif
                     if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
                         break;
                     }
