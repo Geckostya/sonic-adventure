@@ -353,6 +353,16 @@ def build(root, spec, proof=None, unit='smodels'):
             text, changes = re.subn(pattern, r"\2\1", text)
             if changes != 1:
                 raise ValueError(f"{source}: Ninja simple model pool boundary changed")
+            # Native simple-polygon phases are four bytes earlier from
+            # L4301; keep code and relocations intact, moving the reserve to
+            # the next independently determined post-phase constant pool.
+            pool = pattern.replace("L4410", "L4301")
+            text, changed = re.subn(pool, r"\2\1", text)
+            rest = (r"(?m)^([ \t]*\.ALIGN[ \t]+4[ \t]*\n"
+                    r"[ \t]*\.RES\.W[ \t]+1[^\n]*\nL4408:[^\n]*\n)")
+            text, restored = re.subn(rest, "          .RES.W      2\n" + r"\1", text)
+            if changed != 1 or restored != 1:
+                raise ValueError("Ninja simple-model phase pool changed")
             patched.write_bytes(text.encode("latin-1"))
         if recipe == "ninja-r03-model-render-sections":
             compiler_text = patched.read_text(encoding="latin-1")
