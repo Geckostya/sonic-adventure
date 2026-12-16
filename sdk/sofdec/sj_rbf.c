@@ -5,7 +5,12 @@
 #include <sj.h>
 #include <string.h>
 
+/* the US release's SJ 5.45 keeps twice as many joints */
+#ifdef SA_US
+#define SJRBF_MAX 64
+#else
 #define SJRBF_MAX 32
+#endif
 
 typedef struct {
     SJ_OBJ sj;
@@ -57,6 +62,10 @@ SJ_IF sjrbf_vtbl = {NULL,
                     SJRBF_IsGetChunk,
                     SJRBF_EntryErrFunc};
 SJRBF_OBJ sjrbf_obj[SJRBF_MAX];
+#ifdef SA_US
+/* SJ 5.45 counts SJRBF_Init calls, and clears the joints only on the first */
+Sint32 sjrbf_init_cnt = 0;
+#endif
 
 /* mask every interrupt, and return the old mask for SJRBF_Unlock */
 /* @hack type: SJRBF_Lock takes no joint, though SJRBF_Unlock does. given one
@@ -85,11 +94,23 @@ void SJRBF_Error(void *obj, Sint32 ecode)
 
 void SJRBF_Init(void)
 {
+#ifdef SA_US
+    if (sjrbf_init_cnt <= 0) {
+        sjrbf_init_cnt++;
+        memset(sjrbf_obj, 0, sizeof(sjrbf_obj));
+    }
+#else
     memset(sjrbf_obj, 0, sizeof(sjrbf_obj));
+#endif
 }
 
 void SJRBF_Finish(void)
 {
+#ifdef SA_US
+    sjrbf_init_cnt--;
+    if (sjrbf_init_cnt <= 0) {
+    }
+#endif
 }
 
 SJ SJRBF_Create(char *buf, Sint32 bsize, Sint32 xsize)

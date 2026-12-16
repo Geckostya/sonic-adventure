@@ -109,10 +109,15 @@ Sint32 ADXRNA_GetSfreq(ADXRNA rna)
 
 Sint32 ADXRNA_GetOutVol(ADXRNA rna, Sint32 ch)
 {
+#ifdef SA_US
+    /* the US release's ADX returns the volume */
+    return mwRnaGetOutVol(rna);
+#else
     /* @bug logic: returns ch's pan, not a volume: the image jumps to
      * mwRnaGetOutPan here, through the pool word ADXRNA_GetOutPan uses
      * (0x8c66d8fc) */
     return mwRnaGetOutPan(rna, ch);
+#endif
 }
 
 Sint32 ADXRNA_GetOutPan(ADXRNA rna, Sint32 ch)
@@ -124,6 +129,18 @@ Sint32 ADXRNA_GetBitPerSmpl(ADXRNA rna)
 {
     return mwRnaGetBitPerSmpl(rna);
 }
+
+#ifdef SA_US
+/* new in the US release's ADX 5.51: passes on to an mwRna call that returns
+ * 0 (US 0x8c65da68), for a new ADXT call in adx_tlk.c. both names are
+ * placeholders */
+Sint32 us_mwrna_8c65da68(MWRNA rna);
+
+Sint32 us_adxrna_8c65b55c(ADXRNA rna)
+{
+    return us_mwrna_8c65da68(rna);
+}
+#endif
 
 void ADXRNA_ClearBuf(ADXRNA rna)
 {

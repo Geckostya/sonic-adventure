@@ -34,6 +34,10 @@ typedef struct {
     Sint32 unk_60;
 } ADXSTM_OBJ;
 
+#ifdef SA_US
+/* the syTmr count the last stop's gdFsStopRd took (ADXT 5.51) */
+Uint32 adxstm_stoprd_time = 0;
+#endif
 /* the passes that found a stream with no joint, or a joint with no function
  * table */
 Sint32 adxstm_sj_internal_error_cnt = 0;
@@ -169,12 +173,20 @@ void ADXSTM_Close(ADXSTM stm)
 
     if (obj != NULL) {
         ADXSTM_Stop(stm);
+#ifdef SA_US
+        /* the US release's ADXT 5.51 closes without the critical section */
+        if (obj->gdfs != NULL) {
+            gdFsClose(obj->gdfs);
+        }
+        ADXSTMF_Destroy(obj);
+#else
         ADXCRS_Lock();
         if (obj->gdfs != NULL) {
             gdFsClose(obj->gdfs);
         }
         ADXSTMF_Destroy(obj);
         ADXCRS_Unlock();
+#endif
     }
 }
 
@@ -192,12 +204,25 @@ void ADXSTM_Stop(ADXSTM stm)
 {
     ADXSTM_OBJ *obj = stm;
 
+#ifdef SA_US
+    Uint32 t0;
+
+    /* ADXT 5.51 times the stop, and leaves the joint as it is */
+    if (obj->rqst == 1 && obj->gdfs != NULL) {
+        t0 = syTmrGetCount();
+        gdFsStopRd(obj->gdfs);
+        adxstm_stoprd_time = syTmrDiffCount(t0, syTmrGetCount());
+        obj->rqst = 0;
+    }
+    obj->stat = ADXSTM_STAT_STOP;
+#else
     if (obj->rqst == 1 && obj->gdfs != NULL) {
         gdFsStopRd(obj->gdfs);
         obj->rqst = 0;
     }
     obj->stat = ADXSTM_STAT_STOP;
     obj->sj->vtbl->Reset(obj->sj);
+#endif
 }
 
 Sint32 ADXSTM_Seek(ADXSTM stm, Sint32 sct)
@@ -345,12 +370,23 @@ void ADXSTMF_ExecHndl(ADXSTM_OBJ *stm)
 void ADXSTM_ExecServer(void)
 {
     Sint32 i;
+#ifdef SA_US
+    ADXSTM_OBJ *obj;
+
+    for (i = 0; i < ADXSTM_MAX_OBJ; i++) {
+        obj = &adxstmf_obj[i];
+        if (obj->used == 1) {
+            ADXSTMF_ExecHndl(obj);
+        }
+    }
+#else
 
     for (i = 0; i < ADXSTM_MAX_OBJ; i++) {
         if (adxstmf_obj[i].used == 1) {
             ADXSTMF_ExecHndl(&adxstmf_obj[i]);
         }
     }
+#endif
 }
 
 Sint32 ADXSTM_GetStat(ADXSTM stm)

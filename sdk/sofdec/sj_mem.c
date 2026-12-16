@@ -55,6 +55,10 @@ SJ_IF sjmem_vtbl = {NULL,
                     SJMEM_IsGetChunk,
                     SJMEM_EntryErrFunc};
 SJMEM_OBJ sjmem_obj[SJMEM_MAX];
+#ifdef SA_US
+/* SJ 5.45 counts SJMEM_Init calls, and clears the joints only on the first */
+Sint32 sjmem_init_cnt = 0;
+#endif
 
 /* mask every interrupt, and return the old mask for SJMEM_Unlock. sj is not
  * read */
@@ -80,11 +84,23 @@ void SJMEM_Error(void *obj, Sint32 ecode)
 
 void SJMEM_Init(void)
 {
+#ifdef SA_US
+    if (sjmem_init_cnt <= 0) {
+        sjmem_init_cnt++;
+        memset(sjmem_obj, 0, sizeof(sjmem_obj));
+    }
+#else
     memset(sjmem_obj, 0, sizeof(sjmem_obj));
+#endif
 }
 
 void SJMEM_Finish(void)
 {
+#ifdef SA_US
+    sjmem_init_cnt--;
+    if (sjmem_init_cnt <= 0) {
+    }
+#endif
 }
 
 SJ SJMEM_Create(char *data, Sint32 bsize)

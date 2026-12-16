@@ -31,6 +31,11 @@ typedef struct {
     Sint8 used;
     Sint8 stat;
     Sint8 maxnch;
+#ifdef SA_US
+    /* ADXT 5.51: set for a stream of format 4, which ends when its input runs
+     * dry */
+    Sint8 fmt4;
+#endif
     struct adxb_obj *adxb;
     SJ sji;
     SJ sjo[ADXSJD_MAX_NCH];
@@ -81,6 +86,9 @@ void adxsjd_clear(ADXSJD sjd)
     sjd->trapnsmpl = -1;
     sjd->trapcnt = 0;
     sjd->trapdtlen = 0;
+#ifdef SA_US
+    sjd->fmt4 = 0;
+#endif
 }
 
 ADXSJD ADXSJD_Create(SJ sji, Sint32 maxnch, SJ *sjo)
@@ -202,6 +210,11 @@ void adxsjd_decode_prep(ADXSJD sjd)
         sji->vtbl->UngetChunk(sji, SJ_LIN_DATA, &ck1);
         return;
     }
+#ifdef SA_US
+    if (ADXB_GetFormat(adxb) == 4) {
+        sjd->fmt4 = 1;
+    }
+#endif
     if (ADXB_GetFormat(adxb) == ADXB_FORMAT_SPSD) {
         memcpy(sjd->spsd, ck1.data, MIN(ck1.len, ADXSJD_SPSD_LEN));
     }
@@ -255,6 +268,12 @@ void adxsjd_decexec_start(ADXSJD sjd)
 
     adxb = sjd->adxb;
     sji = sjd->sji;
+#ifdef SA_US
+    if (sjd->fmt4 == 1 && sji->vtbl->GetNumData(sji, SJ_LIN_DATA) == 0) {
+        sjd->stat = ADXSJD_STAT_DECEND;
+        return;
+    }
+#endif
     sji->vtbl->GetChunk(sji, SJ_LIN_DATA, ADXSJD_NO_LIMIT, &sjd->ick);
     if (ADXB_GetFormat(adxb) == ADXB_FORMAT_ADX) {
         if (sjd->ick.len >= 2) {
@@ -345,15 +364,34 @@ void adxsjd_decode_exec(ADXSJD sjd)
 
 void ADXSJD_ExecHndl(ADXSJD sjd)
 {
+#ifdef SA_US
+    if (sjd->stat == ADXSJD_STAT_DECODE) {
+        adxsjd_decode_exec(sjd);
+    } else if (sjd->stat == ADXSJD_STAT_DECINFO) {
+        adxsjd_decode_prep(sjd);
+    }
+#else
     if (sjd->stat == ADXSJD_STAT_DECINFO) {
         adxsjd_decode_prep(sjd);
     } else if (sjd->stat == ADXSJD_STAT_DECODE) {
         adxsjd_decode_exec(sjd);
     }
+#endif
 }
 
 void ADXSJD_ExecServer(void)
 {
+#ifdef SA_US
+    Sint32 i;
+    ADXSJD sjd;
+
+    for (i = 0; i < ADXSJD_MAX_OBJ; i++) {
+        sjd = &adxsjd_obj[i];
+        if (sjd->used == 1) {
+            ADXSJD_ExecHndl(sjd);
+        }
+    }
+#else
     Sint32 i;
 
     for (i = 0; i < ADXSJD_MAX_OBJ; i++) {
@@ -361,6 +399,7 @@ void ADXSJD_ExecServer(void)
             ADXSJD_ExecHndl(&adxsjd_obj[i]);
         }
     }
+#endif
 }
 
 Sint32 ADXSJD_GetDecDtLen(ADXSJD sjd)

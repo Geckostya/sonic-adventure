@@ -25,6 +25,14 @@
 #define ADXT_SCT_SIZE 2048
 /* pmode for a stream from the caller's joint */
 #define ADXT_PMODE_SJ 3
+#ifdef SA_US
+/* ADXT 5.51's talk record has a byte past pstready_flag, at 114, nonzero
+ * while ADXT_Pause holds the stream. sofdec.h doesn't name it yet */
+#define ADXT_US_PAUSE(adxt) (((Sint8 *)(adxt))[114])
+/* new mwRna and ADXRNA calls of the US release; the names are placeholders */
+void us_mwrna_8c65d99a(MWRNA rna);
+Sint32 us_adxrna_8c65b55c(ADXRNA rna);
+#endif
 
 #define TEXT_1_LENGTH 42
 #define TEXT_2_LENGTH 41
@@ -125,6 +133,9 @@ ADXT ADXT_Create(long maxnch, void *work, long worksize)
     adxt->edeccnt = 0;
     adxt->eshrtcnt = 0;
     adxt->autorcvr = ADXT_RMODE_STOP;
+#ifdef SA_US
+    ADXT_US_PAUSE(adxt) = 0;
+#endif
     adxt->used = 1;
     return adxt;
 }
@@ -335,6 +346,41 @@ long ADXT_IsCompleted(ADXT adxt)
 }
 
 void ADXT_ExecServer(void)
+#ifdef SA_US
+{
+    register long t0;
+    register long t1;
+    long t2;
+    register long t3;
+    register long t4;
+    register long t5;
+    register ADXT adxt;
+    long i;
+
+    t0 = syTmrGetCount();
+    ADXSJD_ExecServer();
+    t1 = syTmrGetCount();
+    adxt_svrcnt_sjd = syTmrDiffCount(t0, t1);
+    ADXRNA_ExecServer();
+    t2 = syTmrGetCount();
+    adxt_svrcnt_rna = syTmrDiffCount(t1, t2);
+    ADXF_ExecServer();
+    t3 = syTmrGetCount();
+    adxt_svrcnt_adxf = syTmrDiffCount(t2, t3);
+    ADXSTM_ExecServer();
+    t4 = syTmrGetCount();
+    adxt_svrcnt_adxstm = syTmrDiffCount(t3, t4);
+    for (i = 0; i < ADXT_MAX_OBJ; i++) {
+        adxt = &adxt_obj[i];
+        if (adxt->used == 1) {
+            ADXT_ExecHndl(adxt);
+        }
+    }
+    t5 = syTmrGetCount();
+    adxt_svrcnt_hndl = syTmrDiffCount(t4, t5);
+    adxt_svrcnt = syTmrDiffCount(t0, t5);
+}
+#else
 {
     /* @hack redundant: register on t0, t1, t3, t4, t5 and adxt, which keeps
      * the counts in R11 to R14 and calls syTmrGetCount through R8 (0x8c65bbf8
@@ -378,6 +424,7 @@ void ADXT_ExecServer(void)
     adxt_svrcnt_hndl = syTmrDiffCount(t4, t5);
     adxt_svrcnt = syTmrDiffCount(t0, t5);
 }
+#endif
 
 long ADXT_GetErrCode(ADXT adxt)
 {
@@ -387,6 +434,12 @@ long ADXT_GetErrCode(ADXT adxt)
 void ADXT_ClearErrCode(ADXT adxt)
 {
     adxt->ercode = 0;
+#ifdef SA_US
+    /* ADXT 5.51 also clears the error checks' counts */
+    adxt->edecpos = 0;
+    adxt->edeccnt = 0;
+    adxt->eshrtcnt = 0;
+#endif
 }
 
 long ADXT_GetLpCnt(ADXT adxt)
@@ -413,6 +466,29 @@ long ADXT_IsReadyPlayStart(ADXT adxt)
 {
     return adxt->pstready_flag;
 }
+
+#ifdef SA_US
+/* new in ADXT 5.51: pause (sw 1) or resume the sound output of a stream that
+ * plays or has finished decoding */
+void ADXT_Pause(ADXT adxt, long sw)
+{
+    long stat;
+    long i;
+
+    stat = ADXT_GetStat(adxt);
+    ADXT_US_PAUSE(adxt) = sw;
+    if (stat == ADXT_STAT_PLAYING || stat == ADXT_STAT_DECEND) {
+        if (sw == 1) {
+            ADXRNA_SetPlaySw(adxt->rna, 0);
+            for (i = 0; i < 500000; i++) {
+            }
+            us_mwrna_8c65d99a(adxt->rna);
+        } else {
+            ADXRNA_SetPlaySw(adxt->rna, 1);
+        }
+    }
+}
+#endif
 
 void ADXT_SetFx(ADXT adxt, long fxch, long fxlvl)
 {
@@ -448,3 +524,23 @@ void ADXT_EntryErrFunc(void (*func)(void *obj, char *msg), void *obj)
 {
     ADXERR_EntryErrFunc(func, obj);
 }
+
+#ifdef SA_US
+/* two calls new in ADXT 5.51; the names are placeholders */
+long us_adxt_8c6448a2(void)
+{
+    return 0x4000;
+}
+
+long us_adxt_8c6448a8(ADXT adxt)
+{
+    long n;
+
+    if (ADXT_US_PAUSE(adxt) == 0) {
+        return 0;
+    }
+    n = us_adxrna_8c65b55c(adxt->rna);
+    ADXT_ExecServer();
+    return n;
+}
+#endif

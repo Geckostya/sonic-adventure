@@ -3,10 +3,21 @@
 #include <sg_xpt.h>
 #include <sj.h>
 #include <sofdec.h>
+#ifdef SA_US
+#include <shinobi.h>
+#endif
 
 #define ADXT_SCT_SIZE 2048
 /* an end sector no disc stream reaches */
 #define ADXT_NO_EOS 0x7fffffff
+#ifdef SA_US
+/* ADXT 5.51's talk record has a byte past pstready_flag, at 114, nonzero
+ * while the stream is paused. sofdec.h doesn't name it yet */
+#define ADXT_US_PAUSE(adxt) (((Sint8 *)(adxt))[114])
+
+/* the syTmr count at ADXT_ExecErrChk's last check */
+Uint32 adxt_errchk_tcnt = 0;
+#endif
 
 /* the decoder's trap, which runs once decoding reaches the loop's end. it drops
  * the lp_skiplen bytes that follow the loop's end in the input. it then sets
@@ -183,7 +194,14 @@ void adxt_stat_prep(ADXT adxt)
      * 0x8c66e95e) */
     if (ndata >= adxt->maxdecsmpl || nroom <= ADXSJD_GetBlkSmpl(sjd)) {
         if (adxt->pstwait_flag == 0) {
+#ifdef SA_US
+            /* ADXT 5.51 turns the output on only while not paused */
+            if (ADXT_US_PAUSE(adxt) == 0) {
+                ADXRNA_SetPlaySw(rna, 1);
+            }
+#else
             ADXRNA_SetPlaySw(rna, 1);
+#endif
             adxt->stat = ADXT_STAT_PLAYING;
         }
         adxt->pstready_flag = 1;
@@ -200,9 +218,17 @@ void adxt_stat_playing(ADXT adxt)
     if (ADXSJD_GetStat(adxt->sjd) == ADXSJD_STAT_DECEND) {
         nch = ADXSJD_GetNumChan(adxt->sjd);
         for (i = 0; i < nch; i++) {
+#ifdef SA_US
+            /* ADXT 5.51 ends once each output joint holds under 32 bytes */
+            if (adxt->sjo[i]->vtbl->GetNumData(adxt->sjo[i], SJ_LIN_DATA) >=
+                32) {
+                break;
+            }
+#else
             if (adxt->sjo[i]->vtbl->GetNumData(adxt->sjo[i], SJ_LIN_DATA) > 0) {
                 break;
             }
+#endif
         }
         if (i == nch) {
             ADXRNA_SetTransSw(adxt->rna, 0);
@@ -252,6 +278,100 @@ void adxt_RcvrReplay(ADXT adxt)
 /* check the stream after a step, and recover from an error as autorcvr says.
  * after the recovery, any mode but ADXT_RMODE_NOACT clears the error */
 void ADXT_ExecErrChk(ADXT adxt)
+#ifdef SA_US
+{
+    /* ADXT 5.51 checks at most svrfreq times a second, by the CPU timer, and
+     * not while paused or after decoding ends. a stuck sound takes five
+     * seconds' checks, and short input five, or twenty before play */
+    Uint32 tcnt;
+    Sint32 micro;
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    Sint32 stat = adxt->stat;
+    Sint32 pos;
+    Sint32 ndata;
+
+    tcnt = syTmrGetCount();
+    micro = syTmrCountToMicro(syTmrDiffCount(adxt_errchk_tcnt, tcnt));
+    if (micro < 1000000 / adxt->svrfreq * 8 / 10) {
+        return;
+    }
+    adxt_errchk_tcnt = tcnt;
+    if (stat == ADXT_STAT_PLAYING && ADXT_US_PAUSE(adxt) == 0 &&
+        ADXSJD_GetStat(adxt->sjd) != ADXSJD_STAT_DECEND) {
+        pos = ADXSJD_GetDecNumSmpl(adxt->sjd);
+        if (adxt->edecpos == pos) {
+            adxt->edeccnt++;
+            if (adxt->edeccnt > adxt->svrfreq * 5) {
+                adxt->ercode = ADXT_ERR_SNDBLK;
+            }
+        } else {
+            adxt->edeccnt = 0;
+        }
+        adxt->edecpos = pos;
+        if (adxt->ercode != ADXT_ERR_OK) {
+            if (adxt->autorcvr == ADXT_RMODE_STOP ||
+                adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                ADXT_Stop(adxt);
+            }
+            if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                adxt->ercode = ADXT_ERR_OK;
+                adxt->edeccnt = 0;
+            }
+        }
+    } else {
+        adxt->edeccnt = 0;
+    }
+    if (stat >= ADXT_STAT_DECINFO && stat <= ADXT_STAT_PLAYING &&
+        ADXT_US_PAUSE(adxt) == 0 &&
+        ADXSJD_GetStat(adxt->sjd) != ADXSJD_STAT_DECEND) {
+        if (adxt->sji != NULL) {
+            ndata = adxt->sji->vtbl->GetNumData(adxt->sji, SJ_LIN_DATA);
+        } else {
+            ndata = 0;
+        }
+        if (ndata < ADXT_MIN_BUFDATA) {
+            adxt->eshrtcnt++;
+            if (stat == ADXT_STAT_PLAYING) {
+                if (adxt->eshrtcnt > adxt->svrfreq * 5) {
+                    adxt->ercode = ADXT_ERR_SHRTBUF;
+                }
+            } else {
+                if (adxt->eshrtcnt > adxt->svrfreq * 20) {
+                    adxt->ercode = ADXT_ERR_SHRTBUF;
+                }
+            }
+            if (adxt->ercode != ADXT_ERR_OK) {
+                if (adxt->autorcvr == ADXT_RMODE_STOP) {
+                    ADXT_Stop(adxt);
+                } else if (adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                    adxt_RcvrReplay(adxt);
+                }
+                if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                    adxt->ercode = ADXT_ERR_OK;
+                    adxt->eshrtcnt = 0;
+                }
+            }
+        } else {
+            adxt->eshrtcnt = 0;
+        }
+    } else {
+        adxt->eshrtcnt = 0;
+    }
+    if (adxt->stm != NULL) {
+        if (ADXSTM_GetStat(adxt->stm) == ADXSTM_STAT_ERROR) {
+            if (adxt->autorcvr == ADXT_RMODE_STOP) {
+                ADXT_Stop(adxt);
+            } else if (adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                adxt_RcvrReplay(adxt);
+            }
+            if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                adxt->ercode = ADXT_ERR_OK;
+                adxt->eshrtcnt = 0;
+            }
+        }
+    }
+}
+#else
 {
     /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     Sint32 stat = adxt->stat;
@@ -341,6 +461,7 @@ void ADXT_ExecErrChk(ADXT adxt)
         }
     }
 }
+#endif
 
 void ADXT_ExecHndl(ADXT adxt)
 {
