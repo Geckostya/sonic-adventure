@@ -1378,6 +1378,15 @@ def tried():
 
 
 def run(args):
+    # one run at a time: two would hand out the same w<slot> scratch folders
+    # and delete each other's listings
+    import fcntl
+    ROOT.mkdir(parents=True, exist_ok=True)
+    lock = open(ROOT / 'run.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise SystemExit(f'another run is using {ROOT}; stop it first')
     while True:
         counts, matched = tried()
         rows = [(s, f) for s, f in wanted(args.list) if Path(s).exists() and (s, f) not in matched]
