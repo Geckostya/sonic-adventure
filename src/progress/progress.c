@@ -403,8 +403,12 @@ void story_set_next_stage(int section)
     if (story_table == NULL) {
         return;
     }
+#ifdef SA_US
+    if ((record = player_record)->seq == 0 && record->section == 0) {
+#else
     record = player_record;
     if (record->seq == 0 && record->section == 0) {
+#endif
         first = &story_table[record->section];
         stage_set_entrance(first->entrance);
         stage_set_stage_act(first->stage, first->act);

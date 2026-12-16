@@ -533,8 +533,9 @@ static void bitmap_put_char(struct bitmap *bitmap, int code)
     if (bitmap->cursor_y < bitmap->texture_height &&
         bitmap->cursor_y + GLYPH_SIZE - 1 >= 0) {
 #ifdef SA_US
+        pixel = bitmap->pixels + bitmap->cursor_x +
+                (bitmap->cursor_y * texture_width);
         pixels = bitmap->pixels;
-        pixel = pixels + bitmap->cursor_x + (bitmap->cursor_y * texture_width);
 #else
         pixel = bitmap->pixels + bitmap->cursor_x +
                 (bitmap->cursor_y * texture_width);
@@ -1178,7 +1179,11 @@ static void pages_run_held(char **pages)
 {
     struct bitmap bitmap;
     Bool shown;
-    char *text;
+    /* @hack spelling: text declared register, which has SHC form
+     * WINDOW_WIDTH in saved R10 and copy it to R7 (MOV R10,R7 at US
+     * 0x8c055a7a); without it, the add goes straight to R7 and the
+     * function runs 2 bytes short */
+    register char *text;
     char **page;
     int steps;
 
@@ -1188,10 +1193,7 @@ static void pages_run_held(char **pages)
     do {
         if (!shown) {
             bitmap_init_window(&bitmap);
-            /* @hack redundant: a loop of one pass, as in pages_run_language */
-            do {
-                bitmap_clear(&bitmap);
-            } while (0);
+            bitmap_clear(&bitmap);
             bitmap_print(&bitmap, text);
             bitmap_queue_add(&bitmap);
             bitmap_fade_in(&bitmap);

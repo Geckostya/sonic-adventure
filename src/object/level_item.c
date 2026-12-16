@@ -954,6 +954,13 @@ static void level_item_take(struct task *task)
             player_event_run(0, work->pos.x, work->pos.z);
         }
     }
+#ifdef SA_US
+    /* @hack spelling: a jump to the count, which has SHC load the count's
+     * pointer into R3 after the arms join (MOV.L @R14,R3 at US 0x8c06a788);
+     * without it, R2 and R3 trade there */
+    goto count;
+count:
+#endif
     level_item_current->time++;
 }
 

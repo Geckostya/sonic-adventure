@@ -414,24 +414,34 @@ static void lost_ring_step(struct task *task)
     Float lean_x;
     Float lean_z;
 #ifdef SA_US
-    NJS_POINT3 saved;
+    Float saved_z;
+    Float saved_y;
+    Float saved_x;
 #else
     Float x;
 #endif
     Float y;
-#ifndef SA_US
+#ifdef SA_US
+    Angle turn;
+#else
     Float z;
 #endif
     Float rest_x;
     Float rest_z;
 
 #ifdef SA_US
-    /* @hack spelling: lean_x, lean_z and y with their addresses taken, which
-     * keeps them in the frame as the US image does (FMOV.S FR3,@(R0,R15) at
-     * 0x8c087568); in registers, the function is 20 bytes longer */
+    /* @hack spelling: lean_x, lean_z, y, the saved position and the turn
+     * angle with their addresses taken, which keeps them in the frame as the
+     * US image does (FMOV.S FR3,@(R0,R15) at 0x8c087568), laid out from @R15
+     * up in the reverse of their declarations (turn at @R15, lean_x at
+     * @(24,R15)); in registers, the function is 20 bytes longer */
     (void)&lean_x;
     (void)&lean_z;
+    (void)&saved_z;
+    (void)&saved_y;
+    (void)&saved_x;
     (void)&y;
+    (void)&turn;
 #endif
     switch (work->mode) {
     case LOST_RING_INIT:
@@ -511,8 +521,13 @@ static void lost_ring_step(struct task *task)
         work->scl.z = njCos(work->ang.y) * 0.3F;
 #endif
         njPushMatrix(&_unit_matrix_);
+#ifdef SA_US
+        TURN_VIA(njRotateZ, work->ang.z, turn);
+        TURN_VIA(njRotateX, work->ang.x, turn);
+#else
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);
+#endif
         if (LOST_RING(work)->speed >= LOST_RING_LIE_SPEED) {
             work->pos.x += work->scl.x * LOST_RING(work)->speed;
             work->pos.z += work->scl.z * LOST_RING(work)->speed;
@@ -612,16 +627,16 @@ static void lost_ring_step(struct task *task)
             break;
         }
 #ifdef SA_US
-        saved.y = work->pos.y;
-        saved.x = work->pos.x;
-        saved.z = work->pos.z;
+        saved_y = work->pos.y;
+        saved_x = work->pos.x;
+        saved_z = work->pos.z;
         work->pos.y += 3.44F;
         work->pos.x += work->scl.x;
         work->pos.z += work->scl.z;
         collision_register(work);
-        work->pos.y = saved.y;
-        work->pos.x = saved.x;
-        work->pos.z = saved.z;
+        work->pos.y = saved_y;
+        work->pos.x = saved_x;
+        work->pos.z = saved_z;
 #else
         y = work->pos.y;
         x = work->pos.x;

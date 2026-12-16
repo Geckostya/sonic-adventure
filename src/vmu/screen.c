@@ -588,6 +588,11 @@ static Bool puzzle_slide(struct vmu_screen *screen, Sint8 cell)
     Sint8 i;
 
 #ifdef SA_US
+    /* @hack spelling: blank_col with its address taken, which keeps it in
+     * the frame across the division for blank_row (MOV.B R0,@R15 at US
+     * 0x8c109036); in a register, as blank_row is, the frame is 4 bytes
+     * and col takes @R15 */
+    (void)&blank_col;
     col = cell % PUZZLE_SIDE;
     row = cell / PUZZLE_SIDE;
     blank = puzzle_find_blank(screen);
