@@ -335,6 +335,31 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe == "kamui-r31-interrupt-prefix":
+        if source != "sdk/ninja/interupt_kamui_lib.c":
+            raise ValueError(f"{source}: expected Kamui's interrupt library")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.0r31"),
+                        flags=("-speed", "-macsave=0", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        handler = re.search(r"(?m)^_kmiInterruptHandlerSH:\s*; function: kmiInterruptHandlerSH", text)
+        data = re.search(r"(?m)^[ \t]*\.SECTION\s+D,DATA,", text)
+        pool = re.search(r"(?m)^L807:[^\n]*\n(?:[ \t]+\.DATA\.L[^\n]*\n){7}", text)
+        if not (handler and data and pool and handler.start() < pool.start() < data.start()):
+            raise ValueError("Kamui interrupt prefix or shared literal pool changed")
+        prefix, n_handler = re.subn(r"(?m)^([ \t]*)\.EXPORT[ \t]+_kmiInterruptHandlerSH[ \t]*$",
+                                   r"\1.IMPORT     _kmiInterruptHandlerSH", text[:handler.start()])
+        prefix, n_tail = re.subn(r"(?m)^[ \t]*\.EXPORT[ \t]+_kmiDefaultInterruptHandler[ \t]*\n", "", prefix)
+        if (n_handler, n_tail) != (1, 1):
+            raise ValueError("Kamui interrupt exported symbols changed")
+        # The selected prefix shares part of one literal pool with the omitted handler.
+        # Keep compiler expressions, but link the pool at its own US address.
+        assembly = root / "interrupt_prefix.src"
+        assembly.write_bytes((prefix + "          .SECTION    IPOOL,CODE,ALIGN=4\n"
+                              + pool[0] + text[data.start():]).encode("latin-1"))
+        game = assemble_model_render(assembly)
     elif recipe in {"shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size"}:
         expected = "vmsphys.c" if recipe == "shinobi-vmsphys-r03-size" else "vmscmd.c"
         if Path(source) != Path("sdk/shinobi") / expected:
@@ -488,7 +513,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
