@@ -1,4 +1,7 @@
 /* hardware initialization and shutdown */
+#ifdef SA_US
+#include <machine.h>
+#endif
 #include <mpdrv.h>
 #include <sg_chain.h>
 #include <sg_sq.h>
@@ -258,8 +261,18 @@ void syHwInit2(void)
 
 void syHwFinish(void)
 {
+#ifdef SA_US
+    /* syHw 1.06 masks every interrupt while it shuts down */
+    Sint32 mask = get_imask();
+
+    set_imask(IMASK_ALL);
     sySqFinish();
     syHwCacheFinish();
+    set_imask(mask);
+#else
+    sySqFinish();
+    syHwCacheFinish();
+#endif
 }
 
 /* turn the caches off, running from P2 */
@@ -276,6 +289,17 @@ void syHwCacheFinish(void)
 
 static void disable_caches(void)
 {
+#ifdef SA_US
+    /* the entries walked by address, as a signed int */
+    Sint32 address;
+
+    CCR = 0;
+    for (address = (Sint32)OC_ADDRESS;
+         address < (Sint32)&OC_ADDRESS[OC_ENTRIES * OC_ENTRY_WORDS];
+         address += OC_ENTRY_WORDS * sizeof(Uint32)) {
+        *(volatile Uint32 *)address = 0;
+    }
+#else
     /* @hack redundant: register on i, which gives the count R4, the address
      * R5 and the zero R6 (0x8c11a6f2 to 0x8c11a6fe); without it, 9 of 15 words
      * differ */
@@ -285,6 +309,7 @@ static void disable_caches(void)
     for (i = 0; i < OC_ENTRIES; i++) {
         OC_ADDRESS[i * OC_ENTRY_WORDS] = 0;
     }
+#endif
     CCR = CCR_ICI;
     CCR = 0;
 }

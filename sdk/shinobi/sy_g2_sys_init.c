@@ -22,6 +22,22 @@ SYE_G2_ERR syG2SysInit(void *prm_ptr)
     sygG2WrkPtr->mask_interrupts = true;
     sygG2WrkPtr->unk_e8 = 0;
     for (i = 0; i < G2_DMA_CHANNELS; i++) {
+#ifdef SA_US
+        /* syG2 1.01.02 sets each channel's state here before the reset,
+         * which gives the channel its type */
+        sygG2WrkPtr->channels[i].type = i;
+        sygG2WrkPtr->channels[i].open = false;
+        sygG2WrkPtr->channels[i].busy = false;
+        sygG2WrkPtr->channels[i].ended = false;
+        sygG2WrkPtr->channels[i].g2_address = 0;
+        sygG2WrkPtr->channels[i].root_bus_address = 0;
+        sygG2WrkPtr->channels[i].length = 0;
+        sygG2WrkPtr->channels[i].direction = 0;
+        sygG2WrkPtr->channels[i].flags = 0;
+        sygG2WrkPtr->channels[i].unk_1c = 3;
+        sygG2WrkPtr->channels[i].callback = NULL;
+        sygG2WrkPtr->channels[i].callback_arg = NULL;
+#endif
         syG2DmaReset(&sygG2WrkPtr->channels[i]);
         sygG2WrkPtr->trigger_counts[i] = 0;
         sygG2WrkPtr->unk_10c[i] = 0;

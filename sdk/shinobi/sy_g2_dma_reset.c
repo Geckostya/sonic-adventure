@@ -14,10 +14,18 @@ SYE_G2_ERR syG2DmaReset(struct g2_dma_channel *channel)
 {
     volatile Uint32 *words;
 
+#ifdef SA_US
+    /* syG2 1.01.02 resets the channel's type first */
+    sygG2WrkPtr->channels[channel->type].type = channel->type;
+    sygG2WrkPtr->channels[channel->type].open = false;
+    sygG2WrkPtr->channels[channel->type].busy = false;
+    sygG2WrkPtr->channels[channel->type].ended = false;
+#else
     sygG2WrkPtr->channels[channel->type].open = false;
     sygG2WrkPtr->channels[channel->type].busy = false;
     sygG2WrkPtr->channels[channel->type].ended = false;
     sygG2WrkPtr->channels[channel->type].type = channel->type;
+#endif
     sygG2WrkPtr->channels[channel->type].g2_address = 0;
     sygG2WrkPtr->channels[channel->type].root_bus_address = 0;
     sygG2WrkPtr->channels[channel->type].length = 0;

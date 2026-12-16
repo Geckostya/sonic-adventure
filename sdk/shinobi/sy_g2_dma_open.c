@@ -18,10 +18,23 @@ SYE_G2_ERR syG2DmaOpen(SYG2DMA *handle, SYE_G2_DMA_TYPE type)
     } else {
         mask = get_imask();
         set_imask(IMASK_ALL);
+#ifdef SA_US
+        /* @hack spelling: work's address taken, which keeps it in the frame
+         * as the US build does */
+        if (0) {
+            (void)&work;
+        }
+        /* syG2 1.01.02 resets the channel's type first */
+        work->channels[channel->type].type = channel->type;
+        sygG2WrkPtr->channels[channel->type].open = false;
+        sygG2WrkPtr->channels[channel->type].busy = false;
+        sygG2WrkPtr->channels[channel->type].ended = false;
+#else
         sygG2WrkPtr->channels[channel->type].open = false;
         sygG2WrkPtr->channels[channel->type].busy = false;
         sygG2WrkPtr->channels[channel->type].ended = false;
         sygG2WrkPtr->channels[channel->type].type = channel->type;
+#endif
         sygG2WrkPtr->channels[channel->type].g2_address = 0;
         sygG2WrkPtr->channels[channel->type].root_bus_address = 0;
         sygG2WrkPtr->channels[channel->type].length = 0;

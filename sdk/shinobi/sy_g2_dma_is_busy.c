@@ -19,10 +19,19 @@ SYE_G2_ERR syG2DmaIsBusy(SYG2DMA handle, Bool *flg)
      * 0x8c127520 in 1ST_READ.BIN, 0x8ce03fe8 in LOADER.BIN); through a struct
      * g2_dma_registers pointer, the two add in the other order, 18 of 19 words
      * differ in each image */
+#ifdef SA_US
+    Sint32 type = ((struct g2_dma_channel *)handle)->type;
+    volatile Uint32 *words =
+        ((volatile struct g2_dma_register_words *)sygG2WrkPtr->registers)
+            ->channels[type];
+
+    *flg = (words[REGISTER_START] & START_BUSY) ? true : false;
+#else
     volatile Uint32 *words =
         ((volatile struct g2_dma_register_words *)sygG2WrkPtr->registers)
             ->channels[((struct g2_dma_channel *)handle)->type];
 
     *flg = (words[REGISTER_START] & START_BUSY) ? true : false;
+#endif
     return SYE_G2_ERR_NOTHING;
 }

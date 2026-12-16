@@ -8,7 +8,9 @@
 
 #ifdef SA_US
 /* the US release's runtime keeps 64 words in a jmp_buf, which makes every
- * context here, and the server and fiber structures, larger */
+ * context here, and the server and fiber structures, larger. rfCreateFiber's
+ * own local context keeps the 38 words of <setjmp.h> */
+typedef jmp_buf rt_jmp_buf;
 typedef int us_jmp_buf[64];
 #define jmp_buf us_jmp_buf
 #endif
@@ -115,7 +117,11 @@ struct rf_server *rfCreateServer(Sint32 fibers)
 Sint32 rfCreateFiber(struct rf_server *server, void (*func)(void), void *stack,
                      Uint32 size)
 {
+#ifdef SA_US
+    rt_jmp_buf here;
+#else
     jmp_buf here;
+#endif
     struct rf_fiber *fiber;
     int i;
 
