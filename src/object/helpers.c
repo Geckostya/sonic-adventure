@@ -548,7 +548,14 @@ Bool mirror_add(struct task_work *work, NJS_MODEL *model)
         i = 0;
         normal = meshset->normals;
         order = quad_order;
+#ifdef SA_US
+        /* @hack spelling: the step written as an assignment, as the US
+         * release builds it; with i++, 6 halfwords differ (found by
+         * tools/us_permute.py) */
+        for (; i < count; i = i + 1) {
+#else
         for (; i < count; i++) {
+#endif
             /* @hack spelling: the vectors through from and to, which put MOV
              * R13,R6 ahead of MOV R8,R5 (0x8c06a56c); passed directly, 2 of
              * 153 words differ */
