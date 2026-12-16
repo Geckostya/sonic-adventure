@@ -71,10 +71,11 @@
 #define DOT(a, b)                                                              \
     ((((Float *)(a))[0] * (b)->x) + (((Float *)(a))[1] * (b)->y) +            \
      (((Float *)(a))[2] * (b)->z))
+/* both vectors through (&v->x)[i], not a Float * cast: SHC 5.1 then keeps
+ * the z products on the stack first, as the US code does */
 #define DOT_FLOATS(a, b)                                                       \
-    ((((Float *)(a))[0] * ((Float *)(b))[0]) +                                 \
-     (((Float *)(a))[1] * ((Float *)(b))[1]) +                                 \
-     (((Float *)(a))[2] * ((Float *)(b))[2]))
+    (((&(a)->x)[0] * (&(b)->x)[0]) + ((&(a)->x)[1] * (&(b)->x)[1]) +          \
+     ((&(a)->x)[2] * (&(b)->x)[2]))
 #define SQUARED_FLOATS(v) DOT_FLOATS(v, v)
 #else
 #define DOT(a, b) (((a)->x * (b)->x) + ((a)->y * (b)->y) + ((a)->z * (b)->z))
