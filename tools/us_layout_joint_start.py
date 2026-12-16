@@ -32,7 +32,7 @@ def entry_object(root):
     return start.assemble(asm)
 
 
-def objects(root, with_overlay=True):
+def objects(root, with_overlay=True, with_card=True):
     """Rebuild startup; host already comes from the ordinary game manifest."""
     root.mkdir()
     pad, card = start.card_objects(root)
@@ -45,7 +45,8 @@ def objects(root, with_overlay=True):
         (crt, dict(P=0x8c010320)),
         (cache, dict(PCACHE=0x8c02e720)),
         (pad, dict(D=0x8c160604)),
-        (card, dict(P=0x8c010b00, C=0x8c1111f8, D=0x8c160608, B=0x8c6ac5ac)),
     ]
+    if with_card:
+        placements.append((card, dict(P=0x8c010b00, C=0x8c1111f8, D=0x8c160608, B=0x8c6ac5ac)))
     return placements
 

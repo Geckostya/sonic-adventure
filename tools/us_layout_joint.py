@@ -160,7 +160,9 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges
 
     extra_anchors = {}
     if with_startup:
-        for i, (obj, sections) in enumerate(boot.objects(root / 'boot', with_overlay='_ovg_libhdl' not in exports)):
+        has_card = any(spec['code']['source'] == 'src/save/card.c' for spec in specs)
+        startup = boot.objects(root / 'boot', with_overlay='_ovg_libhdl' not in exports, with_card=not has_card)
+        for i, (obj, sections) in enumerate(startup):
             table = section_table(obj)
             actual = list(table)
             place(obj, f'S{i:02X}', sections)

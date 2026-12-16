@@ -78,6 +78,36 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(sdk_source.read_bytes())
         kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
         game = assemble(compile_c(copy, kit), "-private")
+    elif recipe == "ninja-unit-matrix":
+        if source != "sdk/ninja/njGlobal.c":
+            raise ValueError(f"{source}: expected Ninja's global definitions")
+        match = re.search(r"(?ms)^[ \t]*\.SECTION\s+DSG32,DATA,ALIGN=32[^\n]*\n"
+                          r"([ \t]*\.ALIGN[ \t]+32[ \t]*\n__unit_matrix_:\n(?:[ \t]*\.FDATA\.S[^\n]*\n){4})",
+                          Path(source).read_text())
+        if match is None:
+            raise ValueError("Ninja identity matrix declaration changed")
+        assembly = root / "njunit.src"
+        assembly.write_bytes(("        .EXPORT     __unit_matrix_\n"
+                              "        .SECTION    DSG32,DATA,ALIGN=32\n"
+                              + match[1] + "        .END\n").encode())
+        game = assemble(assembly)
+    elif recipe == "ninja-function-range":
+        sdk_source = Path(source)
+        first, last = entry["function_range"]
+        kits = {"r32": link.R32, "r26": Path("tools/shc-v5.0r26"), "r03": Path("tools/shc-v5.1r03")}
+        mode = spec["optimization"]
+        if sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c" or mode not in {"size", "speed"}:
+            raise ValueError(f"{source}: invalid Ninja function range recipe")
+        text = sdk_source.read_text()
+        methods = list(re.finditer(r"(?ms)^(\w+)\s+(\w+)\([^;{}]*\)\s*\{.*?^\}", text))
+        starts = [m for m in methods if m[2] == first]
+        ends = [m for m in methods if m[2] == last]
+        if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
+            raise ValueError(f"{source}: function range is missing or ambiguous")
+        preamble = "\n".join(re.findall(r"(?m)^#(?:include|define)\s+[^\n]+", text[:methods[0].start()]))
+        unit = root / (first + ".c")
+        unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
+        game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
     elif recipe == "shinobi-src":
         sdk_source = Path(source)
         if sdk_source.parent != Path("sdk/shinobi") or sdk_source.suffix != ".src":
@@ -95,7 +125,7 @@ def build(root, spec, proof=None, unit='smodels'):
     elif recipe in {"fonts", "r03-cdata"}:
         game = compile_data(root, source, recipe == "fonts")
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "shinobi-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-function-range", "shinobi-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
