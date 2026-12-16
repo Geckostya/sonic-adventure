@@ -512,8 +512,12 @@ NJS_ACTION goma_action = {
 };
 
 static NJS_TEXNAME goma_textures[5] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0},
+#endif
 };
 NJS_TEXLIST goma_texlist = {
 #include "animal/models/goma_texlist.inc"
@@ -1071,8 +1075,12 @@ NJS_ACTION pen_action = {
 #include "animal/models/pen_action.inc"
 };
 static NJS_TEXNAME pen_textures[5] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_6, 0, 0}, {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0}, {TEXT_10, 0, 0},
+#endif
 };
 NJS_TEXLIST pen_texlist = {
 #include "animal/models/pen_texlist.inc"
@@ -1633,8 +1641,12 @@ NJS_ACTION tuba_action = {
 #include "animal/models/tuba_action.inc"
 };
 static NJS_TEXNAME tuba_textures[5] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0},
     {TEXT_14, 0, 0}, {TEXT_15, 0, 0},
+#endif
 };
 NJS_TEXLIST tuba_texlist = {
 #include "animal/models/tuba_texlist.inc"
@@ -2165,8 +2177,12 @@ NJS_ACTION kuja_action = {
 #include "animal/models/kuja_action.inc"
 };
 static NJS_TEXNAME kuja_textures[5] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_16, 0, 0}, {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
     {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
+#endif
 };
 NJS_TEXLIST kuja_texlist = {
 #include "animal/models/kuja_texlist.inc"
@@ -2727,8 +2743,12 @@ NJS_ACTION oum_action = {
 #include "animal/models/oum_action.inc"
 };
 static NJS_TEXNAME oum_textures[5] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0},
     {TEXT_24, 0, 0}, {TEXT_25, 0, 0},
+#endif
 };
 NJS_TEXLIST oum_texlist = {
 #include "animal/models/oum_texlist.inc"
@@ -3286,10 +3306,14 @@ NJS_ACTION koar_action = {
 #include "animal/models/koar_action.inc"
 };
 static NJS_TEXNAME koar_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_26, 0, 0},
     {TEXT_27, 0, 0},
     {TEXT_28, 0, 0},
     {TEXT_29, 0, 0},
+#endif
 };
 NJS_TEXLIST koar_texlist = {
 #include "animal/models/koar_texlist.inc"
@@ -3943,10 +3967,14 @@ NJS_ACTION wara_action = {
 #include "animal/models/wara_action.inc"
 };
 static NJS_TEXNAME wara_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_30, 0, 0},
     {TEXT_31, 0, 0},
     {TEXT_32, 0, 0},
     {TEXT_33, 0, 0},
+#endif
 };
 NJS_TEXLIST wara_texlist = {
 #include "animal/models/wara_texlist.inc"
@@ -4483,10 +4511,14 @@ NJS_ACTION banb_action = {
 #include "animal/models/banb_action.inc"
 };
 static NJS_TEXNAME banb_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_34, 0, 0},
     {TEXT_35, 0, 0},
     {TEXT_36, 0, 0},
     {TEXT_37, 0, 0},
+#endif
 };
 NJS_TEXLIST banb_texlist = {
 #include "animal/models/banb_texlist.inc"
@@ -5023,10 +5055,14 @@ NJS_ACTION usa_action = {
 #include "animal/models/usa_action.inc"
 };
 static NJS_TEXNAME usa_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_38, 0, 0},
     {TEXT_39, 0, 0},
     {TEXT_40, 0, 0},
     {TEXT_41, 0, 0},
+#endif
 };
 NJS_TEXLIST usa_texlist = {
 #include "animal/models/usa_texlist.inc"
@@ -5449,10 +5485,14 @@ NJS_ACTION mogu_action = {
 #include "animal/models/mogu_action.inc"
 };
 static NJS_TEXNAME mogu_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_42, 0, 0},
     {TEXT_43, 0, 0},
     {TEXT_44, 0, 0},
     {TEXT_45, 0, 0},
+#endif
 };
 NJS_TEXLIST mogu_texlist = {
 #include "animal/models/mogu_texlist.inc"
@@ -6046,9 +6086,13 @@ NJS_ACTION zou_action = {
 #include "animal/models/zou_action.inc"
 };
 static NJS_TEXNAME zou_textures[3] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_46, 0, 0},
     {TEXT_47, 0, 0},
     {TEXT_48, 0, 0},
+#endif
 };
 NJS_TEXLIST zou_texlist = {
 #include "animal/models/zou_texlist.inc"
@@ -6681,10 +6725,14 @@ NJS_ACTION lion_action = {
 #include "animal/models/lion_action.inc"
 };
 static NJS_TEXNAME lion_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_49, 0, 0},
     {TEXT_50, 0, 0},
     {TEXT_51, 0, 0},
     {TEXT_52, 0, 0},
+#endif
 };
 NJS_TEXLIST lion_texlist = {
 #include "animal/models/lion_texlist.inc"
@@ -6993,8 +7041,12 @@ NJS_ACTION gori_action = {
 #include "animal/models/gori_action.inc"
 };
 static NJS_TEXNAME gori_textures[2] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_53, 0, 0},
     {TEXT_54, 0, 0},
+#endif
 };
 NJS_TEXLIST gori_texlist = {
 #include "animal/models/gori_texlist.inc"
@@ -7477,10 +7529,14 @@ NJS_ACTION suka_action = {
 #include "animal/models/suka_action.inc"
 };
 static NJS_TEXNAME suka_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_55, 0, 0},
     {TEXT_56, 0, 0},
     {TEXT_57, 0, 0},
     {TEXT_58, 0, 0},
+#endif
 };
 NJS_TEXLIST suka_texlist = {
 #include "animal/models/suka_texlist.inc"
@@ -8107,14 +8163,21 @@ NJS_ACTION rako_action = {
 #include "animal/models/rako_action.inc"
 };
 static NJS_TEXNAME rako_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_59, 0, 0},
     {TEXT_60, 0, 0},
     {TEXT_61, 0, 0},
     {TEXT_62, 0, 0},
+#endif
 };
 NJS_TEXLIST rako_texlist = {
 #include "animal/models/rako_texlist.inc"
 };
+#ifdef SA_US
+#pragma section Barrier
+#endif
 static NJS_TEXNAME al_barria_textures[1] = {
     {TEXT_63, 0, 0},
 };
