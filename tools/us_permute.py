@@ -1176,7 +1176,8 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
     status = 'MATCH' if first == 0 else None
     while status is None and time.time() < deadline:
         tries += 1
-        toks, steps = cur_toks, list(cur_steps)
+        # mostly from where the walk stands, now and then from the best
+        toks, steps = (cur_toks, list(cur_steps)) if rng.random() < 0.7 else (best_toks, list(best_steps))
         for _ in range(rng.choice([1, 1, 1, 2, 2, 3])):
             got = rewrite(toks, rng)
             if got:
@@ -1206,7 +1207,7 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
         else:
             since += 1
             # wander from the best again after a while
-            if since % 300 == 0:
+            if since % 60 == 0:
                 cur, cur_toks, cur_steps = best, best_toks, list(best_steps)
     best_text = join(best_toks)
     if best < first:
