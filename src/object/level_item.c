@@ -534,7 +534,7 @@ static void level_item_draw(struct task *task)
 static void clear_bytes(void *mem, int size)
 {
     Uint8 *byte = mem;
-    Uint8 *end = byte + size;
+    Uint8 *end = (Uint8 *)mem + size;
 
     while (byte < end) {
         *byte++ = 0;

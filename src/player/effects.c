@@ -1809,6 +1809,75 @@ static void trail_step(struct task *task)
 /* make the strip with room for count points: the first at work->pos, and
  * two more toward what the trail follows. the task ends if the heap has no
  * room, or if the strip has fewer than three points or no room for more */
+#ifdef SA_US
+/* the US release sends every failed allocation to the one task_kill at the
+ * end */
+static void trail_start(struct task *task)
+{
+    struct task_work *work;
+    NJS_POINT3COL *strip;
+    NJS_POINT3 *points;
+    NJS_COLOR *colors;
+    NJS_COLOR *uvs;
+    int count;
+    int size;
+    NJS_POINT3 *follow;
+    NJS_VECTOR vec;
+
+    /* @hack redundant: count and size in frame slots, as in the JP copy */
+    (void)&size;
+    (void)&count;
+    work = task->work;
+    if ((task->motion = heap_alloc(sizeof(NJS_POINT3COL))) != NULL) {
+        strip = STRIP(task);
+        count = TRAIL(work)->count;
+        if ((points = heap_alloc(count * sizeof(NJS_POINT3))) == NULL) {
+            task_kill(task);
+            return;
+        }
+        size = count * sizeof(NJS_COLOR);
+        if ((colors = heap_alloc(size)) == NULL) {
+            heap_free(points);
+            goto fail;
+        }
+        if ((uvs = heap_alloc(size)) == NULL) {
+            heap_free(colors);
+            heap_free(points);
+            goto fail;
+        }
+        strip->p = points;
+        strip->col = colors;
+        strip->tex = uvs;
+        strip->num = 1;
+        VECTOR_COPY(&points[0], &work->pos);
+        colors[0].color = TRAIL(work)->color.color;
+        uvs[0].tex.u = 0;
+        uvs[0].tex.v = 0;
+        follow = TRAIL(work)->follow;
+        work->scl = *follow;
+        vec.x = work->scl.x - work->pos.x;
+        vec.y = work->scl.y - work->pos.y;
+        vec.z = work->scl.z - work->pos.z;
+        work->ang.x =
+            (Angle)(atan2f(vec.y, njSqrt((vec.x * vec.x) + (vec.z * vec.z))) *
+                    ANGLE_PER_RADIAN);
+        work->ang.y = (Angle)(atan2f(vec.x, vec.z) * ANGLE_PER_RADIAN);
+        trail_extend(work, strip, 2);
+        task->step = trail_step;
+        task->draw = trail_draw;
+        task->destructor = trail_destroy;
+        if (strip->num < 3 || strip->num >= TRAIL(work)->count) {
+            task_kill(task);
+            task->draw = NULL;
+            return;
+        }
+        trail_draw(task);
+        return;
+    }
+fail:
+    task_kill(task);
+}
+#else
 static void trail_start(struct task *task)
 {
     struct task_work *work;
@@ -1844,12 +1913,8 @@ static void trail_start(struct task *task)
         if ((uvs = heap_alloc(size)) == NULL) {
             heap_free(colors);
             heap_free(points);
-#ifndef SA_US
             task_kill(task);
             return;
-#else
-            goto fail;
-#endif
         }
         strip->p = points;
         strip->col = colors;
@@ -1874,19 +1939,14 @@ static void trail_start(struct task *task)
         task->destructor = trail_destroy;
         if (strip->num < 3 || strip->num >= TRAIL(work)->count) {
             task_kill(task);
-#ifdef SA_US
-            task->draw = NULL;
-#endif
             return;
         }
         trail_draw(task);
     } else {
-#ifdef SA_US
-    fail:
-#endif
         task_kill(task);
     }
 }
+#endif
 
 void trail_create(NJS_POINT3 *follow, int count)
 {

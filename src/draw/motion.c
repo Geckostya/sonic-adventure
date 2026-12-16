@@ -566,7 +566,12 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
  * and finds a factor's count factors words past its keys */
 static void motion_blend_free(struct task_work *work, struct motion *motion)
 {
+#ifdef SA_US
+    NJS_ACTION *volatile action;
+    NJS_MOTION *blend = (action = motion->blend)->motion;
+#else
     NJS_MOTION *blend = motion->blend->motion;
+#endif
     void **data = (void **)blend->mdata;
     Uint16 factors = blend->inp_fn;
     int i;
