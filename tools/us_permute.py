@@ -1357,7 +1357,12 @@ def source_hash(source):
 def one(args):
     out = out_dir(args.source, args.function)
     start = Path(args.start).read_text(encoding='latin-1') if args.start else None
-    status, first, best, n = permute('1st_read', args.source, args.function, args.minutes, args.seed, out, start)
+    try:
+        status, first, best, n = permute('1st_read', args.source, args.function, args.minutes, args.seed, out, start)
+    except SystemExit as e:
+        # recorded, so that run does not hand the same broken entry out
+        # again until its source changes
+        status, n = 'ERROR ' + str(e.code).splitlines()[0].replace('\t', ' '), 0
     line = '\t'.join([time.strftime('%Y-%m-%d %H:%M'), args.source, args.function,
                       source_hash(args.source), status, str(n), str(out.as_posix())])
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -1388,6 +1393,13 @@ def tried():
             t = line.rstrip('\n').split('\t')
             if len(t) >= 5:
                 key = (t[1], t[2], t[3])
+                # an entry that could not be tried counts as tried out for
+                # an hour: its source, or the build setup it needs, may be
+                # mid-fix
+                if t[4].startswith('ERROR'):
+                    if time.time() - time.mktime(time.strptime(t[0], '%Y-%m-%d %H:%M')) < 3600:
+                        counts[key] = counts.get(key, 0) + 99
+                    continue
                 counts[key] = counts.get(key, 0) + 1
                 if t[4] == 'MATCH':
                     matched.add((t[1], t[2]))
