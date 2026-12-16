@@ -66,6 +66,85 @@ def compile_data(root, source, fonts):
     return obj
 
 
+def native_vertex_parameter_headers(text, sections):
+    """Rebuild the US parameter headers and relocate the shared literal pool."""
+    def function(name):
+        match = re.search(r"(?m)^" + name + r":[^\n]*\n", text)
+        if not match:
+            raise ValueError(f"missing compiler entry {name}")
+        end = re.search(r"(?m)^_\w+:[^\n]*; function:", text[match.end():])
+        body = text[match.end():match.end() + end.start()]
+        return [line for line in body.splitlines()
+                if line.strip() and not line.lstrip().startswith(";")]
+
+    trans = function("_njStartVertexNonTexTrans")
+    opaque = function("_njStartVertexTexOpaque")
+    # This native translucent form writes the same TSP word into both
+    # slots with one intervening unwritten word instead of just once.
+    twice = trans.copy()
+    head = next(i for i, line in enumerate(twice) if line.split() == ["ADD", "#12,R4"])
+    load = next(i for i, line in enumerate(twice) if line.split() == ["MOV.L", "@(8,R6),R3"])
+    if twice[load + 1].split() != ["MOV.L", "R3,@-R4"]:
+        raise ValueError("translucent header writes changed")
+    twice[head] = "          ADD         #20,R4"
+    twice[load + 2:load + 2] = [twice[load], "          ADD         #-4,R4", twice[load + 1]]
+    # The non-textured opaque form expands the same blend operation as the
+    # textured opaque header, but duplicates TSP in the texture slot and
+    # leaves one word unwritten. Preserve the native register lifetimes.
+    if len(opaque) != 40 or opaque[23].split() != ["MOV.L", "@(8,R6),R0"]:
+        raise ValueError("opaque header schedule changed")
+    first = [opaque[i] for i in (0, 1, 2, 3, 4, 5, 7, 10, 13, 6, 12, 8,
+                                  9, 15, 11, 19, 20, 14, 24, 16)]
+    first.extend((opaque[23].replace(",R0", ",R5"), "          ADD         #20,R4",
+                  opaque[17], opaque[25].replace(",R0", ",R5"),
+                  opaque[26].replace(",R0", ",R5"), opaque[27].replace("R0,", "R5,"),
+                  "          ADD         #-4,R4", opaque[27].replace("R0,", "R5,")))
+    first.extend(opaque[28:])
+    body = [(None, first), ("_njStartVertexNonTexTrans", trans), (None, twice),
+            ("_njStartVertexTexOpaque", opaque)]
+    read = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;")
+    pool = read.match(trans[0]).group(1)
+    values = re.search(r"(?m)^" + pool + r":[ \t]*\r?\n\s*\.RES\.W\s+1[^\n]*\n"
+                       r"((?:[ \t]*\.DATA\.L[^\n]*\n)+)", text)
+    if not values:
+        raise ValueError("compiler header literal pool changed")
+    declared = [x.strip() for x in re.findall(r"(?m)^\s*\.DATA\.L\s+([^\r\n]+)", values[1])]
+    order = (0, 1, 2, 3, 4, 5, 6, 8, 9, 7)
+    literals = [declared[i] for i in order]
+    if literals != ["__nj_parameterkm_", "H'FC000000", "__nj_sq_base_",
+                    "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
+                    "H'03EFFFFF", "H'20080000", "__nj_listtype_"]:
+        raise ValueError("native vertex header literals changed")
+    address = sections["P"][0]
+    for name, lines in body:
+        p = address
+        for i, line in enumerate(lines):
+            active = line.partition(";")[0]
+            if match := read.match(line):
+                label, offset, register = match.groups()
+                offset = int(offset)
+                if label != pool or offset < 2 or (offset - 2) % 4:
+                    raise ValueError("unexpected vertex header literal address")
+                slot = order.index((offset - 2) // 4) * 4
+                distance = sections["LIT"][0] + slot - (((p + 2 * i) & ~3) + 4)
+                if not 0 <= distance <= 1020 or distance % 4:
+                    raise ValueError("native vertex header pool is out of range")
+                lines[i] = f"          MOV.L       @({distance},PC),R{register}"
+            elif re.search(r"\bL\d+\b", active):
+                raise ValueError("unsupported vertex header branch or literal")
+        address += 2 * len(lines)
+    if address - sections["P"][0] != sections["P"][1]:
+        raise ValueError("native vertex header size changed")
+    return ("".join(f"          .EXPORT     {name}\n" for name, _ in body if name)
+            + "".join(f"          .IMPORT     {value}\n" for value in literals if value.startswith("_"))
+            + "          .SECTION    P,CODE,ALIGN=4\n"
+            + "".join((name + ":\n" if name else "") + "\n".join(lines) + "\n"
+                      for name, lines in body)
+            + "          .SECTION    LIT,DATA,ALIGN=4\n"
+            + "".join(f"          .DATA.L     {value}\n" for value in literals)
+            + "          .END\n")
+
+
 def native_lighting_packed_vertex(t):
     """Reschedule compiler-emitted color packs for the native register lifetimes."""
     def replace(old,new):
@@ -756,7 +835,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
-    elif recipe == "ninja-r03-km-pointer-prefix":
+    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
         copy = root / Path(source).name
@@ -772,18 +851,23 @@ def build(root, spec, proof=None, unit='smodels'):
         if proc.returncode or not asm.is_file():
             raise ValueError(f"{source}: Ninja vertex compile failed: {proc.stdout}{proc.stderr}")
         text = asm.read_bytes().decode("latin-1")
-        names = ("_njGetkmPointer", "_njSetkmPointer", "_njStartVertexNonTexOpaque")
-        lo = text.index("\n" + names[0] + ":") + 1
-        hi = text.index("\n_njStartVertexNonTexTrans:", lo) + 1
-        body = text[lo:hi]
-        active = re.sub(r";[^\n]*", "", body)
-        imports = sorted(set(re.findall(r"\b_\w+\b", active)) - set(names))
-        prefix = "".join(f"          .EXPORT {name}\n" for name in names)
-        prefix += "".join(f"          .IMPORT {name}\n" for name in imports)
-        path = root / "km_native_pointer_prefix.src"
-        path.write_bytes((prefix + "          .SECTION P,CODE,ALIGN=4\n" + body
-                          + "          .END\n").encode("latin-1"))
-        game = assemble_model_render(path)
+        if recipe == "ninja-r03-km-parameter-headers":
+            path = root / "km_parameter_headers.src"
+            path.write_bytes(native_vertex_parameter_headers(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        else:
+            names = ("_njGetkmPointer", "_njSetkmPointer", "_njStartVertexNonTexOpaque")
+            lo = text.index("\n" + names[0] + ":") + 1
+            hi = text.index("\n_njStartVertexNonTexTrans:", lo) + 1
+            body = text[lo:hi]
+            active = re.sub(r";[^\n]*", "", body)
+            imports = sorted(set(re.findall(r"\b_\w+\b", active)) - set(names))
+            prefix = "".join(f"          .EXPORT {name}\n" for name in names)
+            prefix += "".join(f"          .IMPORT {name}\n" for name in imports)
+            path = root / "km_native_pointer_prefix.src"
+            path.write_bytes((prefix + "          .SECTION P,CODE,ALIGN=4\n" + body
+                              + "          .END\n").encode("latin-1"))
+            game = assemble_model_render(path)
     elif recipe == "ninja-r03-lights-native-tail":
         if source != "sdk/ninja/njLtSrcs.c":
             raise ValueError(f"{source}: expected Ninja's light source library")
@@ -1609,7 +1693,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
