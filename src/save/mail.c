@@ -1194,28 +1194,6 @@ static void mail_unscramble(Uint8 *data, int size)
     }
 }
 
-/* the six bits a base64 character stands for, 0 for any other */
-#pragma inline(base64_value)
-static int base64_value(int ch)
-{
-    if (ch >= 'A' && ch <= 'Z') {
-        return ch - 'A';
-    }
-    if (ch >= 'a' && ch <= 'z') {
-        return ch - 'a' + 26;
-    }
-    if (ch >= '0' && ch <= '9') {
-        return ch - '0' + 52;
-    }
-    if (ch == '+') {
-        return 62;
-    }
-    if (ch == '/') {
-        return 63;
-    }
-    return 0;
-}
-
 /* decode the base64 at text, up to a null or '=', to to */
 static void base64_decode(char *text, Uint8 *to)
 {
@@ -1224,9 +1202,15 @@ static void base64_decode(char *text, Uint8 *to)
     int value;
 
     ch = 0;
-    bits = value = ch;
+    value = bits = ch;
     while ((ch = *text) != 0 && (text++, ch != '=')) {
-        value = (value << 6) | base64_value(ch);
+        value = (value << 6) |
+                (ch >= 'A' && ch <= 'Z'   ? ch - 'A'
+                 : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26
+                 : ch >= '0' && ch <= '9' ? ch - '0' + 52
+                 : ch == '+'              ? 62
+                 : ch == '/'              ? 63
+                                          : 0);
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
