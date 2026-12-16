@@ -176,6 +176,23 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe == "ninja-r10-lights":
+        if source != "sdk/ninja/njLtSrcs.c":
+            raise ValueError(f"{source}: expected Ninja's light source library")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        kit = Path("tools/shc-v5.0r10")
+        asm = copy.with_suffix(".src")
+        cmd = [*filter(None, [link.WIBO]), str(kit / "shc.exe"), copy.as_posix(),
+               f"-objectfile={asm.as_posix()}", "-code=asmcode", "-cpu=sh4", "-endian=little",
+               "-define=DREAMCAST,SA_US", "-double=float", "-size", "-macsave=0", "-extra=a=400",
+               "-section=p=PSG,c=CSG,d=DSG,b=BSG"]
+        env = dict(os.environ, SHC_LIB=kit.as_posix(), SHC_TMP=root.as_posix(), SHC_INC="sdk/include,src")
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace")
+        log = proc.stdout + proc.stderr
+        if proc.returncode or re.search(r" \([EF]\) ", log) or not asm.is_file():
+            raise ValueError(f"{source}: Ninja R10 assembly failed: {log}")
+        game = assemble(asm, "-sjis", "-private")
     elif recipe == "ninja-r04-polygon":
         if source != "sdk/ninja/njDrawPolygon2D.c":
             raise ValueError(f"{source}: expected Ninja's polygon drawing source")
@@ -301,7 +318,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
