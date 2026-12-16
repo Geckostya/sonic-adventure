@@ -127,7 +127,9 @@ def compile_us(source, command):
         k, v = pair.split('=', 1)
         env[k] = v
     env['SHC_TMP'] = str(tmp)
-    argv = shlex.split('tools/' + cmd) + shlex.split(os.environ.get('US_FLAGS', ''))
+    # flags=A,B adds a source's own compiler options, as US_FLAGS adds them
+    argv = (shlex.split('tools/' + cmd) + own.get('flags', '').replace(',', ' ').split()
+            + shlex.split(os.environ.get('US_FLAGS', '')))
     argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
             (a + f',{DEFINE}' + os.environ.get('US_DEFINE', '') if a.startswith('-define=') else a) for a in argv]
     # asmcode=1 sends a source the JP build compiles straight to an object

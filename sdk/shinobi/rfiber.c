@@ -6,6 +6,13 @@
 #include <sg_xpt.h>
 #include <string.h>
 
+#ifdef SA_US
+/* the US release's runtime keeps 64 words in a jmp_buf, which makes every
+ * context here, and the server and fiber structures, larger */
+typedef int us_jmp_buf[64];
+#define jmp_buf us_jmp_buf
+#endif
+
 #define SERVERS 8
 /* a server's fiber slots. nothing checks rfCreateServer's fibers, the
  * server's maximum, against this */

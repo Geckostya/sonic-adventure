@@ -6,6 +6,8 @@
 # source the US release left out. patches=A,B runs shckit's patches on an
 # inline-assembly source's text, and pool_align=N aligns its pools to N
 # optimize=N replaces the JP build's -optimize= for that source.
+# flags=A,B adds compiler options for that source (comma-separated), as
+# US_FLAGS adds them for all; asmcode=1 builds it through SHC assembly and asmsh.
 src/collision/polygon.c shc=5.0r32 extra=800 asmcode=1
 src/effect/hit.c parts=2
 src/enemy/uni.c at=0x8c0fdee0
@@ -24,3 +26,30 @@ src/object/toge_bubble.c parts=2
 src/object/piece.c parts=2 at1=0x8c05b260 at2=0x8c05bb20
 src/system/history.c absent=1
 src/player/e102_bonus.c parts=2 at2=0x8c0d54a0
+sdk/shinobi/kdapi.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/mpdrv.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/mpapi.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/pdvib.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/pdvibmx.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/rfiber.c shc=5.1r03 flags=-fpu=single at=0x8c668b38
+sdk/shinobi/sy_g2_aica_fifo_is_empty.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_aica_fifo_wait_empty.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_end_interrupt_handler.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_get_end_counter.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_get_triger_counter.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_is_busy.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_open.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_reset.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_resume.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_resume_all.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_set_prm.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_set_protect.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_suspend.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_suspend_all.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_dma_trigger.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_fifo_is_empty.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_fifo_wait_empty.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_read.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_sys_init.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_variable.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sy_g2_write.c shc=5.1r03 flags=-fpu=single
