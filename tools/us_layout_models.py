@@ -535,7 +535,13 @@ def build(root, spec, proof=None, unit='smodels'):
     elif recipe == "ninja-r03-camera-matrix":
         units = {"njRollCameraInterest.c", "njPointCamereInterest.c",
                  "njClearMatrix.c", "njDetMatrix.c", "njFarClipping.c",
-                 "njNearClipping.c", "njGetPlaneNormal2.c", "njPalette.c", "njTexFile.c"}
+                 "njNearClipping.c", "njGetPlaneNormal2.c", "njPalette.c", "njTexFile.c",
+                 "njClipZ.c", "njCreateLight.c", "njDraw.c",
+                 "njFraction.c", "njInitMatrix.c", "njInnerProduct.c",
+                 "njLight.c", "njMirror.c", "njOuterProduct.c",
+                 "njProjectScreen.c", "njRotateViewXAbsolute.c", "njRotateViewZAbsolute.c",
+                 "njScalor2.c", "njSetPerspective.c", "njTan.c",
+                 "njTranslateViewAbsolute.c"}
         sdk_source = Path(source)
         if sdk_source.parent != Path("sdk/ninja") or sdk_source.name not in units:
             raise ValueError(f"{source}: expected Ninja camera or matrix source")
