@@ -81,15 +81,22 @@ static NJS_POINT3COL path_draw_lines = {
     (CAMERA_STRETCH_WALLS | CAMERA_STRETCH_MEASURE | CAMERA_STRETCH_EASE)
 #define STRETCH_OPEN (CAMERA_STRETCH_MEASURE | CAMERA_STRETCH_EASE)
 
+#ifdef SA_US
+#define PATH_CAMERAS 10
+#else
 #define PATH_CAMERAS 14
+#endif
 /* clang-format off */
 static struct camera_path path_cameras[PATH_CAMERAS] = {
+#ifndef SA_US
     {STRETCH_SIGHTED, NULL, 55.0F, 40.0F, 0.55F, 0.92F, 45.0F, 35.0F, 5.0F,
      0.0F, 20.0F, 0.5F, 100.0F, 0.0F, 0, 4, 20, {0.0F, 0.0F, 0.0F},
      {0.0F, 0.0F, 0.0F}, {0}, NJM_DEG_ANG(1), 0.1F},
+#endif
     {STRETCH_OPEN, NULL, 52.0F, 40.0F, 0.55F, 0.93F, 48.0F, 35.0F, 6.0F,
      0.0F, 10.0F, 0.5F, 100.0F, 0.0F, 6, 8, 20, {0.0F, 0.0F, 0.0F},
      {0.0F, 0.0F, 0.0F}, {0}, NJM_DEG_ANG(1), 0.1F},
+#ifndef SA_US
     {STRETCH_SIGHTED, NULL, 55.0F, 41.0F, 0.55F, 0.94F, 48.0F, 35.0F, 7.0F,
      1.0F, 20.0F, 0.5F, 150.0F, 0.0F, 6, 1, 20, {0.0F, 0.0F, 0.0F},
      {0.0F, 0.0F, 0.0F}, {0}, NJM_DEG_ANG(1), 0.1F},
@@ -99,6 +106,7 @@ static struct camera_path path_cameras[PATH_CAMERAS] = {
     {STRETCH_SIGHTED, NULL, 55.0F, 38.0F, 0.6F, 0.97F, 55.0F, 32.0F, 5.0F,
      0.0F, 20.0F, 0.5F, 100.0F, 0.0F, 0, 3, 20, {0.0F, 0.0F, 0.0F},
      {0.0F, 0.0F, 0.0F}, {0}, NJM_DEG_ANG(1), 0.08F},
+#endif
     {STRETCH_OPEN, NULL, 52.0F, 40.0F, 0.65F, 0.9F, 48.0F, 35.0F, 15.0F,
      0.0F, 10.0F, 0.4F, 80.0F, 0.0F, 1, 5, 20, {0.0F, 0.0F, 0.0F},
      {0.0F, 0.0F, 0.0F}, {0}, NJM_DEG_ANG(1), 0.08F},
@@ -131,8 +139,12 @@ static struct camera_path path_cameras[PATH_CAMERAS] = {
 static struct camera_path *path_camera_list[PATH_CAMERAS] = {
     &path_cameras[0],  &path_cameras[1],  &path_cameras[2],  &path_cameras[3],
     &path_cameras[4],  &path_cameras[5],  &path_cameras[6],  &path_cameras[7],
+#ifdef SA_US
+    &path_cameras[8],  &path_cameras[9],
+#else
     &path_cameras[8],  &path_cameras[9],  &path_cameras[10], &path_cameras[11],
     &path_cameras[12], &path_cameras[13],
+#endif
 };
 
 /* draw two lines at two of every four points, leaving out the last. one

@@ -76,7 +76,11 @@ static const NJS_VECTOR collapse_dust_speed = {-2.0F, 0.0F, -0.5F};
 
 /* the params bridge_init gives parts without any */
 static struct bridge_params bridge_default_params = {
+#ifdef SA_US
+    {170.0F, 2.5F, -0.12F, 16.0F, 11.5F, 0.04F, 0.0065F}, 17.5F, {-1.3F}};
+#else
     {170.0F, 2.5F, -0.12F, 16.0F, 11.5F, 0.04F, 0.0065F}, 17.5F, {-1.3F, 0.0F}};
+#endif
 
 void bridge_edit_draw(struct task_work *work)
 {

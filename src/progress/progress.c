@@ -291,7 +291,9 @@ Uint8 event_flags[FLAG_COUNT];
 struct story_record story_records[CHARACTER_COUNT];
 Uint8 dat_8c7a2718[CHARACTER_COUNT];
 Sint8 events_played[EVENT_COUNT];
+#ifndef SA_US
 Uint8 dat_8c7a2920[512];
+#endif
 Uint8 dat_8c7a2b20[512];
 Uint8 dat_8c7a2d20[16];
 Uint8 dat_8c7a2d30[512];

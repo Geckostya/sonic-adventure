@@ -17,7 +17,11 @@ struct bridge_params {
     Float unk_00[7];
     /* how far a plank's feet stand to either side of its middle */
     Float width;
+#ifdef SA_US
+    Float unk_20[1];
+#else
     Float unk_20[2];
+#endif
 };
 
 /* the span along one axis, min and max excluded, where player 0 can stand

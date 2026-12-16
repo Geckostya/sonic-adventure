@@ -102,18 +102,36 @@ static NJS_OBJECT *tree_find_node(NJS_OBJECT *node, NJS_OBJECT *object,
                                   int *count);
 static int tree_collect_nodes(NJS_OBJECT **nodes, int *count);
 
+#ifdef SA_US
+#pragma section wide
+#endif
 static const Uint32 font_wide[WIDE_GLYPHS * GLYPH_WORDS] = {
 #include "system/util/font_wide.inc"
 };
+#ifdef SA_US
+#pragma section
+#endif
 
+#ifdef SA_US
+#pragma section ascii
+#endif
 static const Uint32 font_ascii[ASCII_GLYPHS * GLYPH_WORDS] = {
 #include "system/util/font_ascii.inc"
 };
+#ifdef SA_US
+#pragma section
+#endif
 
 /* each ASCII character's width in dots, less 1 */
+#ifdef SA_US
+#pragma section widths
+#endif
 static const Sint8 font_widths[ASCII_GLYPHS] = {
 #include "system/util/font_widths.inc"
 };
+#ifdef SA_US
+#pragma section
+#endif
 
 Sint8 messages_shown;
 static Sint8 pages_active;

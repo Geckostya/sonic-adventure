@@ -1217,6 +1217,13 @@ static struct weld sonic_welds[] = {
      NULL},
     {&sonic_object, &sonic_fingers_plus_z, NULL, 2, WELD_MARK + 1, 0, 0, NULL,
      NULL},
+#ifdef SA_US
+    /* US also follows the toes of the light speed shoes. */
+    {&sonic_object, &sonic_light_toe_plus_z, NULL, 0, WELD_MARK + 3, 0, 0,
+     NULL, NULL},
+    {&sonic_object, &sonic_light_toe_minus_z, NULL, 0, WELD_MARK + 2, 0, 0,
+     NULL, NULL},
+#endif
     {&sonic_object, &sonic_toe_minus_z, NULL, 0, WELD_MARK + 2, 0, 0, NULL,
      NULL},
     {&sonic_object, &sonic_toe_plus_z, NULL, 0, WELD_MARK + 3, 0, 0, NULL,

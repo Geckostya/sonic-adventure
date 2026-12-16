@@ -613,6 +613,7 @@ static void amy_afterimage_create(struct task_work *work,
 
 /* the game's own name for each mode. nothing reads the table, but this
  * object's data opens with it */
+#ifndef SA_US
 static char amy_mode_names[AMY_MODES][8] = {
     "MD_INIT", "MD_STND", "MD_WALK", "MD_1DWK", "MD_1DSP", "MD_JUMP", "MD_SPRG",
     "MD_LNCH", "MD_FALL", "MD_STOP", "MD_PUSH", "MD_DAMG", "MD_BACK", "MD_PLON",
@@ -623,6 +624,7 @@ static char amy_mode_names[AMY_MODES][8] = {
     "MD_PNJP", "MD_PNWT", "MD_CAPT", "EVENT",   "MD_DOZA", "MD_KILL", "MD_S3A2",
     "MD_EDIT",
 };
+#endif
 
 #define AMY_NODES 78 /* in the model each of her actions moves */
 

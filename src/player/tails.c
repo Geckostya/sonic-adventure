@@ -689,6 +689,7 @@ static void tails_voice_step(struct task *task);
 
 /* the names of his modes, which nothing reads. they open this object's
  * data */
+#ifndef SA_US
 static char tails_mode_names[][8] = {
     "MD_INIT", "MD_STND", "MD_WALK", "MD_1DWK", "MD_JUMP", "MD_SPRG", "MD_LUNC",
     "MD_FALL", "MD_STOP", "MD_PUSH", "MD_DAMG", "MD_BACK", "MD_FLY_", "MD_CRSH",
@@ -698,6 +699,7 @@ static char tails_mode_names[][8] = {
     "MD_PNWT", "EVENT",   "MD_KILL", "MD_SLID", "MD_FSLD", "MD_BRAK", "MD_SFAL",
     "MD_SJMP", "MD_SPEC", "MD_CRSH", "MD_EDIT",
 };
+#endif
 
 /* his actions, indexed by enum tails_action_index. as he attacks,
  * tails_attack_next rewrites the next field of each tail attack blow's

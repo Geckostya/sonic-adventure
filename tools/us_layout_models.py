@@ -11,10 +11,11 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 
 import link
 import us_match as matcher
-from shc_object import definitions, references, section_table
+from shc_object import SECTIONS, definitions, records, references, section_table
 from us_layout_start import assemble, compile_c
 from us_verify import binaries, checked_original
 
@@ -59,10 +60,64 @@ def compile_data(root, source, fonts):
     copy = root / source.name
     copy.write_bytes(text)
     obj = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
-                    includes="sdk/include,src,build/gen/src")
+                    includes="sdk/include,src,build/gen/src,build/gen/sdk")
     if any(code or name.startswith("B") for name, (_, _, code) in section_table(obj).items()):
         raise ValueError(f"{source}: data-only recipe emitted code or BSS")
     return obj
+
+
+def model_point_loops(text):
+    """Keep the point loops through _njCalcModel and their own storage."""
+    p,stop,d=(re.search(x,text,re.M) for x in (
+        r'^[ \t]*\.SECTION[ \t]+P,CODE,ALIGN=4[ \t]*$',
+        r'^L[0-9]+:[ \t]*; function: model_draw_noop[ \t]*$',
+        r'^[ \t]*\.SECTION[ \t]+D,DATA,ALIGN=4[ \t]*$'))
+    if not (p and stop and d and p.start() < stop.start() < d.start()):
+        raise ValueError('unexpected Ninja point-loop assembly boundaries')
+    code=text[p.start():stop.start()]
+    storage=text[d.start():]
+    directives=r'^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*\n'
+    declarations=dict((n,op) for op,n in re.findall(directives,text[:p.start()]+code,re.M))
+    retained=re.sub(directives,'',code,flags=re.M)+storage
+    tokens=set(re.findall(r'\b[_A-Za-z]\w*\b', re.sub(r';[^\n]*','',retained)))
+    defs=set(re.findall(r'^(\w+):',retained,re.M))
+    active=[f'          .{op:<10} {n}\n' for n,op in declarations.items()
+            if (n in defs if op=='EXPORT' else n in tokens)]
+    return ''.join(active)+retained
+
+def extract_texture_names(text):
+    sections=list(re.finditer(r'(?m)^[ \t]*\.SECTION[ \t]+(\w+),[^\n]*\n',text))
+    if [m[1] for m in sections]!=['P','D','C','B']:
+        raise ValueError('unexpected texture section layout')
+    start,end=sections[2].start(),sections[3].start()
+    s=text[start:end]
+    if re.search(r'(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+',s):
+        raise ValueError('texture name section has inline imports or exports')
+    return s+'          .END\n'
+
+def align_kamui_device_constants(obj):
+    """Kamui's US display table contains strings and longs, aligned to four."""
+    expected = section_table(obj)
+    size, alignment, code = expected["C"]
+    if (alignment, code) != (8, False):
+        raise ValueError(f"{obj}: expected eight-aligned data section C")
+    fixed = bytearray(obj.read_bytes())
+    changes = 0
+    for offset, record in records(obj):
+        if record[0] == (0x80 | SECTIONS) and record[18:-1] == b"\x01C":
+            if record[11:15] != alignment.to_bytes(4, "big"):
+                raise ValueError(f"{obj}: changed C section record")
+            fixed[offset + 14] = 4
+            fixed[offset + len(record) - 1] = (record[-1] + 4) & 0xff
+            changes += 1
+    if changes != 1:
+        raise ValueError(f"{obj}: missing C section record")
+    aligned = obj.with_name("device_aligned.obj")
+    aligned.write_bytes(fixed)
+    if (section_table(aligned) != expected | {"C": (size, 4, False)}
+            or references(aligned) != references(obj) or definitions(aligned) != definitions(obj)):
+        raise ValueError(f"{obj}: unexpected metadata change while aligning C")
+    return aligned
 
 
 def build(root, spec, proof=None, unit='smodels'):
@@ -78,6 +133,74 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(sdk_source.read_bytes())
         kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
         game = assemble(compile_c(copy, kit), "-private")
+    elif recipe in {"ninja-r03-sdk-model", "ninja-r03-point-loops"}:
+        sdk_source = Path(source)
+        partial = recipe == "ninja-r03-point-loops"
+        if (sdk_source.parent != Path("sdk/ninja")
+                or sdk_source.name not in {"njModelE.c", "njModelS.c", "njModel.c"}
+                or (partial and sdk_source.name != "njModel.c")):
+            raise ValueError(f"{source}: expected Ninja model library source")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        compiler = Path("tools/shc-v5.1r03")
+        asm = compile_c(copy, compiler, flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        patched = asm.with_name(asm.stem + "_patched.src")
+        subprocess.run(["build/shckit", "apply", "-p", "drop-inline-align", "-p", "align-pool",
+                        "-o", str(patched), str(asm)], check=True)
+        if sdk_source.name == "njModelS.c":
+            # The US pool base is the halfword before its first aligned long.
+            # Do not reserve an extra full word around that base.
+            text = patched.read_text(encoding="latin-1")
+            pattern = (r"(?m)^([ \t]*\.ALIGN[ \t]+4[ \t]*\n)"
+                       r"[ \t]*\.RES\.W[ \t]+1[^\n]*\n(L4410:[^\n]*\n)"
+                       r"[ \t]*\.RES\.W[ \t]+1[^\n]*\n")
+            text, changes = re.subn(pattern, r"\2\1", text)
+            if changes != 1:
+                raise ValueError(f"{source}: Ninja simple model pool boundary changed")
+            patched.write_bytes(text.encode("latin-1"))
+        if partial:
+            text = model_point_loops(patched.read_text(encoding="latin-1"))
+            patched = root / "point_loops.src"
+            patched.write_bytes(text.encode("latin-1"))
+        game = assemble(patched, "-sjis", "-private")
+    elif recipe == "texture-names-r03":
+        if source != "src/system/texture.c":
+            raise ValueError(f"{source}: expected the game's texture inventory")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-speed", "-extra=a=1800", "-macsave=0"),
+                        includes="sdk/include,src,modules,events,build/gen/src,build/gen/modules,"
+                                 "build/gen/events,build/gen/sdk")
+        names = root / "texture_names.src"
+        names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
+        game = assemble(names, "-sjis", "-private")
+    elif recipe == "ninja-r04-polygon":
+        if source != "sdk/ninja/njDrawPolygon2D.c":
+            raise ValueError(f"{source}: expected Ninja's polygon drawing source")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        game = compile_c(copy, Path("tools/shc-v5.1r04"), asm=False,
+                         flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+    elif recipe in {"kamui-r03", "kamui-r31"}:
+        sdk_source = Path(source)
+        r31 = recipe == "kamui-r31"
+        supported = ({"kmcalbac_kamui_lib.c", "kmglobal_kamui_lib.c",
+                      "tactrl_kamui_lib.c", "video_kamui_lib.c", "kmimem_kamui_lib.c",
+                      "kmdevice_kamui_lib.c"} if r31 else
+                     {"bgplane_kamui_lib.c", "inifile_kamui_lib.c", "kmvtxlst_kamui_lib.c"})
+        if sdk_source.parent != Path("sdk/ninja") or sdk_source.name not in supported:
+            raise ValueError(f"{source}: expected a verified Kamui library source")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        compiler = Path("tools/shc-v5.0r31") if r31 else Path("tools/shc-v5.1r03")
+        game = compile_c(copy, compiler, asm=False,
+                         flags=("-speed", "-macsave=0", "-extra=a=1800"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        if sdk_source.name == "kmdevice_kamui_lib.c":
+            game = align_kamui_device_constants(game)
     elif recipe == "ninja-unit-matrix":
         if source != "sdk/ninja/njGlobal.c":
             raise ValueError(f"{source}: expected Ninja's global definitions")
@@ -129,9 +252,9 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
-    elif recipe in {"shinobi-src", "runtime-src", "game-src"}:
+    elif recipe in {"shinobi-src", "runtime-src", "game-src", "ninja-src"}:
         asm_source = Path(source)
-        directory = Path({"shinobi-src": "sdk/shinobi", "runtime-src": "sdk/runtime", "game-src": "src"}[recipe])
+        directory = Path({"shinobi-src": "sdk/shinobi", "runtime-src": "sdk/runtime", "game-src": "src", "ninja-src": "sdk/ninja"}[recipe])
         if not asm_source.is_relative_to(directory) or ".." in asm_source.parts or asm_source.suffix != ".src":
             raise ValueError(f"{source}: expected assembler source under {directory}")
         copy = root / asm_source.name
@@ -178,7 +301,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:

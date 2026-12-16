@@ -962,7 +962,9 @@ Sint16 pause_hidden;
 Sint16 continue_choice;
 Sint16 continue_timer;
 struct particle stage_particles[PARTICLE_COUNT];
+#ifndef SA_US
 int dat_8c75b734;
+#endif
 struct task *stage_task;
 Uint16 collision_item_count;
 Uint16 collision_enemy_count;

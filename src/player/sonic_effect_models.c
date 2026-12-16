@@ -23,7 +23,11 @@ NJS_ACTION sonic_fidget_action = {
 #include "player/sonic_effect_models/sonic_fidget_action.inc"
 };
 static NJS_TEXNAME sonic_dash_textures[1] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},
+#endif
 };
 static NJS_TEXLIST sonic_dash_texlist = {
 #include "player/sonic_effect_models/sonic_dash_texlist.inc"
@@ -53,7 +57,11 @@ NJS_OBJECT sonic_dash_object = {
 #include "player/sonic_effect_models/sonic_dash_object.inc"
 };
 static NJS_TEXNAME sonic_ball_textures[1] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_2, 0, 0},
+#endif
 };
 static NJS_TEXLIST sonic_ball_texlist = {
 #include "player/sonic_effect_models/sonic_ball_texlist.inc"

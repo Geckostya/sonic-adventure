@@ -339,6 +339,7 @@ static const NJS_POINT3 e102_zero = {0.0F, 0.0F, 0.0F};
  * this object's data. the first 47 name the modes at their indexes. the last
  * three, EVENT, MD_KILL and MD_EDIT, sit at the indexes of E102_LEDGE to
  * E102_TIME_UP */
+#ifndef SA_US
 static char e102_mode_names[][8] = {
     "MD_INIT", "MD_STND", "MD_WALK", "MD_1DWK", "MD_JUMP", "MD_SPRG", "MD_LUNC",
     "MD_FALL", "MD_STOP", "MD_PUSH", "MD_DAMG", "MD_BACK", "MD_CRSH", "MD_SLID",
@@ -349,6 +350,7 @@ static char e102_mode_names[][8] = {
     "MD_AJMP", "MD_AFAL", "MD_AHVR", "MD_ACHR", "MD_ACHW", "EVENT",   "MD_KILL",
     "MD_EDIT",
 };
+#endif
 
 /* his actions, which record->anim.action indexes by enum e102_action. each
  * row's next is a name, or a number where his code names no row */

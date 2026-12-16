@@ -131,7 +131,10 @@ Uint32 item_1up_textures[CHARACTER_COUNT] = {
 /* the kind of the box whose step or draw ran last. item_box_wait reads it
  * as its box's kind */
 static Uint32 item_box_kind;
+#ifndef SA_US
+/* The unused tail word is present only in the JP item-box object. */
 static Sint32 dat_8c794ee4;
+#endif
 
 void item_box_create(NJS_POINT3 *pos, enum item_kind kind)
 {

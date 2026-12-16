@@ -473,7 +473,7 @@ void shadow_draw_below(struct task_work *work, struct shadow *shadow)
 
 void shadow_update(struct task_work *work, struct shadow *shadow)
 {
-    Uint32 liquid;
+    register Uint32 liquid;
     struct height_query query;
     /* @hack spelling: pos, the ripple's place and then each object's offset,
      * which keeps the frame at 108 bytes (ADD #-108,R15 at 0x8c0976d0); as
@@ -542,11 +542,7 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
         }
         if (polygon_find_heights(&query, entry->object, entry->flags)) {
             if (entry->owner != NULL) {
-                /* @hack spelling: objects[i], not entry, for the force here and
-                 * the flags kept below, which keeps work in R13 and the
-                 * frame at 108 bytes (0x8c0976dc, 0x8c0976d0); with entry,
-                 * work moves to R12, the frame takes 104, 327 of 375 words
-                 * differ and ground.c's code runs 64 bytes short */
+                /* Keep the force lookup relative to the original array. */
                 struct task_force *force = objects[i].owner->force;
 
                 if (force != NULL) {
@@ -557,12 +553,12 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
             if (query.above.found == TRUE && query.pos.y < query.above.level &&
                 query.above.level < shadow->above) {
                 shadow->above = query.above.level;
-                shadow->above_flags = objects[i].flags;
+                shadow->above_flags = entry->flags;
             }
             if (query.below.found == TRUE && query.pos.y >= query.below.level &&
                 query.below.level > shadow->below) {
                 shadow->below = query.below.level;
-                shadow->below_flags = objects[i].flags;
+                shadow->below_flags = entry->flags;
                 shadow->ang_x = query.below.ang_x;
                 shadow->ang_z = query.below.ang_z;
             }

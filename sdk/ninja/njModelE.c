@@ -1107,9 +1107,11 @@ struct vertex_packet *njDrawNearClipTexture(struct projected_point *v0,
              * forms previous's address in R13, then current's in R10
              * (0x8c62a508 to 0x8c62a526); without it, the two trade and 33 of
              * 461 words differ */
+#ifndef SA_US
             if (0) {
                 previous = 0;
             }
+#endif
             if ((previous->view_z <= 1.0F) ^ (current->view_z <= 1.0F)) {
                 t = (1.0F - previous->view_z) /
                     (current->view_z - previous->view_z);
