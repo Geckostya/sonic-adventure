@@ -902,11 +902,18 @@ void texture_release_characters(void)
     int i;
 
     for (i = 0; i < CHARACTER_COUNT; i++) {
-        pvm = character_pvms[i];
         /* @hack redundant: an else after the continue, which loads the users
          * byte into R2 (MOV.B @R12,R2 at 0x8c09ea74); without it, R3 takes
          * it and 4 of 54 words differ */
+#ifdef SA_US
+        /* @hack spelling: pvm assigned inside the test, as the US release
+         * builds it; set before it, 6 halfwords differ (found by
+         * tools/us_permute.py) */
+        if ((pvm = character_pvms[i]) == NULL) {
+#else
+        pvm = character_pvms[i];
         if (pvm == NULL) {
+#endif
             continue;
         } else if (character_users[i] > 0) {
             for (; pvm->texlist != NULL; pvm++) {
