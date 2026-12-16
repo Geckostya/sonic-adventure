@@ -212,6 +212,12 @@ EXTRA_SDK_ROUTES = {
         ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), ("DSG",), ()),
     "sdk-r32-gdfsdir": ("sdk/shinobi/gdfsdir.c", "5.0r32", "sdk/include,sdk",
         ("-fpu=single", "-size", "-section=p=PSG,c=CSG,d=DSG,b=BSG"), (), ()),
+    "kamui-r31-texture-tables": ("sdk/ninja/kmtex_kamui_lib.c", "5.0r31",
+        "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
+        ("-speed", "-macsave=0", "-double=float", "-extra=a=1800"), ("C",), ()),
+    "kamui-r31-vertex-tables": ("sdk/ninja/kmvertex_kamui_lib.c", "5.0r31",
+        "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
+        ("-speed", "-macsave=0", "-double=float", "-extra=a=1800"), ("C", "D"), ()),
     "ninja-r10-control": ("sdk/ninja/njControl.c", "5.0r10",
         "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
         ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), (), ("align-pool",)),
@@ -260,7 +266,15 @@ def build_extra_sdk(root, source, recipe):
         raise ValueError(f"{source}: SDK compile failed: {log}")
     if sections:
         filtered = root / "sdk_tables.src"
-        filtered.write_bytes(select_sdk_tables(obj.read_text(encoding="latin-1"), sections).encode("latin-1"))
+        tables = select_sdk_tables(obj.read_text(encoding="latin-1"), sections)
+        if recipe == "kamui-r31-vertex-tables":
+            # The US linker placed the initialized vertex table at a four-byte
+            # boundary. Change section alignment, not its compiler output.
+            tables, count = re.subn(r"(?m)^([ \t]*\.SECTION\s+D,DATA,ALIGN=)8$",
+                                    r"\g<1>4", tables)
+            if count != 1:
+                raise ValueError("unexpected Kamui vertex table alignment")
+        filtered.write_bytes(tables.encode("latin-1"))
         obj = filtered
     if patches:
         patched = root / "sdk_patched.src"
