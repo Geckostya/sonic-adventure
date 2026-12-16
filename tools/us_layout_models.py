@@ -624,14 +624,12 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
-    elif recipe in {"kamui-r31-surface-flip", "kamui-r31-vtx-control", "kamui-r31-vtx-config"}:
+    elif recipe in {"kamui-r31-surface-flip", "kamui-r31-vtx-all"}:
         modes = {
             "kamui-r31-surface-flip": ("kmsurfac", "_kmiReqRestOfDMA", "L486",
                                       ("L882", "L408", "L410")),
-            "kamui-r31-vtx-control": ("kmvtxbuf", "_kmChangeLatencyModel",
-                                     "_kmSetSystemConfiguration", ("L1010",)),
-            "kamui-r31-vtx-config": ("kmvtxbuf", "_kmiAllocSysConfig", "D",
-                                    ("L410",)),
+            "kamui-r31-vtx-all": ("kmvtxbuf", "_kmChangeLatencyModel",
+                                 "_kmSetSystemConfiguration", ("L1010",)),
         }
         lib, first, after, data = modes[recipe]
         if source != f"sdk/ninja/{lib}_kamui_lib.c":
@@ -643,8 +641,7 @@ def build(root, spec, proof=None, unit='smodels'):
                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
         text = asm.read_text(encoding="latin-1")
         start = text.index(first + ":")
-        stop = text.index(after + ":", start) if after != "D" else text.index(
-            "          .SECTION    D,DATA,ALIGN=8", start)
+        stop = text.index(after + ":", start)
         body = text[start:stop]
         new = []
         for label in data:
@@ -663,23 +660,48 @@ def build(root, spec, proof=None, unit='smodels'):
                 finish = text.index("          .SECTION    C,DATA,ALIGN=8", at.end())
                 block = text[at.end():finish].replace("L409:", "SurfRenderDirect:")
                 parts = ("SURFD", "SurfVertexBank", block)
-            elif lib == "kmsurfac":
+            else:
                 finish = text.index("          .SECTION    B,DATA,ALIGN=8", at.end())
                 parts = ("SURFC", "SurfListEnd", text[at.end():finish])
-            else:
-                finish = text.index("          .SECTION    C,DATA,ALIGN=8", at.end())
-                block = text[at.end():finish].replace("L411:", "VertexDirectMode:")
-                parts = ("VERTD", "VertexConfigFlags", block)
             section, dest, block = parts
             body = re.sub(rf"\b{label}\b", dest, body)
             new.append(f"          .SECTION    {section},DATA,ALIGN=4\n{dest}:\n" + block)
         body = re.sub(r"\bL409\b", "SurfRenderDirect", body) if lib == "kmsurfac" else body
-        body = re.sub(r"\bL411\b", "VertexDirectMode", body) if recipe.endswith("vtx-config") else body
+        if lib == "kmvtxbuf":
+            start = text.index("_kmiAllocSysConfig:")
+            stop = text.index("          .SECTION    D,DATA,ALIGN=8", start)
+            data_start = text.index("L410:", stop)
+            data_end = text.index("          .SECTION    C,DATA,ALIGN=8", data_start)
+            names = {"L410": "VertexConfigFlags", "L411": "VertexDirectMode"}
+            def config_labels(source_text):
+                return re.sub(r"\b(?:L410|L411)\b", lambda m: names[m[0]], source_text)
+            new.append("          .SECTION    Q,CODE,ALIGN=32\n" + config_labels(text[start:stop]))
+            new.append("          .SECTION    VERTD,DATA,ALIGN=4\n" +
+                       config_labels(text[data_start:data_end]))
         decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
         decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
         out = root / "kamui_controls.src"
         out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=32\n" + body
                          + "".join(new) + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-timer":
+        if source != "sdk/shinobi/sh4tmr.c":
+            raise ValueError(f"{source}: expected Shinobi timer")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        pattern = r"(?m)^[ \t]*\.SECTION[ \t]+(\w+)[^\n]*\n"
+        parts = list(re.finditer(pattern, text))
+        end = text.index("          .END", parts[-1].end())
+        units = {m[1]:text[m.start():parts[i+1].start() if i+1 < len(parts) else end]
+                 for i,m in enumerate(parts)}
+        decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
+        decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
+        out = root / "timer_core.src"
+        out.write_bytes((decl + units["P"] + units["B"] + "          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
     elif recipe == "shinobi-r03-gdfs-handle-reader":
         if source != "sdk/shinobi/gdfshn.c":
@@ -708,10 +730,23 @@ def build(root, spec, proof=None, unit='smodels'):
         body = body.replace("L1028", "SeekStatusMask")
         decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
         decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
+        a = text.index("_gdFsGetErrStat:", end)
+        status = text[a:text.index("          .END", a)]
+        rd = status.index("_gdFsEntryRdEndFunc:")
+        literals = status.index("L1029:", rd)
+        trans = status.index("_gdFsEntryTrEndFunc:", literals)
+        register = status[rd:literals]
+        if register.count("L1029+2,R2") != 1:
+            raise ValueError("GD file callback mask changed")
+        # Move the existing stop-read pool before the registration routine;
+        # both registration routines use the later copy of its IRQ mask.
+        status = (status[:rd] + status[literals:trans]
+                  + register.replace("L1029+2,R2", "L1030,R2") + status[trans:])
         out = root / "gd_handle_reader.src"
         out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=4\n" + body
                          + "          .SECTION    GDMASK,DATA,ALIGN=4\nSeekStatusMask:\n"
-                         + pool[0] + "\n          .END\n").encode("latin-1"))
+                         + pool[0] + "\n          .SECTION    GDTAIL,CODE,ALIGN=4\n"
+                         + status + "          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
     elif recipe == "shinobi-r03-maple-info":
         if source != "sdk/shinobi/kdapi.c":
@@ -726,15 +761,23 @@ def build(root, spec, proof=None, unit='smodels'):
         storage = text.index("_kdDevGetStorageInfo:", fd)
         sip = text.index("_kdDevGetSIPInfo:", storage)
         vib = text.index("_kdDevGetVibrationInfo:", sip)
-        pool = text.index("L880:", fd, storage)
-        mask = re.findall(r"(?m)^([ \t]*\.DATA\.L[ \t]+H'80000000)[ \t]*$",
-                          text[pool:storage])
-        if len(mask) != 1 or text[fd:pool].count("L880+24") != 1:
-            raise ValueError("Maple function data mask changed")
+        # The compiler renumbers local labels when unrelated functions change.
+        # Follow the constant load in kdDevGetFD to the emitted mask instead.
+        match = re.search(r"(?m)^[ \t]*MOV\.L[ \t]+(L\d+)\+24,[^\n;]+;[ \t]*H'80000000",
+                          text[fd:storage])
+        if match is None:
+            raise ValueError("Maple function data mask load changed")
+        label = match[1]
+        pool = text.index("\n" + label + ":", fd, storage) + 1
+        words = re.findall(r"(?m)^([ \t]*\.DATA\.L[ \t]+[^\n]+)$", text[pool:storage])
+        if len(words) != 7 or words[6].split()[-1] != "H'80000000":
+            raise ValueError("Maple function data mask layout changed")
         export = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
-        prefix = text[fd:pool].replace("L880+24", "MapleFunctionMask") + text[storage:sip]
+        prologue = re.sub(r"(?m)^[ \t]*\.ALIGN[ \t]+(?:4|32)[ \t]*\n\Z", "", text[fd:pool])
+        prefix = prologue.replace(label + "+24", "MapleFunctionMask") + text[storage:sip]
+        mask = words[6]
         pack = (export + "          .SECTION    PA,CODE,ALIGN=4\n          .RES.W 1\n" + prefix
-                + "          .SECTION    FD,DATA,ALIGN=4\nMapleFunctionMask:\n" + mask[0] + "\n"
+                + "          .SECTION    FD,DATA,ALIGN=4\nMapleFunctionMask:\n" + mask + "\n"
                 + "          .SECTION    PB,CODE,ALIGN=4\n" + text[sip:vib]
                 + "          .END\n")
         out = root / "maple_info.src"
@@ -871,7 +914,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-surface-flip", "kamui-r31-vtx-control", "kamui-r31-vtx-config", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
