@@ -55,8 +55,14 @@ struct GDS_FS_HANDLE {
 #define GDFS_ACT_SEEK 2
 #define GDFS_ACT_STOP 3 /* a read being stopped */
 #define GDFS_ACT_GDREAD 4 /* a read the drive holds for gdFsTrans32 */
+#ifdef SA_US
+/* gdFs 1.07 (the US release) renumbers these */
+#define GDFS_ACT_CMD 64
+#define GDFS_ACT_SUBCODE 65 /* a subcode request, decoded into a GDFS_DAINFO */
+#else
 #define GDFS_ACT_CMD 6
 #define GDFS_ACT_SUBCODE 7 /* a subcode request, decoded into a GDFS_DAINFO */
+#endif
 #define GDFS_ACT_DAPOS 8 /* a CD-DA command, then a head position request */
 #define GDFS_ACT_DRVSTAT 10
 
@@ -129,6 +135,32 @@ struct GDS_DCF {
 
 /* the library work. syshdl points to the system handle, hndlist[0], and
  * hndtbl to the max_open file handles that follow it */
+#ifdef SA_US
+/* gdFs 1.07 (the US release) orders the work differently, holds f_init and
+ * daplayed in halfwords, and adds a word at 60 that gdFsInitG's fifth
+ * argument sets. the fields at 44 and 60 are unconfirmed */
+struct GDS_FS_WORK {
+    Sint32 max_open;
+    Sint32 pathtbl_fad;
+    Sint32 pathtbl_size;
+    const GD_DCF *dcf;
+    GDFS_DIRREC curdir;
+    GDFS syshdl;
+    GDFS hndtbl;
+    volatile GDFS now_work;
+    volatile Bool f_svr;
+    GDFS_ERRFUNC g_errcb;
+    void *g_errcb_1st;
+    Sint32 gdc_ver;
+    Sint32 errstat;
+    Bool istray;
+    Sint16 f_init;
+    Sint16 daplayed;
+    Sint32 us_60;
+    Uint32 sctbuf[((GDD_FS_SCTSIZE * 2) + 64) / 4];
+    GDFS_HANDLE hndlist[1];
+};
+#else
 struct GDS_FS_WORK {
     Sint32 max_open;
     Sint32 pathtbl_fad; /* the path table's frame address */
@@ -156,6 +188,7 @@ struct GDS_FS_WORK {
     Uint32 sctbuf[((GDD_FS_SCTSIZE * 2) + 64) / 4];
     GDFS_HANDLE hndlist[1];
 };
+#endif
 
 /* the head position, from a frame's subcode Q channel, as gdDecSubcode
  * gives it. minute, second and frame are the time within the track */
