@@ -551,14 +551,14 @@ def build(root, spec, proof=None, unit='smodels'):
                         flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
         game = assemble_model_render(asm)
-    elif recipe == "ninja-r03-native-400":
+    elif recipe in {"ninja-r03-native-400", "ninja-r03-native-0"}:
         sdk_source = Path(source)
         if sdk_source.parent != Path("sdk/ninja") or (sdk_source.name != "dummy.c" and not re.fullmatch(r"nj[A-Za-z0-9_]+\.c", sdk_source.name)):
             raise ValueError(f"{source}: expected Ninja rendering or geometry source")
         copy = root / sdk_source.name
         copy.write_bytes(sdk_source.read_bytes())
         game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
-                         flags=("-double=float", "-size", "-macsave=0", "-extra=a=400"),
+                         flags=("-double=float", "-size", "-macsave=0", "-extra=a=0" if recipe.endswith("-0") else "-extra=a=400"),
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
@@ -817,6 +817,44 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(src.read_bytes())
         game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
                          flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+    elif recipe == "shinobi-r03-settings-code":
+        src = Path(source)
+        if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c"}:
+            raise ValueError(f"{source}: expected a Shinobi settings source")
+        copy = root / src.name
+        copy.write_bytes(src.read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_bytes().decode("latin-1")
+        sections = list(re.finditer(r"(?m)^[ \t]*\.SECTION[ \t]+(\w+),[^\n]*\n", text))
+        end = text.rindex(".END")
+        body = {m[1]: text[m.start():sections[i+1].start() if i+1<len(sections) else end]
+                for i,m in enumerate(sections)}
+        # The JP build strings are not used by these verified routines.
+        # Keep the RTC calendar tables and work storage, not the build tag.
+        code = body["P"]
+        if src.name == "sg_syrtc.c":
+            tag = re.search(r"(?m)^\w+:[^\n]*\n[ \t]*\.DATA\.B[ \t]+H'0A[^\n]*\n"
+                            r"[ \t]*\.SDATA[ \t]+\"syRtc Ver ", body["C"])
+            if tag is None:
+                raise ValueError("RTC build identifier moved")
+            code += body["C"][:tag.start()] + body["B"]
+        symbols = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", code)))
+        declarations = re.finditer(r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[^\n]*\n", text)
+        header = "".join(m[0] for m in declarations if m[2] in symbols)
+        out = root / "settings_code.src"
+        out.write_bytes((header + code + "\n          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-native-0":
+        src = Path(source)
+        if src.parent != Path("sdk/shinobi") or not re.fullmatch(r"[a-zA-Z0-9_]+\.c", src.name):
+            raise ValueError(f"{source}: expected Shinobi C source")
+        copy = root / src.name
+        copy.write_bytes(src.read_bytes())
+        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
+                         flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe == "shinobi-r03-pstm":
         src = Path(source)
@@ -1098,7 +1136,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-settings-code", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
