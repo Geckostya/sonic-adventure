@@ -1434,7 +1434,8 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     NJS_TEXLIST loaded;
     char names[PVM_TEXTURES * PVM_NAME_SIZE];
     Sint32 size;
-    GDFS gdfs;
+    /* Register allocation follows the US build of this routine. */
+    register GDFS gdfs;
     Sint32 sectors;
     Uint8 *file;
     NJS_TEXNAME *textures;
@@ -1468,9 +1469,11 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     njLoadTexturePvmMemory(MODULE_AREA, &loaded);
     count = texlist->nbTexture;
     textures = texlist->textures;
-    for (i = 0; i < count; i++) {
+    i = 0;
+    while (i < count) {
         textures[i].texaddr = pvm_textures[i].texaddr;
         textures[i].attr = pvm_textures[i].attr;
+        i = i + 1;
     }
 }
 #else
