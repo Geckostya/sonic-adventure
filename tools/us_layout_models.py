@@ -624,6 +624,33 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe == "shinobi-r03-maple-info":
+        if source != "sdk/shinobi/kdapi.c":
+            raise ValueError(f"{source}: expected Shinobi Maple API")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        fd = text.index("_kdDevGetFD:")
+        storage = text.index("_kdDevGetStorageInfo:", fd)
+        sip = text.index("_kdDevGetSIPInfo:", storage)
+        vib = text.index("_kdDevGetVibrationInfo:", sip)
+        pool = text.index("L880:", fd, storage)
+        mask = re.findall(r"(?m)^([ \t]*\.DATA\.L[ \t]+H'80000000)[ \t]*$",
+                          text[pool:storage])
+        if len(mask) != 1 or text[fd:pool].count("L880+24") != 1:
+            raise ValueError("Maple function data mask changed")
+        export = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
+        prefix = text[fd:pool].replace("L880+24", "MapleFunctionMask") + text[storage:sip]
+        pack = (export + "          .SECTION    PA,CODE,ALIGN=4\n          .RES.W 1\n" + prefix
+                + "          .SECTION    FD,DATA,ALIGN=4\nMapleFunctionMask:\n" + mask[0] + "\n"
+                + "          .SECTION    PB,CODE,ALIGN=4\n" + text[sip:vib]
+                + "          .END\n")
+        out = root / "maple_info.src"
+        out.write_bytes(pack.encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "ninja-r03-pvm-reader-prefix":
         if source != "sdk/ninja/njLoadTexturePvmFile.c":
             raise ValueError(f"{source}: expected Ninja PVM reader")
@@ -755,7 +782,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
