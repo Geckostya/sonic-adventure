@@ -622,8 +622,10 @@ Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
     Sint32 dir_block;
     Sint32 fat_block;
     Uint8 *blank;
+#ifndef SA_US
     const Uint8 *text;
     Uint16 mark;
+#endif
     Uint8 bcd[TIME_SIZE];
     struct vmsfs_drive *drv = &buVmsDrive[drive];
 
@@ -667,10 +669,16 @@ Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
     drv->media->user_blocks = drv->media->spare_block;
     memset(drv->sys, 0, BLOCK_SIZE);
     memset(drv->sys + SYS_VOLUME, ' ', VOLUME_SIZE);
+#ifdef SA_US
+    for (i = 0; i < VOLUME_SIZE; i++) {
+        drv->sys[i + SYS_VOLUME] = volume[i];
+    }
+#else
     text = volume;
     for (i = 0; i < VOLUME_SIZE; i++, text++) {
         drv->sys[i + SYS_VOLUME] = *text;
     }
+#endif
     pack_time(bcd, time);
     for (i = 0; i < TIME_SIZE; i++) {
         drv->sys[i + SYS_TIME] = bcd[i];
@@ -691,6 +699,25 @@ Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
     _vm->set_word(drv->sys, SYS_EXEC_SIZE, drv->media->exec_size);
     _vm->set_word(drv->sys, SYS_SYSTEM_BLOCK, drv->media->last_block);
     memset(blank, 0, BLOCK_SIZE);
+#ifdef SA_US
+    for (i = 0; i < drv->media->last_block; i++) {
+        if (erase) {
+            result = vmsfs_write_retry(drive, i, blank);
+        } else {
+            result = BUD_ERR_OK;
+        }
+        switch (result) {
+        case BUD_ERR_NO_DISK:
+            return BUD_ERR_NO_DISK;
+        case BUD_ERR_WRITE_ERROR:
+            fat_store(drive, i, FAT_BAD);
+            break;
+        default:
+            fat_store(drive, i, FAT_FREE);
+            break;
+        }
+    }
+#else
     for (i = 0; i < drv->media->last_block; i++) {
         if (erase) {
             result = vmsfs_write_retry(drive, i, blank);
@@ -709,6 +736,7 @@ Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
         }
         fat_store(drive, i, mark);
     }
+#endif
     /* @hack redundant: user_blocks, read and never used, which keeps
      * fat_block at @(8,R15) and dir_block at @(12,R15) (0x8c11ef0e,
      * 0x8c11ef16); without it, the two trade and 100 of 373 words differ */

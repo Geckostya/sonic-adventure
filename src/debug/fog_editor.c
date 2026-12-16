@@ -576,6 +576,220 @@ static void fog_edit_color(void)
  * under a strip of grays, with the marked span behind them. fog_draw turns
  * fog off to draw, and on after, whether or not it was on before. without
  * tables, it draws nothing */
+#ifdef SA_US
+static void fog_draw(void)
+{
+    NJS_COLOR col[4];
+    NJS_POINT2COL poly;
+    NJS_COLOR *frame;
+    Uint8 *row;
+    int value;
+    int i;
+    Uint32 color;
+
+    if (fog_tables == NULL) {
+        return;
+    }
+    njFogDisable();
+    njPrintColor(0xffbfbfbf);
+    fog_draw_frame(13.0F, 349.0F, 115.0F, 435.0F, fog_frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff303030;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff303030;
+    fog_fill_box(14.0F, 350.0F, 114.0F, 434.0F, col);
+    if (fog_marking != 0) {
+        njPrintH(NJM_LOCATION(2, 21), fog_mark, 2);
+        njPrintC(NJM_LOCATION(4, 21), ">");
+        njPrintH(NJM_LOCATION(5, 21), fog_cursor, 2);
+    }
+    value = fog_tables[(fog_table_index * FOG_TABLE_ENTRIES) + fog_cursor];
+    njPrintC(NJM_LOCATION(1, 23), "FOG:");
+    njPrintH(NJM_LOCATION(5, 23), value, 2);
+    njPrintC(NJM_LOCATION(1, 26), "TBL:");
+    njPrintH(NJM_LOCATION(5, 26), fog_table_index, 2);
+    switch (dat_8c1dab24) {
+    case 0:
+        njPrintC(NJM_LOCATION(1, 22), "LINEAR");
+    }
+    fog_draw_frame(125.0F, 349.0F, 387.0F, 435.0F,
+                   fog_editing == FOG_EDIT_LEVELS ? fog_lit_frame : fog_frame);
+    col[0].color = 0xff101010;
+    col[1].color = 0xff101010;
+    col[2].color = 0xff404040;
+    col[3].color = 0xff404040;
+    fog_fill_box(126.0F, 350.0F, 386.0F, 434.0F, col);
+    col[2].color = 0xff80ff80;
+    col[3].color = 0xff80ff80;
+    col[0].color = 0xff008000;
+    col[1].color = 0xff008000;
+    fog_fill_box((fog_mark * 2) + 128.0F, 432.0F, (fog_cursor * 2) + 129.0F,
+                 368.0F, col);
+    {
+        NJS_POINT2 point[2];
+        NJS_COLOR line_col[2];
+        Uint8 prev;
+        Uint8 next;
+        int right_x;
+
+        row = fog_tables + (fog_table_index * FOG_TABLE_ENTRIES);
+        poly.p = point;
+        poly.col = line_col;
+        poly.tex = 0;
+        poly.num = 2;
+        prev = *row;
+        line_col[0].color = 0xffc0c0c0;
+        if (0) {
+            line_col[1].color = 0xffc0c0c0;
+        }
+        if (0) {
+            fog_change_wait = 0xffc0c0c0;
+        }
+        line_col[1].color = 0xffc0c0c0;
+        if (0) {
+            if (row) {
+            }
+        }
+        for (i = 1, right_x = 2; i < FOG_TABLE_ENTRIES; i++) {
+            next = row[i];
+            point[0].x = ((i - 1) * 2) + 128.0F;
+            point[0].y = 432.0F - (prev >> 2);
+            point[1].x = right_x + 128.0F;
+            point[1].y = 432.0F - (next >> 2);
+            njDrawLine2D(&poly, 1, -0.5F, NJD_DRAW_NORMAL);
+            prev = next;
+            right_x = right_x + 2;
+        }
+        if (0) {
+            if (right_x) {
+            }
+        }
+    }
+    if (fog_marking != 0) {
+        col[1].color = 0xff808080;
+        col[0].color = 0xff202020;
+        col[3].color = 0xffc0c0c0;
+        col[2].color = 0xff404040;
+        fog_draw_frame(13.0F, 333.0F, 115.0F, 352.0F, col);
+        col[0].color = 0xff000000;
+        col[1].color = 0xff303030;
+        col[2].color = 0xff000000;
+        col[3].color = 0xff303030;
+        fog_fill_box(14.0F, 334.0F, 114.0F, 352.0F, col);
+    }
+    {
+        NJS_POINT2 quad[4];
+        NJS_COLOR quad_col[4];
+        Uint32 level;
+        Uint32 gray;
+        Float x;
+
+        row = fog_tables + (fog_table_index * FOG_TABLE_ENTRIES);
+        poly.p = quad;
+        poly.col = quad_col;
+        poly.tex = 0;
+        poly.num = 4;
+        level = *row;
+        /* (Sint16)0xff00 (0xffffff00) gives the same color, as the top bits
+         * shift out. as plain 0xff00 here, SHC 5.1 keeps 0xff00 in a register
+         * through the loop below, spills &quad_col[3] and the code runs 32
+         * bytes long; the US reloads 0xff00 in every pass. the US spelling
+         * that does that, with a pool load here too, isn't known yet */
+        gray = (Sint16)0xff00;
+        gray |= level * 255 >> 8;
+        gray <<= 8;
+        gray |= level * 255 >> 8;
+        gray <<= 8;
+        gray |= level * 255 >> 8;
+        quad[0].x = 128.0F;
+        quad[0].y = 366.0F;
+        quad_col[0].color = gray;
+        quad[1].x = 128.0F;
+        quad[1].y = 354.0F;
+        quad_col[1].color = gray;
+        i = 1;
+        for (; i < FOG_TABLE_ENTRIES; i++) {
+            level = *row++;
+            gray = 0xff00;
+            gray |= level * 255 >> 8;
+            gray <<= 8;
+            gray |= level * 255 >> 8;
+            gray <<= 8;
+            gray |= level * 255 >> 8;
+            x = (i * 2) + 128.0F;
+            quad[2].x = x;
+            quad[2].y = 366.0F;
+            quad_col[2].color = gray;
+            quad[3].x = x;
+            quad[3].y = 354.0F;
+            quad_col[3].color = gray;
+            njDrawPolygon2D(&poly, 4, -1.0F, NJD_FILL);
+            quad[0].x = quad[2].x;
+            quad[0].y = quad[2].y;
+            quad_col[0].color = quad_col[2].color;
+            quad[1].x = quad[3].x;
+            quad[1].y = quad[3].y;
+            quad_col[1].color = quad_col[3].color;
+        }
+    }
+    color = *fog_color;
+    njPrintColor(0xffbf0000);
+    njPrintC(NJM_LOCATION(26, 22), "R:");
+    njPrintColor(0xff00bf00);
+    njPrintC(NJM_LOCATION(26, 23), "G:");
+    njPrintColor(0xff0000bf);
+    njPrintC(NJM_LOCATION(26, 24), "B:");
+    njPrintColor(0xffbfbfbf);
+    njPrintH(NJM_LOCATION(28, 22), (color >> 16) & 0xff, 2);
+    njPrintH(NJM_LOCATION(28, 23), (color >> 8) & 0xff, 2);
+    njPrintH(NJM_LOCATION(28, 24), color & 0xff, 2);
+    frame = fog_editing == FOG_EDIT_COLOR ? fog_lit_frame : fog_frame;
+    fog_draw_frame(413.0F, 349.0F, 547.0F, 403.0F, frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff000000;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff000000;
+    fog_fill_box(414.0F, 350.0F, 546.0F, 402.0F, col);
+    col[0].color = color;
+    col[1].color = color;
+    col[2].color = color;
+    col[3].color = color;
+    fog_fill_box(488.0F, 360.0F, 536.0F, 392.0F, col);
+    njPrintColor(0xffbfbfbf);
+    njPrintC(NJM_LOCATION(26, 26), "DEN:");
+    if (fog_editing == FOG_EDIT_DENSITY) {
+        fog_print_value(fog_density, 30, 26, fog_digit);
+        frame = fog_lit_frame;
+    } else {
+        fog_print_value(fog_density, 30, 26, 0);
+        frame = fog_frame;
+        if (0) {
+            if (&njPrintC) {
+            }
+        }
+        if (0) {
+            fog_move_repeat = 0xffbfbfbf;
+        }
+        if (0) {
+            dat_8c1dab40 = 0xffbfbfbf;
+        }
+        if (0) {
+            frame = frame + 1;
+        }
+        if (0) {
+            fog_delta = 413.0F;
+        }
+    }
+    fog_draw_frame(413.0F, 413.0F, 595.0F, 435.0F, frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff303030;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff303030;
+    fog_fill_box(414.0F, 414.0F, 594.0F, 434.0F, col);
+    njPrintColor(0xffffffff);
+    njFogEnable();
+}
+#else
 static void fog_draw(void)
 {
     NJS_COLOR col[4];
@@ -867,6 +1081,7 @@ static void fog_draw(void)
     njPrintColor(0xffffffff);
     njFogEnable();
 }
+#endif
 
 /* right divides fog_delta by 10, down to 0.01, and left multiplies it by
  * 10, up to 1000. fog_digit follows its place. while up is held, each step
