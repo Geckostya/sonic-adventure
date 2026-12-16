@@ -115,7 +115,15 @@ def native_vertex_parameter_headers(text, sections):
                     "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
                     "H'03EFFFFF", "H'20080000", "__nj_listtype_"]:
         raise ValueError("native vertex header literals changed")
-    address = sections["P"][0]
+    own_pool = "LIT" in sections
+    if own_pool:
+        pool_base = sections["LIT"][0]
+    else:
+        # The third fragment reads the pool supplied by the previous
+        # parameter-header fragment at the native address.
+        pool_base = 0x8C606170
+        body = [("_njStartVertexTexTrans", function("_njStartVertexTexTrans"))]
+    address = sections["P"][0] + (0 if own_pool else 2)
     for name, lines in body:
         p = address
         for i, line in enumerate(lines):
@@ -126,7 +134,7 @@ def native_vertex_parameter_headers(text, sections):
                 if label != pool or offset < 2 or (offset - 2) % 4:
                     raise ValueError("unexpected vertex header literal address")
                 slot = order.index((offset - 2) // 4) * 4
-                distance = sections["LIT"][0] + slot - (((p + 2 * i) & ~3) + 4)
+                distance = pool_base + slot - (((p + 2 * i) & ~3) + 4)
                 if not 0 <= distance <= 1020 or distance % 4:
                     raise ValueError("native vertex header pool is out of range")
                 lines[i] = f"          MOV.L       @({distance},PC),R{register}"
@@ -136,12 +144,13 @@ def native_vertex_parameter_headers(text, sections):
     if address - sections["P"][0] != sections["P"][1]:
         raise ValueError("native vertex header size changed")
     return ("".join(f"          .EXPORT     {name}\n" for name, _ in body if name)
-            + "".join(f"          .IMPORT     {value}\n" for value in literals if value.startswith("_"))
+            + "".join(f"          .IMPORT     {value}\n" for value in literals if own_pool and value.startswith("_"))
             + "          .SECTION    P,CODE,ALIGN=4\n"
+            + ("" if own_pool else "          .RES.W 1\n")
             + "".join((name + ":\n" if name else "") + "\n".join(lines) + "\n"
                       for name, lines in body)
-            + "          .SECTION    LIT,DATA,ALIGN=4\n"
-            + "".join(f"          .DATA.L     {value}\n" for value in literals)
+            + ("          .SECTION    LIT,DATA,ALIGN=4\n"
+               + "".join(f"          .DATA.L     {value}\n" for value in literals) if own_pool else "")
             + "          .END\n")
 
 
