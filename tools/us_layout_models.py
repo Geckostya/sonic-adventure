@@ -838,30 +838,54 @@ def build(root, spec, proof=None, unit='smodels'):
         end = text.rindex(".END")
         parts = {m[1]:text[m.start():sections[i+1].start() if i+1<len(sections) else end]
                  for i,m in enumerate(sections)}
-        first, last, outside = slices[src.name]
-        code = parts["P"]
-        if first:
-            if code.count(first) != 1:
-                raise ValueError(f"{source}: driver start moved")
-            code = code.splitlines()[0] + "\n" + first + code.split(first, 1)[1]
-        if last:
-            if code.count(last) != 1:
-                raise ValueError(f"{source}: driver end moved")
-            code = code.split(last, 1)[0]
-        code += parts.get("B", "")
-        tokens = set(re.findall(r"[?A-Za-z_]\w*", re.sub(r";[^\n]*", "", code)))
-        labels = r"(?m)^([?A-Za-z_]\w*):"
-        omitted = set(re.findall(labels, "".join(parts.values()))) - set(re.findall(labels, code))
-        if tokens & omitted != outside:
-            raise ValueError(f"{source}: driver slice dependencies changed")
-        declarations = {m[2]:m[1] for m in re.finditer(
-            r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[^\n]*\n", text) if m[2] in tokens}
-        for name in sorted(outside):
-            declarations[name] = "IMPORT"
-        header = "".join(f"          .{op} {name}\n" for name, op in declarations.items())
-        out = root / "driver_slice.src"
-        out.write_bytes((header + code + "\n          .END\n").encode("latin-1"))
-        game = assemble_model_render(out)
+        if src.name == "syChain.c" and entry.get("part") == 2:
+            code = parts["P"]
+            head, tail = "_syChainMasterHandlerPVR_H:", "_syChainDeleteHandler:"
+            if code.count(head) != 1 or code.count(tail) != 1:
+                raise ValueError("interrupt handler boundaries changed")
+            begin, end = code.index(head), code.index(tail)
+            if begin >= end:
+                raise ValueError("interrupt handler order changed")
+            code = ("          .SECTION    IRQH,CODE,ALIGN=4\n" + code[begin:end] +
+                    "          .SECTION    IRQDEL,CODE,ALIGN=4\n" + code[end:])
+            tokens = set(re.findall(r"[?A-Za-z_]\w*", re.sub(r";[^\n]*", "", code)))
+            labels = r"(?m)^([?A-Za-z_]\w*):"
+            outside = tokens & (set(re.findall(labels, text)) - set(re.findall(labels, code)))
+            if outside != {"_isrPool", "_keyTbl", "_syChainMasterHandler"}:
+                raise ValueError("interrupt handler dependencies changed")
+            declarations = {m[2]:m[1] for m in re.finditer(
+                r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[^\n]*\n", text) if m[2] in tokens}
+            for name in sorted(outside):
+                declarations[name] = "IMPORT"
+            header = "".join(f"          .{op} {name}\n" for name, op in declarations.items())
+            out = root / "interrupt_tail.src"
+            out.write_bytes((header + code + "          .END\n").encode("latin-1"))
+            game = assemble_model_render(out)
+        else:
+            first, last, outside = slices[src.name]
+            code = parts["P"]
+            if first:
+                if code.count(first) != 1:
+                    raise ValueError(f"{source}: driver start moved")
+                code = code.splitlines()[0] + "\n" + first + code.split(first, 1)[1]
+            if last:
+                if code.count(last) != 1:
+                    raise ValueError(f"{source}: driver end moved")
+                code = code.split(last, 1)[0]
+            code += parts.get("B", "")
+            tokens = set(re.findall(r"[?A-Za-z_]\w*", re.sub(r";[^\n]*", "", code)))
+            labels = r"(?m)^([?A-Za-z_]\w*):"
+            omitted = set(re.findall(labels, "".join(parts.values()))) - set(re.findall(labels, code))
+            if tokens & omitted != outside:
+                raise ValueError(f"{source}: driver slice dependencies changed")
+            declarations = {m[2]:m[1] for m in re.finditer(
+                r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[^\n]*\n", text) if m[2] in tokens}
+            for name in sorted(outside):
+                declarations[name] = "IMPORT"
+            header = "".join(f"          .{op} {name}\n" for name, op in declarations.items())
+            out = root / "driver_slice.src"
+            out.write_bytes((header + code + "\n          .END\n").encode("latin-1"))
+            game = assemble_model_render(out)
     elif recipe == "shinobi-r03-settings-code":
         src = Path(source)
         if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c", "lcdvms.c"}:
