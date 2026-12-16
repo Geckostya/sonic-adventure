@@ -55,8 +55,6 @@ static void notice_step(struct task *task);
 
 #ifdef SA_US
 extern int us_language_8c754bfc;
-/* the US notice's whole line, per character and language */
-extern char *us_playable_texts_8c1c5500[][5];
 #endif
 
 static Bool notice_running = FALSE;
@@ -71,6 +69,34 @@ static struct playable_name playable_names[] = {
     {CHARACTER_BIG, TEXT_13, TEXT_6},
     {-1, NULL, NULL},
 };
+
+#ifdef SA_US
+/* the US notice's whole line, per character and language (Japanese,
+ * English, French, Spanish, German); characters that are never made playable
+ * have empty lines. a leading tab centers each line */
+static char *playable_lines[][5] = {
+    {"\t" TEXT_1 " " TEXT_7, "\tNow, you can play with SONIC!",
+     "\tOn peut jouer avec SONIC d'ici", "\tAhora puedes jugar con SONIC",
+     "\tJetzt ist SONIC spielbereit"},
+    {"", "", "", "", ""},
+    {"\t" TEXT_2 " " TEXT_7, "\tNow, you can play with TAILS!",
+     "\tOn peut jouer avec TAILS d'ici", "\tAhora puedes jugar con TAILS",
+     "\tJetzt ist TAILS spielbereit"},
+    {"\t" TEXT_3 " " TEXT_7, "\tNow, you can play with KNUCKLES!",
+     "\tOn peut jouer avec KNUCKLES d'ici",
+     "\tAhora puedes jugar con KNUCKLES", "\tJetzt ist KNUCKLES spielbereit"},
+    {"", "", "", "", ""},
+    {"\t" TEXT_4 " " TEXT_7, "\tNow, you can play with AMY!",
+     "\tOn peut jouer avec AMY d'ici", "\tAhora puedes jugar con AMY",
+     "\tJetzt ist AMY spielbereit"},
+    {"\tE102 " TEXT_7, "\tNow, you can play with E102!",
+     "\tOn peut jouer avec E-102 d'ici", "\tAhora puedes jugar con E-102",
+     "\tJetzt ist E-102 spielbereit"},
+    {"\t" TEXT_6 " " TEXT_7, "\tNow, you can play with BIG!",
+     "\tOn peut jouer avec BIG d'ici", "\tAhora puedes jugar con BIG",
+     "\tJetzt ist BIG spielbereit"},
+};
+#endif
 
 /* save the story as the notice's task is destroyed, whether or not its
  * message has shown */
@@ -103,8 +129,8 @@ static void notice_step(struct task *task)
             /* a leading tab centers the Japanese name and the notice's text */
 #ifdef SA_US
             /* the US takes the whole line from a table by language */
-            sprintf(line, us_playable_texts_8c1c5500[name->character]
-                                                    [us_language_8c754bfc]);
+            sprintf(line,
+                    playable_lines[name->character][us_language_8c754bfc]);
 #else
             sprintf(line, "\t%s " TEXT_7, name->japanese);
 #endif

@@ -160,10 +160,12 @@ static struct title_card_name e102_names[] = {
     {STAGE_WINDY, "e_stage03"},   {STAGE_MOUNTAIN, "e_stage04"},
     {STAGE_SHELTER, "e_stage05"},
 };
+#ifndef SA_US
 static struct title_card_list story_lists[] = {
     LIST(sonic_names), LIST(tails_names), LIST(knuckles_names),
     LIST(amy_names),   LIST(big_names),   LIST(e102_names),
 };
+#endif
 static struct title_card_name field_names[] = {
     {STAGE_STATION_SQUARE, "t_stationsquare"},
     {STAGE_STATION_SQUARE_2, "t_stationsquare"},
@@ -175,13 +177,17 @@ static struct title_card_name field_names[] = {
     {STAGE_MYSTIC_RUINS, "t_misticruin"},
     {STAGE_PAST, "t_misticruin"},
 };
+#ifndef SA_US
 static struct title_card_list field_list = LIST(field_names);
+#endif
 static struct title_card_name other_names[] = {
     {STAGE_CART, "st_stage03"},      {STAGE_SHOOTING1, "st_stage01"},
     {STAGE_SHOOTING2, "st_stage02"}, {STAGE_SUNABOARD, "st_stage04"},
     {STAGE_PRACTICE, "st_stage05"},
 };
+#ifndef SA_US
 static struct title_card_list other_list = LIST(other_names);
+#endif
 #ifdef SA_US
 /* the US release has English title cards too, which title_card_begin picks
  * by us_language_8c754bfc */
@@ -234,6 +240,13 @@ static struct title_card_name other_names_e[] = {
     {STAGE_SHOOTING2, "st_stage02_e"}, {STAGE_SUNABOARD, "st_stage04_e"},
     {STAGE_PRACTICE, "st_stage05_e"},
 };
+/* the US release keeps the lists after every name table */
+static struct title_card_list story_lists[] = {
+    LIST(sonic_names), LIST(tails_names), LIST(knuckles_names),
+    LIST(amy_names),   LIST(big_names),   LIST(e102_names),
+};
+static struct title_card_list field_list = LIST(field_names);
+static struct title_card_list other_list = LIST(other_names);
 static struct title_card_list story_lists_e[] = {
     LIST(sonic_names_e), LIST(tails_names_e), LIST(knuckles_names_e),
     LIST(amy_names_e),   LIST(big_names_e),   LIST(e102_names_e),

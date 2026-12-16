@@ -304,7 +304,13 @@ struct tile {
             ((pause_back_colors[1].b - pause_back_colors[0].b) * (share));     \
     } while (0)
 
-static NJS_TEXNAME mission_card_textures[CARD_COUNT] = {
+#ifdef SA_US
+/* the letter that ends a card's texture name in each text language but
+ * Japanese, swapped in for the name's last letter */
+static char mission_card_letters[] = "jefsg";
+
+/* the cards' Japanese textures */
+static NJS_TEXNAME mission_card_textures_jp[CARD_COUNT] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
@@ -318,6 +324,78 @@ static NJS_TEXNAME mission_card_textures[CARD_COUNT] = {
     {TEXT_41, 0, 0}, {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
     {TEXT_45, 0, 0}, {TEXT_46, 0, 0}, {TEXT_47, 0, 0}, {TEXT_48, 0, 0},
     {TEXT_49, 0, 0}, {TEXT_50, 0, 0}, {TEXT_51, 0, 0},
+};
+#endif
+
+/* the US names end in _e, whose letter the card swaps for the language's */
+static NJS_TEXNAME mission_card_textures[CARD_COUNT] = {
+#ifdef SA_US
+    {"mission_s_box_e", 0, 0},
+    {"mission_s_ringbox_e", 0, 0},
+    {"mission_s_box3min_e", 0, 0},
+    {"mission_t_box_e", 0, 0},
+    {"mission_t_ringsonic_e", 0, 0},
+    {"mission_t_fastsonic_e", 0, 0},
+    {"mission_k_3eme_e", 0, 0},
+    {"mission_k_nohint_e", 0, 0},
+    {"mission_k_1min_e", 0, 0},
+    {"mission_a_balzero_e", 0, 0},
+    {"mission_a_balring_e", 0, 0},
+    {"mission_a_twin_e", 0, 0},
+    {"mission_g_103_e", 0, 0},
+    {"mission_g_103ring_e", 0, 0},
+    {"mission_g_win_e", 0, 0},
+    {"mission_big_frog_e", 0, 0},
+    {"mission_big_1k_e", 0, 0},
+    {"mission_big_2k_e", 0, 0},
+    {"mission_s_emewind_e", 0, 0},
+    {"mission_s_emecasino_e", 0, 0},
+    {"mission_s_emesnow_e", 0, 0},
+    {"mission_s_tails_e", 0, 0},
+    {"mission_s_eggc_e", 0, 0},
+    {"mission_s_iseki_e", 0, 0},
+    {"mission_s_fegg_e", 0, 0},
+    {"mission_t_emewind_e", 0, 0},
+    {"mission_t_emecasino_e", 0, 0},
+    {"mission_t_emesnow_e", 0, 0},
+    {"mission_t_miss_e", 0, 0},
+    {"mission_t_ringegg_e", 0, 0},
+    {"mission_t_fastegg_e", 0, 0},
+    {"mission_g_sonicd_e", 0, 0},
+    {"mission_g_sonicdring_e", 0, 0},
+    {"mission_g_fin_e", 0, 0},
+    {"mission_g_frog_e", 0, 0},
+    {"mission_g_frogring_e", 0, 0},
+    {"mission_g_eme_e", 0, 0},
+    {"mission_g_104_e", 0, 0},
+    {"mission_g_104ring_e", 0, 0},
+    {"mission_g_red_e", 0, 0},
+    {"mission_g_105_e", 0, 0},
+    {"mission_g_105ring_e", 0, 0},
+    {"mission_g_hot_e", 0, 0},
+    {"mission_s_box2min_e", 0, 0},
+    {"mission_s_box25min_e", 0, 0},
+    {"mission_s_box4min_e", 0, 0},
+    {"mission_s_box45min_e", 0, 0},
+    {"mission_s_box5min_e", 0, 0},
+    {"mission_k_2min_e", 0, 0},
+    {"mission_a_hot_e", 0, 0},
+    {"mission_a_fin_e", 0, 0},
+#else
+    {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
+    {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
+    {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
+    {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
+    {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
+    {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
+    {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
+    {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0}, {TEXT_32, 0, 0},
+    {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0}, {TEXT_36, 0, 0},
+    {TEXT_37, 0, 0}, {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0},
+    {TEXT_41, 0, 0}, {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
+    {TEXT_45, 0, 0}, {TEXT_46, 0, 0}, {TEXT_47, 0, 0}, {TEXT_48, 0, 0},
+    {TEXT_49, 0, 0}, {TEXT_50, 0, 0}, {TEXT_51, 0, 0},
+#endif
 };
 
 static NJS_TEXANIM mission_card_texanim = {
@@ -372,11 +450,6 @@ static NJS_TEXLIST mission_card_texlist;
 #ifdef SA_US
 /* US 0x8c754bfc, new in the US release: the text language, 0 for Japanese */
 extern int us_language_8c754bfc;
-/* US 0x8c161cf0, new in the US release: the cards' Japanese textures. the
- * other languages use mission_card_textures, whose names end in a letter
- * the card swaps for the language's from US 0x8c161ce8 */
-extern NJS_TEXNAME us_mission_card_textures_jp_8c161cf0[];
-extern char us_mission_card_letters_8c161ce8[];
 #endif
 
 static void pause_draw_sprite(enum pause_part part, NJS_POINT3 *pos,
@@ -719,14 +792,14 @@ void mission_card_create(void)
 #ifdef SA_US
     if (us_language_8c754bfc == 0) {
         mission_card_texlist.textures =
-            &us_mission_card_textures_jp_8c161cf0[card];
+            &mission_card_textures_jp[card];
     } else {
         mission_card_texlist.textures = &mission_card_textures[card];
         name = mission_card_texlist.textures->filename;
         while (*name != '\0') {
             name++;
         }
-        *--name = us_mission_card_letters_8c161ce8[us_language_8c754bfc];
+        *--name = mission_card_letters[us_language_8c754bfc];
     }
 #else
     mission_card_texlist.textures = &mission_card_textures[card];
@@ -766,14 +839,14 @@ void mission_card_create_score(void)
 #ifdef SA_US
     if (us_language_8c754bfc == 0) {
         mission_card_texlist.textures =
-            &us_mission_card_textures_jp_8c161cf0[card];
+            &mission_card_textures_jp[card];
     } else {
         mission_card_texlist.textures = &mission_card_textures[card];
         name = mission_card_texlist.textures->filename;
         while (*name != '\0') {
             name++;
         }
-        *--name = us_mission_card_letters_8c161ce8[us_language_8c754bfc];
+        *--name = mission_card_letters[us_language_8c754bfc];
     }
 #else
     mission_card_texlist.textures = &mission_card_textures[card];

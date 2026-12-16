@@ -290,6 +290,29 @@ static struct collision_shape level_item_shape[1] = {
      {0.0F, 0.0F, 0.0F}, 4.0F, 0.0F, 0.0F, {0}, 0, NULL}};
 /* clang-format on */
 
+#ifdef SA_US
+/* the lure's hint, two lines, in each language (Japanese, English, French,
+ * Spanish, German); a leading BEL centers a line */
+static char *level_item_lure_hints[5][3] = {
+    {"\a\x83\x8c\x83x\x83\x8b\x83\x41\x83\x62\x83v\x83\x8b\x83\x41\x81[\x81I",
+     "\a\x82\xb1\x82\xea\x82\xc5\x91\xe5\x95\xa8\x82\xaa\x82\xcb\x82\xe7\x82\xa6"
+     "\x82\xe9\x82\xe6\x81\x42",
+     NULL},
+    {"\aLure powerup!", "\aUse this to catch bigger fish!", NULL},
+    {"\aPowerup App\xe2t!",
+     "\aUtilisez pour attraper des poissons \nplus grands!", NULL},
+    {"\a\xa1Un anzuelo mejor!", "\a\xa1\xdasalo para pescar peces m\xe1s grandes!",
+     NULL},
+    {"\aMehr K\xf6" "der!", "\aFang damit gr\xf6\xdf" "ere Fische!", NULL},
+};
+
+/* the lure's hint, by the text language */
+static char **level_item_lure_pages[5] = {
+    level_item_lure_hints[0], level_item_lure_hints[1],
+    level_item_lure_hints[2], level_item_lure_hints[3],
+    level_item_lure_hints[4],
+};
+#else
 /* a lure's hint, two lines, the same for every lure */
 #define LURE_HINT {TEXT_1, TEXT_2, NULL}
 static char *level_item_lure_hints[5][3] = {
@@ -302,6 +325,7 @@ static char **level_item_lure_pages[5] = {
     level_item_lure_hints[0], level_item_lure_hints[4],
     level_item_lure_hints[1],
 };
+#endif
 
 /* the ancient light's textures: the glow's 8 frames, then the sparks' 8 */
 static NJS_TEXNAME ancient_light_textures[16] = {
