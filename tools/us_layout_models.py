@@ -624,6 +624,29 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe == "kamui-r31-framebuffer-lists":
+        if source != "sdk/ninja/fballoc_kamui_lib.c":
+            raise ValueError(f"{source}: expected Kamui framebuffer allocator")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.0r31"),
+                        flags=("-speed", "-macsave=0", "-double=float", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        functions = list(re.finditer(r"(?m)^(\w+):[ \t]*; function: (\w+)[^\n]*$", text))
+        def routine(name):
+            i = next(i for i, m in enumerate(functions) if m[2] == name)
+            return text[functions[i].start():functions[i+1].start()]
+        tables = select_sdk_tables(text, ("C", "D"))
+        tables = tables[:tables.rindex("          .END")]
+        code = ("          .SECTION    FBPAIR,CODE,ALIGN=32\n          .RES.W 11\n"
+                + routine("fb_list_insert") + routine("fb_list_remove")
+                + "          .SECTION    FBSORT,CODE,ALIGN=32\n" + routine("fb_list_sort")
+                + "          .SECTION    FBVQ,CODE,ALIGN=32\n          .RES.W 12\n"
+                + routine("fb_vq_remove"))
+        out = root / "framebuffer_lists.src"
+        out.write_bytes((tables + code + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe in {"kamui-r31-surface-flip", "kamui-r31-vtx-all"}:
         modes = {
             "kamui-r31-surface-flip": ("kmsurfac", "_kmiReqRestOfDMA", "L486",
@@ -666,7 +689,27 @@ def build(root, spec, proof=None, unit='smodels'):
             section, dest, block = parts
             body = re.sub(rf"\b{label}\b", dest, body)
             new.append(f"          .SECTION    {section},DATA,ALIGN=4\n{dest}:\n" + block)
-        body = re.sub(r"\bL409\b", "SurfRenderDirect", body) if lib == "kmsurfac" else body
+        if lib == "kmsurfac":
+            body = re.sub(r"\bL409\b", "SurfRenderDirect", body)
+            a = text.index("_kmSetFramebufferTexture:")
+            b = text.index("          .SECTION    D,DATA,ALIGN=8", a)
+            tail = re.sub(r"\bL408\b", "SurfVertexBank", text[a:b])
+            new.append("          .SECTION    SURFT,CODE,ALIGN=32\n" + tail)
+            split1 = text.index("L486:")
+            pool1 = text.index("L882:", split1)
+            split2 = text.index("L623:", pool1)
+            nextfn = text.index("_kmiInitRenderer:", split2)
+            first = re.sub(r"(?m)^[ \t]*\.ALIGN[ \t]+32[ \t]*\n\Z", "", text[split1:pool1]).replace("L882", "SurfFlipPool")
+            second = text[split2:nextfn].replace("L883", "SurfFormatPool")
+            pool2 = re.search(r"(?m)^L883:[^\n]*\n", text[nextfn:])
+            if pool2 is None:
+                raise ValueError("Kamui format status pool is missing")
+            words = text[nextfn+pool2.end():].splitlines(keepends=True)[:2]
+            if len(words) != 2 or any(".DATA.L" not in row for row in words):
+                raise ValueError("Kamui format status pool changed")
+            new.extend(["          .SECTION    SF1,CODE,ALIGN=4\n" + first,
+                        "          .SECTION    SF2,CODE,ALIGN=4\n" + second,
+                        "          .SECTION    SFPOOL,DATA,ALIGN=4\nSurfFormatPool:\n" + "".join(words)])
         if lib == "kmvtxbuf":
             start = text.index("_kmiAllocSysConfig:")
             stop = text.index("          .SECTION    D,DATA,ALIGN=8", start)
@@ -678,6 +721,19 @@ def build(root, spec, proof=None, unit='smodels'):
             new.append("          .SECTION    Q,CODE,ALIGN=32\n" + config_labels(text[start:stop]))
             new.append("          .SECTION    VERTD,DATA,ALIGN=4\n" +
                        config_labels(text[data_start:data_end]))
+            a = text.index("_kmCreateTABuffer:")
+            b = text.index("_kmDiscardVertexBuffer:", a)
+            part = config_labels(text[a:b])
+            names = {"L408": "_KamuiTABuffers", "L1009": "VertexTAPool"}
+            part = re.sub(r"\b(?:L408|L1009)\b", lambda m: names[m[0]], part)
+            pool = re.search(r"(?m)^L1009:[^\n]*\n", text[b:])
+            if pool is None:
+                raise ValueError("Kamui TA constant pool is missing")
+            words = text[b+pool.end():].splitlines(keepends=True)[:3]
+            if len(words) != 3 or any(".DATA." not in v for v in words):
+                raise ValueError("Kamui TA constant pool changed")
+            new.extend(["          .SECTION    VTAC,CODE,ALIGN=32\n" + part,
+                        "          .SECTION    VTAP,DATA,ALIGN=4\nVertexTAPool:\n" + "".join(words)])
         decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
         decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
         out = root / "kamui_controls.src"
@@ -914,7 +970,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
