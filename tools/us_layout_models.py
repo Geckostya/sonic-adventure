@@ -562,7 +562,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
-    elif recipe == "ninja-r10-lights":
+    elif recipe in {"ninja-r10-lights", "ninja-r10-lights-prefix"}:
         if source != "sdk/ninja/njLtSrcs.c":
             raise ValueError(f"{source}: expected Ninja's light source library")
         copy = root / Path(source).name
@@ -578,6 +578,22 @@ def build(root, spec, proof=None, unit='smodels'):
         log = proc.stdout + proc.stderr
         if proc.returncode or re.search(r" \([EF]\) ", log) or not asm.is_file():
             raise ValueError(f"{source}: Ninja R10 assembly failed: {log}")
+        if recipe == "ninja-r10-lights-prefix":
+            # The terminal function uses a different US phase. The retained
+            # R10 prefix has no references to it and occupies its own native space.
+            text = asm.read_bytes().decode("latin-1")
+            label = "_njSetQueue:"
+            if text.count(label) != 1:
+                raise ValueError("Ninja lighting terminal routine moved")
+            a = text.index(label)
+            z = text.index("          .SECTION    DSG,", a)
+            text, changes = re.subn(r"(?m)^[ \t]*\.EXPORT[ \t]+_njSetQueue[ \t]*\r?\n",
+                                    "", text[:a] + text[z:])
+            if changes != 1 or "_njSetQueue" in text:
+                raise ValueError("Ninja lighting prefix still depends on its terminal routine")
+            out = root / "lighting_prefix.src"
+            out.write_bytes(text.encode("latin-1"))
+            asm = out
         game = assemble(asm, "-sjis", "-private")
     elif recipe == "ninja-r04-polygon":
         if source != "sdk/ninja/njDrawPolygon2D.c":
@@ -913,7 +929,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = assemble_model_render(out)
     elif recipe == "shinobi-r03-settings-code":
         src = Path(source)
-        if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c", "lcdvms.c"}:
+        if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c", "lcdvms.c", "sg_sycf.c"}:
             raise ValueError(f"{source}: expected a Shinobi settings source")
         copy = root / src.name
         copy.write_bytes(src.read_bytes())
@@ -930,6 +946,12 @@ def build(root, spec, proof=None, unit='smodels'):
         code = body["P"]
         if src.name == "lcdvms.c":
             code += body["B"]
+        if src.name == "sg_sycf.c":
+            stop = re.search(r"(?m)^_sygCfgBuild:", body["D"])
+            if stop is None or "_sygCfgBufAddr:" not in body["D"][:stop.start()]:
+                raise ValueError("console setting storage moved")
+            code += body["D"][:stop.start()]
+
         if src.name == "sg_syrtc.c":
             tag = re.search(r"(?m)^\w+:[^\n]*\n[ \t]*\.DATA\.B[ \t]+H'0A[^\n]*\n"
                             r"[ \t]*\.SDATA[ \t]+\"syRtc Ver ", body["C"])
@@ -1077,7 +1099,9 @@ def build(root, spec, proof=None, unit='smodels'):
         # US's preceding send routine is twelve bytes longer. Preserve its
         # reserved gap while the assembler rebinds the shared literal pools.
         out = root / "maple_api_phases.src"
-        out.write_bytes(text.replace(label, "          .RES.W      6\n" + label).encode("latin-1"))
+        if not entry.get("maple_send_native", False):
+            text = text.replace(label, "          .RES.W      6\n" + label)
+        out.write_bytes(text.encode("latin-1"))
         game = assemble_model_render(out)
     elif recipe == "shinobi-r03-maple-info":
         if source != "sdk/shinobi/kdapi.c":
@@ -1245,7 +1269,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
