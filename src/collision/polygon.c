@@ -1532,21 +1532,23 @@ static NJS_OBJECT *mesh_add_tree(NJS_OBJECT *object, Sint32 flags,
 }
 
 #ifdef SA_US
+/* the US release adds polygon_distance2 by FIPR (US 0x8c028bc0, 28 bytes),
+ * which nothing calls: FIPR FV4,FV4 on the differences in FR4 to FR6 and 0
+ * in FR7 */
 #ifndef NONMATCHING
-/* the US release adds polygon_distance2 by FIPR (US 0x8c028bc0, 28 bytes).
- * nothing calls it. the shipped body is an inline_asm-style FIPR FV4,FV4 on
- * the differences in FR4 to FR6 and 0 in FR7; SHC takes #pragma inline_asm
- * only under -code=asmcode, so this stand-in, through SHC's _builtin_fipr,
- * runs 66 bytes and doesn't match */
+/* SHC takes #pragma inline_asm only under -code=asmcode: the US build of
+ * this source goes through asmsh (versions/us/shc.txt asmcode=1). The body
+ * sits in a header so that the JP build's route for this source, which
+ * tools/tags.py --inline picks from the .c text, stays the game's */
+#include "collision/polygon_fipr.h"
+#else
 Float polygon_distance2_fipr(Float *from, Float *to)
 {
-    Float v[4];
+    Float x = from[0] - to[0];
+    Float y = from[1] - to[1];
+    Float z = from[2] - to[2];
 
-    v[0] = *from++ - *to++;
-    v[1] = *from++ - *to++;
-    v[2] = *from - *to;
-    v[3] = 0.0F;
-    return _builtin_fipr(v, v);
+    return x * x + y * y + z * z;
 }
 #endif
 #endif

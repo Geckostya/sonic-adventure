@@ -6,7 +6,7 @@
 # source the US release left out. patches=A,B runs shckit's patches on an
 # inline-assembly source's text, and pool_align=N aligns its pools to N
 # optimize=N replaces the JP build's -optimize= for that source.
-src/collision/polygon.c shc=5.1r04 extra=800
+src/collision/polygon.c shc=5.1r04 extra=800 asmcode=1
 src/effect/hit.c parts=2
 src/enemy/uni.c at=0x8c0fdee0
 src/hud/menu.c parts=2

@@ -130,6 +130,10 @@ def compile_us(source, command):
     argv = shlex.split('tools/' + cmd) + shlex.split(os.environ.get('US_FLAGS', ''))
     argv = [f'-objectfile={obj}' if a.startswith('-objectfile=') else
             (a + f',{DEFINE}' + os.environ.get('US_DEFINE', '') if a.startswith('-define=') else a) for a in argv]
+    # asmcode=1 sends a source the JP build compiles straight to an object
+    # through SHC's assembly output and asmsh, for its US #pragma inline_asm
+    if own.get('asmcode') == '1' and '-code=asmcode' not in argv:
+        argv.append('-code=asmcode')
     # a source of inline assembly goes through SHC's assembly output and
     # asmsh, as the Makefile builds it
     asm = '-code=asmcode' in argv
