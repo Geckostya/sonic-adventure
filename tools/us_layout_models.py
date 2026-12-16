@@ -85,6 +85,87 @@ def model_point_loops(text):
             if (n in defs if op=='EXPORT' else n in tokens)]
     return ''.join(active)+retained
 
+def model_render_sections(text):
+    """Keep real point and renderer code groups at their independently known starts."""
+    function=r"(?m)^([_A-Za-z]\w*):[ \t]*; function: (\w+)[^\n]*\n"
+    items={m[2]:m.start() for m in re.finditer(function,text)}
+    windows=(
+        ("model_draw_noop","model_clip_smooth_tex_triangle"),
+        ("model_clip_smooth_triangle","model_draw_smooth_strips_cull"),
+        ("model_pack_argb","model_clip_constant_tex_triangle"),
+    )
+    chunks=[]
+    for i,(name,end) in enumerate(windows):
+        lo,hi=items[name],items[end]
+        if lo>=hi:raise ValueError("unexpected Ninja render function ordering")
+        chunks.append(f"          .SECTION    U{i},CODE,ALIGN=4\n"+text[lo:hi])
+    pool=re.search(r"(?ms)^L7025:[^\n]*\n(?:[ \t]+\.(?:RES\.W|DATA\.L)[^\n]*\n)+(?=L6911:)",text)
+    if pool is None:raise ValueError("missing smooth strip literal pool")
+    chunks.append("          .SECTION    U3,CODE,ALIGN=4\n          .RES.W      1\n"+pool[0])
+    decl=r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*\n"
+    prefix=re.sub(r"(?m)^[ \t]*\.END[ \t]*\n?$","",model_point_loops(text))
+    body=re.sub(decl,"",prefix+"".join(chunks))
+    owned=set(re.findall(r"(?m)^(\w+):",body))
+    tokens=set(re.findall(r"\b[_A-Za-z]\w*\b",re.sub(r";[^\n]*","",body)))
+    outside={k for k in tokens-owned if re.fullmatch(r"L\d+",k)}
+    if outside:raise ValueError(f"unresolved Ninja render labels: {sorted(outside)}")
+    decls={n:op for op,n in re.findall(decl,text)}
+    return "".join(f"          .{op:<10} {n}\n" for n,op in decls.items()
+                   if (n in owned if op=="EXPORT" else n in tokens))+body+"          .END\n"
+
+
+def append_ninja_render_units(text, base, units):
+    """Emit selected whole compiler functions with independently resolved labels."""
+    items = list(re.finditer(r"(?m)^([_A-Za-z]\w*):[ \t]*; function: (\w+)[^\n]*\n", text))
+    data = re.search(r"(?m)^[ \t]*\.SECTION[ \t]+D,DATA,ALIGN=4", text)
+    if data is None:
+        raise ValueError("missing Ninja model data boundary")
+    ranges = {m[2]: (m.start(), items[i + 1].start() if i + 1 < len(items) else data.start())
+              for i, m in enumerate(items)}
+    directive = r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*\n"
+    global_names = {n: op for op, n in re.findall(directive, text)}
+    declarations = {n: op for op, n in re.findall(directive, base)}
+    body = re.sub(directive, "", re.sub(r"(?m)^[ \t]*\.END[ \t]*\n?$", "", base))
+    chosen = set()
+    for section, function, halfword in units:
+        if not re.fullmatch(r"V[0-9A-F]+", section) or type(halfword) is not bool or function in chosen:
+            raise ValueError("invalid Ninja render unit")
+        chosen.add(function)
+        start, end = ranges[function]
+        unit = re.sub(directive, "", text[start:end])
+        local = set(re.findall(r"(?m)^(\w+):", unit))
+        tokens = set(re.findall(r"\b[_A-Za-z]\w*\b", re.sub(r";[^\n]*", "", unit)))
+        for name in sorted(tokens):
+            if name not in local and re.fullmatch(r"L\d+", name):
+                external = "_us_njmodel_" + name
+                unit = re.sub(r"\b"+name+r"\b", external, unit)
+                declarations[external] = "IMPORT"
+            if name in global_names:
+                op = global_names[name]
+                if op == "IMPORT" or name in local:
+                    declarations[name] = op
+        body += f"          .SECTION    {section},CODE,ALIGN=4\n"
+        if halfword:
+            body += "          .RES.W      1\n"
+        body += unit
+    header = "".join(f"          .{op:<10} {n}\n" for n, op in declarations.items())
+    return header + body + "          .END\n"
+
+
+def assemble_model_render(path):
+    """Cross-section PC-relative literals are checked by LNK and the raw proof."""
+    obj=path.with_suffix(".obj")
+    argv=[*filter(None, [link.WIBO]), str(link.R32 / "asmsh.exe"),
+          link.dos(path), f"-object={link.dos(obj)}", "-cpu=sh4", "-endian=little", "-sjis", "-private"]
+    proc=subprocess.run(argv,capture_output=True,text=True,errors="replace")
+    log=proc.stdout+proc.stderr
+    errors=re.findall(r"(?m)^[^\n]*?:\s*(\d+)\s*\(([WEF])\)",log)
+    if (proc.returncode or not obj.is_file()
+            or any((code,kind) not in {("874","W"),("875","W")} for code,kind in errors)):
+        raise ValueError(f"{path}: Ninja render assembly failed: {log}")
+    return obj
+
+
 def extract_texture_names(text):
     sections=list(re.finditer(r'(?m)^[ \t]*\.SECTION[ \t]+(\w+),[^\n]*\n',text))
     if [m[1] for m in sections]!=['P','D','C','B']:
@@ -200,9 +281,9 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(sdk_source.read_bytes())
         kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
         game = assemble(compile_c(copy, kit), "-private")
-    elif recipe in {"ninja-r03-sdk-model", "ninja-r03-point-loops"}:
+    elif recipe in {"ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections"}:
         sdk_source = Path(source)
-        partial = recipe == "ninja-r03-point-loops"
+        partial = recipe != "ninja-r03-sdk-model"
         if (sdk_source.parent != Path("sdk/ninja")
                 or sdk_source.name not in {"njModelE.c", "njModelS.c", "njModel.c"}
                 or (partial and sdk_source.name != "njModel.c")):
@@ -226,11 +307,20 @@ def build(root, spec, proof=None, unit='smodels'):
             if changes != 1:
                 raise ValueError(f"{source}: Ninja simple model pool boundary changed")
             patched.write_bytes(text.encode("latin-1"))
-        if partial:
-            text = model_point_loops(patched.read_text(encoding="latin-1"))
-            patched = root / "point_loops.src"
-            patched.write_bytes(text.encode("latin-1"))
-        game = assemble(patched, "-sjis", "-private")
+        if recipe == "ninja-r03-model-render-sections":
+            compiler_text = patched.read_text(encoding="latin-1")
+            text = model_render_sections(compiler_text)
+            if entry.get("render_units"):
+                text = append_ninja_render_units(compiler_text, text, entry["render_units"])
+            render = root / "model_sections.src"
+            render.write_bytes(text.encode("latin-1"))
+            game = assemble_model_render(render)
+        else:
+            if partial:
+                text = model_point_loops(patched.read_text(encoding="latin-1"))
+                patched = root / "point_loops.src"
+                patched.write_bytes(text.encode("latin-1"))
+            game = assemble(patched, "-sjis", "-private")
     elif recipe == "texture-names-r03":
         if source != "src/system/texture.c":
             raise ValueError(f"{source}: expected the game's texture inventory")
@@ -387,7 +477,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
