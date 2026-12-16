@@ -90,10 +90,14 @@ NJS_TEXLIST amy_texlist = {
 };
 
 static NJS_TEXNAME amy_eff_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_54, 0, 0},
     {TEXT_55, 0, 0},
     {TEXT_56, 0, 0},
     {TEXT_57, 0, 0},
+#endif
 };
 NJS_TEXLIST amy_eff_texlist = {
 #include "player/amy_textures/amy_eff_texlist.inc"

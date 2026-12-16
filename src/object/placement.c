@@ -95,6 +95,11 @@ static void compact_placements(void);
 
 /* FALSE from placement_change_act until the new act's placements go in,
  * and TRUE otherwise. nothing reads it */
+#ifdef SA_US
+static Bool act_ready = TRUE;
+static Bool placed_once = FALSE;
+static Bool change_asked = FALSE;
+#else
 static Bool act_ready = TRUE;
 /* TRUE from placement_change_act until the manager starts the change */
 static Bool change_asked = FALSE;
@@ -102,6 +107,7 @@ static Bool change_asked = FALSE;
  * a KIND_FIRST kind is placed at any distance */
 static Bool placed_once = FALSE;
 static int dat_8c1d722c = 0;
+#endif
 
 /* STG05's rubble.c takes it by name, and declares it itself: placement.h
  * can't, since its bounds are stage.h's. stage.h in placement.h would stop
