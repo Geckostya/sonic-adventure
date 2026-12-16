@@ -4799,8 +4799,15 @@ static void amy_sway_step(struct task *task)
             sway->bob = 0.0F;
         }
         limit = 0x800;
+#ifdef SA_US
+        /* @hack spelling: step assigned inside the test, as the US release
+         * builds it; set before it, 6 halfwords differ (found by
+         * tools/us_permute.py) */
+        if ((step = (Angle)_builtin_fabsf(sway->bob * 512.0F) + limit) > limit) {
+#else
         step = (Angle)_builtin_fabsf(sway->bob * 512.0F) + limit;
         if (step > limit) {
+#endif
             step = limit;
         }
         sway->bob_phase += step;
