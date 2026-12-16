@@ -456,7 +456,11 @@ static void fishing_target_draw(struct task *task)
     Float ground;
     Angle ang;
     NJS_COLOR *color;
+#ifdef SA_US
     int i;
+#else
+    int i;
+#endif
 
     quad.p = points;
     quad.col = colors;
@@ -473,9 +477,11 @@ static void fishing_target_draw(struct task *task)
     quad.p[0].y = quad.p[1].y = quad.p[2].y = quad.p[3].y = 0.0F;
 #ifdef SA_US
     color = quad.col;
-    for (i = 0; i < 4; i++) {
+    i = 0;
+    while (i < 4) {
         color->color = 0x80ffffff;
         color++;
+        i++;
     }
 #else
     color = quad.col;
@@ -494,9 +500,11 @@ static void fishing_target_draw(struct task *task)
     njPopMatrix(1);
 #ifdef SA_US
     color = quad.col;
-    for (i = 0; i < 4; i++) {
+    i = 0;
+    while (i < 4) {
         color->color = 0x80ff0000;
         color++;
+        i++;
     }
 #else
     color = quad.col;
@@ -3872,6 +3880,25 @@ static int fishing_save_stage(void)
  * beats the third */
 static void fishing_save_score(struct save *save, int stage, Sint16 score)
 {
+#ifdef SA_US
+    /* @hack spelling: the US image stores each shifted row's address to an
+     * unread frame slot (0x8c0ebe02, 0x8c0ebe18, 0x8c0ebe3c); volatile
+     * locals keep those stores */
+    Sint16 *volatile a;
+    Sint16 *volatile b;
+    Sint16 *volatile c;
+
+    if (save->fishing_scores[stage][0] < score) {
+        (a = save->fishing_scores[stage])[2] = save->fishing_scores[stage][1];
+        (b = save->fishing_scores[stage])[1] = save->fishing_scores[stage][0];
+        save->fishing_scores[stage][0] = score;
+    } else if (save->fishing_scores[stage][1] < score) {
+        (c = save->fishing_scores[stage])[2] = save->fishing_scores[stage][1];
+        save->fishing_scores[stage][1] = score;
+    } else if (save->fishing_scores[stage][2] < score) {
+        save->fishing_scores[stage][2] = score;
+    }
+#else
     if (save->fishing_scores[stage][0] < score) {
         save->fishing_scores[stage][2] = save->fishing_scores[stage][1];
         save->fishing_scores[stage][1] = save->fishing_scores[stage][0];
@@ -3882,6 +3909,7 @@ static void fishing_save_score(struct save *save, int stage, Sint16 score)
     } else if (save->fishing_scores[stage][2] < score) {
         save->fishing_scores[stage][2] = score;
     }
+#endif
 }
 
 /* keep a fish's weight and kind as the stage's biggest in the save, if it

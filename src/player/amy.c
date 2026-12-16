@@ -4875,8 +4875,13 @@ static void amy_skirt_step(struct task *task)
     if (amy_actions[owner->anim.action].action->object != &amy_object) {
         return;
     }
+#ifdef SA_US
+    count = amy_skirt_model.nbPoint;
+    from = amy_skirt_model.points;
+#else
     from = amy_skirt_model.points;
     count = amy_skirt_model.nbPoint;
+#endif
     switch (work->mode) {
     case SKIRT_INIT:
         work->mode = SKIRT_FLOW;
@@ -4957,9 +4962,15 @@ static void amy_skirt_step(struct task *task)
                      * and FR13; without it, the locals take 88 bytes, not 92
                      * (ADD #-92,R15 at 0x8c0e7182), the function runs 32 bytes
                      * shorter and 312 of 479 words differ */
+#ifdef SA_US
+                    if (0) {
+                        njScale(NULL, 1.31F, HEM_PIVOT_SCALE, 0.001F);
+                    }
+#else
                     if (0) {
                         njScale(NULL, 1.31F, 0.47F * 0.8F, 0.001F);
                     }
+#endif
                     if (pos.y > HEM_RISE_MOST) {
                         pos.y = HEM_RISE_MOST;
                     }
@@ -5030,9 +5041,11 @@ static void amy_skirt_step(struct task *task)
              * that ranks 0.376 ahead of 0.2 for FR12; without it, the locals
              * take 88 bytes, not 92 (ADD #-92,R15 at 0x8c0e7182), the function
              * runs 32 bytes shorter and 309 of 479 words differ */
+#ifndef SA_US
             if (0) {
                 pos.y = 0.47F * 0.8F;
             }
+#endif
         }
         break;
     }
