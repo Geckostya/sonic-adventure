@@ -3379,7 +3379,14 @@ static int stage_run_step(void)
 static int stage_run_action(void)
 {
     int extra;
+#ifdef SA_US
+    /* @hack spelling: limit declared register, as the US release builds
+     * it, with slow_frames cleared before the extra step below; without
+     * both, 2 halfwords differ (found by tools/us_permute.py) */
+    register Float limit;
+#else
     Float limit;
+#endif
     Uint32 press0;
     Uint32 press1;
 #ifdef NONMATCHING
@@ -3411,8 +3418,8 @@ static int stage_run_action(void)
             if (frame_step_count == 2 && slow_frames == 3) {
                 extra++;
             } else if (slow_frames >= 5) {
-                extra++;
                 slow_frames = 0;
+                extra++;
             }
         }
 #endif
