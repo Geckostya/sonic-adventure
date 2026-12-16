@@ -6,6 +6,12 @@
 static struct camera_adjust_mode camera_adjust_list[CAMERA_ADJUSTS] = {
 #include "camera/mode_table/camera_adjust_list.inc"
 };
+#ifdef SA_US
+struct camera_mode_table camera_mode_table = {
+    CAMERA_MODES, CAMERA_ADJUSTS, camera_mode_list, camera_adjust_list,
+};
+#else
 struct camera_mode_table camera_mode_table = {
 #include "camera/mode_table/camera_mode_table.inc"
 };
+#endif

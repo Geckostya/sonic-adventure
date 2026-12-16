@@ -32,6 +32,17 @@ class JointLayoutTests(unittest.TestCase):
                              [('G000', (60, 32, False)), ('G001', (40, 4, False))])
             self.assertEqual([r for _, r in records(dst)][-2:], [payload, end])
 
+    def test_rename_changes_both_repeated_unit_names(self):
+        header = record(0x84, bytes(28) + b"\x04draw\x02SH")
+        module = record(0x86, bytes(7) + b"\x04draw\x04C_SHtail")
+        with tempfile.TemporaryDirectory() as temp:
+            src, dst = (Path(temp) / n for n in ('input.obj', 'output.obj'))
+            src.write_bytes(header + module + section('P', 60, 4) + record(0xff))
+            rename_object(src, dst, 'GBF')
+            got = [raw for _, raw in records(dst)]
+            self.assertEqual(got[0][30:-1], b"\x03GBF\x02SH")
+            self.assertEqual(got[1][9:-1], b"\x03GBF\x04C_SHtail")
+
     def test_asset_assembler_words_do_not_align_away_leading_bytes(self):
         lines = list(data_directives(bytes(range(10)), 0x8c010002))
         self.assertEqual(lines, [

@@ -144,10 +144,10 @@ def initializer(root):
     return assemble(asm)
 
 
-def handles(root):
+def handles(root, with_overlay=True):
     # This stage links the declarations, not the unrelated SDK code.
     path = root / 'uslh.c'
-    path.write_bytes(b'''#include <shinobi.h>
+    source = b'''#include <shinobi.h>
 #include <sg_ov.h>
 #include "shinobi/gdfs.h"
 extern const struct gdfs_lif gdg_fs_lif_tbl;
@@ -155,7 +155,10 @@ extern const struct gdfs_lif gdg_fs_lif_tbl;
 OVS_LIB_OBJ ovg_libhdl = {0, OVD_VERSION_NO, OVD_REVISION_NO, 0, 0, 0, OVD_LID};
 OVS_LIB_OBJ gdg_fs_libhdl = {(struct _ov_lif *)&gdg_fs_lif_tbl, 1, 6, 0, 0, 0, GDFS_LID};
 #pragma section
-''')
+'''
+    if not with_overlay:
+        source = source.replace(b'OVS_LIB_OBJ ovg_libhdl = {0, OVD_VERSION_NO, OVD_REVISION_NO, 0, 0, 0, OVD_LID};\n', b'')
+    path.write_bytes(source)
     asm = compile_c(path, Path('tools/shc-v5.1r03'))
     text, count = re.subn(rb'\bDLH,DATA,ALIGN=[48]\b', b'DSGLH,DATA,ALIGN=4', asm.read_bytes())
     if count != 1:

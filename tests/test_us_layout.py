@@ -37,3 +37,12 @@ class LayoutTests(unittest.TestCase):
         a = obj('a', {}, exports={'_f': 4})
         b = obj('b', {}, exports={'_f': 4})
         self.assertIn('multiply defined', conflicts([a, b])[0][0])
+
+
+    def test_partial_section_does_not_credit_unchecked_bytes(self):
+        a = obj('a', {'P': [4, 12]})
+        a['fragments'] = {'P': [[1, 3, None], [6, 4, None]]}
+        self.assertEqual(coverage([a], 4, 16)[1], [(4, 5), (8, 10), (14, 16)])
+        a['fragments']['P'].append([9, 1, None])
+        with self.assertRaisesRegex(ValueError, 'fragment outside section or overlapping'):
+            coverage([a], 4, 16)

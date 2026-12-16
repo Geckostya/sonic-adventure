@@ -51,14 +51,31 @@ def conflicts(objects):
     return found
 
 
+def stored_spans(obj):
+    """Yield verified fragments without crediting their section's unchecked bytes."""
+    complete = obj['stored']
+    for section, digest in complete.items():
+        start, size = obj['sections'][section]
+        yield section, start, size, digest
+    for section, rows in obj.get('fragments', {}).items():
+        if section in complete or not rows:
+            raise ValueError(f"{obj['source']}:{section}: redundant or empty fragments")
+        start, length = obj['sections'][section]
+        end = 0
+        for offset, size, digest in rows:
+            if not end <= offset < offset + size <= length:
+                raise ValueError(f"{obj['source']}:{section}: fragment outside section or overlapping")
+            yield section, start + offset, size, digest
+            end = offset + size
+
+
 def coverage(objects, base, end):
     """Return stored ranges and unowned intervals in the requested image."""
     if end <= base:
         raise ValueError('invalid image extent')
     spans = []
     for obj in objects:
-        for section in obj['stored']:
-            start, size = obj['sections'][section]
+        for section, start, size, _ in stored_spans(obj):
             if not size or not base <= start < start + size <= end:
                 raise ValueError(f"{obj['source']}:{section}: invalid stored span")
             spans.append((start, start + size, obj['source'], section))

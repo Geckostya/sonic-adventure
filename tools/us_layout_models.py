@@ -78,10 +78,24 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(sdk_source.read_bytes())
         kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
         game = assemble(compile_c(copy, kit), "-private")
+    elif recipe == "shinobi-src":
+        sdk_source = Path(source)
+        if sdk_source.parent != Path("sdk/shinobi") or sdk_source.suffix != ".src":
+            raise ValueError(f"{source}: expected Shinobi assembler source")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        game = assemble(copy, "-sjis", "-private")
+    elif recipe == "shinobi-overlay-r26":
+        if source != "sdk/shinobi/ov_main.c":
+            raise ValueError(f"{source}: expected the overlay library source")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        game = compile_c(copy, Path("tools/shc-v5.0r26"), asm=False,
+                         flags=("-speed", "-extra=a=c00", "-section=p=PSG,c=CSG,d=DSGLH,b=BSG"))
     elif recipe in {"fonts", "r03-cdata"}:
         game = compile_data(root, source, recipe == "fonts")
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "shinobi-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:

@@ -10,7 +10,7 @@ import sys
 
 import link
 from shc_object import SECTIONS, definitions, records, references, section_table
-from us_layout import conflicts
+from us_layout import conflicts, stored_spans
 from us_layout_asset_object import materialize
 from us_layout_models import place_split
 import us_layout_joint_start as boot
@@ -22,12 +22,31 @@ def write_json(path, doc):
         f.write('\n')
 
 
+def renamed_string(rec, at, replacement):
+    end = at + 1 + rec[at]
+    if end >= len(rec) or len(replacement) > 255:
+        raise ValueError('invalid SHC name field')
+    body = rec[2:at] + bytes((len(replacement),)) + replacement + rec[end:-1]
+    result = bytes((rec[0], len(body) + 3)) + body
+    return result + bytes(((255 - sum(result)) & 0xff,))
+
+
 def rename_object(src, dst, prefix):
-    """Give sections unique names without changing their ordinal IDs or relocations."""
+    """Give sections and units unique names; relocations still use ordinal IDs."""
     rename = {name: f'{prefix}{i:X}' for i, name in enumerate(section_table(src))}
     remaining = set(rename)
-    out = []
+    units, out = {}, []
     for _, rec in records(src):
+        # The header and module records repeat the file's unqualified unit
+        # name. LNK silently drops a later unit of the same name even when
+        # its sections differ, e.g. collision/draw.c versus draw/draw.c.
+        if rec[0] in (0x84, 0x86):
+            at = 30 if rec[0] == 0x84 else 9
+            if len(rec) <= at:
+                raise ValueError(f'{src}: truncated SHC unit name')
+            units[rec[0]] = rec[at+1:at+1+rec[at]]
+            out.append(renamed_string(rec, at, prefix.encode('ascii')))
+            continue
         if rec[0] & 0x7f != SECTIONS:
             out.append(rec)
             continue
@@ -39,15 +58,13 @@ def rename_object(src, dst, prefix):
         if name not in remaining:
             raise ValueError(f'{src}: unexpected or repeated section {name}')
         remaining.remove(name)
-        tail = rename[name].encode('ascii')
-        new = bytes((rec[0], len(tail) + 20)) + rec[2:18] + bytes((len(tail),)) + tail
-        out.append(new + bytes(((255 - sum(new)) & 0xff,)))
-    if remaining:
-        raise ValueError(f'{src}: missing sections {sorted(remaining)}')
+        out.append(renamed_string(rec, 18, rename[name].encode('ascii')))
+    if remaining or (units and (len(units) != 2 or len(set(units.values())) != 1)):
+        raise ValueError(f'{src}: inconsistent unit or section metadata')
     dst.write_bytes(b''.join(out))
     if (list(section_table(dst)) != list(rename.values())
             or definitions(src) != definitions(dst) or references(src) != references(dst)):
-        raise ValueError(f'{src}: section rename changed symbol metadata')
+        raise ValueError(f'{src}: unit or section rename changed symbol metadata')
     return rename
 
 
@@ -106,9 +123,13 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges
                 raise ValueError(f'{symbol}: contradictory bindings')
         for symbol, address in code['exports'].items():
             provide(symbol, address)
-        place(Path(inv['game']), f'G{i:02X}', {s: a for s, (a, _) in code['sections'].items()})
-        for section, digest in code['stored'].items():
-            address, size = code['sections'][section]
+        obj = Path(inv['game'])
+        place(obj, f'G{i:02X}', {s: a for s, (a, _) in code['sections'].items()})
+        if code.get('fragments'):
+            actual = section_table(obj)
+            if any(actual[n][0] != size for n, (_, size) in code['sections'].items()):
+                raise ValueError(f'{name}: fragment section lengths changed')
+        for section, address, size, digest in stored_spans(code):
             expect(address, size, digest, f'{name}:{section}')
         if 'asset' not in inv:
             continue
@@ -139,7 +160,7 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges
 
     extra_anchors = {}
     if with_startup:
-        for i, (obj, sections) in enumerate(boot.objects(root / 'boot')):
+        for i, (obj, sections) in enumerate(boot.objects(root / 'boot', with_overlay='_ovg_libhdl' not in exports)):
             table = section_table(obj)
             actual = list(table)
             place(obj, f'S{i:02X}', sections)

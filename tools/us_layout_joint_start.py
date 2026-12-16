@@ -32,14 +32,14 @@ def entry_object(root):
     return start.assemble(asm)
 
 
-def objects(root):
+def objects(root, with_overlay=True):
     """Rebuild startup; host already comes from the ordinary game manifest."""
     root.mkdir()
     pad, card = start.card_objects(root)
     crt, cache = start.system_assembly(root)
     placements = [
         (entry_object(root), dict(DSGLH=0x8c010000, DSGLE=0x8c010080, C=0x8c111194, CSG=0x8c66c2c0)),
-        (start.handles(root), dict(DSGLH=0x8c010040)),
+        (start.handles(root, with_overlay), dict(DSGLH=0x8c010040 if with_overlay else 0x8c010060)),
         (start.initializer(root), dict(P=0x8c0100a0, C=0x8c1111bc, D=0x8c160600)),
         (start.hardware_init(root), dict(P=0x8c010180, C=0x8c1111ec, B=0x8c67c680)),
         (crt, dict(P=0x8c010320)),
