@@ -134,6 +134,12 @@
 #define SE_KNUCKLES_CLEAR_BOSS 0x53a
 #define SE_AMY_CLEAR 0x4fe
 #define SE_AMY_CLEAR_BOSS 0x500
+/* E-102's new US voices as he clears a stage */
+#define SE_E102_CLEAR 0x523
+#define SE_E102_CLEAR_BEACH 0x525
+#define SE_E102_CLEAR_SHELTER 0x526
+#define SE_E102_CLEAR_MOUNTAIN 0x527
+#define SE_E102_CLEAR_WINDY 0x528
 #else
 #define SE_SONIC_CLEAR 0x57c
 #define SE_SONIC_CLEAR_BOSS 0x57f
@@ -313,6 +319,9 @@ static Bool stage_set_next_boss(void);
 extern int event_current;
 /* 1 while the video runs at 50 Hz (see main.c) */
 extern int us_video_mode_8c754c04;
+/* playing, fading in, or starting the act again (defined below) */
+Bool stage_us_running(void);
+static void stage_change_act_now(Sint16 by);
 #endif
 
 /* the events that play once as a character comes to a stage and act, and
@@ -2508,18 +2517,27 @@ static void action_go_next(void)
 
     stream_destroy();
     if (stage_next == stage_current) {
+#ifdef SA_US
+        stage_mode = STAGE_FADE_IN;
+#endif
         delta = act_next - act_current;
         world_change_act(delta);
         placement_change_act(delta);
         camera_change_act(delta);
+#ifdef SA_US
+        stage_change_act_now(delta);
+#else
         stage_change_act(delta);
+#endif
         stage_place_player(player_work[0]);
         player_set_mode(0, PLAYER_MODE_RESET);
         forget_end();
         fade_in_start();
         while (fade_in_step() != 0) {
         }
+#ifndef SA_US
         stage_mode = STAGE_FADE_IN;
+#endif
     } else {
         stop_ended();
         stage_mode = STAGE_LEAVE;
@@ -2532,6 +2550,9 @@ static void field_go_next(void)
 
     stream_destroy();
     if (stage_next == stage_current) {
+#ifdef SA_US
+        stage_mode = STAGE_FADE_IN;
+#endif
         delta = act_next - act_current;
         world_change_act(delta);
         placement_change_act(delta);
@@ -2542,14 +2563,20 @@ static void field_go_next(void)
          * of 76 words differ */
         stage_previous = stage_current;
         act_previous = act_current;
+#ifdef SA_US
+        stage_change_act_now(delta);
+#else
         stage_change_act(delta);
+#endif
         stage_place_player(player_work[0]);
         player_set_mode(0, PLAYER_MODE_RESET);
         forget_end();
         fade_in_start();
         while (fade_in_step() != 0) {
         }
+#ifndef SA_US
         stage_mode = STAGE_FADE_IN;
+#endif
     } else {
         stop_play();
         forget_end();
@@ -2988,7 +3015,11 @@ Sint16 stage_step_field(void)
             stage_mode = STAGE_AGAIN;
 #endif
             placement_change_act(delta);
+#ifdef SA_US
+            stage_change_act_now(delta);
+#else
             stage_change_act(delta);
+#endif
 #ifndef SA_US
             stage_mode = STAGE_AGAIN;
 #endif
@@ -3191,6 +3222,9 @@ static void stage_reset_play(void)
 static void stage_load(void)
 {
     Uint16 stage;
+#ifdef SA_US
+    int set;
+#endif
 
     stage_loaded = stage_current;
     act_loaded = act_current;
@@ -3206,6 +3240,23 @@ static void stage_load(void)
     stage = stage_get_stage_act();
     stage = STAGE_OF(stage);
     /* the shooting stages have their own textures, and no character */
+#ifdef SA_US
+    switch (stage) {
+    case STAGE_SHOOTING1:
+    case STAGE_SHOOTING2:
+        texture_release_regular();
+        set = 2;
+        break;
+    default:
+        texture_release_regular();
+        texture_release_characters();
+        texture_release_all();
+        /* the US release starts no fade here */
+        texture_load_character(character_current);
+        set = 0;
+    }
+    texture_load_regular(set);
+#else
     switch (stage) {
     case STAGE_SHOOTING1:
     case STAGE_SHOOTING2:
@@ -3216,20 +3267,14 @@ static void stage_load(void)
         texture_release_regular();
         texture_release_characters();
         texture_release_all();
-#ifdef SA_US
-        /* the US release starts no fade here */
-        load_textures(character_current);
-#else
         fade_from_black();
         load_textures(character_current);
-#endif
         /* @hack redundant: a break where the switch ends, which loads
          * texture_load_stage's address into R2 (0x8c0516e6); without it, R3,
          * and 2 of 142 words differ */
-#ifndef SA_US
         break;
-#endif
     }
+#endif
     texture_load_stage();
     texture_load_act(STAGE_ACT(stage_current, act_current));
     world_load_act(stage_current, act_current);
@@ -3850,6 +3895,26 @@ static void clear_wait_step(struct task *task)
         tails_clear();
     } else if (character_current == CHARACTER_E102) {
         camera_start_path(&e102_clear_path, CAMERA_PATH_HOLD, CLEAR_PATH_STEPS);
+#ifdef SA_US
+        /* the US release gives E-102 a voice as he clears his stages */
+        switch (stage_current) {
+        case STAGE_BEACH:
+            sound_play_later(SE_E102_CLEAR_BEACH);
+            break;
+        case STAGE_SHELTER:
+            sound_play_later(SE_E102_CLEAR_SHELTER);
+            break;
+        case STAGE_MOUNTAIN:
+            sound_play_later(SE_E102_CLEAR_MOUNTAIN);
+            break;
+        case STAGE_WINDY:
+            sound_play_later(SE_E102_CLEAR_WINDY);
+            break;
+        default:
+            sound_play_later(SE_E102_CLEAR);
+            break;
+        }
+#endif
     } else if (character_current == CHARACTER_AMY) {
         camera_start_path(&amy_clear_path, CAMERA_PATH_HOLD, CLEAR_PATH_STEPS);
         sound_play_later(SE_AMY_CLEAR_BOSS);
@@ -4105,7 +4170,20 @@ Uint16 stage_get_next_stage_act(void)
     return STAGE_ACT(stage_next, act_next);
 }
 
+#ifdef SA_US
+/* the US release changes acts from outside this file only while the stage
+ * runs; the stage's own changes go straight to stage_change_act_now */
 void stage_change_act(Sint16 by)
+{
+    if (stage_us_running()) {
+        stage_change_act_now(by);
+    }
+}
+
+static void stage_change_act_now(Sint16 by)
+#else
+void stage_change_act(Sint16 by)
+#endif
 {
     texture_release_act(STAGE_ACT(stage_current, act_current));
     world_release_act(stage_current, act_current);
