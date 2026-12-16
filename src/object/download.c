@@ -1111,19 +1111,6 @@ static void download_draw(struct task *task)
 /* download_task's destructor: release the banks' textures, and mark the
  * sound, the banks and the models unloaded. it leaves download_task NULL
  * and download_running FALSE */
-#ifdef SA_US
-/* the US release clears the sound flag a word a pass, inline */
-#pragma inline(clear_words)
-static void clear_words(void *mem, int size)
-{
-    Uint32 *word = mem;
-
-    while (word < (Uint32 *)((char *)mem + size)) {
-        *word++ = 0;
-    }
-}
-#endif
-
 static void download_destroy(struct task *task)
 {
     /* @hack spelling: the sound flag cleared through a pointer, which loads its
@@ -1132,7 +1119,20 @@ static void download_destroy(struct task *task)
     Bool *loaded;
 
 #ifdef SA_US
-    clear_words(&sound_loaded, sizeof(sound_loaded));
+    /* the US release clears the sound flag a word a pass, as a loop over
+     * a one-word array; spelled as a guarded do-while, which gives the
+     * guard's end and the loop's their own registers */
+    {
+        struct { Uint32 w[1]; } *words = (void *)&sound_loaded;
+        Uint32 *word = words->w;
+
+        if (word < &words->w[1]) {
+            do {
+                *word = 0;
+                word++;
+            } while (word < &words->w[1]);
+        }
+    }
 #else
     loaded = &sound_loaded;
     *loaded = FALSE;
