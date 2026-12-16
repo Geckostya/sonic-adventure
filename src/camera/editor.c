@@ -75,7 +75,12 @@ static char camera_mode_names[CAMERA_MODES][32] = {
     "E103",         "EGM3",        "FOLLOW_G",    "A_FOLLOW_G",
     "LR",           "COLLI",       "RuinWaka1",   "SNOWBOARD",
     "SURVEY",       "TAIHO",       "TORNADE",     "TWO_HARES",
+#ifdef SA_US
+    "LEAVE",        "AVOID",       "A_AVOID",     "C_AVOID",
+    "COL_AVOID",    "EDITOR",      "GURIGURI",    "PATHCAM",
+#else
     "LEAVE",        "EDITOR",      "GURIGURI",    "PATHCAM",
+#endif
 };
 static char adjust_mode_names[CAMERA_ADJUSTS][32] = {
     "NONE",       "NORMAL",     "NORMAL_S",   "SLOW",       "SLOW_S",

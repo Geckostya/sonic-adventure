@@ -137,7 +137,15 @@ struct camera_mode {
  * that ang, by a half turn, and by pad 0's stick */
 #define CAMERA_MODE_TAIHO 65
 #define CAMERA_MODE_LEAVE 68 /* stays where it is, looking at player 0 */
+#ifdef SA_US
+/* new in the US release: AVOID, A_AVOID, C_AVOID and COL_AVOID, as the US
+ * camera editor names them, follow LEAVE. EDITOR, GURIGURI and PATHCAM move
+ * on to 73 to 75 */
+#define CAMERA_MODE_AVOID 69
+#define CAMERA_MODES 76
+#else
 #define CAMERA_MODES 72
+#endif
 
 /* the adjust modes by number, as the camera editor names them */
 #define CAMERA_ADJUST_NONE 0

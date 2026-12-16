@@ -2375,7 +2375,14 @@ static void collide_sweep_rectangle(struct collision_work *collision,
      * height from trading FR13 and FR14 (0x8c032f2e on); without it, 14 of
      * 482 words differ */
     Float width = rectangle->radius;
+#ifdef SA_US
+    /* @hack redundant: owner, volatile and never read, which gives the US
+     * image's unread store of collision->owner to the frame */
+    struct task *volatile owner;
+    struct task_work *work = (owner = collision->owner)->work;
+#else
     struct task_work *work = collision->owner->work;
+#endif
     struct task_work *other_work = other->owner->work;
     Float distance;
     int count;
@@ -2518,7 +2525,14 @@ static void collide_sweep_rectangle2(struct collision_work *collision,
     Float other_height = rectangle->size_y;
     Float depth = shape->size_z;
     Float other_depth = rectangle->size_z;
+#ifdef SA_US
+    /* @hack redundant: owner, volatile and never read, which gives the US
+     * image's unread store of collision->owner to the frame */
+    struct task *volatile owner;
+    struct task_work *work = (owner = collision->owner)->work;
+#else
     struct task_work *work = collision->owner->work;
+#endif
     struct task_work *other_work = other->owner->work;
     Float distance;
     Float bottom;
@@ -2763,15 +2777,19 @@ static void collide_sweep_wall(struct collision_work *collision,
     /* @hack redundant: reach, set and never read, which keeps the hoisted
      * -other_height at R15+8 and -width at R15+16 (0x8c033f88, 0x8c033f90);
      * without it, 4 of 384 words differ */
+#ifndef SA_US
     Float reach = other->radius;
+#endif
     /* @hack spelling: other_work read ahead of work, which puts the hoisted
      * radius + 0.1F at R15+12 (0x8c033f9a); read after it, 4 of 384 words
      * differ */
 #ifdef SA_US
-    /* owner: the player's task, kept in the frame and never read */
-    struct task *owner;
-    struct task_work *other_work = other->owner->work;
+    /* @hack redundant: owner, volatile and never read, which gives the US
+     * image's unread store of collision->owner to the frame. under 5.1,
+     * other_work read after work and no reach come closest */
+    struct task *volatile owner;
     struct task_work *work = (owner = collision->owner)->work;
+    struct task_work *other_work = other->owner->work;
 #else
     struct task_work *other_work = other->owner->work;
     struct task_work *work = collision->owner->work;
@@ -2779,11 +2797,6 @@ static void collide_sweep_wall(struct collision_work *collision,
     Float distance;
     int count;
 
-#ifdef SA_US
-    if (0) {
-        other_work = (struct task_work *)&owner;
-    }
-#endif
     player_get_history(PLAYER_VARS(work)->player, 1, &last, NULL);
     stride.x = work->pos.x - last.x;
     stride.y = work->pos.y - last.y;

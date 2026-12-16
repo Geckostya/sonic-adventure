@@ -4589,13 +4589,8 @@ static void adjust_ease_limit(struct task_work *work, struct task_work *last,
 /* the modes, by number. the comment over each group names its entries in
  * order, as editor.c's camera_mode_names spells them */
 /* clang-format off */
-#ifdef SA_US
-/* the US release adds the four TRAIL modes after LEAVE */
-#define MODE_LIST_COUNT (CAMERA_MODES + 4)
-#else
-#define MODE_LIST_COUNT CAMERA_MODES
-#endif
-struct camera_mode camera_mode_list[MODE_LIST_COUNT] = {
+/* the US release adds four modes after LEAVE (camera.h counts them) */
+struct camera_mode camera_mode_list[CAMERA_MODES] = {
     /* FOLLOW, A_FOLLOW, C_FOLLOW, COL_FOLLOW */
     {camera_step_manual, CAMERA_LEVEL_NORMAL, CAMERA_FROM_TARGET, {0, 0},
      TRUE, NULL},
