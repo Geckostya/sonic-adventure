@@ -95,6 +95,45 @@ Uint32 **_nj_listtype_;
 
 extern Sint32 _nj_texglobal_color_;
 
+#ifdef SA_US
+/* The US renderer switches the translucent and punch-through queues
+ * when the US-specific 0x4000 control bit is set. */
+void njGetkmPointer(void)
+{
+    _nj_parameterkm_.GLOBALPARAMBUFFER = _nj_current_ctx_->GLOBALPARAMBUFFER;
+    _nj_parameterkm_.ISPPARAMBUFFER = _nj_current_ctx_->ISPPARAMBUFFER;
+    _nj_parameterkm_.TSPPARAMBUFFER = _nj_current_ctx_->TSPPARAMBUFFER;
+    _nj_parameterkm_.TexturePARAMBUFFER = _nj_current_ctx_->TexturePARAMBUFFER;
+    _nj_parameterkm_.opaque_polygon = (&_nj_vertex_buffer_)->pCurrentPtr[KM_OPAQUE_POLYGON];
+    _nj_parameterkm_.opaque_modifier = (&_nj_vertex_buffer_)->pCurrentPtr[KM_OPAQUE_MODIFIER];
+    _nj_parameterkm_.trans_modifier = (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_MODIFIER];
+    if (_nj_control_3d_flag_ & 0x4000) {
+        _nj_parameterkm_.trans_polygon = (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON];
+        _nj_parameterkm_.punchthrough_polygon = (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_POLYGON];
+    } else {
+        _nj_parameterkm_.trans_polygon = (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_POLYGON];
+        _nj_parameterkm_.punchthrough_polygon = (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON];
+    }
+}
+
+void njSetkmPointer(void)
+{
+    _nj_current_ctx_->GLOBALPARAMBUFFER = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    _nj_current_ctx_->ISPPARAMBUFFER = _nj_parameterkm_.ISPPARAMBUFFER;
+    _nj_current_ctx_->TSPPARAMBUFFER = _nj_parameterkm_.TSPPARAMBUFFER;
+    _nj_current_ctx_->TexturePARAMBUFFER = _nj_parameterkm_.TexturePARAMBUFFER;
+    (&_nj_vertex_buffer_)->pCurrentPtr[KM_OPAQUE_POLYGON] = _nj_parameterkm_.opaque_polygon;
+    (&_nj_vertex_buffer_)->pCurrentPtr[KM_OPAQUE_MODIFIER] = _nj_parameterkm_.opaque_modifier;
+    (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_MODIFIER] = _nj_parameterkm_.trans_modifier;
+    if (_nj_control_3d_flag_ & 0x4000) {
+        (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] = _nj_parameterkm_.trans_polygon;
+        (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_POLYGON] = _nj_parameterkm_.punchthrough_polygon;
+    } else {
+        (&_nj_vertex_buffer_)->pCurrentPtr[KM_TRANS_POLYGON] = _nj_parameterkm_.trans_polygon;
+        (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] = _nj_parameterkm_.punchthrough_polygon;
+    }
+}
+#else
 void njGetkmPointer(void)
 {
     _nj_parameterkm_.GLOBALPARAMBUFFER = _nj_current_ctx_->GLOBALPARAMBUFFER;
@@ -140,6 +179,7 @@ void njSetkmPointer(void)
     (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] =
         _nj_parameterkm_.punchthrough_polygon;
 }
+#endif
 
 /* each njStart function below maps its list's write pointer into the store
  * queue area and writes a polygon header there, last word first. prefetch on
