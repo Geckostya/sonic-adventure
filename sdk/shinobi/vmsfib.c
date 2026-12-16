@@ -7,6 +7,11 @@ static struct rf_server *vmsfs_server;
 
 struct rf_server *vmsfb_init(void)
 {
+#ifdef SA_US
+    /* the US release starts the fiber system here, not in buInit, through a
+     * newer rfInitSystem that takes no argument */
+    ((void (*)(void))rfInitSystem)();
+#endif
     return vmsfs_server = rfCreateServer(VMSFS_DRIVES);
 }
 

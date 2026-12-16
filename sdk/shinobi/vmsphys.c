@@ -1106,9 +1106,7 @@ Sint32 vmsfs_fclose(BUFILE file, Sint32 report)
     struct vmsfs_drive *drv;
     Sint32 drive;
     Sint32 result;
-#ifndef SA_US
     Sint32 i;
-#endif
     struct dir_entry *dir;
     Uint8 type;
 
@@ -1152,20 +1150,11 @@ Sint32 vmsfs_fclose(BUFILE file, Sint32 report)
         _vm->set_word(dir, DIR_HDROFS, file->hdrofs);
 #ifdef SA_US
         /* The card stores the name and timestamp in adjacent byte fields. */
-        {
-            Uint8 *write = (Uint8 *)dir + DIR_FNAME;
-            Uint8 *name_end = write + FNAME_SIZE;
-            Uint8 *time_end;
-            const Uint8 *read = (const Uint8 *)file->fname;
-
-            while (write < name_end) {
-                *write++ = *read++;
-            }
-            time_end = name_end + TIME_SIZE;
-            read = file->time;
-            while (write < time_end) {
-                *write++ = *read++;
-            }
+        for (i = 0; i < FNAME_SIZE; i++) {
+            ((Uint8 *)dir)[DIR_FNAME + i] = file->fname[i];
+        }
+        for (i = 0; i < TIME_SIZE; i++) {
+            ((Uint8 *)dir)[DIR_TIME + i] = file->time[i];
         }
 #else
         for (i = 0; i < FNAME_SIZE; i++) {
@@ -1784,7 +1773,11 @@ Sint32 vmsfs_frename(Sint32 drive, const char *from, const char *to)
     }
     dir = (struct dir_entry *)dir_slot(drive, slot);
     for (i = 0; i < FNAME_SIZE; i++) {
+#ifdef SA_US
+        ((Uint8 *)dir)[DIR_FNAME + i] = to[i];
+#else
         dir->fname[i] = to[i];
+#endif
     }
     dir_touch(drive, slot);
     return flush_dir(drive);
@@ -2137,9 +2130,15 @@ static Sint32 check_links(Sint32 drive)
     for (i = 0; i < drv->media->last_block + 1; i++) {
         link = fat_fetch(drive, i);
         switch (link) {
+#ifdef SA_US
+        case FAT_FREE:
+        case FAT_BAD:
+        case FAT_LAST:
+#else
         case FAT_LAST:
         case FAT_FREE:
         case FAT_BAD:
+#endif
             break;
         default:
             if (i < drv->media->user_blocks) {
@@ -2458,6 +2457,15 @@ static void unpack_entry(Uint8 *raw, struct file_entry *entry)
      * keeps raw + i at @R15 and offsets it for each field (0x8c12150e). as
      * raw[offset + i], the function runs 8 bytes short and 59 of 68 words
      * differ */
+#ifdef SA_US
+    for (i = 0; i < FNAME_SIZE; i++) {
+        entry->fname[i] = raw[DIR_FNAME + i];
+    }
+    entry->fname[FNAME_SIZE] = 0;
+    for (i = 0; i < TIME_SIZE; i++) {
+        entry->time[i] = raw[DIR_TIME + i];
+    }
+#else
     for (i = 0; i < FNAME_SIZE; i++) {
         entry->fname[i] = *(raw + i + DIR_FNAME);
     }
@@ -2465,6 +2473,7 @@ static void unpack_entry(Uint8 *raw, struct file_entry *entry)
     for (i = 0; i < TIME_SIZE; i++) {
         entry->time[i] = *(raw + i + DIR_TIME);
     }
+#endif
     entry->first_block = _vm->get_word(raw, DIR_FIRST_BLOCK);
     entry->blocks = _vm->get_word(raw, DIR_BLOCKS);
     entry->copyflag = raw[DIR_COPYFLAG];
@@ -2485,6 +2494,17 @@ static Sint32 find_file(Sint32 drive, const char *fname,
     for (i = 0; i < drv->media->user_blocks; i++, raw += DIR_ENTRY_SIZE) {
         type = *raw;
         switch (type) {
+#ifdef SA_US
+        case DIR_FILE:
+        case DIR_EXEC:
+            if (name_equal(fname, (char *)raw + DIR_FNAME)) {
+                unpack_entry(raw, entry);
+                return i;
+            }
+            break;
+        case DIR_NONE:
+            break;
+#else
         case DIR_NONE:
             break;
         case DIR_FILE:
@@ -2494,6 +2514,7 @@ static Sint32 find_file(Sint32 drive, const char *fname,
                 return i;
             }
             break;
+#endif
         }
     }
     return -1;
