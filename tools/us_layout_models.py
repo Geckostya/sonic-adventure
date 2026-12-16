@@ -759,6 +759,47 @@ def build(root, spec, proof=None, unit='smodels'):
         out = root / "timer_core.src"
         out.write_bytes((decl + units["P"] + units["B"] + "          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-gdfs-main":
+        if source != "sdk/shinobi/gdfs.c":
+            raise ValueError(f"{source}: expected GDFS main")
+        header = Path("sdk/shinobi/gdfs.h").read_text()
+        pattern = r"(?m)^(    volatile Bool f_svr;[^\n]*\n)(    volatile GDFS now_work;[^\n]*\n)"
+        header, count = re.subn(pattern, r"\2\1", header)
+        code = Path(source).read_bytes()
+        if count != 1 or code.count(b'"shinobi/gdfs.h"') != 1:
+            raise ValueError("GD file work layout changed")
+        copy = root / Path(source).name
+        copy.write_bytes(code.replace(b'"shinobi/gdfs.h"', b'"gdfs_for_us.h"'))
+        (root / "gdfs_for_us.h").write_text(header, newline="\n")
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes=f"{root.as_posix()},sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        def between(left, right):
+            start = text.index("\n" + left + ":") + 1
+            end = text.index("\n" + right + ":", start) + 1
+            return text[start:end]
+        pools = dict(L1167="GdfsHeadPool", L1176="GdfsReadPool",
+                     L1193="GdfsInfoPool", L601="GdfsIsoDescriptor")
+        def place(name, kind, content, pad=False):
+            return (f"          .SECTION    {name},{kind},ALIGN=4\n"
+                    + ("          .RES.W 1\n" if pad else "")
+                    + re.sub(r"\b(?:" + "|".join(pools) + r")\b",
+                             lambda m: pools[m[0]], content))
+        out = root / "gdfs_selected.src"
+        parts = [
+            place("GHEAD", "CODE", between("_gdFsGetLE4", "_gdFsGetStatG")),
+            place("GSYNC", "CODE", between("_gdFsReadWG", "L671")),
+            place("GINFO", "CODE", between("_gdFsDaGetInfoG", "_gdFsIsTrayOpenG"), True),
+            place("GHPOOL", "DATA", "\n".join(between("L1167", "L1018").splitlines()[:5]) + "\n", True),
+            place("GSPOOL", "DATA", "\n".join(between("L1176", "L681").splitlines()[:6]) + "\n", True),
+            place("GIPOOL", "DATA", "\n".join(text[text.index("\nL1193:")+1:].splitlines()[:5]) + "\n"),
+            place("GISO", "DATA", between("L601", "L597")),
+        ]
+        export = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
+        imports = "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
+        out.write_bytes((export + imports + "".join(parts) + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "shinobi-r03-gdfs-handle-reader":
         if source != "sdk/shinobi/gdfshn.c":
             raise ValueError(f"{source}: expected GD file handles")
@@ -970,7 +1011,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
