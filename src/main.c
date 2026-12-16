@@ -31,6 +31,17 @@
 #include "system/pad.h"
 #include "system/sbinit.h"
 #include "system/texture.h"
+
+#ifdef SA_US
+/* Keep the US release's separately linked Ninja exit call distinct. */
+extern void us_njExitTexture(void);
+#define RELEASE_REGULAR_FOR_MODE texture_release_characters
+#define RELEASE_CHARACTERS_FOR_MODE us_njExitTexture
+#else
+#define RELEASE_REGULAR_FOR_MODE texture_release_regular
+#define RELEASE_CHARACTERS_FOR_MODE texture_release_characters
+#endif
+
 #include "system/timer.h"
 #include "vmu/screen.h"
 #include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
@@ -48,7 +59,7 @@
 #define SUMMARY ((struct summary *)MODULE_AREA)
 
 #define RESET_RENDERER_AND_TEXTURES()                                          \
-    (texture_release_regular(), texture_release_characters(), njExitTexture(), \
+    (RELEASE_REGULAR_FOR_MODE(), RELEASE_CHARACTERS_FOR_MODE(), njExitTexture(), \
      display_reset_full())
 
 extern Sint8 texture_buffer[];
@@ -1121,16 +1132,16 @@ int game_mode_step(void)
 
 void game_shutdown(void)
 {
-    texture_release_regular();
-    texture_release_characters();
+    RELEASE_REGULAR_FOR_MODE();
+    RELEASE_CHARACTERS_FOR_MODE();
     njExitTexture();
     sbExitSystem();
 }
 
 void game_release_textures(void)
 {
-    texture_release_regular();
-    texture_release_characters();
+    RELEASE_REGULAR_FOR_MODE();
+    RELEASE_CHARACTERS_FOR_MODE();
     njExitTexture();
 }
 

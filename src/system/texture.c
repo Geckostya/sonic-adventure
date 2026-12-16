@@ -554,6 +554,25 @@ static struct texture_pvm *character_pvms[CHARACTER_COUNT] = {
     tikal_pvms, amy_pvms,    e102_pvms,  big_pvms,
 };
 
+#ifdef SA_US
+#include <string.h>
+
+/* nonzero for English */
+extern int us_language_8c754bfc;
+
+/* a texture file the US release loads under another name in one language */
+struct texture_swap {
+    int language;
+    char *name;
+    char *swap;
+};
+
+static struct texture_swap texture_swaps[] = {
+    { 0, "b32ascii.pvr", "b32ascii_j.pvr" },
+};
+
+#endif
+
 /* the acts' pvms. an act_textures takes count of them, from the one its
  * pvms points at */
 static struct texture_pvm beach_act_pvms[] = {
@@ -809,22 +828,6 @@ static struct act_textures *act_list[] = {
 };
 
 #ifdef SA_US
-#include <string.h>
-
-/* nonzero for English */
-extern int us_language_8c754bfc;
-
-/* a texture file the US release loads under another name in one language */
-struct texture_swap {
-    int language;
-    char *name;
-    char *swap;
-};
-
-static struct texture_swap texture_swaps[] = {
-    { 0, "b32ascii.pvr", "b32ascii_j.pvr" },
-};
-
 /* the US release loads a texlist through here: the names texture_swaps
  * lists for the current language are swapped in for the load, then put
  * back */

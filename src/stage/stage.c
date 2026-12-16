@@ -102,6 +102,17 @@
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texture.h"
+
+#ifdef SA_US
+/* Keep the US release's separately linked Ninja exit call distinct. */
+extern void us_njExitTexture(void);
+#define RELEASE_REGULAR_FOR_MODE texture_release_characters
+#define RELEASE_CHARACTERS_FOR_MODE us_njExitTexture
+#else
+#define RELEASE_REGULAR_FOR_MODE texture_release_regular
+#define RELEASE_CHARACTERS_FOR_MODE texture_release_characters
+#endif
+
 #include "system/thread.h"
 #include "system/timer.h"
 #include "vmu/screen.h"
@@ -3246,12 +3257,12 @@ static void stage_load(void)
     switch (stage) {
     case STAGE_SHOOTING1:
     case STAGE_SHOOTING2:
-        texture_release_regular();
+        RELEASE_REGULAR_FOR_MODE();
         set = 2;
         break;
     default:
-        texture_release_regular();
-        texture_release_characters();
+        RELEASE_REGULAR_FOR_MODE();
+        RELEASE_CHARACTERS_FOR_MODE();
         texture_release_all();
         /* the US release starts no fade here */
         texture_load_character(character_current);
@@ -3262,12 +3273,12 @@ static void stage_load(void)
     switch (stage) {
     case STAGE_SHOOTING1:
     case STAGE_SHOOTING2:
-        texture_release_regular();
+        RELEASE_REGULAR_FOR_MODE();
         texture_load_regular(2);
         break;
     default:
-        texture_release_regular();
-        texture_release_characters();
+        RELEASE_REGULAR_FOR_MODE();
+        RELEASE_CHARACTERS_FOR_MODE();
         texture_release_all();
         fade_from_black();
         load_textures(character_current);
@@ -3747,7 +3758,7 @@ static void stage_unload(void)
     switch (stage) {
     case STAGE_SHOOTING1:
     case STAGE_SHOOTING2:
-        texture_release_regular();
+        RELEASE_REGULAR_FOR_MODE();
         texture_load_regular(0);
         break;
     }
