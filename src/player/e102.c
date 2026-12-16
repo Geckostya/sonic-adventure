@@ -3436,8 +3436,15 @@ static Bool e102_try_release(struct task_work *work, struct task_motion *motion,
           record->anim.frame == 20.0F) ||
          (action == ACTION_AIR_THROW_AT && record->anim.frame == 7.0F)) &&
         near->work != NULL) {
+#ifdef SA_US
+        /* @hack spelling: held assigned inside the test, as the US release
+         * builds it; set before it, 6 halfwords differ (found by
+         * tools/us_permute.py) */
+        if ((held = record->held->work) != NULL) {
+#else
         held = record->held->work;
         if (held != NULL) {
+#endif
             held->flags &= ~CARRY_HELD;
             target = near->work;
             distance = near->distance;
