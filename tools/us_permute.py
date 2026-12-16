@@ -1234,8 +1234,21 @@ def simplify(target, head, func, best, tail, score):
     a, b = tokens(func), tokens(best)
 
     def hunks(a, b):
+        """the differing spans, and each run of spans a few tokens apart
+        as one span too, since (&g)->f against g.f is two spans that only
+        go back together"""
         sm = difflib.SequenceMatcher(None, [x.s for x in a], [x.s for x in b], autojunk=False)
-        return [o for o in sm.get_opcodes() if o[0] != 'equal']
+        ops = [o[1:] for o in sm.get_opcodes() if o[0] != 'equal']
+        runs, run = [], []
+        for o in ops:
+            if run and o[0] - run[-1][1] > 3:
+                runs.append(run)
+                run = []
+            run.append(o)
+        if run:
+            runs.append(run)
+        joined = [(r[0][0], r[-1][1], r[0][2], r[-1][3]) for r in runs if len(r) > 1]
+        return [('x',) + o for o in joined + ops]
 
     def holds(toks):
         got, built = target.score(head + join(toks) + tail)
@@ -1279,6 +1292,30 @@ def simplify(target, head, func, best, tail, score):
             if holds(trial):
                 b, changed = trial, True
                 break
+        if changed:
+            continue
+        # two spans that only go back together, as a declaration moved
+        ops = [o[1:] for o in hunks(a, b) if o[0] != 'x' and o[2] - o[1] + o[4] - o[3] > 0]
+        if len(ops) > 24:
+            break
+        for x in range(len(ops)):
+            for y in range(x + 1, len(ops)):
+                (i1, i2, j1, j2), (k1, k2, l1, l2) = ops[x], ops[y]
+                trial = b[:j1] + a[i1:i2] + b[j2:l1] + a[k1:k2] + b[l2:]
+                if holds(trial):
+                    b, changed = trial, True
+                    break
+            if changed:
+                break
+    # the spacing of every token the two share, as it was
+    sm = difflib.SequenceMatcher(None, [x.s for x in a], [x.s for x in b], autojunk=False)
+    b = list(b)
+    plain = lambda w: '/*' not in w and '//' not in w
+    for i, j, n in sm.get_matching_blocks():
+        # inside a shared run, where the token before is shared too
+        for k in range(1, n):
+            if plain(a[i + k].ws) and plain(b[j + k].ws):
+                b[j + k] = Tok(b[j + k].s, a[i + k].ws, b[j + k].kind)
     return join(b)
 
 
