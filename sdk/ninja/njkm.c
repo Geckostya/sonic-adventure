@@ -690,6 +690,78 @@ Sint32 njSetkmTextureNum(Uint32 n)
     return 1;
 }
 
+#ifdef SA_US
+/* The extra US path stages the UV-related TSP and texture words for
+ * the six-word store-queue header without changing the active texture. */
+Uint32 nj_us_cached_tsp;
+Uint32 nj_us_cached_texture;
+
+Sint32 njSetkmTextureNumCachedUS(Uint32 n)
+{
+    NJS_TEXMEMLIST *tex =
+        (NJS_TEXMEMLIST *)_nj_current_texlist->textures[n].texaddr;
+    Uint32 word = _nj_parameterkm_.TSPPARAMBUFFER;
+
+    word &= ~TSP_UV_SIZE;
+    word |= tex->tspparambuffer & TSP_UV_SIZE;
+    nj_us_cached_tsp = word;
+    word = tex->texparambuffer;
+    if ((word & TEXTURE_ADDRESS_MASK) > TEXTURE_ADDRESS_MAX) {
+        return -1;
+    }
+    nj_us_cached_texture = word;
+    return 1;
+}
+
+/* A two-texture queue header appends the staged TSP and texture words
+ * after the active texture fields. */
+void *njStartVertexTexOpaqueCachedUS(void)
+{
+    register Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 6;
+    *--sq = nj_us_cached_texture;
+    *--sq = (nj_us_cached_tsp & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+void *njStartVertexTexTransCachedUS(void)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 6;
+    *--sq = nj_us_cached_texture;
+    *--sq = nj_us_cached_tsp;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+#endif
+
 /* njSetkmTextureNum for the record of _nj_texmemlist that holds globalIndex,
  * which njSearchTexList finds. globalIndex must be one a record holds, since
  * the search's -1 for any other goes unchecked */

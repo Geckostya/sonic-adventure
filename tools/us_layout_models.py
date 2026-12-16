@@ -74,8 +74,10 @@ def native_vertex_parameter_headers(text, sections):
             raise ValueError(f"missing compiler entry {name}")
         end = re.search(r"(?m)^_\w+:[^\n]*; function:", text[match.end():])
         body = text[match.end():match.end() + end.start()]
-        return [line for line in body.splitlines()
-                if line.strip() and not line.lstrip().startswith(";")]
+        lines = [line for line in body.splitlines()
+                 if line.strip() and not line.lstrip().startswith(";")]
+        rts = next(i for i, line in enumerate(lines) if line.strip() == "RTS")
+        return lines[:rts + 2]
 
     trans = function("_njStartVertexNonTexTrans")
     opaque = function("_njStartVertexTexOpaque")
@@ -102,38 +104,55 @@ def native_vertex_parameter_headers(text, sections):
     first.extend(opaque[28:])
     body = [(None, first), ("_njStartVertexNonTexTrans", trans), (None, twice),
             ("_njStartVertexTexOpaque", opaque)]
-    read = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;")
-    pool = read.match(trans[0]).group(1)
-    values = re.search(r"(?m)^" + pool + r":[ \t]*\r?\n\s*\.RES\.W\s+1[^\n]*\n"
-                       r"((?:[ \t]*\.DATA\.L[^\n]*\n)+)", text)
-    if not values:
-        raise ValueError("compiler header literal pool changed")
-    declared = [x.strip() for x in re.findall(r"(?m)^\s*\.DATA\.L\s+([^\r\n]+)", values[1])]
-    order = (0, 1, 2, 3, 4, 5, 6, 8, 9, 7)
-    literals = [declared[i] for i in order]
-    if literals != ["__nj_parameterkm_", "H'FC000000", "__nj_sq_base_",
-                    "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
-                    "H'03EFFFFF", "H'20080000", "__nj_listtype_"]:
-        raise ValueError("native vertex header literals changed")
-    own_pool = "LIT" in sections
-    if own_pool:
-        pool_base = sections["LIT"][0]
-    else:
-        # The third fragment reads the pool supplied by the previous
-        # parameter-header fragment at the native address.
-        pool_base = 0x8C606170
-        body = [("_njStartVertexTexTrans", function("_njStartVertexTexTrans"))]
-    address = sections["P"][0] + (0 if own_pool else 2)
+    # Add the native two-texture variants that consume the staged words.
+    cached_opaque = function("_njStartVertexTexOpaqueCachedUS")
+    cached_trans = function("_njStartVertexTexTransCachedUS")
+    if len(cached_opaque) != 48 or len(cached_trans) != 42:
+        raise ValueError("unexpected cached header compiler extent")
+    mask, factor = cached_opaque[26], cached_opaque[12]
+    if "03EFFFFF" not in mask or "20080000" not in factor:
+        raise ValueError("cached header blend schedule changed")
+    swap = lambda line: re.sub(r"\bR([56])\b", lambda m: "R6" if m[1] == "5" else "R5",
+                               line)
+    cached_opaque[12], cached_opaque[26] = swap(mask), swap(factor)
+    cached_opaque[27:36] = [swap(line) for line in cached_opaque[27:36]]
+    body.extend((("_njStartVertexTexOpaqueCachedUS", cached_opaque),
+                 ("_njStartVertexTexTrans", function("_njStartVertexTexTrans")),
+                 ("_njStartVertexTexTransCachedUS", cached_trans)))
+    read = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)")
+    literals = ["__nj_parameterkm_", "H'FC000000", "__nj_sq_base_",
+                "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
+                "H'03EFFFFF", "H'20080000", "__nj_listtype_",
+                "_nj_us_cached_texture", "_nj_us_cached_tsp"]
+    address = sections["P"][0]
+    pool_base = sections["LIT"][0]
+    compiler_pools = {}
+    for _, lines in body:
+        for line in lines:
+            if (m := read.match(line)) and m[1] not in compiler_pools:
+                declarations = re.search(r"(?m)^" + m[1] + r":[^\n]*\n"
+                    r"((?:[ \t]*\.(?:RES|DATA)\.[WL][^\n]*\n)+)", text)
+                if not declarations:
+                    raise ValueError("compiler header pool changed")
+                words, offset = {}, 0
+                for directive, kind, value in re.findall(
+                    r"\.(RES|DATA)\.([WL])[ \t]+([^\r\n]+)", declarations[1]):
+                    value = value.strip()
+                    if directive == "DATA":
+                        words[offset] = value
+                    size = 4 if kind == "L" else 2
+                    offset += size if directive == "DATA" else size * int(value)
+                compiler_pools[m[1]] = words
     for name, lines in body:
         p = address
         for i, line in enumerate(lines):
             active = line.partition(";")[0]
             if match := read.match(line):
-                label, offset, register = match.groups()
+                label, offset, register, value = match.groups()
                 offset = int(offset)
-                if label != pool or offset < 2 or (offset - 2) % 4:
-                    raise ValueError("unexpected vertex header literal address")
-                slot = order.index((offset - 2) // 4) * 4
+                if value not in literals or compiler_pools[label].get(offset) != value:
+                    raise ValueError(f"unexpected vertex header literal: {value}, {label}+{offset}")
+                slot = literals.index(value) * 4
                 distance = pool_base + slot - (((p + 2 * i) & ~3) + 4)
                 if not 0 <= distance <= 1020 or distance % 4:
                     raise ValueError("native vertex header pool is out of range")
@@ -144,14 +163,135 @@ def native_vertex_parameter_headers(text, sections):
     if address - sections["P"][0] != sections["P"][1]:
         raise ValueError("native vertex header size changed")
     return ("".join(f"          .EXPORT     {name}\n" for name, _ in body if name)
-            + "".join(f"          .IMPORT     {value}\n" for value in literals if own_pool and value.startswith("_"))
+            + "".join(f"          .IMPORT     {value}\n" for value in literals if value.startswith("_"))
             + "          .SECTION    P,CODE,ALIGN=4\n"
-            + ("" if own_pool else "          .RES.W 1\n")
             + "".join((name + ":\n" if name else "") + "\n".join(lines) + "\n"
                       for name, lines in body)
             + ("          .SECTION    LIT,DATA,ALIGN=4\n"
-               + "".join(f"          .DATA.L     {value}\n" for value in literals) if own_pool else "")
+               + "".join(f"          .DATA.L     {value}\n" for value in literals))
             + "          .END\n")
+
+
+def native_vertex_texture_number(text, sections):
+    """Place the compiler's ordinary texture setter and its shared constants."""
+    lo = text.index("\n_njSetkmTextureNum:") + 1
+    hi = text.index("\n_njSetkmTextureNumCachedUS:", lo) if "\n_njSetkmTextureNumCachedUS:" in text else text.index("\n_njSetkmTextureNumG:", lo)
+    block = text[lo:hi]
+    reads = {
+        "__nj_parameterkm_": ("TP", 0), "__nj_current_texlist": ("TLIT", 0),
+        "__nj_current_texture": ("TLIT", 4), "__nj_current_texture_bank": ("TLIT", 8),
+        "H'001FFFFF": ("TLIT", 12), "H'00100000": ("TLIT", 16),
+    }
+    load = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)\s*$")
+    match = next(m for line in block.splitlines() if (m := load.match(line)))
+    label = match[1]
+    block = block.split("\n" + label + ":", 1)[0]
+    pool = re.search(r"(?m)^" + label + r":[^\n]*\n"
+                     r"((?:[ \t]*\.(?:RES|DATA)\.[WL][^\n]*\n)+)", text)
+    if not pool:
+        raise ValueError("texture setter compiler literal pool changed")
+    base = sections["P"][0]
+    lines, found, size = [], set(), 0
+    for line in block.splitlines():
+        active = line.partition(";")[0].rstrip()
+        if not active:
+            continue
+        if active.endswith(":"):
+            lines.append(active)
+            continue
+        if m := load.match(line):
+            name = m[4]
+            if m[1] != label or name not in reads:
+                raise ValueError("texture setter literal changed")
+            section, slot = reads[name]
+            target = sections[section][0] + slot
+            distance = target - (((base + size) & ~3) + 4)
+            if not 0 <= distance <= 1020 or distance % 4:
+                raise ValueError("texture setter pool is out of range")
+            active = f"          MOV.L       @({distance},PC),R{m[3]}"
+            found.add(name)
+        lines.append(active)
+        size += 2
+    if found != reads.keys() or size != sections["P"][1]:
+        raise ValueError("texture setter code/pool inventory changed")
+    for name in reads:
+        if not re.search(r"(?m)^[ \t]*\.DATA\.L[ \t]+" + re.escape(name) + r"[ \t\r]*$", pool[1]):
+            raise ValueError(f"texture setter lost compiler literal: {name}")
+    return ("          .EXPORT     _njSetkmTextureNum\n"
+            + "".join(f"          .IMPORT     {key}\n" for key in reads if key.startswith("_"))
+            + "          .SECTION    P,CODE,ALIGN=4\n" + "\n".join(lines) + "\n"
+            + "".join("          .SECTION    " + section + ",DATA,ALIGN=4\n"
+                      + "".join(f"          .DATA.L     {key}\n"
+                                for key,(group,slot) in reads.items() if group == section)
+                      for section in ("TP", "TLIT"))
+            + "          .END\n")
+
+
+def native_vertex_cached_texture(source, sections):
+    """Reschedule the compiler cache setter around the native pool island."""
+    a=source.index('\n_njSetkmTextureNumCachedUS:');z=source.index('\n_njStartVertexTexOpaqueCachedUS:',a) if '\n_njStartVertexTexOpaqueCachedUS:' in source else source.index('\n_njSetkmTextureNumG:',a)
+    body=source[a:z]
+    templates=[];lits=[]
+    for l in body.splitlines():
+     a=l.partition(';')[0].strip()
+     if not a or a.endswith(':') or a.startswith('.'):continue
+     templates.append(' '.join(a.split()))
+     lits.append(l.partition(';')[2].strip())
+    if len(templates)!=31 or templates[29:]!=['RTS','NOP']:
+        raise ValueError("cached texture setter compiler schedule changed")
+    expected={0:"__nj_current_texlist",6:"H'00000008+__nj_parameterkm_",9:"_nj_us_cached_tsp",
+              14:"H'001FFFFF",16:"H'00100000",26:"_nj_us_cached_texture"}
+    if any(lits[i]!=k for i,k in expected.items()):
+        raise ValueError("cached texture setter compiler literal inventory changed")
+    if any(not re.search(r"(?m)^"+x+r":[^\n]*\n[ \t]*\.RES\.L[ \t]+1[ \t\r]*$",source)
+           for x in ("_nj_us_cached_tsp","_nj_us_cached_texture")):
+        raise ValueError("cached texture state is not compiler-emitted BSS")
+    # Reschedule and reallocate the compiler's operations for the native live values:
+    # texture in R4, pending TSP in R5, upper limit in R3, and mask in R1.
+    rows=[
+     (0,{3:2}),(1,{2:1}),(2,{}),(3,{3:2,5:3}),(4,{2:1}),(5,{}),
+     (6,{2:1}),(7,{5:3}),(11,{2:1,4:5}),(-1,{}),(14,{2:1}),
+     (12,{5:4}),(8,{1:3}),(13,{1:3,4:5}),(16,{1:3}),(15,{5:4}),
+     (9,{3:2}),(17,{}),(18,{4:5}),(19,{4:5,3:2}),(20,{5:4}),
+     (21,{2:1}),(22,{1:3,2:1}),(23,{}),(24,{}),(25,{})]
+    p=sections["P"][0]
+    lit={0:0x8c606b40,6:sections['TPLIT'][0],14:0x8c606b4c,16:0x8c606b50,9:sections['TPLIT'][0]+4,26:sections['TEXLIT'][0]}
+    def emit(rows,p):
+     out=[]
+     for j,(i,mp) in enumerate(rows):
+      if i==-1:
+       assert templates[10]=='ADD R4,R5'
+       op='ADD R3,R4'
+      else:
+       op=re.sub(r'\bR(\d+)\b',lambda x:'R'+str(mp.get(int(x[1]),int(x[1]))),templates[i])
+      if i==23:
+       op='BF CACHED_OK'
+      if i in lit:
+       dest=lit[i];reg=op.split(',')[-1]; distance=dest-(((p+2*j)&~3)+4)
+       assert distance%4==0 and 0<=distance<=1020, (i,distance)
+       op=f'MOV.L @({distance},PC),{reg}'
+      out.append('          '+op)
+     return '\n'.join(out)+'\n'
+    return ('''          .EXPORT _njSetkmTextureNumCachedUS
+              .EXPORT _nj_us_cached_tsp
+              .EXPORT _nj_us_cached_texture
+              .IMPORT __nj_parameterkm_
+              .SECTION P,CODE,ALIGN=4
+    _njSetkmTextureNumCachedUS:
+    CACHED_OK .EQU _njSetkmTextureNumCachedUS+{success}
+    '''.format(success=sections['PSUCCESS'][0]-p)+emit(rows,p)+'''          .SECTION PSUCCESS,CODE,ALIGN=4
+    '''+emit([(i,{}) for i in range(26,31)],sections['PSUCCESS'][0])+'''          .SECTION TPLIT,DATA,ALIGN=4
+              .DATA.L __nj_parameterkm_+8
+              .DATA.L _nj_us_cached_tsp
+              .SECTION TEXLIT,DATA,ALIGN=4
+              .DATA.L _nj_us_cached_texture
+              .SECTION B,DATA,ALIGN=4
+    _nj_us_cached_tsp:
+              .RES.L 1
+    _nj_us_cached_texture:
+              .RES.L 1
+              .END
+    ''').replace("\n    ", "\n")
 
 
 def native_lighting_packed_vertex(t):
@@ -844,7 +984,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
-    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers"}:
+    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
         copy = root / Path(source).name
@@ -860,7 +1000,15 @@ def build(root, spec, proof=None, unit='smodels'):
         if proc.returncode or not asm.is_file():
             raise ValueError(f"{source}: Ninja vertex compile failed: {proc.stdout}{proc.stderr}")
         text = asm.read_bytes().decode("latin-1")
-        if recipe == "ninja-r03-km-parameter-headers":
+        if recipe == "ninja-r03-km-cached-texture":
+            path = root / "km_cached_texture.src"
+            path.write_bytes(native_vertex_cached_texture(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        elif recipe == "ninja-r03-km-texture-number":
+            path = root / "km_texture_number.src"
+            path.write_bytes(native_vertex_texture_number(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        elif recipe == "ninja-r03-km-parameter-headers":
             path = root / "km_parameter_headers.src"
             path.write_bytes(native_vertex_parameter_headers(text, entry["sections"]).encode("latin-1"))
             game = assemble_model_render(path)
@@ -1702,7 +1850,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
