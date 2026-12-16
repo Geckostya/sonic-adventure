@@ -14,6 +14,8 @@ from pathlib import Path
 def owner(obj):
     """Two independently compiled parts of one source have distinct ownership."""
     part = obj.get('part')
+    if 'variant' in obj:
+        return f"{obj['source']} ({obj['variant']})"
     if 'function_range' in obj:
         first, last = obj['function_range']
         return f"{obj['source']} ({first} through {last})"

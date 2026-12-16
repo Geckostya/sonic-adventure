@@ -26,14 +26,20 @@
 #define TEXT_17_LENGTH 6
 #define TEXT_18_LENGTH 6
 #define TEXT_19_LENGTH 6
+#ifndef SA_US
 #include "player/eggman_textures/text.inc"
+#endif
 
 static NJS_TEXNAME eggman_textures[19] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0},
+#endif
 };
 NJS_TEXLIST eggman_texlist = {
 #include "player/eggman_textures/eggman_texlist.inc"

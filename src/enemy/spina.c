@@ -39,7 +39,9 @@
 #define TEXT_12_LENGTH 8
 #define TEXT_13_LENGTH 8
 #define TEXT_14_LENGTH 7
+#ifndef SA_US
 #include "enemy/spina/text.inc"
+#endif
 
 enum spina_mode {
     SPINA_INIT = 0,
@@ -91,10 +93,14 @@ enum spina_angle {
 static void spina_draw(struct task *task);
 
 static NJS_TEXNAME supi_supi_textures[14] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0},
+#endif
 };
 NJS_TEXLIST supi_supi_texlist = {
 #include "enemy/spina/supi_supi_texlist.inc"

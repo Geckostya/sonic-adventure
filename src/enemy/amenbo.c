@@ -45,7 +45,9 @@
 #define TEXT_21_LENGTH 12
 #define TEXT_22_LENGTH 9
 #define TEXT_23_LENGTH 12
+#ifndef SA_US
 #include "enemy/amenbo/text.inc"
+#endif
 
 enum amenbo_mode {
     AMENBO_ROW,
@@ -101,12 +103,16 @@ static void amenbo_destroy(struct task *task);
 static void amenbo_step(struct task *task);
 
 static NJS_TEXNAME e_amenbo_textures[23] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0},
+#endif
 };
 
 NJS_TEXLIST e_amenbo_texlist = {

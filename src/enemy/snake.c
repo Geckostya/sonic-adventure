@@ -34,7 +34,9 @@
 #define TEXT_7_LENGTH 8
 #define TEXT_8_LENGTH 8
 #define TEXT_9_LENGTH 8
+#ifndef SA_US
 #include "enemy/snake/text.inc"
+#endif
 
 enum snake_mode {
     SNAKE_INIT,
@@ -192,9 +194,13 @@ static struct snake_part snake_parts[SEGMENT_COUNT] = {
 };
 
 static NJS_TEXNAME e_snake_textures[9] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0}, {TEXT_6, 0, 0},
     {TEXT_7, 0, 0}, {TEXT_8, 0, 0}, {TEXT_9, 0, 0},
+#endif
 };
 NJS_TEXLIST e_snake_texlist = {
 #include "enemy/snake/e_snake_texlist.inc"

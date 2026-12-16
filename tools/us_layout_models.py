@@ -91,6 +91,27 @@ def build(root, spec, proof=None, unit='smodels'):
                               "        .SECTION    DSG32,DATA,ALIGN=32\n"
                               + match[1] + "        .END\n").encode())
         game = assemble(assembly)
+    elif recipe == "ninja-global-declarations":
+        if source != "sdk/ninja/njGlobal.c":
+            raise ValueError(f"{source}: expected Ninja global declarations")
+        names = entry["variables"]
+        if not names or len(set(names)) != len(names) or any(not re.fullmatch(r"__\w+", n) for n in names):
+            raise ValueError("invalid Ninja global declaration inventory")
+        text = Path(source).read_text()
+        lines = ["#include <kamui.h>", "#include <sg_xpt.h>", "#include <njtypes.h>"]
+        for i, export in enumerate(names):
+            name = re.escape(export[1:])
+            choices = re.findall(r"(?m)^[^#\n;{}]+\b" + name
+                                 + r"\b\s*(?:\[[^\n\]]+\]\s*)*(?:=\s*[^\n{};]+)?;", text)
+            if len(choices) != 1:
+                choices = re.findall(r"(?m)^[^#\n;{}]+\(\*" + name
+                                     + r"(?:\[[^\n\]]+\])?\)\([^\n]+?\);", text)
+            if len(choices) != 1:
+                raise ValueError(f"{source}: could not isolate declaration {export}")
+            lines += [f"#pragma section U{i}", choices[0]]
+        unit = root / "njvars.c"
+        unit.write_bytes(("\n".join(lines) + "\n").encode())
+        game = compile_c(unit, Path("tools/shc-v5.1r03"), asm=False)
     elif recipe == "ninja-function-range":
         sdk_source = Path(source)
         first, last = entry["function_range"]
@@ -125,7 +146,7 @@ def build(root, spec, proof=None, unit='smodels'):
     elif recipe in {"fonts", "r03-cdata"}:
         game = compile_data(root, source, recipe == "fonts")
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-function-range", "shinobi-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:

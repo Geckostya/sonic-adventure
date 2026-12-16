@@ -60,6 +60,9 @@ NJS_TEXLIST knuckles_texlist = {
 #include "player/knuckles_textures/knuckles_texlist.inc"
 };
 
+#ifdef SA_US
+static NJS_TEXNAME knu_eff_textures[21] = {{0, 0, 0}};
+#else
 static NJS_TEXNAME knu_eff_textures[20] = {
     {TEXT_23, 0, 0}, {TEXT_24, 0, 0}, {TEXT_25, 0, 0}, {TEXT_26, 0, 0},
     {TEXT_27, 0, 0}, {TEXT_28, 0, 0}, {TEXT_29, 0, 0}, {TEXT_30, 0, 0},
@@ -67,6 +70,11 @@ static NJS_TEXNAME knu_eff_textures[20] = {
     {TEXT_35, 0, 0}, {TEXT_36, 0, 0}, {TEXT_37, 0, 0}, {TEXT_38, 0, 0},
     {TEXT_39, 0, 0}, {TEXT_40, 0, 0}, {TEXT_41, 0, 0}, {TEXT_42, 0, 0},
 };
+#endif
+#ifdef SA_US
+NJS_TEXLIST knu_eff_texlist = {knu_eff_textures, 21};
+#else
 NJS_TEXLIST knu_eff_texlist = {
 #include "player/knuckles_textures/knu_eff_texlist.inc"
 };
+#endif

@@ -112,9 +112,14 @@
 #define TEXT_99_LENGTH 8
 #define TEXT_100_LENGTH 4
 #define TEXT_101_LENGTH 4
+#ifndef SA_US
 #include "player/big_textures/text.inc"
+#endif
 
 static NJS_TEXNAME big_textures[36] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
@@ -124,6 +129,7 @@ static NJS_TEXNAME big_textures[36] = {
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
     {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0}, {TEXT_32, 0, 0},
     {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0}, {TEXT_36, 0, 0},
+#endif
 };
 NJS_TEXLIST big_texlist = {
 #include "player/big_textures/big_texlist.inc"
@@ -2665,6 +2671,9 @@ NJS_ACTION big_land_action = {
 #include "player/big_textures/big_land_action.inc"
 };
 static NJS_TEXNAME fishing_textures[65] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_37, 0, 0},  {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0},
     {TEXT_41, 0, 0},  {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
     {TEXT_45, 0, 0},  {TEXT_46, 0, 0}, {TEXT_47, 0, 0}, {TEXT_48, 0, 0},
@@ -2682,6 +2691,7 @@ static NJS_TEXNAME fishing_textures[65] = {
     {TEXT_93, 0, 0},  {TEXT_94, 0, 0}, {TEXT_95, 0, 0}, {TEXT_96, 0, 0},
     {TEXT_97, 0, 0},  {TEXT_98, 0, 0}, {TEXT_99, 0, 0}, {TEXT_100, 0, 0},
     {TEXT_101, 0, 0},
+#endif
 };
 NJS_TEXLIST fishing_texlist = {
 #include "player/big_textures/fishing_texlist.inc"
