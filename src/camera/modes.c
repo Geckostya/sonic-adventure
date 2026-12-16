@@ -749,6 +749,8 @@ static void camera_step_magonote(struct camera_view *view)
             lp = (NJS_POINT3 *)&turn_z;
             lp = (NJS_POINT3 *)&turn_x;
         }
+        goto calc;
+    calc:
 #else
         TURN_MATRIX_VIA(njRotateZ, &matrix, player_work[0]->ang.z, angle);
         TURN_MATRIX_VIA(njRotateX, &matrix, player_work[0]->ang.x, angle);
@@ -2162,6 +2164,24 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
     }
     *index = i;
     *out = cp;
+#ifdef SA_US
+    if (d1 + d2 > d0) {
+        if (d1 > d2) {
+            *index = i + 1;
+            if (*index < last) {
+                *out = p1;
+                return 1;
+            }
+            return 0;
+        }
+        *index = i > 0 ? i - 1 : 0;
+        if (*index > 0) {
+            *out = p0;
+            return 1;
+        }
+    }
+    return 0;
+#else
     /* @hack spelling: each end returns 0 from an else, which keeps p1's and
      * p0's addresses in R1 and i - 1 in R2 (0x8c022410, 0x8c022426,
      * 0x8c022436); as early returns, 16 of 239 words differ */
@@ -2171,39 +2191,23 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
              * frame slot (0x8c022406); written next, next takes R9 and 134 of
              * 239 words differ */
             *index = i + 1;
-#ifdef SA_US
-            if (*index >= last) {
-                return 0;
-            } else {
-                *out = p1;
-            }
-#else
             if (*index < last) {
                 *out = p1;
             } else {
                 return 0;
             }
-#endif
         } else {
-#ifdef SA_US
             *index = i > 0 ? i - 1 : 0;
             if (*index > 0) {
                 *out = p0;
             } else {
                 return 0;
             }
-#else
-            *index = i > 0 ? i - 1 : 0;
-            if (*index > 0) {
-                *out = p0;
-            } else {
-                return 0;
-            }
-#endif
         }
         return 1;
     }
     return 0;
+#endif
 }
 
 /* the index of the path's point nearest point, each moved by the stretch's
@@ -2551,6 +2555,18 @@ void camera_step_path(struct camera_view *view)
     dx = angles.x - camera_state->ang_x;
     dy = angles.y - camera_state->ang_y;
     dz = angles.z - camera_state->ang_z;
+#ifdef SA_US
+    fx = *low_x;
+    fy = *low_y;
+    fz = *low_z;
+    rate = stretch->turn;
+    fx *= rate;
+    fy *= rate;
+    fz *= rate;
+    *low_x = (Sint16)(Sint32)fx;
+    *low_y = (Sint16)(Sint32)fy;
+    *low_z = (Sint16)(Sint32)fz;
+#else
     fx = *low_x;
     fy = *low_y;
     fz = *low_z;
@@ -2563,6 +2579,7 @@ void camera_step_path(struct camera_view *view)
     *low_x = (Sint16)(Sint32)fx;
     *low_y = (Sint16)(Sint32)(fy * rate);
     *low_z = (Sint16)(Sint32)(fz * rate);
+#endif
     angles.x = (Uint16)(dx + camera_state->ang_x);
     angles.y = (Uint16)(dy + camera_state->ang_y);
     angles.z = (Uint16)(dz + camera_state->ang_z);
@@ -2738,6 +2755,64 @@ static void camera_step_survey(struct camera_view *view)
     static struct angles survey_turn;
     static struct angles survey_eye_ang;
     static int survey_hit;
+#ifdef SA_US
+    NJS_VECTOR from_eyes;
+    NJS_VECTOR previous;
+    Angle angle;
+
+    /* the US release sweeps the look-round's move against walls */
+    previous = camera_work->pos;
+    if (!view->steps) {
+        survey_turn.x = 0;
+        survey_turn.y = 0;
+        survey_turn.z = 0;
+        survey_hit = 0;
+        camera_state->pos.x = player_work[0]->pos.x;
+        camera_state->pos.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->pos.z = player_work[0]->pos.z;
+        survey_eye_ang.x = player_work[0]->ang.x;
+        survey_eye_ang.y = 0x4000 - player_work[0]->ang.y;
+        survey_eye_ang.z = player_work[0]->ang.z;
+        from_eyes = survey_eye_offsets[0];
+        turn_vector(&survey_eye_ang, &from_eyes);
+        if (camera_sweep_hits(&camera_state->pos, &from_eyes, NULL, 4.0F)) {
+            survey_hit = 1;
+        }
+    }
+    camera_state->pos.x = player_work[0]->pos.x;
+    camera_state->pos.y =
+        player_work[0]->pos.y + player_get(0)->consts.eye_height;
+    camera_state->pos.z = player_work[0]->pos.z;
+    survey_eye_ang.x = player_work[0]->ang.x;
+    survey_eye_ang.y = 0x4000 - player_work[0]->ang.y;
+    survey_eye_ang.z = player_work[0]->ang.z;
+    from_eyes = survey_eye_offsets[survey_hit];
+    turn_vector(&survey_eye_ang, &from_eyes);
+    camera_state->pos.x += from_eyes.x;
+    camera_state->pos.y += from_eyes.y;
+    camera_state->pos.z += from_eyes.z;
+    if (per_info[0]->on & PDD_DGT_KU) {
+        survey_turn.x += SURVEY_TURN;
+    } else if (per_info[0]->on & PDD_DGT_KD) {
+        survey_turn.x -= SURVEY_TURN;
+    }
+    if (per_info[0]->on & PDD_DGT_KL) {
+        survey_turn.y += SURVEY_TURN;
+    } else if (per_info[0]->on & PDD_DGT_KR) {
+        survey_turn.y -= SURVEY_TURN;
+    }
+    if ((angle = survey_turn.x) > SURVEY_PITCH_MAX) {
+        survey_turn.x = SURVEY_PITCH_MAX;
+    } else if (angle < -SURVEY_PITCH_MAX) {
+        survey_turn.x = -SURVEY_PITCH_MAX;
+    }
+    camera_state->ang_x = survey_turn.x;
+    camera_state->ang_y = survey_turn.y + survey_eye_ang.y + 0x8000;
+    camera_state->ang_z = survey_turn.z;
+    camera_sweep_unless_c(&previous, &camera_state->pos);
+    camera_place_at_angles(camera_work);
+#else
     /* @hack spelling: the pointers declared hit, offset, cam, which loads
      * camera_state's address and hit's at entry in the image's order
      * (0x8c023272, 0x8c023274); declared cam, offset, hit, they trade and 2
@@ -2750,15 +2825,8 @@ static void camera_step_survey(struct camera_view *view)
      * differ */
     struct camera_state *const *cam = &camera_state;
     NJS_VECTOR from_eyes;
-#ifdef SA_US
-    NJS_VECTOR previous;
-#endif
     Angle angle;
 
-#ifdef SA_US
-    /* the US release sweeps the look-round's move against walls */
-    previous = camera_work->pos;
-#endif
     if (!view->steps) {
         offset->x = 0;
         offset->y = 0;
@@ -2806,10 +2874,8 @@ static void camera_step_survey(struct camera_view *view)
     (*cam)->ang_x = offset->x;
     (*cam)->ang_y = offset->y + survey_eye_ang.y + 0x8000;
     (*cam)->ang_z = offset->z;
-#ifdef SA_US
-    camera_sweep_unless_c(&previous, &(*cam)->pos);
-#endif
     camera_place_at_angles(camera_work);
+#endif
 }
 
 /* where CART's camera and its target were last step, for the ease */
@@ -4327,8 +4393,13 @@ void camera_adjust_slow(struct task_work *work, struct task_work *last,
     dy = work->pos.y - last->pos.y;
     dz = work->pos.z - last->pos.z;
     distance = njSqrt((dx * dx) + (dy * dy) + (dz * dz));
+#ifdef SA_US
+    change = distance - adjust->move;
+    move = adjust->move;
+#else
     move = adjust->move;
     change = distance - move;
+#endif
     if (change < 0.7F && change > -0.7F) {
         camera_state->pos.x = work->pos.x;
         camera_state->pos.y = work->pos.y;
