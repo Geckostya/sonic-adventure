@@ -490,8 +490,16 @@ def swap_ranges(toks, a, b):
     return toks[:a[1]] + y + x + toks[b[2] + 1:]
 
 
+def declared(st):
+    """the names a declaration statement (without its ';') declares"""
+    return {t.s for k, t in enumerate(st)
+            if t.kind == 'id' and (k + 1 == len(st) or st[k + 1].s in ('=', ',', '['))}
+
+
 def m_swap_decls(toks, rng):
-    pairs = adjacent_pairs(statements(toks), True)
+    # a later initialiser that reads an earlier name must stay after it
+    pairs = [(a, b) for a, b in adjacent_pairs(statements(toks), True)
+             if not declared(toks[a[1]:a[2]]) & names(toks[b[1]:b[2]])]
     if not pairs:
         return None
     a, b = rng.choice(pairs)
@@ -562,6 +570,15 @@ def m_split_init(toks, rng):
         while last + 1 < len(sts) and sts[last + 1][0] == blk and sts[last + 1][3] and \
                 sts[last + 1][1] == sts[last][2] + 1:
             last += 1
+        # the declarations it would move past must not read it
+        if any(st[q - 1].s in names(toks[x[1]:x[2]]) for x in sts[k + 1:last + 1]):
+            continue
+        # nor be reordered against a call, nor have its own value changed
+        calls = lambda xs: any(t.s == '(' and j and xs[j - 1].kind == 'id' for j, t in enumerate(xs))
+        later = [t for x in sts[k + 1:last + 1] for t in toks[x[1]:x[2]]]
+        if (calls(st[q:]) and calls(later)) or names(st[q:]) & set().union(
+                *[declared(toks[x[1]:x[2]]) for x in sts[k + 1:last + 1]]):
+            continue
         cands.append((s, e, q, sts[last][2]))
     if not cands:
         return None
