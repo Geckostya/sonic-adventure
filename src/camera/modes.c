@@ -2683,8 +2683,13 @@ static void camera_step_taiho(struct camera_view *view)
     /* @hack spelling: taiho_turn's x through its address, which reaches it
      * through the R3 the copy above leaves (0x8c023086, 0x8c023096); as
      * offset->x, through R14, 14 of 178 words differ */
+#ifdef SA_US
+    offset->x -= (Angle)((float)(pad_records[0].y1 << 8) *
+                 (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
+#else
     (&taiho_turn)->x -= (Angle)((float)(pad_records[0].y1 << 8) *
                                 (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
+#endif
     offset->y -= (Angle)((float)(pad_records[0].x1 << 8) *
                          (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
     if (offset->x > TAIHO_TURN_MAX) {

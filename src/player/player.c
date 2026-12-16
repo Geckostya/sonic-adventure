@@ -627,12 +627,15 @@ int player_carry_flags(struct task_work *work)
 #ifdef SA_US
         /* the US release first checks the held task has a motion */
         {
-            struct task *held = player_records[PLAYER_VARS(work)->player]->held;
+            struct player *volatile rec;
+            void *volatile held;
 
-            if (held->motion == NULL) {
+            other = ((struct task *)(held =
+                         (rec = player_records[PLAYER_VARS(work)->player])
+                             ->held))->work;
+            if ((held = ((struct task *)held)->motion) == NULL) {
                 return 0;
             }
-            other = held->work;
         }
 #else
         other = player_records[PLAYER_VARS(work)->player]->held->work;
