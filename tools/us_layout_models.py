@@ -38,13 +38,63 @@ def place_split(objects, groups, target):
     return link.place(objects, chunk, target, *lines)
 
 
+def compile_data(root, source, fonts):
+    """Build initialized-only C data, with the font arrays in separate sections."""
+    source = Path(source)
+    text = source.read_bytes()
+    if fonts:
+        source_text = text.decode()
+        declarations = dict(re.findall(
+            r"(?ms)^static (const (?:Uint32|Sint8) (font_(?:wide|ascii|widths))\[[^\n].*?^\};)",
+            source_text))
+        names = ("wide", "ascii", "widths")
+        if set(declarations.values()) != {"font_" + n for n in names}:
+            raise ValueError("bitmap font declaration inventory changed")
+        by_name = {name: declaration for declaration, name in declarations.items()}
+        macros = re.findall(r"(?m)^#define (?:GLYPH_SIZE|GLYPH_WORDS|WIDE_GLYPHS|ASCII_GLYPHS)\b.*$", source_text)
+        if len(macros) != 4:
+            raise ValueError("bitmap font dimensions changed")
+        text = ("#include <ninja.h>\n" + "\n".join(macros) + "\n"
+                + "\n".join(f"#pragma section {n}\n{by_name['font_' + n]}" for n in names) + "\n").encode()
+    copy = root / source.name
+    copy.write_bytes(text)
+    obj = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
+                    includes="sdk/include,src,build/gen/src")
+    if any(code or name.startswith("B") for name, (_, _, code) in section_table(obj).items()):
+        raise ValueError(f"{source}: data-only recipe emitted code or BSS")
+    return obj
+
+
 def build(root, spec, proof=None, unit='smodels'):
     mode = "discover" if proof is not None else "replay"
     entry = spec["code"]
     source = entry["source"]
-    os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
-    game,err=matcher.compile_us(source,matcher.load_commands("1st_read")[source])
-    if not game: raise ValueError(err)
+    recipe = spec.get("recipe")
+    if recipe in {"ninja-r32-asm", "ninja-r03-asm"}:
+        sdk_source = Path(source)
+        if sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c":
+            raise ValueError(f"{source}: expected Ninja C source")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
+        game = assemble(compile_c(copy, kit), "-private")
+    elif recipe in {"fonts", "r03-cdata"}:
+        game = compile_data(root, source, recipe == "fonts")
+    if recipe is not None:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "fonts", "r03-cdata"}:
+            raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
+        actual = section_table(game)
+        if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
+            raise ValueError(f"{source}: dedicated recipe section sizes changed")
+        names = list(actual)
+        exports = {n: entry["sections"][names[i]][0] + offset
+                   for n, (i, offset) in definitions(game).items() if i is not None}
+        if exports != entry["exports"] or references(game) - exports.keys() != entry["imports"].keys():
+            raise ValueError(f"{source}: dedicated recipe symbol inventory changed")
+    else:
+        os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
+        game,err=matcher.compile_us(source,matcher.load_commands("1st_read")[source])
+        if not game: raise ValueError(err)
     if "data" not in spec:
         if proof is not None:
             raise ValueError("code-only object has no models to discover")

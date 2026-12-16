@@ -96,10 +96,10 @@ def replace_one(text, before, after):
     return text.replace(before, after)
 
 
-def assemble(path):
+def assemble(path, *flags):
     obj = path.with_suffix('.obj')
     link.run(link.R32 / 'asmsh.exe', link.dos(path), f'-object={link.dos(obj)}',
-             '-cpu=sh4', '-endian=little')
+             '-cpu=sh4', '-endian=little', *flags)
     return obj
 
 

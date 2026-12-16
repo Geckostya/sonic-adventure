@@ -13,6 +13,7 @@ from shc_object import SECTIONS, definitions, records, references, section_table
 from us_layout import conflicts
 from us_layout_asset_object import materialize
 from us_layout_models import place_split
+import us_layout_joint_start as boot
 
 
 def write_json(path, doc):
@@ -63,7 +64,7 @@ def prepare(root, index, spec):
     return json.loads(inventory.read_text())
 
 
-def build(root, specs, workers, asset_manifest=None):
+def build(root, specs, workers, asset_manifest=None, with_startup=False):
     if not specs:
         raise ValueError('empty job')
     clash = conflicts([s['code'] for s in specs])
@@ -136,13 +137,40 @@ def build(root, specs, workers, asset_manifest=None):
                 raise ValueError(f'{name}:{section}: inconsistent placement')
         place(asset, f'A{i:02X}', mapped)
 
+    extra_anchors = {}
+    if with_startup:
+        for i, (obj, sections) in enumerate(boot.objects(root / 'boot')):
+            table = section_table(obj)
+            actual = list(table)
+            place(obj, f'S{i:02X}', sections)
+            for symbol, (section, offset) in definitions(obj).items():
+                if section is None:
+                    raise ValueError(f'{symbol}: unexpected absolute startup export')
+                provide(symbol, sections[actual[section]] + offset)
+        extra_anchors = {'_' + n: a for n, a in {**boot.start.IMPORTS, **boot.start.CARD_IMPORTS}.items()}
+        for name, address in extra_anchors.items():
+            if name in fixed and fixed[name] != address:
+                raise ValueError(f'{name}: contradictory startup binding')
+            if name in exports and exports[name] != address:
+                raise ValueError(f'{name}: contradictory startup export')
+
     for name, addr in exports.items():
         if name in fixed and fixed.pop(name) != addr:
             raise ValueError(f'{name}: linked export contradicts expected binding')
     unresolved = set().union(*(references(obj) for obj in objects)) - exports.keys()
-    if unresolved != fixed.keys():
-        raise ValueError(f'missing or unused external anchors: {sorted(unresolved ^ fixed.keys())}')
-    seed = link.define(root / 'ext.src', sorted((ad, n[1:]) for n, ad in fixed.items()), [])
+    if not fixed.keys() <= unresolved:
+        raise ValueError(f'unused external anchors: {sorted(fixed.keys() - unresolved)}')
+    for name in unresolved & extra_anchors.keys():
+        fixed.setdefault(name, extra_anchors[name])
+    unknown = sorted(unresolved - fixed.keys())
+    if unknown and not with_startup:
+        raise ValueError(f'missing external anchors: {unknown}')
+
+    def anchors(path, unknown_base):
+        symbolic = {name: unknown_base + i * 4 for i, name in enumerate(unknown)}
+        return link.define(root / path, sorted((ad, n[1:]) for n, ad in (fixed | symbolic).items()), [])
+
+    seed = anchors('ext.src', 0x8f000000)
     if asset_manifest is not None:
         sizes = {name: entry[0] for obj in objects for name, entry in section_table(obj).items()}
         protected = [(addr, addr + sizes[name]) for addr, names in start_groups.items()
@@ -153,20 +181,61 @@ def build(root, specs, workers, asset_manifest=None):
             start_groups[addr].append(section)
         for addr, size, digest in checked:
             expect(addr, size, digest, 'rebuilt JP asset')
-    result = place_split([*objects, seed], sorted(start_groups.items()), root / 'joint')
+    layout = sorted(start_groups.items())
+    occupied = []
+    sizes = {name: entry[0] for obj in objects for name, entry in section_table(obj).items()}
+    for address, names in layout:
+        if len([n for n in names if sizes[n]]) > 1:
+            raise ValueError(f'multiple occupied sections at {address:#x}')
+        occupied.extend((address, address + sizes[n]) for n in names if sizes[n])
+    if any(left[1] > right[0] for left, right in zip(occupied, occupied[1:])):
+        raise ValueError('occupied linked sections overlap')
+    result = place_split([*objects, seed], layout, root / 'joint')
+
+    def extract(written, address, size):
+        return bytes(written.get(i, 0) for i in range(address, address + size))
+
+    if with_startup:
+        existing = sorted((a, a + size) for a, (size, _, _) in wanted.items())
+        for address, size, digest in boot.start.RANGES:
+            full = extract(result, address, size)
+            if sha256(full).hexdigest() != digest:
+                raise ValueError(f'US startup range changed at {address:#x}')
+            # The host module is already verified in the game manifest.
+            # Record only the uncovered parts of the verified startup ranges.
+            cursor = address
+            for lo, hi in existing:
+                if hi <= cursor:
+                    continue
+                if lo >= address + size:
+                    break
+                if lo > cursor:
+                    expect(cursor, lo - cursor, sha256(full[cursor-address:lo-address]).hexdigest(), 'startup')
+                cursor = max(cursor, hi)
+            if cursor < address + size:
+                expect(cursor, address + size - cursor, sha256(full[cursor-address:]).hexdigest(), 'startup')
+
+    # Check unplaced references cannot contribute to any verified byte.
+    alternate = None
+    if unknown:
+        alternate = place_split([*objects, anchors('alt.src', 0x8e501800)], layout, root / 'alt')
+
     end = total = 0
     spans = []
     for address, (size, digest, owner) in sorted(wanted.items()):
         if address < end:
             raise ValueError(f'{owner}: verified ranges overlap')
         end = address + size
-        data = bytes(result.get(i, 0) for i in range(address, end))
+        data = extract(result, address, size)
+        if alternate is not None and data != extract(alternate, address, size):
+            raise ValueError(f'{owner}: unknown reference affects verified bytes at {address:#x}')
         if sha256(data).hexdigest() != digest:
             raise ValueError(f'{owner}: digest changed at {address:#x}')
         total += size
         spans.append(dict(address=address, size=size, owner=owner, sha256=digest))
     write_json(root / 'proof.json', dict(partial=True, verified_bytes=total, fragments=spans,
-                                        defined_symbols=exports, fixed_external_addresses=fixed))
+                                        defined_symbols=exports, fixed_external_addresses=fixed,
+                                        unresolved_outside_verified_ranges=unknown))
     print(f'{len(objects)} compiled objects, {len(exports)} real symbols, '
           f'{len(spans)} ranges, {total} exact bytes in one link without US ROM')
 
@@ -178,6 +247,7 @@ def main():
     parser.add_argument('-j', type=int, default=4)
     parser.add_argument('--assets', type=Path, metavar='MANIFEST',
                         help='also link verified sparse ranges from rebuilt JP data assets')
+    parser.add_argument("--startup", action="store_true", help="also link the verified bootstrap and VMU prefix")
     args = parser.parse_args()
     try:
         root = args.scratch.resolve().relative_to(Path.cwd().resolve())
@@ -188,7 +258,7 @@ def main():
     if not 1 <= args.j <= 16:
         parser.error('-j must be between 1 and 16')
     root.mkdir(parents=True, exist_ok=False)
-    build(root, json.loads(args.manifest.read_text()), args.j, args.assets)
+    build(root, json.loads(args.manifest.read_text()), args.j, args.assets, args.startup)
 
 
 if __name__ == '__main__':
