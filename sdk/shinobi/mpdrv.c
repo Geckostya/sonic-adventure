@@ -163,7 +163,9 @@ void mpdrv_init_globals(void)
     }
     _mp->send_frame[0] = (Uint8 *)_mp->sendbuf;
     _mp->send_frame[1] = (Uint8 *)(_mp->sendbuf + FRAME_SIZE);
+#ifndef SA_US
     _mp->send_end = (Uint8 *)(_mp->sendbuf + (2 * FRAME_SIZE));
+#endif
     _mp->last_cmd = (Uint32 *)_mp->send_frame[0];
     fill_words(_mp->port, 0, WORDS(_mp->port));
     fill_words(_mp->device, 0, WORDS(_mp->device));
@@ -191,7 +193,12 @@ void mpdrv_init_globals(void)
         for (port = 0; port < MPDRV_PORTS; port++) {
             if (port_bits[port] & ports) {
                 _mp->enable[port * PORT_DEVICES] = 'R';
+#ifdef SA_US
+                /* the US driver enables all five expansion sockets */
+                for (socket = 0; socket < PORT_DEVICES - 1; socket++) {
+#else
                 for (socket = 0; socket < 2; socket++) {
+#endif
                     _mp->enable[(port * PORT_DEVICES) + 1 + socket] = 'E';
                 }
             }
@@ -334,6 +341,73 @@ Sint32 mpdrv_setcmd(Sint32 device, Uint8 command, const void *data,
     return _mp->device[device].queued_seq;
 }
 
+#ifdef SA_US
+/* the US driver's setcmd for a command outside the device's queue: the frame
+ * words as mpdrv_setcmd writes them, with no queued check and no sequence
+ * number */
+Sint32 mpdrv_setcmd_direct(Sint32 device, Uint8 command, const void *data,
+                           Sint32 count, const void *extra, Sint32 extra_count)
+{
+    Sint32 i;
+    Sint32 total;
+    Sint32 device_port;
+    Sint32 last_port;
+    Uint32 words;
+    Uint8 address;
+    Uint8 origin;
+    Uint32 *word;
+    const Sint32 *from;
+    const char *bytes;
+    struct mp_context *context;
+
+    total = count + extra_count;
+    words = total + COMMAND_HEAD;
+    address = _mp_Per2APTable[device];
+    origin = address & ADDRESS_PORT;
+    device_port = origin >> 6 & 3;
+    context = _mp;
+    if (_mp->nopcount > 0 && context->last_cmd_words > 0) {
+        last_port = (Sint16)(*context->last_cmd >> 16) & 3;
+        if (device_port == last_port) {
+            mpdrv_insertnop(context->nopcount);
+        }
+    }
+    _mp->last_cmd += _mp->last_cmd_words;
+    word = _mp->last_cmd;
+    *word++ = device_port << 16 | (Uint8)total;
+    *word++ = (Uint32)mpdrv_v2p(_mp->recv_data[_mp->recv_side][device]);
+    from = data;
+    if (_mp->swapmode == 1) {
+        *word++ = PACK_WORD(command, address, origin, total);
+        for (i = 0; i < count; i++) {
+            *word++ = *from++;
+        }
+    } else {
+        *word++ = PACK_WORD(total, origin, address, command);
+        for (i = 0; i < count; i++) {
+            *word = SWAP_WORD(*from);
+            word++;
+            from++;
+        }
+    }
+    if (_mp->swapmode == 1) {
+        bytes = extra;
+        for (i = 0; i < extra_count; i++) {
+            *word++ = PACK_WORD(bytes[0], bytes[1], bytes[2], bytes[3]);
+            bytes += 4;
+        }
+    } else {
+        from = extra;
+        for (i = 0; i < extra_count; i++) {
+            *word++ = *from++;
+        }
+    }
+    _mp->last_cmd_words = words;
+    _mp->send_size += words * 4;
+    return 0;
+}
+#endif
+
 Sint32 mpdrv_hreset(Sint32 port)
 {
     /* @hack spelling: the command's address through word, which holds it in
@@ -379,6 +453,8 @@ Sint32 mpdrv_sdckbdisable(Sint32 port)
     return 0;
 }
 
+#ifndef SA_US
+/* the US driver has no gun mode frames, and neither check */
 Sint32 mpdrv_check_port_dmy(Sint32 port)
 {
     KDS_PORT *state = &_mp->port[port];
@@ -446,6 +522,8 @@ Sint32 mpdrv_check_port_gun(Sint32 port)
     return result;
 }
 
+#endif
+
 Sint32 mpdrv_check_port(Sint32 port)
 {
     KDS_PORT *state = &_mp->port[port];
@@ -471,6 +549,15 @@ Sint32 mpdrv_check_port(Sint32 port)
         }
         break;
     default:
+#ifdef SA_US
+        if (_mp->swapmode == 1) {
+            bytes = (char *)&response + 1;
+        } else {
+            bytes = (char *)&response + 2;
+        }
+        presence = *bytes; /* NOLINT(bugprone-signed-char-misuse) */
+        state->playcount = result = 0;
+#else
         /* @hack spelling: a byte cursor, which each branch of the if steps to
          * its byte. as ((char *)&response)[1] and [2], the else branch loads
          * through MOV.B @(2,R6),R0, presence and result trade R4 and R6, and
@@ -493,6 +580,7 @@ Sint32 mpdrv_check_port(Sint32 port)
             presence = *bytes; /* NOLINT(bugprone-signed-char-misuse) */
             state->playcount = result = 0;
         }
+#endif
         break;
     }
     state->lmold = state->lmon;
@@ -518,6 +606,13 @@ Sint32 mpdrv_make_devicedata(Sint32 device, Sint32 port)
         dev->sent_seq = 0;
     }
     socket_bit = _mp_Per2APTable[device] & ADDRESS_SOCKETS;
+#ifdef SA_US
+    if (socket_bit) {
+        result = update_expansion(socket_bit, state, info, dev, response);
+    } else {
+        result = update_root(port, info, dev, response);
+    }
+#else
     if (_mp->gun_ports == 0) {
         if (socket_bit) {
             result = update_expansion(socket_bit, state, info, dev, response);
@@ -532,6 +627,7 @@ Sint32 mpdrv_make_devicedata(Sint32 device, Sint32 port)
             result = update_gun_root(port, info, dev, response);
         }
     }
+#endif
     if (dev->sent != 0) {
         dev->recvdata = _mp->recv_data[1 - _mp->recv_side][device];
     }
@@ -554,6 +650,16 @@ static Sint32 decide_presence(struct maple_device *dev, Uint32 *response)
         }
     } else {
         switch (dev->response) {
+#ifdef SA_US
+        case KDD_RES_NORESPONSE:
+        case 0x00:
+            dev->on = 0;
+            break;
+        default:
+            dev->on = 1;
+            break;
+        }
+#else
         /* @hack spelling: a body and break of its own for 0x00; sharing the
          * next case's, SHC tests 0xff with BT and adds a BRA to the default,
          * the function is 4 bytes longer and 10 of 26 words differ */
@@ -567,6 +673,7 @@ static Sint32 decide_presence(struct maple_device *dev, Uint32 *response)
             dev->on = 1;
             break;
         }
+#endif
     }
     return 0;
 }
@@ -606,6 +713,7 @@ static Sint32 read_response(struct maple_device *dev, Uint32 *response)
     return 0;
 }
 
+#ifndef SA_US
 static Sint32 update_gun_root(Sint32 port, KDS_DEVICEINFO *info,
                               struct maple_device *dev, Uint32 *response)
 {
@@ -644,6 +752,7 @@ static Sint32 update_gun_root(Sint32 port, KDS_DEVICEINFO *info,
     }
     return 0;
 }
+#endif
 
 static Sint32 update_root(Sint32 port, KDS_DEVICEINFO *info,
                           struct maple_device *dev, Uint32 *response)
@@ -677,6 +786,7 @@ static Sint32 update_root(Sint32 port, KDS_DEVICEINFO *info,
     return 0;
 }
 
+#ifndef SA_US
 static Sint32 update_gun_expansion(Uint8 socket_bit, KDS_PORT *state,
                                    KDS_DEVICEINFO *info,
                                    struct maple_device *dev, Uint32 *response)
@@ -701,6 +811,7 @@ static Sint32 update_gun_expansion(Uint8 socket_bit, KDS_PORT *state,
     }
     return 0;
 }
+#endif
 
 static Sint32 update_expansion(Uint8 socket_bit, KDS_PORT *state,
                                KDS_DEVICEINFO *info, struct maple_device *dev,
@@ -779,6 +890,58 @@ static Sint32 update_expansion(Uint8 socket_bit, KDS_PORT *state,
     return 0;
 }
 
+#ifdef SA_US
+static Sint32 read_info(KDS_DEVICEINFO *info, struct maple_device *dev,
+                        Uint32 *response)
+{
+    Sint32 i;
+    Uint8 *from;
+    char zero = 0;
+
+    response++;
+    from = (Uint8 *)response;
+    info->function = PACK_WORD(from[0], from[1], from[2], from[3]);
+    from += 4;
+    for (i = 0; i < 4; i++) {
+        info->fd[0][i] = *from++;
+    }
+    for (i = 0; i < 4; i++) {
+        info->fd[1][i] = *from++;
+    }
+    for (i = 0; i < 4; i++) {
+        info->fd[2][i] = *from++;
+    }
+    info->area_code = *from++;
+    if (info->is_root) {
+        info->connector_dir[0] = *from & 3;
+        info->connector_dir[1] = *from >> 2 & 3;
+    } else {
+        info->connector_dir[0] = expansion_direction[*from & 15];
+        ((char *)info->connector_dir)[1] = zero;
+    }
+    if (_mp->swapmode == 1) {
+        for (i = 0; i < 31; i++) {
+            info->product_name[i] = *from++;
+        }
+    } else {
+        from++;
+        for (i = 0; i < 30; i++) {
+            info->product_name[i] = *from++;
+        }
+        info->product_name[30] = zero;
+    }
+    info->product_name[31] = zero;
+    goto license;
+license:
+    for (i = 0; i < 60; i++) {
+        info->license[i] = *from++;
+    }
+    info->license[60] = zero;
+    info->stdby_pow = from[0] | from[1] << 8;
+    info->max_pow = from[2] | from[3] << 8;
+    return 0;
+}
+#else
 static Sint32 read_info(KDS_DEVICEINFO *info, struct maple_device *dev,
                         Uint32 *response)
 {
@@ -904,6 +1067,7 @@ license:
     info->max_pow = from[2] | from[3] << 8;
     return 0;
 }
+#endif
 
 static Sint32 clear_info(KDS_DEVICEINFO *info)
 {

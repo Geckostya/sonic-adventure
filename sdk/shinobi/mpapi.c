@@ -308,12 +308,13 @@ Sint32 mpdrv_frame_send(void)
     _mp->send_size = 0;
     device = &_mp->device[0];
     for (i = 0; i < KDD_DEV_MAX; i++, device++) {
-        if (_mp->enable[i]) {
-            device->sent = device->queued;
-            device->queued = 0;
-            device->sent_seq = device->queued_seq;
-            device->queued_seq = 0;
+        if (!_mp->enable[i]) {
+            continue;
         }
+        device->sent = device->queued;
+        device->queued = 0;
+        device->sent_seq = device->queued_seq;
+        device->queued_seq = 0;
     }
     _mp->received = false;
     *_mp_SemaphoreAddress = 0;
@@ -418,7 +419,10 @@ Sint32 mpdrv_stat(Sint32 device, Sint32 seq)
 {
     const struct maple_device *dev = mpdrv_get_device(device);
 
-    return dev->done_seq == seq;
+    if (dev->done_seq == seq) {
+        return true;
+    }
+    return false;
 }
 
 Sint32 mpdrv_ischanged(Sint32 device)
