@@ -296,6 +296,87 @@ def native_vertex_cached_texture(source, sections):
     ''').replace("\n    ", "\n")
 
 
+def native_intensity_vertex_headers(text, sections):
+    """Relocate the compiler's intensity headers to the two native pools."""
+    group0 = ("__nj_parameterkm_", "H'FC000000", "__nj_sq_base_",
+              "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
+              "H'03EFFFFF", "H'94000000", "H'F8FFFFFF", "H'04000000",
+              "__nj_listtype_", "H'20080000")
+    group1 = group0[:8] + ("H'20080000", "__nj_listtype_")
+    rows = (
+        ("V0", "L0", 0, ("_njStartVertexTexPunchIntens",
+                        "_njStartVertexTexPunchIntensH",
+                        "_njStartVertexNonTexOpaqueIntens")),
+        ("V1", "L0", 2, ("_njStartVertexNonTexTransIntens",)),
+        ("V2", "L1", 0, ("_njStartVertexTexOpaqueIntens",)),
+        ("V3", "L1", 0, ("_njStartVertexTexTransIntens",)),
+        ("V4", "L1", 0, ("_njStartVertexTexOpaqueIntensH",)),
+    )
+    literals = {"L0": group0, "L1": group1}
+    loads = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)")
+    pools = {}
+
+    def lookup(label, offset):
+        if label not in pools:
+            region = re.search(r"(?m)^" + label + r":[^\n]*\n"
+                r"((?:[ \t]*\.(?:RES|DATA)\.[WL][^\n]*\n)+)", text)
+            if not region:
+                raise ValueError(f"intensity compiler pool moved: {label}")
+            index, cells = 0, {}
+            for op, kind, value in re.findall(
+                    r"\.(RES|DATA)\.([WL])[ \t]+([^\r\n]+)", region[1]):
+                value = value.strip()
+                size = 4 if kind == "L" else 2
+                if op == "DATA":
+                    cells[index] = value
+                else:
+                    size *= int(value)
+                index += size
+            pools[label] = cells
+        return pools[label].get(offset)
+
+    lines = [f"          .EXPORT     {name}" for _, _, _, names in rows for name in names]
+    lines.extend("          .IMPORT     " + name for name in
+                 sorted({n for n in group0 + group1 if n.startswith("_")}))
+    for code, pool, shim, names in rows:
+        lines.append(f"          .SECTION    {code},CODE,ALIGN=4")
+        if shim:
+            lines.append("          .RES.W 1")
+        start, size = sections[code]
+        pc = start + shim
+        for name in names:
+            body = re.search(r"(?m)^" + name + r":[^\n]*\n"
+                             r"(.*?^[ \t]*RTS[ \t]*\r?\n[^\n]*\n)", text, re.S | re.M)
+            if not body:
+                raise ValueError(f"intensity header missing or split: {name}")
+            lines.append(name + ":")
+            for line in body[1].splitlines():
+                codeword = line.partition(";")[0].rstrip()
+                if not codeword.strip():
+                    continue
+                if match := loads.match(line):
+                    label, offset, reg, word = match.groups()
+                    if lookup(label, int(offset)) != word or word not in literals[pool]:
+                        raise ValueError(f"{name}: unexpected compiler literal {label}+{offset}: {word}")
+                    addr = sections[pool][0] + 4 * literals[pool].index(word)
+                    distance = addr - ((pc & ~3) + 4)
+                    if distance % 4 or not 0 <= distance <= 1020:
+                        raise ValueError(f"{name}: native intensity pool exceeds reach")
+                    codeword = f"          MOV.L       @({distance},PC),R{reg}"
+                elif re.search(r"\bL\d+\b", codeword) or codeword.lstrip().startswith("."):
+                    raise ValueError(f"{name}: unexpected non-instruction in intensity header")
+                lines.append(codeword)
+                pc += 2
+        if pc != start + size:
+            raise ValueError(f"{code}: unexpected intensity header code length")
+    for pool, words in literals.items():
+        if sections[pool][1] != 4 * len(words):
+            raise ValueError(f"{pool}: unexpected intensity table length")
+        lines.append(f"          .SECTION    {pool},DATA,ALIGN=4")
+        lines += ["          .DATA.L     " + word for word in words]
+    return "\n".join(lines + ["          .END", ""])
+
+
 def native_lighting_packed_vertex(t):
     """Reschedule compiler-emitted color packs for the native register lifetimes."""
     def replace(old,new):
@@ -986,7 +1067,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
-    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture"}:
+    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
         copy = root / Path(source).name
@@ -1002,7 +1083,11 @@ def build(root, spec, proof=None, unit='smodels'):
         if proc.returncode or not asm.is_file():
             raise ValueError(f"{source}: Ninja vertex compile failed: {proc.stdout}{proc.stderr}")
         text = asm.read_bytes().decode("latin-1")
-        if recipe == "ninja-r03-km-cached-texture":
+        if recipe == "ninja-r03-km-intensity-headers":
+            path = root / "km_intensity_headers.src"
+            path.write_bytes(native_intensity_vertex_headers(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        elif recipe == "ninja-r03-km-cached-texture":
             path = root / "km_cached_texture.src"
             path.write_bytes(native_vertex_cached_texture(text, entry["sections"]).encode("latin-1"))
             game = assemble_model_render(path)
@@ -1852,7 +1937,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
