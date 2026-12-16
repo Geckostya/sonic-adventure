@@ -3915,6 +3915,18 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     spacing = ball->radius * 0.5F;
     touch = touch_polygons;
     found = FALSE;
+#ifdef SA_US
+    {
+        NJS_OBJECT *target = object;
+
+        for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
+            if (mesh->object == target) {
+                found = TRUE;
+                break;
+            }
+        }
+    }
+#else
     for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
         if (mesh->object == object) {
             found = TRUE;
@@ -3923,6 +3935,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         WEIGH_JP(mesh);
     }
     WEIGH_JP(found);
+#endif
     if (!found) {
         return FALSE;
     }
@@ -4717,9 +4730,15 @@ static NJS_OBJECT *segment_cross_mesh(struct segment_query *query,
         if (mesh->object == object) {
             for (polygon = mesh->polygons; polygon != NULL;
                  polygon = polygon->next) {
+#ifdef SA_US
+                v0 = &polygon->vertex[0];
+                v1 = v0 + 1;
+                v2 = v0 + 2;
+#else
                 v0 = &polygon->vertex[0];
                 v1 = &polygon->vertex[1];
                 v2 = &polygon->vertex[2];
+#endif
                 first.x = v1->x - v0->x;
                 first.y = v1->y - v0->y;
                 first.z = v1->z - v0->z;
