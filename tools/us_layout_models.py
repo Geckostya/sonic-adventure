@@ -532,6 +532,19 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
                          flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+    elif recipe == "ninja-r03-camera-matrix":
+        units = {"njRollCameraInterest.c", "njPointCamereInterest.c",
+                 "njClearMatrix.c", "njDetMatrix.c", "njFarClipping.c",
+                 "njNearClipping.c", "njGetPlaneNormal2.c", "njPalette.c", "njTexFile.c"}
+        sdk_source = Path(source)
+        if sdk_source.parent != Path("sdk/ninja") or sdk_source.name not in units:
+            raise ValueError(f"{source}: expected Ninja camera or matrix source")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        game = assemble_model_render(asm)
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
     elif recipe == "ninja-r10-lights":
@@ -627,6 +640,25 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe == "kamui-r31-native-bmp-helpers":
+        if source != "sdk/ninja/kmutil_workaround_for_sh_lnk.c":
+            raise ValueError(f"{source}: expected Kamui framebuffer conversions")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.0r31"),
+                        flags=("-speed", "-macsave=0", "-double=float", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        # These emitted helpers share pools, but the public callers belong to
+        # different release phases. Keep their labels local until placed.
+        text, count = re.subn(r"(?m)^[ \t]*\.EXPORT[^\n]*\n", "", text)
+        text, aligned = re.subn(r"(?m)^([ \t]*\.SECTION[ \t]+D,DATA,ALIGN=)8([ \t]*)$",
+                                r"\g<1>4\2", text)
+        if count != 5 or aligned != 1:
+            raise ValueError("Kamui conversion exports or data alignment changed")
+        out = root / "bmp_helpers.src"
+        out.write_bytes(text.encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "kamui-r31-framebuffer-lists":
         if source != "sdk/ninja/fballoc_kamui_lib.c":
             raise ValueError(f"{source}: expected Kamui framebuffer allocator")
@@ -1033,7 +1065,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
