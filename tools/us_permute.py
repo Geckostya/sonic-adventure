@@ -1239,15 +1239,18 @@ def simplify(target, head, func, best, tail, score):
         go back together"""
         sm = difflib.SequenceMatcher(None, [x.s for x in a], [x.s for x in b], autojunk=False)
         ops = [o[1:] for o in sm.get_opcodes() if o[0] != 'equal']
-        runs, run = [], []
-        for o in ops:
-            if run and o[0] - run[-1][1] > 3:
+        joined = []
+        for gap in (3, 12):
+            runs, run = [], []
+            for o in ops:
+                if run and o[0] - run[-1][1] > gap:
+                    runs.append(run)
+                    run = []
+                run.append(o)
+            if run:
                 runs.append(run)
-                run = []
-            run.append(o)
-        if run:
-            runs.append(run)
-        joined = [(r[0][0], r[-1][1], r[0][2], r[-1][3]) for r in runs if len(r) > 1]
+            joined += [(r[0][0], r[-1][1], r[0][2], r[-1][3]) for r in runs
+                       if len(r) > 1 and (r[0][0], r[-1][1], r[0][2], r[-1][3]) not in joined]
         return [('x',) + o for o in joined + ops]
 
     def holds(toks):
