@@ -1451,7 +1451,11 @@ static Float collide_sphere_cylinder(struct collision_work *collision,
     distance = ((pos.x - other_pos.x) * (pos.x - other_pos.x)) +
                ((pos.z - other_pos.z) * (pos.z - other_pos.z));
     top = other_pos.y + other_height + radius;
+#ifdef SA_US
+    bottom = other_pos.y - other_height - radius;
+#else
     bottom = other_pos.y - radius - other_height;
+#endif
     if ((radius + other_radius) * (radius + other_radius) > distance) {
         if (top > pos.y && pos.y > bottom) {
             collision_hit(work, collision, other_work, other);
