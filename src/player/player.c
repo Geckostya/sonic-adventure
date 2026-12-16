@@ -6060,8 +6060,12 @@ int player_collide_climb(struct task_work *work, struct task_motion *motion,
     Float dot;
 
     if (record->ground_task != NULL) {
+#ifdef SA_US
+        if ((force = record->ground_task->force) != NULL) {
+#else
         force = record->ground_task->force;
         if (force != NULL) {
+#endif
             work->pos.x += force->speed.x;
             work->pos.y += force->speed.y;
             work->pos.z += force->speed.z;
