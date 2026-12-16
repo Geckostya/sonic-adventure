@@ -551,6 +551,50 @@ def build(root, spec, proof=None, unit='smodels'):
                         flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
         game = assemble_model_render(asm)
+    elif recipe == "ninja-r32-motion-angle-block":
+        if source != "sdk/ninja/njMotLinkSrc.c":
+            raise ValueError(f"{source}: expected Ninja's motion link source")
+        part = entry.get("part")
+        if type(part) is not int or part not in (1, 2):
+            raise ValueError("unsupported native motion block")
+        name, stop, pad = {
+            1: ("link_blend_linear_angles", "link_blend_cubic_vector", False),
+            2: ("link_blend_linear_angles_short", None, True),
+        }[part]
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.0r32"), asm=True,
+                        flags=("-speed", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        patched = root / "motion_pools.src"
+        proc = subprocess.run(["build/shckit", "apply", "-p", "drop-inline-align",
+                               "-p", "align-pool", "-o", str(patched), str(asm)],
+                              capture_output=True, text=True)
+        if proc.returncode:
+            raise ValueError(proc.stdout + proc.stderr)
+        text = patched.read_bytes().decode("latin-1")
+        functions = {m[2]: m for m in re.finditer(
+            r"(?m)^([A-Za-z_]\w*):[ \t]*; function: (\w+)[^\n]*\n", text)}
+        fun = functions[name]
+        end = functions[stop].start() if stop else text.rfind("\n", fun.start(), text.index(
+            ".SECTION    D", fun.end())) + 1
+        body = text[fun.start():end]
+        if not body or "\n          .SECTION" in body:
+            raise ValueError("unexpected motion block extent")
+        used = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
+        owned = set(re.findall(r"(?m)^(\w+):", body))
+        if any(re.fullmatch(r"L\d+", label) for label in used - owned):
+            raise ValueError("motion block refers to a separate literal pool")
+        symbol = "_us_nj_motion_" + name
+        body = re.sub(r"\b" + fun[1] + r"\b", symbol, body)
+        declarations = "".join(m[0] for m in re.finditer(
+            r"(?m)^[ \t]*\.IMPORT[ \t]+(\w+)[^\n]*\n", text) if m[1] in used)
+        phase = root / "motion_block.src"
+        phase.write_bytes((declarations + "          .EXPORT     " + symbol
+                          + "\n          .SECTION    P,CODE,ALIGN=4\n"
+                          + ("          .RES.W      1\n" if pad else "")
+                          + body + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(phase)
     elif recipe in {"ninja-r03-native-400", "ninja-r03-native-0"}:
         sdk_source = Path(source)
         if sdk_source.parent != Path("sdk/ninja") or (sdk_source.name != "dummy.c" and not re.fullmatch(r"nj[A-Za-z0-9_]+\.c", sdk_source.name)):
@@ -1269,7 +1313,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
