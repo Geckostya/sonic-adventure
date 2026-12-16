@@ -4,7 +4,7 @@ meaning, each compiled with the US compiler and flags and scored against the
 US image, the best kept (as decomp-permuter does for other decomps).
 
     python3 tools/us_permute.py one SOURCE FUNCTION [--minutes M] [--seed S]
-    python3 tools/us_permute.py run [-j N] [--minutes M] [--list FILE] [--forever]
+    python3 tools/us_permute.py run [-j N] [--minutes M] [--list FILE] [--forever] [--again]
 
 one works on one function. run works through the list (default
 build/us/regswap.tsv: SOURCE<TAB>FUNCTION<TAB>SIMILARITY<TAB>note, # for
@@ -1376,12 +1376,12 @@ def run(args):
         counts, matched = tried()
         rows = [(s, f) for s, f in wanted(args.list) if Path(s).exists() and (s, f) not in matched]
         todo = [(s, f) for s, f in rows if (s, f, source_hash(s)) not in counts]
-        if not todo and args.forever:
+        if args.again or (not todo and args.forever):
             # nothing new: try the misses again, the least tried first, each
             # a few times at most, with other seeds
             again = sorted((counts[(s, f, source_hash(s))], k, s, f) for k, (s, f) in enumerate(rows)
                            if counts[(s, f, source_hash(s))] < args.tries)
-            todo = [(s, f) for _, _, s, f in again]
+            todo += [(s, f) for _, _, s, f in again if (s, f) not in todo]
         busy = bool(todo)
         if busy:
             print(f'{time.strftime("%H:%M")}: {len(todo)} to try', flush=True)
@@ -1417,6 +1417,8 @@ def main():
     b.add_argument('--minutes', type=float, default=30)
     b.add_argument('--list', default='build/us/regswap.tsv')
     b.add_argument('--forever', action='store_true')
+    b.add_argument('--again', action='store_true',
+                   help='take the listed misses again too, up to --tries attempts each')
     b.add_argument('--tries', type=int, default=4,
                    help='with --forever, how often to try an unchanged miss again (default 4)')
     args = ap.parse_args()
