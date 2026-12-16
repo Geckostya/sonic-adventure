@@ -1374,22 +1374,6 @@ void world_collect_all(void)
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
-#ifdef SA_US
-            *near_land = *entry;
-            near_land++;
-            world_near_land_count += 1;
-            out->flags = entry->flags;
-            out->owner = NULL;
-            out->object = entry->object;
-            world_count += 1;
-            out++;
-            if (world_count >= WORLD_OBJECTS) {
-                break;
-            }
-            if (world_near_land_count >= NEAR_LAND) {
-                break;
-            }
-#else
             *near_land = *entry;
             near_land++;
             world_near_land_count += 1;
@@ -1404,7 +1388,6 @@ void world_collect_all(void)
             if (world_count >= WORLD_OBJECTS) {
                 break;
             }
-#endif
         }
     }
 }
