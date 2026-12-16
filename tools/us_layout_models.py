@@ -120,6 +120,73 @@ def align_kamui_device_constants(obj):
     return aligned
 
 
+EXTRA_SDK_ROUTES = {
+    "kamui-r31-framebuffer-tables": ("sdk/ninja/fballoc_kamui_lib.c", "5.0r31",
+        "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
+        ("-fpu=single", "-speed", "-macsave=0", "-extra=a=1800"), ("C", "D"), ()),
+    "sdk-r10-adx-state": ("sdk/sofdec/adx_inis.c", "5.0r10",
+        "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
+        ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), ("DSG",), ()),
+    "sdk-r32-gdfsdir": ("sdk/shinobi/gdfsdir.c", "5.0r32", "sdk/include,sdk",
+        ("-fpu=single", "-size", "-section=p=PSG,c=CSG,d=DSG,b=BSG"), (), ()),
+    "ninja-r10-control": ("sdk/ninja/njControl.c", "5.0r10",
+        "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
+        ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), (), ("align-pool",)),
+    "sdk-r10-pstm": ("sdk/shinobi/sd_pstm_play_mw.c", "5.0r10",
+        "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
+        ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), (), ()),
+}
+
+
+def select_sdk_tables(text, wanted):
+    """Keep entire compiler-generated data sections and their declarations."""
+    delimiters = list(re.finditer(
+        r"(?m)^[ \t]*\.(?:SECTION[ \t]+(\w+),[^\n]*|END[ \t]*)\n", text))
+    sections = [(m[1], text[m.start():n.start()]) for m, n in zip(delimiters, delimiters[1:])
+                if m[1] in wanted]
+    if sorted(s for s, _ in sections) != sorted(wanted):
+        raise ValueError("unexpected SDK data section declarations")
+    body = "".join(section for _, section in sections)
+    decl = r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[ \t]*\n"
+    body = re.sub(decl, "", body)
+    described = set(re.findall(r"(?m)^(\w+):", body))
+    tokens = set(re.findall(r"\b[_A-Za-z]\w*\b", re.sub(r";[^\n]*", "", body)))
+    exported = dict((n, op) for op, n in re.findall(decl, text))
+    header = "".join(f"          .{op:<10} {n}\n" for n, op in exported.items()
+                     if (n in described if op == "EXPORT" else n in tokens))
+    return header + body + "          .END\n"
+
+
+def build_extra_sdk(root, source, recipe):
+    expected, version, includes, flags, sections, patches = EXTRA_SDK_ROUTES[recipe]
+    if source != expected:
+        raise ValueError(f"{source}: unexpected source for {recipe}")
+    copy = root / Path(source).name
+    copy.write_bytes(Path(source).read_bytes())
+    kit = Path(f"tools/shc-v{version}")
+    assembly = bool(sections or patches)
+    obj = copy.with_suffix(".src" if assembly else ".obj")
+    code = "asmcode" if assembly else "machinecode"
+    cmd = [*filter(None, [link.WIBO]), str(kit / "shc.exe"), copy.as_posix(),
+           f"-objectfile={obj.as_posix()}", f"-code={code}", "-cpu=sh4", "-endian=little",
+           "-define=DREAMCAST,SA_US", *flags]
+    env = dict(os.environ, SHC_LIB=kit.as_posix(), SHC_TMP=root.as_posix(), SHC_INC=includes)
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace")
+    log = proc.stdout + proc.stderr
+    if proc.returncode or re.search(r" \([EF]\) ", log) or not obj.is_file():
+        raise ValueError(f"{source}: SDK compile failed: {log}")
+    if sections:
+        filtered = root / "sdk_tables.src"
+        filtered.write_bytes(select_sdk_tables(obj.read_text(encoding="latin-1"), sections).encode("latin-1"))
+        obj = filtered
+    if patches:
+        patched = root / "sdk_patched.src"
+        subprocess.run(["build/shckit", "apply", *[v for patch in patches for v in ("-p", patch)],
+                        "-o", str(patched), str(obj)], check=True)
+        obj = patched
+    return assemble(obj, "-sjis", "-private") if assembly else obj
+
+
 def build(root, spec, proof=None, unit='smodels'):
     mode = "discover" if proof is not None else "replay"
     entry = spec["code"]
@@ -176,6 +243,8 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe in EXTRA_SDK_ROUTES:
+        game = build_extra_sdk(root, source, recipe)
     elif recipe == "ninja-r10-lights":
         if source != "sdk/ninja/njLtSrcs.c":
             raise ValueError(f"{source}: expected Ninja's light source library")
@@ -318,7 +387,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
