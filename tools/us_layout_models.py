@@ -796,7 +796,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = assemble_model_render(out)
     elif recipe == "shinobi-r03-pstm":
         src = Path(source)
-        if src.parent != Path("sdk/shinobi") or not re.fullmatch(r"sd_(?:pstm|midi|snd)_[a-z0-9_]+\.c", src.name):
+        if src.parent != Path("sdk/shinobi") or not re.fullmatch(r"sd_(?:pstm|midi|snd|qsnd|memblk|drv|2nd_host_cmd|prim_host_cmd|set_host|sys_flush_host)_[a-z0-9_]+\.c", src.name):
             raise ValueError(f"{source}: expected Shinobi audio source")
         copy = root / src.name
         copy.write_bytes(src.read_bytes())
