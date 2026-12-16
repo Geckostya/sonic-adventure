@@ -720,7 +720,8 @@ def build(root, spec, proof=None, unit='smodels'):
             raise ValueError(f"{source}: expected Ninja's light source library")
         rows = (("_njCalcLightMaterials", "_njCheckLightMaterials", True),
                 ("_njCheckLightMaterials", "_njSetQueue", False),
-                ("_njSetQueue", "          .SECTION    DSG,", False))
+                ("_njSetQueue", "          .SECTION    DSG,", False),
+                ("_njSetLightQueue", "_njCheckLightMaterials", True))
         part = entry["part"] - 2
         if part not in range(len(rows)):
             raise ValueError(f"{source}: unexpected lighting function part")
@@ -756,6 +757,38 @@ def build(root, spec, proof=None, unit='smodels'):
         code = re.sub(r";[^\n]*", "", body)
         owned = set(re.findall(r"(?m)^(\w+):", code))
         outside = set(re.findall(r"\bL\d+\b", code)) - owned
+        if part == 3:
+            # Native pools immediately follow the delay slots, without the
+            # redundant reserved words. Resolve callback references from the
+            # same source's verified R10 light routines.
+            first = (r"(?m)^(L1101:[^\n]*\n[ \t]*\.DATA\.W[^\n]*\n)"
+                     r"[ \t]*\.RES\.W[ \t]+1[ \t]*\r?\n")
+            body, changes = re.subn(first, r"\1", body)
+            if changes != 1:
+                raise ValueError("Ninja light queue literal pool changed")
+            body, changes = re.subn(r"\bL1101\+(\d+)\b",
+                                    lambda m: "L1101+" + str(int(m[1]) - 2), body)
+            if changes != 4:
+                raise ValueError("Ninja light queue literal callers changed")
+            order = (r"(?m)^([ \t]*\.DATA\.W[ \t]+H'00C5[^\n]*\n)"
+                     r"([ \t]*\.DATA\.W[ \t]+H'00E0[^\n]*\n)")
+            body, changes = re.subn(order, r"\2\1", body)
+            if changes != 1:
+                raise ValueError("Ninja light distance literal order changed")
+            pool = "L1127:"
+            if body.count(pool) != 1:
+                raise ValueError("Ninja RGB dispatch table changed")
+            body = body.replace("\n" + pool, "\n          .ALIGN      4\n" + pool)
+            code = re.sub(r";[^\n]*", "", body)
+            owned = set(re.findall(r"(?m)^(\w+):", code))
+            outside = set(re.findall(r"\bL\d+\b", code)) - owned
+            for label in sorted(outside):
+                target = re.search(r"(?m)^" + label + r":[ \t]*; function: (lt_\w+)", text)
+                if not target:
+                    raise ValueError(f"{source}: {label} is not a named light function")
+                body = re.sub(r"\b" + label + r"\b", "_lighting_us_" + target[1], body)
+            outside = set()
+            code = re.sub(r";[^\n]*", "", body)
         if part == 0 and len(outside) == 1:
             # This callback is the light module's first source routine. The
             # renderer's native literal pool independently anchors its address.
@@ -765,7 +798,8 @@ def build(root, spec, proof=None, unit='smodels'):
         if outside:
             raise ValueError(f"{source}: unexpected local references in {name}: {outside}")
         imported = set(re.findall(r"\b_\w+\b", code)) - owned
-        header = f"          .EXPORT     {name}\n" + "".join(
+        entries = [name] + (["_njGetLightDistance", "_njCalcLightMaterials"] if part == 3 else [])
+        header = "".join(f"          .EXPORT     {sym}\n" for sym in entries) + "".join(
             f"          .IMPORT     {sym}\n" for sym in sorted(imported))
         native = root / "light_native_tail.src"
         native.write_bytes((header + "          .SECTION    P,CODE,ALIGN=4\n"
@@ -773,7 +807,7 @@ def build(root, spec, proof=None, unit='smodels'):
                             + "          .END\n").encode("latin-1"))
         game = assemble_model_render(native)
 
-    elif recipe in {"ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r10-lights-trim"}:
+    elif recipe in {"ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native"}:
         if source != "sdk/ninja/njLtSrcs.c":
             raise ValueError(f"{source}: expected Ninja's light source library")
         copy = root / Path(source).name
@@ -789,7 +823,7 @@ def build(root, spec, proof=None, unit='smodels'):
         log = proc.stdout + proc.stderr
         if proc.returncode or re.search(r" \([EF]\) ", log) or not asm.is_file():
             raise ValueError(f"{source}: Ninja R10 assembly failed: {log}")
-        if recipe in {"ninja-r10-lights-prefix", "ninja-r10-lights-trim"}:
+        if recipe in {"ninja-r10-lights-prefix", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native"}:
             # The terminal function uses a different US phase. The retained
             # R10 prefix has no references to it and occupies its own native space.
             text = asm.read_bytes().decode("latin-1")
@@ -802,16 +836,32 @@ def build(root, spec, proof=None, unit='smodels'):
                                     "", text[:a] + text[z:])
             if changes != 1 or "_njSetQueue" in text:
                 raise ValueError("Ninja lighting prefix still depends on its terminal routine")
-            if recipe == "ninja-r10-lights-trim":
+            if recipe in {"ninja-r10-lights-trim", "ninja-r10-lights-trim-native"}:
                 labels = ("_njSetLightQueue", "_njGetLightDistance",
                           "_njCalcLightMaterials", "_njCheckLightMaterials")
-                cut = text.index(labels[1] + ":")
-                storage = text.index("          .SECTION    DSG,", cut)
-                pool = re.search(r"(?ms)^L1120:[^\n]*\n(?:[ \t]+\.DATA\.[WL][^\n]*\n)+", text)
-                if not pool or not cut < pool.start() < storage:
-                    raise ValueError("Ninja light queue pool boundaries changed")
-                text = (text[:cut] + "          .ALIGN      4\n          .RES.W      1\n"
-                        + pool[0] + text[storage:])
+                native_prefix = recipe == "ninja-r10-lights-trim-native"
+                if native_prefix:
+                    # Retain only the compiler-emitted prologue of the last
+                    # R10 vertex routine: the rest differs in the US image.
+                    # The R03 queue block owns the following native section.
+                    prologue = re.search(
+                        r"(?m)^_njCalculateLightsRGBPackedVertex:[^\n]*\n"
+                        r"(?:[ \t]+;[^\n]*\n)*"
+                        r"(?:[ \t]+MOV\.L[ \t]+R1[234],@-R15[^\n]*\n){3}", text)
+                    if not prologue:
+                        raise ValueError("Ninja packed vertex prologue changed")
+                    cut = prologue.end()
+                    storage = text.index("          .SECTION    DSG,", cut)
+                    text = text[:cut] + text[storage:]
+                else:
+                    cut = text.index(labels[1] + ":")
+                    storage = text.index("          .SECTION    DSG,", cut)
+                    pool = re.search(r"(?ms)^L1120:[^\n]*\n"
+                                     r"(?:[ \t]+\.DATA\.[WL][^\n]*\n)+", text)
+                    if not pool or not cut < pool.start() < storage:
+                        raise ValueError("Ninja light queue pool boundaries changed")
+                    text = (text[:cut] + "          .ALIGN      4\n          .RES.W      1\n"
+                            + pool[0] + text[storage:])
                 for sym in labels:
                     text, changes = re.subn(r"(?m)^[ \t]*\.EXPORT[ \t]+"
                                             + sym + r"[ \t]*\r?\n", "", text)
@@ -1495,7 +1545,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r10-lights-trim", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
@@ -1511,7 +1561,7 @@ def build(root, spec, proof=None, unit='smodels'):
         elif exports != entry["exports"]:
             raise ValueError(f"{source}: dedicated recipe export inventory changed")
         if references(game) - exports.keys() != entry["imports"].keys():
-            raise ValueError(f"{source}: dedicated recipe import inventory changed")
+            raise ValueError(f"{source}: dedicated recipe import inventory changed: {sorted((references(game) - exports.keys()) ^ entry['imports'].keys())}")
     else:
         os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
         if "part" in entry:
