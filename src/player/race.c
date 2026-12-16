@@ -2739,7 +2739,11 @@ static void race_draw_bar(Float player, Float player_last, Float racer,
     if (hud_hidden < 0 || frame_step == 0) {
         return;
     }
+#ifdef SA_US
+    player = (255.0F / player_last) * player;
+#else
     player = player * (255.0F / player_last);
+#endif
     racer = racer * (255.0F / racer_last);
     njSetTexture(&milesrace_texlist);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
@@ -2764,7 +2768,11 @@ static void race_draw_bar(Float player, Float player_last, Float racer,
      * (FMOV.S FR4,FR15 at 0x8c08630c, FMOV.S FR6,FR14 at 0x8c086312); added
      * in the store, the two trade and 12 of race_draw_bar's 111 words
      * differ */
+#ifdef SA_US
+    player = player + 184.0F;
+#else
     player += 184.0F;
+#endif
     race_sprite.p.x = player;
     race_sprite.p.y = 416.0F;
     njDrawSprite2D(&race_sprite, RACE_TAILS, -2.0F, NJD_SPRITE_ALPHA);
