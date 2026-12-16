@@ -8382,7 +8382,14 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             if (weld->base == anim->actions[anim->action].action->object) {
                 if (weld->node_a == 0xff) {
                     weld->node_a = tree_node_index(weld->base, weld->object_a);
+#ifdef SA_US
+                    /* @hack spelling: the increment written as an
+                     * assignment, as the US release builds it; with weld++
+                     * 7 halfwords differ (found by tools/us_permute.py) */
+                    weld = weld + 1;
+#else
                     weld++;
+#endif
                     continue;
                 }
                 pose_get_matrix(weld->node_a, &player_weld_matrix_a);
