@@ -1,0 +1,182 @@
+"""Recompile and jointly link verified US code/model groups without the US ROM."""
+import argparse
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import link
+from shc_object import SECTIONS, definitions, records, references, section_table
+from us_layout import conflicts
+from us_layout_models import place_split
+
+
+def write_json(path, doc):
+    with path.open('x', encoding='utf-8') as f:
+        json.dump(doc, f, indent=2, sort_keys=True)
+        f.write('\n')
+
+
+def rename_object(src, dst, prefix):
+    """Give sections unique names without changing their ordinal IDs or relocations."""
+    rename = {name: f'{prefix}{i:X}' for i, name in enumerate(section_table(src))}
+    remaining = set(rename)
+    out = []
+    for _, rec in records(src):
+        if rec[0] & 0x7f != SECTIONS:
+            out.append(rec)
+            continue
+        # LNK expects one completed section-record run per table entry.
+        old_len = rec[18]
+        if rec[0] != 0x80 | SECTIONS or len(rec) != old_len + 20:
+            raise ValueError(f'{src}: unsupported section record')
+        name = rec[19:-1].decode('ascii')
+        if name not in remaining:
+            raise ValueError(f'{src}: unexpected or repeated section {name}')
+        remaining.remove(name)
+        tail = rename[name].encode('ascii')
+        new = bytes((rec[0], len(tail) + 20)) + rec[2:18] + bytes((len(tail),)) + tail
+        out.append(new + bytes(((255 - sum(new)) & 0xff,)))
+    if remaining:
+        raise ValueError(f'{src}: missing sections {sorted(remaining)}')
+    dst.write_bytes(b''.join(out))
+    if (list(section_table(dst)) != list(rename.values())
+            or definitions(src) != definitions(dst) or references(src) != references(dst)):
+        raise ValueError(f'{src}: section rename changed symbol metadata')
+    return rename
+
+
+def prepare(root, index, spec):
+    recipe = root / f'group{index:02x}.json'
+    inventory = root / f'inventory{index:02x}.json'
+    write_json(recipe, spec)
+    command = [sys.executable, '-B', 'tools/us_layout_models.py', str(recipe),
+               str(root / f'r{index:02x}'), '--inventory', str(inventory),
+               '--unit', f'model{index:02x}']
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    if proc.returncode:
+        raise ValueError(f'{spec["code"]["source"]} failed: {proc.stdout}{proc.stderr}')
+    return json.loads(inventory.read_text())
+
+
+def build(root, specs, workers):
+    if not specs:
+        raise ValueError('empty job')
+    clash = conflicts([s['code'] for s in specs])
+    if clash:
+        raise ValueError(clash[0][0])
+    with ThreadPoolExecutor(max_workers=workers) as workers:
+        jobs = [workers.submit(prepare, root, i, s) for i, s in enumerate(specs)]
+        inventories = [job.result() for job in jobs]
+
+    objects, start_groups = [], defaultdict(list)
+    fixed, exports, by_model, wanted = {}, {}, {}, {}
+
+    def place(obj, prefix, addresses):
+        if set(addresses) != set(section_table(obj)):
+            raise ValueError(f'{obj}: missing section placements')
+        renamed = root / f'{prefix}.obj'
+        names = rename_object(obj, renamed, prefix)
+        objects.append(renamed)
+        for section, address in sorted(addresses.items()):
+            start_groups[address].append(names[section])
+
+    def expect(address, size, digest, name):
+        if size <= 0 or not 0x8c010000 <= address < address + size <= 0x8c67c680:
+            raise ValueError(f'{name}: invalid span')
+        value = (size, digest, name)
+        if wanted.setdefault(address, value)[:2] != value[:2]:
+            raise ValueError(f'{name}: byte expectations conflict at {address:#x}')
+
+    def provide(symbol, address):
+        if symbol in exports:
+            raise ValueError(f'{symbol}: duplicate real definition')
+        exports[symbol] = address
+
+    for i, (spec, inv) in enumerate(zip(specs, inventories)):
+        code = spec['code']
+        name = code['source']
+        for symbol, address in code['imports'].items():
+            if fixed.setdefault(symbol, address) != address:
+                raise ValueError(f'{symbol}: contradictory bindings')
+        for symbol, address in code['exports'].items():
+            provide(symbol, address)
+        place(Path(inv['game']), f'G{i:02X}', {s: a for s, (a, _) in code['sections'].items()})
+        for section, digest in code['stored'].items():
+            address, size = code['sections'][section]
+            expect(address, size, digest, f'{name}:{section}')
+        if 'asset' not in inv:
+            continue
+        asset, placements = Path(inv['asset']), spec['placements']
+        model_meta = {n: (a, inv['asset_sizes'][n], spec['hashes'][n])
+                      for n, a in placements.items()}
+        reused = by_model.keys() & model_meta.keys()
+        for n in reused:
+            if by_model[n] != model_meta[n]:
+                raise ValueError(f'{n}: reused model differs')
+        if reused == model_meta.keys():
+            continue
+        if reused:
+            raise ValueError(f'{name}: partially overlapping model object')
+        by_model.update(model_meta)
+        sections = list(section_table(asset))
+        mapped = {}
+        for symbol, (i_section, offset) in definitions(asset).items():
+            if i_section is None:
+                raise ValueError(f'{symbol}: absolute generated definition')
+            address, size, digest = model_meta[symbol[1:]]
+            provide(symbol, address)
+            expect(address, size, digest, symbol)
+            section = sections[i_section]
+            if mapped.setdefault(section, address - offset) != address - offset:
+                raise ValueError(f'{name}:{section}: inconsistent placement')
+        place(asset, f'A{i:02X}', mapped)
+
+    for name, addr in exports.items():
+        if name in fixed and fixed.pop(name) != addr:
+            raise ValueError(f'{name}: linked export contradicts expected binding')
+    unresolved = set().union(*(references(obj) for obj in objects)) - exports.keys()
+    if unresolved != fixed.keys():
+        raise ValueError(f'missing or unused external anchors: {sorted(unresolved ^ fixed.keys())}')
+    seed = link.define(root / 'ext.src', sorted((ad, n[1:]) for n, ad in fixed.items()), [])
+    result = place_split([*objects, seed], sorted(start_groups.items()), root / 'joint')
+    end = total = 0
+    spans = []
+    for address, (size, digest, owner) in sorted(wanted.items()):
+        if address < end:
+            raise ValueError(f'{owner}: verified ranges overlap')
+        end = address + size
+        data = bytes(result.get(i, 0) for i in range(address, end))
+        if sha256(data).hexdigest() != digest:
+            raise ValueError(f'{owner}: digest changed at {address:#x}')
+        total += size
+        spans.append(dict(address=address, size=size, owner=owner, sha256=digest))
+    write_json(root / 'proof.json', dict(partial=True, verified_bytes=total, fragments=spans,
+                                        defined_symbols=exports, fixed_external_addresses=fixed))
+    print(f'{len(objects)} compiled objects, {len(exports)} real symbols, '
+          f'{len(spans)} ranges, {total} exact bytes in one link without US ROM')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('manifest', type=Path)
+    parser.add_argument('scratch', type=Path, help='new short path inside build/')
+    parser.add_argument('-j', type=int, default=4)
+    args = parser.parse_args()
+    try:
+        root = args.scratch.resolve().relative_to(Path.cwd().resolve())
+        if not root.relative_to('build').parts:
+            raise ValueError
+    except ValueError:
+        parser.error('scratch must be a new directory under build/')
+    if not 1 <= args.j <= 16:
+        parser.error('-j must be between 1 and 16')
+    root.mkdir(parents=True, exist_ok=False)
+    build(root, json.loads(args.manifest.read_text()), args.j)
+
+
+if __name__ == '__main__':
+    main()

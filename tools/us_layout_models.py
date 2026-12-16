@@ -24,13 +24,31 @@ def place_groups(entries):
         out[addr].append(sec)
     return sorted(out.items())
 
-def build(root, spec, proof=None):
+def place_split(objects, groups, target):
+    lines, chunk, length = [], [], 0
+    for address, sections in groups:
+        size = len("".join(sections)) + len(sections) + 12
+        if chunk and length + size > 400:
+            lines.append(chunk)
+            chunk, length = [], 0
+        chunk.append((address, sections))
+        length += size
+    lines = ["start " + ",".join(f'{",".join(sec)}({addr:08x})' for addr, sec in row)
+             for row in lines]
+    return link.place(objects, chunk, target, *lines)
+
+
+def build(root, spec, proof=None, unit='smodels'):
     mode = "discover" if proof is not None else "replay"
     entry = spec["code"]
     source = entry["source"]
     os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
     game,err=matcher.compile_us(source,matcher.load_commands("1st_read")[source])
     if not game: raise ValueError(err)
+    if "data" not in spec:
+        if proof is not None:
+            raise ValueError("code-only object has no models to discover")
+        return {"game": game.as_posix()}
 
     base=0x8c010000
     generated=Path(spec["data"]).read_text()
@@ -48,7 +66,7 @@ def build(root, spec, proof=None):
     parsed=list(defs.items())
     deps_c="#include <ninja.h>\n"+"\n".join(f"extern {d[1]} {name}{d[4] or ''};" for name,d in parsed)+"\n"
     deps_c+="\n".join(f"#pragma section X{i}\n{d[0]}" for i,(name,d) in enumerate(parsed))+"\n"
-    p=root/"smodels.c"
+    p = root / (unit + ".c")
     p.write_bytes(deps_c.encode())
     asset=compile_c(p,Path("tools/shc-v5.1r03"),asm=False)
     sections=section_table(asset)
@@ -67,7 +85,7 @@ def build(root, spec, proof=None):
         fake={name:0x8e000000+0x10000*i for i,name in enumerate(sec_for)}
         inv={addr:name for name,addr in fake.items()}
         assert all(n<0x10000 for n in asset_sizes.values())
-        shape=link.place([asset],place_groups((fake[n],s) for n,s in sec_for.items()),root/"shape")
+        shape=place_split([asset],place_groups((fake[n],s) for n,s in sec_for.items()),root/"shape")
         assert len(shape)>0
         pos={name:entry["imports"]["_"+name] for name in roots}
         queue=deque(sorted(pos))
@@ -124,7 +142,7 @@ def build(root, spec, proof=None):
     seed=link.define(root/"anchors.src",sorted((addr,n) for n,addr in imports.items()),[])
     where=[(addr,sec) for sec,(addr,size) in entry["sections"].items()]
     where.extend(asset_where)
-    w=link.place([game,asset,seed],place_groups(where),root/"joint")
+    w=place_split([game,asset,seed],place_groups(where),root/"joint")
     got={}
     for name,size in asset_sizes.items():
         addr=pos[name]
@@ -136,7 +154,7 @@ def build(root, spec, proof=None):
         addr,size=entry["sections"][sec]
         data=bytes(w.get(i,0) for i in range(addr,addr+size))
         if sha256(data).hexdigest()!=desired:
-            raise ValueError(f"switch.c {sec} digest changed")
+            raise ValueError(f"{source} {sec} digest changed")
     if mode=="discover":
         proof.write_bytes((json.dumps({**spec, "placements": pos, "hashes": got}, indent=2, sort_keys=True) + "\n").encode())
     else:
@@ -144,6 +162,7 @@ def build(root, spec, proof=None):
             raise ValueError("generated model digests changed")
     total = sum(asset_sizes.values()) + sum(entry["sections"][s][1] for s in entry["stored"])
     print(f"{source}: {total} exact bytes in one link ({mode})")
+    return {"game": game.as_posix(), "asset": asset.as_posix(), "asset_sizes": asset_sizes}
 
 
 
@@ -153,14 +172,22 @@ def main():
     parser.add_argument("scratch", type=Path, help="new short directory under build/")
     parser.add_argument("--discover", type=Path, metavar="OUTPUT",
                         help="create a new manifest from verified reference placements")
+    parser.add_argument("--inventory", type=Path, help="write compiled object paths and verified model sizes")
+    parser.add_argument("--unit", default="smodels", help="unique SHC name for the generated model object")
     args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z_0-9]{0,15}", args.unit):
+        parser.error("unit must be a short identifier")
     root = args.scratch.resolve().relative_to(Path.cwd().resolve())
     if not root.is_relative_to("build") or root == Path("build"):
         parser.error("scratch must be a new directory under build/")
     if args.discover is not None and args.discover.exists():
         parser.error("discovery output already exists")
     root.mkdir(parents=True, exist_ok=False)
-    build(root, json.loads(args.manifest.read_text()), args.discover)
+    linked = build(root, json.loads(args.manifest.read_text()), args.discover, args.unit)
+    if args.inventory is not None:
+        with args.inventory.open("x", encoding="utf-8") as f:
+            json.dump(linked, f, indent=2, sort_keys=True)
+            f.write("\n")
 
 
 if __name__ == "__main__":
