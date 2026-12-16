@@ -446,8 +446,8 @@ static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
 #ifdef SA_US
     struct task_work *work = task->work;
     /* the US image keeps the parent task in the frame, never read again */
-    struct task *volatile parent = task->parent;
-    struct task_work *body = task->parent->work;
+    struct task *parent[1];
+    struct task_work *body = (parent[0] = task->parent)->work;
 #else
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;

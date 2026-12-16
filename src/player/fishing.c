@@ -3887,18 +3887,25 @@ static void fishing_save_score(struct save *save, int stage, Sint16 score)
 {
 #ifdef SA_US
     /* @hack spelling: the US image stores each shifted row's address to an
-     * unread frame slot (0x8c0ebe02, 0x8c0ebe18, 0x8c0ebe3c); volatile
-     * locals keep those stores */
-    Sint16 *volatile a;
-    Sint16 *volatile b;
-    Sint16 *volatile c;
+     * unread frame slot (0x8c0ebe02, 0x8c0ebe18, 0x8c0ebe3c); one-pointer
+     * arrays, which SHC keeps in memory, keep those stores */
+    Sint16 *a[1];
+    Sint16 *b[1];
+    Sint16 *c[1];
+    Sint16 *row;
 
     if (save->fishing_scores[stage][0] < score) {
-        (a = save->fishing_scores[stage])[2] = save->fishing_scores[stage][1];
-        (b = save->fishing_scores[stage])[1] = save->fishing_scores[stage][0];
+        row = save->fishing_scores[stage];
+        a[0] = row;
+        row[2] = row[1];
+        row = save->fishing_scores[stage];
+        b[0] = row;
+        row[1] = row[0];
         save->fishing_scores[stage][0] = score;
     } else if (save->fishing_scores[stage][1] < score) {
-        (c = save->fishing_scores[stage])[2] = save->fishing_scores[stage][1];
+        row = save->fishing_scores[stage];
+        c[0] = row;
+        row[2] = row[1];
         save->fishing_scores[stage][1] = score;
     } else if (save->fishing_scores[stage][2] < score) {
         save->fishing_scores[stage][2] = score;
