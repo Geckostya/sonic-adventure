@@ -624,6 +624,32 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe == "sofdec-r03-audio-messages":
+        if source != "sdk/sofdec/mw_rna.c":
+            raise ValueError(f"{source}: expected Sofdec audio renderer")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = select_sdk_tables(asm.read_text(encoding="latin-1"), ("C",))
+        pattern = (r"(?m)^(\w+):[^\n]*\n[ \t]*\.SDATA[ \t]+\"(E12[^\"\n]*)\"\n"
+                   r"[ \t]*\.DATA\.B[ \t]+H'00[ \t]*\n")
+        candidates = list(re.finditer(pattern, text))
+        if len(candidates) != 17:
+            raise ValueError("audio renderer message inventory changed")
+        wanted = set(entry["sections"])
+        output = []
+        for i, match in enumerate(candidates):
+            name = f"MSG{i:02X}"
+            if name in wanted:
+                output.append(f"          .SECTION    {name},DATA,ALIGN=4\n" + match[0])
+                wanted.remove(name)
+        if wanted:
+            raise ValueError(f"unknown audio renderer message sections: {wanted}")
+        data = root / "audio_messages.src"
+        data.write_bytes(("".join(output) + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(data)
     elif recipe in {"runtime-us-setjmp", "shinobi-us-low-kcfg"}:
         expected = ("sdk/runtime/setjmp.src" if recipe == "runtime-us-setjmp"
                     else "sdk/shinobi/kcfg.src")
@@ -695,7 +721,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
