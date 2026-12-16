@@ -204,6 +204,9 @@ def align_kamui_device_constants(obj):
 
 
 EXTRA_SDK_ROUTES = {
+    "ninja-r03-texture-stride": ("sdk/ninja/njTexStride.c", "5.1r03",
+        "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
+        ("-size", "-macsave=0", "-double=float", "-extra=a=0"), (), ()),
     "kamui-r31-framebuffer-tables": ("sdk/ninja/fballoc_kamui_lib.c", "5.0r31",
         "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
         ("-fpu=single", "-speed", "-macsave=0", "-extra=a=1800"), ("C", "D"), ()),
