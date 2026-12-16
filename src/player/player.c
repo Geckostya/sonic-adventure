@@ -1167,7 +1167,11 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
         if (work->flags & PLAYER_ON_PATH) {
             player_follow_path(work, motion, record);
             ang = motion->aim.y;
+#ifdef SA_US
+            push.y = -0.8F;
+#else
             push.y -= 0.8F;
+#endif
         } else if (record->level < 0.94F && (record->ground_flags & 0x800000)) {
             player_steer_downhill(work, motion, record);
         }
@@ -4025,8 +4029,13 @@ int player_collide(struct task_work *work, struct task_motion *motion,
         (work->collision->flags & COLLISION_HIT_SIDE) &&
         (work->collision->hit->shapes[work->collision->hit_shape].push &
          PUSH_ALL)) {
+#ifdef SA_US
+        touched = work->collision->hit;
+        own = work->collision->shapes;
+#else
         own = work->collision->shapes;
         touched = work->collision->hit;
+#endif
         hit = &touched->shapes[touched->current];
         speed = motion->speed;
         collision_get_hit_normal(work, &normal);
@@ -4564,7 +4573,9 @@ static Uint32 player_collide_world(struct task_work *work,
                 move.y = 0.0F;
                 move.z = 0.0F;
                 player_turn_to_world(work, &move);
-                if (!no_slope_near || _builtin_fabsf(move.y) != 1.0F) {
+                if (no_slope_near && _builtin_fabsf(move.y) == 1.0F) {
+                    /* forward turned straight up or down: nothing to test */
+                } else {
                     njUnitVector(&move);
                     if (njInnerProduct(&push, &move) < -0.4F) {
                         mask &= ~4;
