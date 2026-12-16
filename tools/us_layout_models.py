@@ -624,6 +624,28 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe in {"runtime-us-setjmp", "shinobi-us-low-kcfg"}:
+        expected = ("sdk/runtime/setjmp.src" if recipe == "runtime-us-setjmp"
+                    else "sdk/shinobi/kcfg.src")
+        if source != expected:
+            raise ValueError(f"{source}: unexpected US assembler variant")
+        text = Path(source).read_text(encoding="latin-1")
+        if recipe == "runtime-us-setjmp":
+            # US stores FR3 and FR5 in their natural order; the JP
+            # runtime source already records why the two are swapped there.
+            first, second = "FR3,@-R4", "FR5,@-R4"
+            if text.count(first) != 1 or text.count(second) != 1:
+                raise ValueError("setjmp's register stores changed")
+            text = text.replace(first, "{slot}").replace(second, first).replace("{slot}", second)
+        else:
+            # A second keyboard configuration stub has the same SDK name.
+            # Keep the existing symbol bound, and give this copy its own name.
+            text, count = re.subn(r"\b_kbCfgIni\b", "_us_kbCfgIni_low", text)
+            if count != 2:
+                raise ValueError("keyboard API declaration changed")
+        copy = root / Path(source).name
+        copy.write_bytes(text.encode("latin-1"))
+        game = assemble(copy, "-sjis", "-private")
     elif recipe in {"shinobi-src", "runtime-src", "game-src", "ninja-src"}:
         asm_source = Path(source)
         directory = Path({"shinobi-src": "sdk/shinobi", "runtime-src": "sdk/runtime", "game-src": "src", "ninja-src": "sdk/ninja"}[recipe])
@@ -673,7 +695,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
