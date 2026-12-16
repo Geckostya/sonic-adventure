@@ -927,11 +927,22 @@ void texture_release_characters(void)
 void texture_load_regular(int set)
 {
     NJS_TEXLIST **slot = &texlist_slots[SLOT_REGULAR];
+#ifdef SA_US
+    struct texture_pvm *pvm;
+#else
     struct texture_pvm *pvm = regular_sets[set];
+#endif
     NJS_TEXLIST *texlist;
     NJS_TEXLIST **list;
 
+#ifdef SA_US
+    /* @hack spelling: pvm assigned inside the test, as the US release
+     * builds it; initialised, 4 halfwords differ (found by
+     * tools/us_permute.py) */
+    if ((pvm = regular_sets[set]) == NULL) {
+#else
     if (pvm == NULL) {
+#endif
         *slot = NULL;
     } else {
         texlist = pvm->texlist;
