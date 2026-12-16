@@ -2457,7 +2457,9 @@ static void robo_step(struct task *task)
     if (placement_try_leave_by(task, ROBO_LEAVE_RANGE)) {
         return;
     }
+#ifndef SA_US
     robo_take_hit(work, record);
+#endif
     switch (work->mode) {
     case ROBO_HOVER:
         robo_hover(task, record);
@@ -2500,6 +2502,10 @@ static void robo_step(struct task *task)
         robo_finish(task, work, record);
         return;
     }
+#ifdef SA_US
+    /* the US release tests for hits after the mode has run */
+    robo_take_hit(work, record);
+#endif
     enemy_save_pos(work, record);
     work->timer++;
     if (work->flags & ROBO_SOLID) {

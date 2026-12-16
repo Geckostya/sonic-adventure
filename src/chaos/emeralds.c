@@ -218,7 +218,13 @@ void chaos_emerald_return_all(void)
 
     for (i = 0; i < EMERALD_SLOTS; i++) {
         task = chaos_emerald_slots[i];
+#ifdef SA_US
+        /* the US release also skips a task with no work */
+        if (task != NULL && task->work != NULL &&
+            task->work->mode != EMERALD_SHRINK) {
+#else
         if (task != NULL && task->work->mode != EMERALD_SHRINK) {
+#endif
             task->work->mode = EMERALD_RETURN;
         }
     }

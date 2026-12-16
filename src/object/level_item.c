@@ -1043,6 +1043,10 @@ static void level_item_init_sparks(void)
     }
 }
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+
+#endif
 static void level_item_hint(struct task *task)
 {
     level_item_current->hint_time++;
@@ -1051,9 +1055,14 @@ static void level_item_hint(struct task *task)
         if (level_item_current->hint_time > HINT_STEPS) {
             level_item_current->hint_mode = HINT_SHOWN;
             if (level_item_current->kind >= LEVEL_ITEM_LURE) {
+#ifdef SA_US
+                /* the US release picks the lure hint by the text language */
+                bitmap_show_pages(level_item_lure_pages[us_language_8c754bfc]);
+#else
                 bitmap_show_pages(
                     level_item_lure_pages[level_item_current->kind -
                                           LEVEL_ITEM_LURE]);
+#endif
             }
         }
         break;

@@ -56,3 +56,38 @@ int movie_play(int list)
     movie_request = 0;
     return result;
 }
+
+#ifdef SA_US
+/* US-only library and game calls this new routine makes; nothing in the JP
+ * build names them */
+extern void us_8c6087f4(void);
+extern void us_8c640752(void);
+extern void us_8c6049c0(int a, int b, int c);
+extern void us_8c604dce(int a, int b, int c, int d, int e);
+extern void us_8c6406ac(int a, int b, int c);
+extern void us_8c041e60(int a, int b, int c);
+extern void us_8c64075a(int a);
+extern int us_8c7a7fe0;
+extern int us_8c7a7fe4;
+extern int us_8c7a7fe8;
+extern int us_8c7a7fec;
+
+/* new in the US release, after movie_play (US 0x8c10b8a6): sets the display
+ * up again, with the saved mode for 0 or a fixed one otherwise. nothing in
+ * the image calls it by address */
+void us_movie_8c10b8a6(int saved)
+{
+    us_8c6087f4();
+    us_8c640752();
+    if (saved == 0) {
+        us_8c6049c0(us_8c7a7fe0, us_8c7a7fe4, us_8c7a7fe8);
+        us_8c604dce(-1, 0, 0x4e20, 0, 0);
+    } else {
+        us_8c6049c0(us_8c7a7fec, 0, 1);
+        us_8c604dce(-1, 0, 0x20000, 0, 0x8000);
+    }
+    us_8c6406ac(0, 0, 0);
+    us_8c041e60(0, 0, 0);
+    us_8c64075a(16);
+}
+#endif
