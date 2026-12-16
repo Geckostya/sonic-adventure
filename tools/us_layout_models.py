@@ -129,13 +129,13 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
-    elif recipe in {"shinobi-src", "runtime-src"}:
-        sdk_source = Path(source)
-        directory = Path("sdk/shinobi" if recipe == "shinobi-src" else "sdk/runtime")
-        if sdk_source.parent != directory or sdk_source.suffix != ".src":
-            raise ValueError(f"{source}: expected SDK assembler source under {directory}")
-        copy = root / sdk_source.name
-        copy.write_bytes(sdk_source.read_bytes())
+    elif recipe in {"shinobi-src", "runtime-src", "game-src"}:
+        asm_source = Path(source)
+        directory = Path({"shinobi-src": "sdk/shinobi", "runtime-src": "sdk/runtime", "game-src": "src"}[recipe])
+        if not asm_source.is_relative_to(directory) or ".." in asm_source.parts or asm_source.suffix != ".src":
+            raise ValueError(f"{source}: expected assembler source under {directory}")
+        copy = root / asm_source.name
+        copy.write_bytes(asm_source.read_bytes())
         game = assemble(copy, "-sjis", "-private")
     elif recipe == "shinobi-overlay-r26":
         if source != "sdk/shinobi/ov_main.c":
@@ -149,6 +149,17 @@ def build(root, spec, proof=None, unit='smodels'):
         if generated.parent != Path("build/gen/1st_read") or not re.fullmatch(r"d_[0-9a-f]{8}\.c", generated.name):
             raise ValueError(f"{source}: expected a generated primary image data source")
         text = generated.read_text()
+        adjustment = spec.get("us_adjustment")
+        if adjustment is not None:
+            adjustments = {
+                "object-table-tail": ("d_8c1b5a18.c", "Uint32 dat_8c1cffbc[1] = { 0 };", ""),
+                "path-table-head": ("d_8c1d1d88.c", "Uint32 dat_8c1d1d88[2] = { 0 };",
+                                    "Uint32 dat_8c1d1d88[1] = { 0 };"),
+            }
+            unit, before, after = adjustments[adjustment]
+            if generated.name != unit or text.count(before) != 1:
+                raise ValueError(f"{source}: US generated data boundary changed")
+            text = text.replace(before, after)
         for symbol in spec.get("null_texture_names", ()):
             if not re.fullmatch(r"dat_[0-9a-f]{8}", symbol):
                 raise ValueError(f"invalid US texture name: {symbol}")
@@ -167,7 +178,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
