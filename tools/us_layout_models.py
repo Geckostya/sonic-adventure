@@ -845,6 +845,25 @@ def build(root, spec, proof=None, unit='smodels'):
                          + pool[0] + "\n          .SECTION    GDTAIL,CODE,ALIGN=4\n"
                          + status + "          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-mpapi-phases":
+        if source != "sdk/shinobi/mpapi.c":
+            raise ValueError(f"{source}: expected Shinobi Maple API")
+        os.environ.update(US_SCRATCH=root.as_posix(), US_SHC="5.1r03", US_EXTRA="1800")
+        cmd = matcher.load_commands("1st_read")[source]
+        if cmd.count("-code=machinecode") != 1:
+            raise ValueError("Maple API compiler mode changed")
+        obj, log = matcher.compile_us(source, cmd.replace("-code=machinecode", "-code=asmcode"))
+        if not obj:
+            raise ValueError(log)
+        text = obj.with_suffix(".src").read_bytes().decode("latin-1")
+        label = "_mpdrv_frame_recv_pre:"
+        if text.count(label) != 1:
+            raise ValueError("Maple receive phase entry changed")
+        # US's preceding send routine is twelve bytes longer. Preserve its
+        # reserved gap while the assembler rebinds the shared literal pools.
+        out = root / "maple_api_phases.src"
+        out.write_bytes(text.replace(label, "          .RES.W      6\n" + label).encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "shinobi-r03-maple-info":
         if source != "sdk/shinobi/kdapi.c":
             raise ValueError(f"{source}: expected Shinobi Maple API")
@@ -1011,7 +1030,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
