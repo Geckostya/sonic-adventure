@@ -118,12 +118,14 @@ def native_vertex_parameter_headers(text, sections):
     cached_opaque[27:36] = [swap(line) for line in cached_opaque[27:36]]
     body.extend((("_njStartVertexTexOpaqueCachedUS", cached_opaque),
                  ("_njStartVertexTexTrans", function("_njStartVertexTexTrans")),
-                 ("_njStartVertexTexTransCachedUS", cached_trans)))
+                 ("_njStartVertexTexTransCachedUS", cached_trans),
+                 ("_njStartVertexTexPunch", function("_njStartVertexTexPunch"))))
     read = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)")
     literals = ["__nj_parameterkm_", "H'FC000000", "__nj_sq_base_",
                 "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
                 "H'03EFFFFF", "H'20080000", "__nj_listtype_",
-                "_nj_us_cached_texture", "_nj_us_cached_tsp"]
+                "_nj_us_cached_texture", "_nj_us_cached_tsp",
+                "H'94000000", "H'F8FFFFFF", "H'04000000"]
     address = sections["P"][0]
     pool_base = sections["LIT"][0]
     compiler_pools = {}
