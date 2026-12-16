@@ -66,6 +66,47 @@ def compile_data(root, source, fonts):
     return obj
 
 
+def native_lighting_packed_vertex(t):
+    """Reschedule compiler-emitted color packs for the native register lifetimes."""
+    def replace(old,new):
+        nonlocal t
+        if t.count(old)!=1:raise ValueError((old,t.count(old)))
+        t=t.replace(old,new,1)
+    def stretch(a,z,mp):
+        nonlocal t
+        x=t.index(a);y=t.index(z,x+len(a))
+        t=t[:x]+re.sub(r'\bR(?:'+('|'.join(str(k) for k in mp))+r')\b',lambda w:'R'+str(mp[int(w[0][1:])]),t[x:y])+t[y:]
+    replace('          MOV.L       R12,@-R15\n          STS.L','          MOV.L       R12,@-R15\n          MOV.L       R11,@-R15\n          STS.L')
+    replace('          MOV         R4,R12\n','          MOV         R4,R11\n')
+    replace('          MOV.L       @R12,R4\n','          MOV.L       @R11,R4\n')
+    stretch('          MOV.L       @R14,R5\n','          MOV         R12,R13\n',{5:12,7:13,13:7})
+    replace('          CMP/HI      R4,R13\n          BF          L1051\n','          CMP/HI      R4,R13\n          BF/S        L1051\n          MOV         #0,R5\n')
+    replace('''          MOV         R12,R13
+          ADD         #4,R13
+          MOV.L       R5,@R12
+''','''          MOV.L       R12,@R11
+          MOV         R11,R12
+          ADD         #4,R12
+''')
+    stretch('          MOV.L       @R14,R7\n          MOV.L       R13,@R15\n','          BRA         L1095\n',{7:13,13:12,5:6})
+    stretch('L1055:', 'L1057:', {5: 6, 6: 7, 7: 13, 13: 12})
+    replace('''          EXTU.B      R12,R12
+          CMP/PZ      R12
+''','''          EXTU.B      R12,R14
+          CMP/PZ      R14
+''')
+    replace('          LDS         R12,FPUL\n','          LDS         R14,FPUL\n')
+    stretch('L1057:','          ADD         #52,R15\n',{5:6,6:7,7:14})
+    # The specular blue value has its own register, while the multiplier pointer
+    # is still live in R13 during its final load.
+    marker=t.index('L1057:')
+    s=t[marker:];z=s.index('          FTRC        FR1,FPUL')
+    s=s[:z].replace('@(R0,R14),FR1','@(R0,R13),FR1')+s[z:]
+    t=t[:marker]+s
+    replace('          LDS.L       @R15+,PR\n          MOV.L       @R15+,R12\n','          LDS.L       @R15+,PR\n          MOV.L       @R15+,R11\n          MOV.L       @R15+,R12\n')
+    return t
+
+
 def model_point_loops(text):
     """Keep the point loops through _njCalcModel and their own storage."""
     p,stop,d=(re.search(x,text,re.M) for x in (
@@ -721,7 +762,7 @@ def build(root, spec, proof=None, unit='smodels'):
         rows = (("_njCalcLightMaterials", "_njCheckLightMaterials", True),
                 ("_njCheckLightMaterials", "_njSetQueue", False),
                 ("_njSetQueue", "          .SECTION    DSG,", False),
-                ("_njSetLightQueue", "_njCheckLightMaterials", True))
+                ("_njCalculateLightsRGBPackedVertex", "_njCheckLightMaterials", False))
         part = entry["part"] - 2
         if part not in range(len(rows)):
             raise ValueError(f"{source}: unexpected lighting function part")
@@ -758,6 +799,8 @@ def build(root, spec, proof=None, unit='smodels'):
         owned = set(re.findall(r"(?m)^(\w+):", code))
         outside = set(re.findall(r"\bL\d+\b", code)) - owned
         if part == 3:
+            boundary = body.index("\n_njSetLightQueue:") + 1
+            body = native_lighting_packed_vertex(body[:boundary].replace("\r\n", "\n")) + body[boundary:]
             # Native pools immediately follow the delay slots, without the
             # redundant reserved words. Resolve callback references from the
             # same source's verified R10 light routines.
@@ -768,7 +811,7 @@ def build(root, spec, proof=None, unit='smodels'):
                 raise ValueError("Ninja light queue literal pool changed")
             body, changes = re.subn(r"\bL1101\+(\d+)\b",
                                     lambda m: "L1101+" + str(int(m[1]) - 2), body)
-            if changes != 4:
+            if changes != 8:
                 raise ValueError("Ninja light queue literal callers changed")
             order = (r"(?m)^([ \t]*\.DATA\.W[ \t]+H'00C5[^\n]*\n)"
                      r"([ \t]*\.DATA\.W[ \t]+H'00E0[^\n]*\n)")
@@ -798,7 +841,7 @@ def build(root, spec, proof=None, unit='smodels'):
         if outside:
             raise ValueError(f"{source}: unexpected local references in {name}: {outside}")
         imported = set(re.findall(r"\b_\w+\b", code)) - owned
-        entries = [name] + (["_njGetLightDistance", "_njCalcLightMaterials"] if part == 3 else [])
+        entries = [name] + (["_njSetLightQueue", "_njGetLightDistance", "_njCalcLightMaterials"] if part == 3 else [])
         header = "".join(f"          .EXPORT     {sym}\n" for sym in entries) + "".join(
             f"          .IMPORT     {sym}\n" for sym in sorted(imported))
         native = root / "light_native_tail.src"
@@ -841,18 +884,11 @@ def build(root, spec, proof=None, unit='smodels'):
                           "_njCalcLightMaterials", "_njCheckLightMaterials")
                 native_prefix = recipe == "ninja-r10-lights-trim-native"
                 if native_prefix:
-                    # Retain only the compiler-emitted prologue of the last
-                    # R10 vertex routine: the rest differs in the US image.
-                    # The R03 queue block owns the following native section.
-                    prologue = re.search(
-                        r"(?m)^_njCalculateLightsRGBPackedVertex:[^\n]*\n"
-                        r"(?:[ \t]+;[^\n]*\n)*"
-                        r"(?:[ \t]+MOV\.L[ \t]+R1[234],@-R15[^\n]*\n){3}", text)
-                    if not prologue:
-                        raise ValueError("Ninja packed vertex prologue changed")
-                    cut = prologue.end()
+                    vertex = "_njCalculateLightsRGBPackedVertex"
+                    cut = text.index(vertex + ":")
                     storage = text.index("          .SECTION    DSG,", cut)
                     text = text[:cut] + text[storage:]
+                    labels += (vertex,)
                 else:
                     cut = text.index(labels[1] + ":")
                     storage = text.index("          .SECTION    DSG,", cut)
