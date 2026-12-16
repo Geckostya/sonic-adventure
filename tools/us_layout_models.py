@@ -302,22 +302,27 @@ def native_intensity_vertex_headers(text, sections):
               "H'FF000038", "H'FF00003C", "H'03FFFFFF", "H'E0000000",
               "H'03EFFFFF", "H'94000000", "H'F8FFFFFF", "H'04000000",
               "__nj_listtype_", "H'20080000")
-    group1 = group0[:8] + ("H'20080000", "__nj_listtype_")
+    group1 = group0[:8] + ("H'20080000", "__nj_listtype_",
+                          "_nj_us_cached_texture", "_nj_us_cached_tsp")
     rows = (
         ("V0", "L0", 0, ("_njStartVertexTexPunchIntens",
                         "_njStartVertexTexPunchIntensH",
-                        "_njStartVertexNonTexOpaqueIntens")),
-        ("V1", "L0", 2, ("_njStartVertexNonTexTransIntens",)),
-        ("V2", "L1", 0, ("_njStartVertexTexOpaqueIntens",)),
-        ("V3", "L1", 0, ("_njStartVertexTexTransIntens",)),
-        ("V4", "L1", 0, ("_njStartVertexTexOpaqueIntensH",)),
+                        "_njStartVertexNonTexOpaqueIntens",
+                        "_njStartVertexNonTexOpaqueIntensHUS",
+                        "_njStartVertexNonTexTransIntens",
+                        "_njStartVertexNonTexTransIntensHUS")),
+        ("V2", "L1", 0, ("_njStartVertexTexOpaqueIntens",
+                         "_njStartVertexTexOpaqueIntensHCachedUS",
+                         "_njStartVertexTexTransIntens",
+                         "_njStartVertexTexTransIntensHCachedUS",
+                         "_njStartVertexTexOpaqueIntensH")),
         ("V5", "L2", 0, ("_njStartVertexTexTransIntensH",)),
         ("V6", "L2", 0, ("_njStartModifier", "_njStartTransModifier", "_njEndModifier")),
         ("V7", "L2", 0, ("_njEndVertex",)),
     )
     literals = {"L0": group0, "L1": group1, "L2": group0[:7] + ("__nj_listtype_",),
                 "L3": ("H'00030000", "H'81000000", "H'20000000", "H'81000040")}
-    loads = re.compile(r"^\s*MOV\.L\s+(L\d+)\+(\d+),R(\d+)\s*;\s*(\S+)")
+    loads = re.compile(r"^\s*MOV\.L\s+(L\d+)(?:\+(\d+))?,R(\d+)\s*;\s*(\S+)")
     pools = {}
 
     def lookup(label, offset):
@@ -354,13 +359,32 @@ def native_intensity_vertex_headers(text, sections):
             if not body:
                 raise ValueError(f"intensity header missing or split: {name}")
             lines.append(name + ":")
-            for line in body[1].splitlines():
+            emitted = [line for line in body[1].splitlines()
+                       if line.partition(";")[0].strip()]
+            if name == "_njStartVertexNonTexTransIntensHUS":
+                # Reload the TSP at each native store; the intervening word
+                # is still left untouched.
+                if (emitted[46].split() != ["MOV.L", "@(8,R14),R4"]
+                        or emitted[48].split() != ["MOV.L", "R4,@-R6"]
+                        or emitted[50].split() != ["MOV.L", "R4,@-R6"]):
+                    raise ValueError("native translucent high TSP writes changed")
+                emitted[46] = emitted[46].replace(",R4", ",R3")
+                emitted[48] = emitted[48].replace("R4,", "R3,")
+                emitted[50] = emitted[50].replace("R4,", "R3,")
+                emitted.insert(49, emitted[46])
+            if name == "_njStartVertexTexOpaqueIntensHCachedUS":
+                if "03EFFFFF" not in emitted[50] or "20080000" not in emitted[53]:
+                    raise ValueError("cached high intensity mask allocation changed")
+                for i in (50, 53, 54, 55, 60, 61, 62):
+                    emitted[i] = re.sub(r"\bR([45])\b",
+                        lambda m: "R5" if m[1] == "4" else "R4", emitted[i])
+            for line in emitted:
                 codeword = line.partition(";")[0].rstrip()
                 if not codeword.strip():
                     continue
                 if match := loads.match(line):
                     label, offset, reg, word = match.groups()
-                    if lookup(label, int(offset)) != word or (word not in literals[pool] and not (pool == "L2" and word in literals["L3"])):
+                    if lookup(label, int(offset or 0)) != word or (word not in literals[pool] and not (pool == "L2" and word in literals["L3"])):
                         raise ValueError(f"{name}: unexpected compiler literal {label}+{offset}: {word}")
                     resolved_pool = pool if word in literals[pool] else "L3"
                     addr = sections[resolved_pool][0] + 4 * literals[resolved_pool].index(word)

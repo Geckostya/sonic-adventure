@@ -760,6 +760,151 @@ void *njStartVertexTexTransCachedUS(void)
     _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
     return sq;
 }
+
+/* The US high-intensity variants write colors first, then rebuild the
+ * first store queue line with the texture or dual-TSP header. */
+void *njStartVertexNonTexOpaqueIntensHUS(Uint32 *color, Uint32 *offset)
+{
+    register Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+    Uint32 tsp;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    offset += 3;
+    color += 3;
+    sq += 16;
+    *--sq = *offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 3;
+    tsp = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = tsp;
+    --sq;
+    *--sq = tsp;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+void *njStartVertexTexOpaqueIntensHCachedUS(Uint32 *color, Uint32 *offset)
+{
+    register Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    offset += 3;
+    color += 3;
+    sq += 16;
+    *--sq = *offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 2;
+    *--sq = nj_us_cached_texture;
+    *--sq = (nj_us_cached_tsp & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+void *njStartVertexNonTexTransIntensHUS(Uint32 *color, Uint32 *offset)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+    Uint32 tsp;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    offset += 3;
+    color += 3;
+    sq += 16;
+    *--sq = *offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 3;
+    tsp = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = tsp;
+    --sq;
+    *--sq = tsp;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+void *njStartVertexTexTransIntensHCachedUS(Uint32 *color, Uint32 *offset)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    offset += 3;
+    color += 3;
+    sq += 16;
+    *--sq = *offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *--offset;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 2;
+    *--sq = nj_us_cached_texture;
+    *--sq = nj_us_cached_tsp;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
 #endif
 
 /* njSetkmTextureNum for the record of _nj_texmemlist that holds globalIndex,
