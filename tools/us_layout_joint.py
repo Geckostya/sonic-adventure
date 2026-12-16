@@ -11,6 +11,7 @@ import sys
 import link
 from shc_object import SECTIONS, definitions, records, references, section_table
 from us_layout import conflicts
+from us_layout_asset_object import materialize
 from us_layout_models import place_split
 
 
@@ -62,7 +63,7 @@ def prepare(root, index, spec):
     return json.loads(inventory.read_text())
 
 
-def build(root, specs, workers):
+def build(root, specs, workers, asset_manifest=None):
     if not specs:
         raise ValueError('empty job')
     clash = conflicts([s['code'] for s in specs])
@@ -142,6 +143,16 @@ def build(root, specs, workers):
     if unresolved != fixed.keys():
         raise ValueError(f'missing or unused external anchors: {sorted(unresolved ^ fixed.keys())}')
     seed = link.define(root / 'ext.src', sorted((ad, n[1:]) for n, ad in fixed.items()), [])
+    if asset_manifest is not None:
+        sizes = {name: entry[0] for obj in objects for name, entry in section_table(obj).items()}
+        protected = [(addr, addr + sizes[name]) for addr, names in start_groups.items()
+                     for name in names if sizes[name]]
+        asset, placements, checked = materialize(root, asset_manifest, protected)
+        objects.append(asset)
+        for addr, section in placements:
+            start_groups[addr].append(section)
+        for addr, size, digest in checked:
+            expect(addr, size, digest, 'rebuilt JP asset')
     result = place_split([*objects, seed], sorted(start_groups.items()), root / 'joint')
     end = total = 0
     spans = []
@@ -165,6 +176,8 @@ def main():
     parser.add_argument('manifest', type=Path)
     parser.add_argument('scratch', type=Path, help='new short path inside build/')
     parser.add_argument('-j', type=int, default=4)
+    parser.add_argument('--assets', type=Path, metavar='MANIFEST',
+                        help='also link verified sparse ranges from rebuilt JP data assets')
     args = parser.parse_args()
     try:
         root = args.scratch.resolve().relative_to(Path.cwd().resolve())
@@ -175,7 +188,7 @@ def main():
     if not 1 <= args.j <= 16:
         parser.error('-j must be between 1 and 16')
     root.mkdir(parents=True, exist_ok=False)
-    build(root, json.loads(args.manifest.read_text()), args.j)
+    build(root, json.loads(args.manifest.read_text()), args.j, args.assets)
 
 
 if __name__ == '__main__':

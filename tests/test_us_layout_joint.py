@@ -4,6 +4,7 @@ import unittest
 
 from shc_object import records, section_table
 from us_layout_joint import rename_object
+from us_layout_asset_object import data_directives
 
 
 def record(kind, body=b''):
@@ -30,6 +31,14 @@ class JointLayoutTests(unittest.TestCase):
             self.assertEqual(list(section_table(dst).items()),
                              [('G000', (60, 32, False)), ('G001', (40, 4, False))])
             self.assertEqual([r for _, r in records(dst)][-2:], [payload, end])
+
+    def test_asset_assembler_words_do_not_align_away_leading_bytes(self):
+        lines = list(data_directives(bytes(range(10)), 0x8c010002))
+        self.assertEqual(lines, [
+            "        .DATA.B H'00",
+            "        .DATA.B H'01",
+            "        .DATA.L H'05040302,H'09080706",
+        ])
 
     def test_rename_rejects_multiple_entries_in_same_record(self):
         with tempfile.TemporaryDirectory() as temp:
