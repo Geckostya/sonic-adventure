@@ -190,9 +190,15 @@ void kmiInitInterrupt(void)
     kmiIntStatisticData.isp_overflows = 0;
     renders_stopped = 0;
     slot_busy = 0;
+#ifdef SA_US
+    for (i = 0; i < sizeof(kmiIntStatisticData.list_max); i += sizeof(KMDWORD)) {
+        *(KMDWORD *)((unsigned char *)kmiIntStatisticData.list_max + i) = 0;
+    }
+#else
     for (i = 0; i < LISTS; i++) {
         kmiIntStatisticData.list_max[i] = 0;
     }
+#endif
 }
 
 /* show the first slot that is SLOT_RENDERED or SLOT_OVERFLOW, and mark it
