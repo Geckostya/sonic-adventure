@@ -263,7 +263,7 @@ void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
         point = object->model->points;
         i = 0;
         kept = puddle_points;
-        for (; i < count; i++) {
+        while (i < count) {
             ang = angle_difference(kept->ang, work->ang.y);
             ang = (Uint16)(ang < 0 ? -ang : ang);
             if (ang >= NJM_DEG_ANG(90)) {
@@ -275,12 +275,13 @@ void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
             point->x = kept->pos.x + puddle_trail[index].x - origin->x;
             point->z = kept->pos.z + puddle_trail[index].z - origin->z;
             point++;
+            i += 1;
             kept++;
         }
         chaos_follow_ground(work, object->model->points);
-        point = object->model->points;
-        kept = puddle_points;
         i = 0;
+        kept = puddle_points;
+        point = object->model->points;
         while (i < count) {
             ang = kept->ang;
             point->y = kept->pos.y;

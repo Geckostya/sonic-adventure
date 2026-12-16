@@ -713,6 +713,17 @@ static void bubbles_step(struct task *task)
         speed_axis = &bubble->speed.x;
         vx = *speed_axis++;
         vy = *speed_axis++;
+#ifdef SA_US
+        vz = *speed_axis;
+        py += vy;
+        pz += vz;
+        vy += lift;
+        px += vx;
+        vx *= drag;
+        vz *= drag;
+        *speed_axis = vz;
+        vy *= drag;
+#else
         vz = *speed_axis;
         /* @hack spelling: py stepped first, then pz, then px, which keeps px,
          * py and pz in FR9, FR7 and FR8 (0x8c0bad66 to 0x8c0bad6e); in x, y
@@ -726,6 +737,7 @@ static void bubbles_step(struct task *task)
         vz *= drag;
         vy *= drag;
         *speed_axis = vz;
+#endif
         *--speed_axis = vy;
         *--speed_axis = vx;
         *pos_axis = pz;

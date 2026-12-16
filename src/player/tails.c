@@ -5138,12 +5138,22 @@ static Bool tails_try_release(struct task_work *work, struct player *record)
             held->flags &= ~CARRY_HELD;
             target = near->work;
             distance = near->distance;
+#ifdef SA_US
+            if (near->work != NULL) do {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+                near++;
+            } while (near->work != NULL);
+#else
             for (; near->work != NULL; near++) {
                 if (near->distance < distance) {
                     distance = near->distance;
                     target = near->work;
                 }
             }
+#endif
             shape = target->collision->shapes;
             toss.x = target->pos.x + shape->center.x - work->pos.x;
             toss.y = target->pos.y + shape->center.y - work->pos.y;

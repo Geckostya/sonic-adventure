@@ -2516,8 +2516,13 @@ static Float fishing_find_surfaces(Float x, Float y, Float z, int skip,
     below_flags = 0;
     below_ang_z = 0;
     below_ang_x = 0;
+#ifdef SA_US
+    above_ang_z = 0;
+    above_flags = 0;
+#else
     above_flags = 0;
     above_ang_z = 0;
+#endif
     above_ang_x = 0;
     above = info->water.height = GROUND_FAR;
     info->water.flags = info->water.ang_z = info->water.ang_x = 0;

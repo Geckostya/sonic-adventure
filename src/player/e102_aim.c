@@ -201,12 +201,13 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
             x = e102->aim.x;
             y = e102->aim.y;
             z = e102->aim.z;
-            across = njSqrt((x * x) + (z * z));
 #ifdef SA_US
+            across = njSqrt((z * z) + (x * x));
             per = ANGLE_PER_RADIAN;
             beam->ang.y = -(Angle)(atan2f(z, x) * per);
             beam->ang.z = (Angle)(atan2f(y, across) * per);
 #else
+            across = njSqrt((x * x) + (z * z));
             beam->ang.y = -(Angle)(atan2f(z, x) * ANGLE_PER_RADIAN);
             beam->ang.z = (Angle)(atan2f(y, across) * ANGLE_PER_RADIAN);
 #endif

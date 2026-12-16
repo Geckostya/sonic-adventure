@@ -1570,6 +1570,18 @@ void knuckles_trail_draw(struct task_work *work)
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         for (i = 0; i < trail.count - 1; i++) {
             fade = (Float)i / (Float)trail.count;
+#ifdef SA_US
+            if (fade < 0.2F) {
+                fade = fade * (0.5F / 0.2F);
+            } else {
+                fade = (0.5F / (1.0F - 0.2F)) * (1.0F - fade);
+            }
+            col.argb.a = (Uint8)(fade * 256.0F);
+            col.argb.r = 0xff;
+            col.argb.b = col.argb.g = 0;
+            color = trail_colors;
+            point = trail_points;
+#else
             if (fade < 0.2F) {
                 fade *= 0.5F / 0.2F;
             } else {
@@ -1580,6 +1592,7 @@ void knuckles_trail_draw(struct task_work *work)
             col.argb.b = col.argb.g = 0;
             point = trail_points;
             color = trail_colors;
+#endif
             /* @hack type: the next ring's index cast to a short, which SHC
              * works out from i + 1 in a register of its own (ADD #1,R9 at
              * 0x8c0d4634, EXTS.W R9,R9 at 0x8c0d465c). uncast, 217 of 418

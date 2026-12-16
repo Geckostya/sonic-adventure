@@ -1935,7 +1935,11 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
      * leon_draw_blend writes it, the frame shrinks by 4 bytes and 516 of 698
      * words differ */
     ang = (Uint16)(head[LEON_HEAD_PITCH] + 0x8000) >> 2;
+#ifdef SA_US
+    ang += 0xe000;
+#else
     ang = ang + 0xe000;
+#endif
     ang = -(Uint16)ang;
     pitch = TAIL_LIFT(record) + ang;
     yaw = (Uint16)(((Uint16)(head[LEON_HEAD_YAW] + 0x8000) >> 3) + 0xf000);
@@ -1985,7 +1989,11 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
     for (i = 0; i < 9; i++) {
         pitch += (Angle)((CURL(record) + (njSin(record->phase) * 0.6F)) *
                          ANGLE_PER_DEGREE);
+#ifdef SA_US
+        size = size - (0.13F);
+#else
         size -= 0.13F;
+#endif
         njTranslate(NULL, 0.0F, 0.0F, -2.7F);
         TURN(njRotateY, yaw);
         TURN(njRotateX, pitch);

@@ -606,7 +606,7 @@ void player_idle_voice(struct task_work *work)
     if (character == CHARACTER_AMY && stage == 32 && act == 2) {
         stage = 0;
     }
-    list = stage < STAGE_COUNT ? idle_voices[stage] : NULL;
+    list = idle_voices[stage];
     switch (character) {
     case CHARACTER_SONIC:
         if (stage == 19) {
@@ -635,8 +635,7 @@ void player_idle_voice(struct task_work *work)
         while (*list != -1) {
             if (*list++ == character) {
                 /* the count of voices, in voice until one is picked */
-                voice = *list++;
-                if (voice == 1) {
+                if ((voice = *list++) == 1) {
                     voice = *list;
                     break;
                 }
