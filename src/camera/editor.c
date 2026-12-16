@@ -184,7 +184,9 @@ static void edited_draw_markers(struct task_work *work);
 static void marker_draw_sphere(struct camera_collision *collision);
 static void marker_draw_plane(struct camera_collision *collision);
 static void marker_draw_block(struct camera_collision *collision);
+#ifndef SA_US
 static void marker_draw_camera(struct camera_collision *collision);
+#endif
 static void marker_draw_target(struct camera_collision *collision);
 static void camera_editor_print(struct task_work *work);
 static void cam_format_float(char *buffer, Float value, Sint16 element,
@@ -782,11 +784,18 @@ static void element_edit(struct task_work *work)
             point = &cam_edited.dir_pos;
             break;
         }
+#ifndef SA_US
         y = &point->y;
+#endif
         /* @hack spelling: z set inside the test, which loads the delta ahead of
          * it and puts z's ADD #8,R6 in the BT/S's slot (0x8c01dcf0,
          * 0x8c01dcf8); set ahead of the test, 5 of 363 words differ */
+#ifdef SA_US
+        /* under 5.1, y is set inside the test too, ahead of z */
+        if (y = &point->y, z = &point->z, per_info[0]->on & PDD_DGT_TX) {
+#else
         if (z = &point->z, per_info[0]->on & PDD_DGT_TX) {
+#endif
             if (per_info[0]->on & PDD_DGT_KU) {
                 point->x += cam_float_delta;
             }
@@ -848,8 +857,17 @@ static void edited_draw_markers(struct task_work *work)
             break;
         }
     }
+#ifndef SA_US
+    /* the US release no longer draws the yellow ball at cam_pos */
     marker_draw_camera(&cam_edited);
+#endif
     marker_draw_target(&cam_edited);
+#ifdef SA_US
+    /* @hack spelling: a jump to the last call puts its address in R2, as
+     * the US code does; without it the tail call loads it into R3 */
+    goto tail;
+tail:
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
 }
 
@@ -906,6 +924,7 @@ static void marker_draw_block(struct camera_collision *collision)
 
 /* draw the yellow ball at the collision's cam_pos, and the red one at its
  * dir_pos, where its camera looks */
+#ifndef SA_US
 static void marker_draw_camera(struct camera_collision *collision)
 {
     njPushMatrix(NULL);
@@ -914,6 +933,7 @@ static void marker_draw_camera(struct camera_collision *collision)
     draw_model(marker_yellow_ball_object.model);
     njPopMatrix(1);
 }
+#endif
 
 static void marker_draw_target(struct camera_collision *collision)
 {
