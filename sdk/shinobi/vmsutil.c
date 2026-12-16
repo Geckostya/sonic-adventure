@@ -7,6 +7,9 @@
 #define BLOCK_SIZE 512
 #define ICONS_MAX 3
 #define PALETTE_AT 96 /* icon_palette's byte offset in struct image_header */
+#ifdef SA_US
+#define IMAGE_MAX 0xe1000 /* the largest image buAnalyzeBackupFileImage takes */
+#endif
 
 /* a backup file image's header. the icons follow it, then the visual picture
  * if visual_type isn't BUD_VISUALTYPE_NONE, then save_size bytes of save data.
@@ -176,9 +179,23 @@ Sint32 buAnalyzeBackupFileImage(BUS_BACKUPFILEHEADER *hdr, const void *buf)
     if (image->visual_type > BUD_VISUALTYPE_C) {
         return BUD_ERR_BUPFILE_ILLEGAL;
     }
+#ifdef SA_US
+    /* the US release also rejects images whose save data or total size
+     * passes IMAGE_MAX */
+    if (image->save_size > IMAGE_MAX) {
+        return BUD_ERR_BUPFILE_ILLEGAL;
+    }
     icon_len = icon_bytes[image->icon_num];
     visual_len = visual_bytes[image->visual_type];
     size = sizeof(*image) + icon_len + visual_len + image->save_size;
+    if (size > IMAGE_MAX) {
+        return BUD_ERR_BUPFILE_ILLEGAL;
+    }
+#else
+    icon_len = icon_bytes[image->icon_num];
+    visual_len = visual_bytes[image->visual_type];
+    size = sizeof(*image) + icon_len + visual_len + image->save_size;
+#endif
     dst = hdr->vms_comment;
     src = image->vms_comment;
     for (i = 0; i < (int)sizeof(image->vms_comment); i++) {

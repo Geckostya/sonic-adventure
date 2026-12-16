@@ -18,6 +18,10 @@
 #define READ_DATA (FRAME_HEADER + 4)
 /* every card's executable area, in blocks */
 #define EXEC_BLOCKS 128
+#ifdef SA_US
+/* the US release's error for a card swapped during an access */
+#define VMSIO_ERR_CHANGED 0xffffff30
+#endif
 
 extern void vmsfs_memcpyl(void *dst, const void *src, Sint32 size);
 
@@ -33,12 +37,17 @@ static const Sint32 drive_devices[VMSFS_DRIVES + 1] = {
  * nothing reads *errcode */
 Sint32 (*vmsio_sim_error)(Sint32 drive, Sint32 block, Uint8 *response,
                           Sint32 *errcode) = NULL;
+#ifndef SA_US
 /* zeroed by vmsio_init, and read nowhere */
 static Sint32 dat_8c7dd47c;
+#endif
 
 void vmsio_init(void)
 {
+#ifndef SA_US
+    /* the US release drops this unread variable */
     dat_8c7dd47c = 0;
+#endif
     vmsio_sim_error = NULL;
 }
 
@@ -74,6 +83,15 @@ Sint32 vmsio_get_media_info(Sint32 drive, struct vmsfs_media *media)
             vmsfb_sleep();
         }
         answer = kdGetDevice(device);
+#ifdef SA_US
+        /* the US release reports a swapped card as its own error */
+        if (kdIsChanged(device)) {
+            vmsfb_sleep();
+            return VMSIO_ERR_CHANGED;
+        }
+        data = (Uint8 *)answer->recvdata + FRAME_HEADER;
+        switch (answer->response) {
+#else
         if (kdIsChanged(device)) {
             goto gone;
         }
@@ -81,6 +99,7 @@ Sint32 vmsio_get_media_info(Sint32 drive, struct vmsfs_media *media)
         switch (answer->response) {
         case KDD_RES_TRANSMITAGAIN:
             goto again;
+#endif
         case KDD_RES_DATATRANSFER:
             media->last_block = _vm->get_word(data, 0);
             media->partition = _vm->get_word(data, 2);
@@ -110,6 +129,10 @@ Sint32 vmsio_get_media_info(Sint32 drive, struct vmsfs_media *media)
             media->read_bytes = BLOCK_SIZE / storage.readcount;
             media->write_bytes = BLOCK_SIZE / storage.writecount;
             return BUD_ERR_OK;
+#ifdef SA_US
+        case KDD_RES_TRANSMITAGAIN:
+            goto again;
+#endif
         default:
             return BUD_ERR_NO_DISK;
         }
@@ -146,7 +169,11 @@ Sint32 vmsio_block_read(Sint32 drive, Sint32 block, void *buf)
     again:
         for (;;) {
             if (kdIsChanged(device)) {
+#ifdef SA_US
+                return VMSIO_ERR_CHANGED;
+#else
                 return BUD_ERR_NO_DISK;
+#endif
             }
             seq = kdSetBlockRead(device, KDD_FUNC_STORAGE, 0, phase, block);
             if (seq >= 0) {
@@ -162,16 +189,27 @@ Sint32 vmsio_block_read(Sint32 drive, Sint32 block, void *buf)
         }
         dev = kdGetDevice(device);
         if (kdIsChanged(device)) {
+#ifdef SA_US
+            return VMSIO_ERR_CHANGED;
+#else
             return BUD_ERR_NO_DISK;
+#endif
         }
         data = dev->recvdata;
         switch (dev->response) {
         case KDD_RES_DATATRANSFER:
             break;
+#ifdef SA_US
+        case KDD_RES_TRANSMITAGAIN:
+            goto again;
+        case KDD_RES_FILEERROR:
+            return BUD_ERR_GENERIC;
+#else
         case KDD_RES_FILEERROR:
             return BUD_ERR_GENERIC;
         case KDD_RES_TRANSMITAGAIN:
             goto again;
+#endif
         default:
             return BUD_ERR_NO_DISK;
         }
@@ -229,7 +267,11 @@ Sint32 vmsio_block_write(Sint32 drive, Sint32 block, const void *buf)
     again:
         for (;;) {
             if (kdIsChanged(device)) {
+#ifdef SA_US
+                return VMSIO_ERR_CHANGED;
+#else
                 return BUD_ERR_NO_DISK;
+#endif
             }
             seq = kdSetBlockWrite(device, KDD_FUNC_STORAGE, 0, phase, block,
                                   src, size / 4);
@@ -246,7 +288,11 @@ Sint32 vmsio_block_write(Sint32 drive, Sint32 block, const void *buf)
         }
         dev = kdGetDevice(device);
         if (kdIsChanged(device)) {
+#ifdef SA_US
+            return VMSIO_ERR_CHANGED;
+#else
             return BUD_ERR_NO_DISK;
+#endif
         }
         data = dev->recvdata;
         switch (dev->response) {
@@ -262,7 +308,11 @@ Sint32 vmsio_block_write(Sint32 drive, Sint32 block, const void *buf)
 last_error:
     for (;;) {
         if (kdIsChanged(device)) {
+#ifdef SA_US
+            return VMSIO_ERR_CHANGED;
+#else
             return BUD_ERR_NO_DISK;
+#endif
         }
         seq = kdSetGetLastError(device, KDD_FUNC_STORAGE, 0, phase, block);
         if (seq >= 0) {
@@ -278,7 +328,11 @@ last_error:
     }
     answer = kdGetDevice(device);
     if (kdIsChanged(device)) {
+#ifdef SA_US
+        return VMSIO_ERR_CHANGED;
+#else
         return BUD_ERR_NO_DISK;
+#endif
     }
     /* @hack spelling: the hook's test nested, with the card's answer copied
      * in both arms, which loads vmsio_sim_error once and keeps it at
@@ -297,10 +351,17 @@ last_error:
     switch (response) {
     case KDD_RES_DEVICEREPLY:
         return BUD_ERR_OK;
+#ifdef SA_US
+    case KDD_RES_TRANSMITAGAIN:
+        goto last_error;
+    case KDD_RES_FILEERROR:
+        return BUD_ERR_WRITE_ERROR;
+#else
     case KDD_RES_FILEERROR:
         return BUD_ERR_WRITE_ERROR;
     case KDD_RES_TRANSMITAGAIN:
         goto last_error;
+#endif
     default:
         return BUD_ERR_NO_DISK;
     }

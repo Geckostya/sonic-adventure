@@ -6,10 +6,19 @@
 #include <shinobi.h>
 #include <vmsfs.h>
 
+#ifdef SA_US
+const char buBuild[] = "\nbu Ver 1.44 Build:Mar 02 1999 20:54:01\n"
+                       "VMS File System for Application(dynamic work alloc) ";
+/* in 1.44, the slot of kdgFrameFunc that runs buExecServer after each
+ * peripheral frame */
+const Uint32 buChLevel = 20;
+static Uint32 library_version = 0x10044;
+#else
 const char buBuild[] = "\nbu Ver 1.13 Build:Oct 28 1998 01:15:09\n"
                        "VMS File System for Application(dynamic work alloc) ";
 const Uint32 buChLevel = 5;
 static Uint32 library_version = 0x98;
+#endif
 Uint32 buInitializeFlag = 0;
 SYCHAIN buChID;
 /* masks of drives, bit n for drive n, that buExecServer keeps. the first two
@@ -27,6 +36,9 @@ void *buWorkTop;
 
 void buInterruptHandler(void *arg);
 Sint32 buConnect(Sint32 drive);
+#ifdef SA_US
+void kdSetFrameFunc(Uint32 n, void (*func)(void));
+#endif
 
 /* buInit's handler on the Maple DMA end chain: run buExecServer */
 void buInterruptHandler(void *arg)
@@ -45,11 +57,19 @@ Sint32 buInit(Sint32 capacity, Sint32 drives, void *work, BU_INITCALLBACK func)
     drives_ready = 0;
     drives_to_mount = 0;
     drives_to_remove = 0;
+#ifdef SA_US
+    /* 1.44 starts no fiber system here, and runs buExecServer from the
+     * peripheral driver's frame functions, not the Maple DMA end chain */
+    vmsfs_c_init(drives);
+    result = vmsfs_init(capacity, drives, work);
+    kdSetFrameFunc(buChLevel, buExecServer);
+#else
     rfInitSystem(0);
     vmsfs_c_init(drives);
     result = vmsfs_init(capacity, drives, work);
     buChID = syChainAddHandler(SYD_CHAIN_EVENT_IML4_MPDMAE, buInterruptHandler,
                                buChLevel, NULL);
+#endif
     if (result == BUD_ERR_OK && func != NULL) {
         func();
     }
@@ -63,10 +83,37 @@ void buDisableServer(void)
     Sint32 mask = get_imask();
 
     set_imask(IMASK_ALL);
+#ifdef SA_US
+    kdSetFrameFunc(buChLevel, NULL);
+#else
     syChainDeleteHandler(buChID);
+#endif
     set_imask(mask);
 }
 
+#ifdef SA_US
+/* new in 1.44: buExit's shutdown once every drive is idle. 1.44 clears
+ * buInitializeFlag only here, so a busy buExit leaves the server running */
+Sint32 buExitServer(void)
+{
+    buInitializeFlag = false;
+    kdSetFrameFunc(buChLevel, NULL);
+    vmsfs_c_exit();
+    return vmsfs_exit();
+}
+
+Sint32 buExit(void)
+{
+    Sint32 drive;
+
+    for (drive = 0; drive < VMSFS_DRIVES; ++drive) {
+        if (vmsfs_c_getstate(drive) != BUD_STAT_READY) {
+            return BUD_ERR_BUSY;
+        }
+    }
+    return buExitServer();
+}
+#else
 Sint32 buExit(void)
 {
     Sint32 drive;
@@ -81,6 +128,7 @@ Sint32 buExit(void)
     vmsfs_c_exit();
     return vmsfs_exit();
 }
+#endif
 
 void buExecServer(void)
 {
