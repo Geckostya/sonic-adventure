@@ -1085,12 +1085,15 @@ class Target:
             listing.unlink()
         saved = os.environ.get('US_FLAGS', '')
         os.environ['US_FLAGS'] = saved + f' -listfile={listing.as_posix()} -show=object'
+        stale = Path(os.environ['US_SCRATCH']) / 'obj' / (self.source[:-2] + '.obj')
+        if stale.exists():
+            stale.unlink()
         try:
             obj, log = um.compile_us(self.source, self.command())
         finally:
             os.environ['US_FLAGS'] = saved
-        if obj is None:
-            return None
+        if obj is None or not obj.exists() or not listing.exists():
+            return None     # SHC gave up without an error line
         key = object_key(obj)
         if key not in self.linked:
             listed = uf.listed_functions(listing)
