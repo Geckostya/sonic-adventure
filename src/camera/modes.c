@@ -2745,8 +2745,15 @@ static void camera_step_survey(struct camera_view *view)
      * differ */
     struct camera_state *const *cam = &camera_state;
     NJS_VECTOR from_eyes;
+#ifdef SA_US
+    NJS_VECTOR previous;
+#endif
     Angle angle;
 
+#ifdef SA_US
+    /* the US release sweeps the look-round's move against walls */
+    previous = camera_work->pos;
+#endif
     if (!view->steps) {
         offset->x = 0;
         offset->y = 0;
@@ -2794,6 +2801,9 @@ static void camera_step_survey(struct camera_view *view)
     (*cam)->ang_x = offset->x;
     (*cam)->ang_y = offset->y + survey_eye_ang.y + 0x8000;
     (*cam)->ang_z = offset->z;
+#ifdef SA_US
+    camera_sweep_unless_c(&previous, &(*cam)->pos);
+#endif
     camera_place_at_angles(camera_work);
 }
 
@@ -2831,6 +2841,10 @@ static int sonic_slide_steps;
 /* the work and the line camera_set_e103 gave E103's step */
 static struct task_work *e103_target;
 static NJS_POINT3 *e103_line;
+#ifdef SA_US
+static int trail_state; /* camera_step_trail's state: 0 to 2 */
+static int trail_steps; /* camera_step_trail's steps so far */
+#endif
 /* how far last's x and y angles lay off ease_aim as the ease began */
 static struct angles ease_off_aim;
 /* the angles from where the camera was to player 0, set each step */
@@ -2877,6 +2891,10 @@ static void camera_step_cart(struct camera_view *view)
         cart_last_pos = player_work[0]->pos;
         cart_last_target = player_work[0]->pos;
         cart_last_pos.y += player_get(0)->consts.eye_height;
+#ifdef SA_US
+        /* the US release starts view 1's rise over at the mode's start */
+        cart_rise = 0.0F;
+#endif
     }
     if (camera_cart_action == CAMERA_CART_PLAY) {
         camera_set_adjust(CAMERA_ADJUST_NONE);
@@ -2955,13 +2973,32 @@ static void cart_view_above(Float height)
     camera_state->target.z = camera_place.pos.z;
 }
 
+#ifdef SA_US
+/* new in the US release (stage.c's object): returns a Uint16 kept beside
+ * the stage and act; declared int, as its callers don't extend it */
+int us_stage_get_8c04f698(void);
+#endif
+
 /* move the camera by its view's pos in cart_views, turned by
  * camera_place's ang */
 static void cart_offset_pos(void)
 {
     NJS_VECTOR offset;
 
+#ifdef SA_US
+    /* the US release gives view 0 its own offset while the new US stage
+     * getter at US 0x8c04f698 (a Uint16 it keeps beside the stage and act)
+     * reads 7 */
+    if (camera_state->view == 0 && us_stage_get_8c04f698() == 7) {
+        offset.x = 0.0F;
+        offset.y = 20.0F;
+        offset.z = 15.0F;
+    } else {
+        offset = cart_views[camera_state->view].pos;
+    }
+#else
     offset = cart_views[camera_state->view].pos;
+#endif
     turn_vector(&camera_place.ang, &offset);
     camera_state->pos.x += offset.x;
     camera_state->pos.y += offset.y;
@@ -3608,7 +3645,29 @@ static void sonic_keep_distance(void)
     if (distance > sonic_far) {
         distance = sonic_far + ((distance - sonic_far) * 0.9F);
         if (distance > sonic_far_limit) {
+#ifdef SA_US
+            /* the US release sweeps from where player 0 was last step
+             * toward him, and on a hit holds the camera at sonic_near_limit
+             * in place of sonic_far_limit */
+            NJS_VECTOR move;
+            NJS_POINT3 from;
+
+            from = sonic_last_pos;
+            move.x = player_work[0]->pos.x - sonic_last_pos.x;
+            move.y = player_work[0]->pos.y - sonic_last_pos.y;
+            move.z = player_work[0]->pos.z - sonic_last_pos.z;
+            njUnitVector(&move);
+            move.x *= 10.0F;
+            move.y *= 20.0F;
+            move.z *= 10.0F;
+            if (camera_sweep_hits(&from, &move, NULL, 4.0F)) {
+                distance = sonic_near_limit;
+            } else {
+                distance = sonic_far_limit;
+            }
+#else
             distance = sonic_far_limit;
+#endif
         }
     } else if (distance < sonic_near) {
         distance *= 1.06F;
@@ -3673,6 +3732,10 @@ static void sonic_slide_if_blocked(void)
 static void sonic_push_and_sweep(void)
 {
     camera_push_out(&camera_state->pos);
+#ifdef SA_US
+    /* the US release also pushes the camera out of blocks along its move */
+    camera_push_out_swept(&sonic_last_pos, &camera_state->pos);
+#endif
     camera_sweep_unless_c(&sonic_last_pos, &camera_state->pos);
 }
 
@@ -3874,6 +3937,89 @@ static void camera_step_e103(struct camera_view *view)
     }
 }
 
+#ifdef SA_US
+/* the US release's new TRAIL modes follow LEAVE: TRAIL, A_TRAIL, C_TRAIL
+ * and COL_TRAIL, as KNUCKLES's four */
+#define CAMERA_MODE_A_TRAIL (CAMERA_MODE_LEAVE + 2)
+
+/* new in the US release, in camera.c */
+void camera_switch_mode(int mode);
+NJS_POINT3 *camera_trail_back(int steps);
+
+/* new in the US release: TRAIL's step. over 90 steps the camera eases along
+ * player 0's trail, from 49 points back toward him, looking at his eyes.
+ * once it is within 20 of them, or the steps run out, it hands over to the
+ * matching KNUCKLES mode */
+static void camera_step_trail(struct camera_view *view)
+{
+    NJS_POINT3 point;
+    NJS_POINT3 *along;
+    NJS_POINT3 *near;
+    NJS_POINT3 *far;
+    Float part;
+    Float back;
+    Float blend;
+    int index;
+
+    if (!view->steps) {
+        trail_state = 0;
+    }
+    switch (trail_state) {
+    case 0:
+        trail_steps = 0;
+        trail_state = 1;
+        /* fall through */
+    case 1:
+        part = trail_steps * (1.0F / 90.0F);
+        back = 49.0F - (part * 49.0F);
+        index = (int)(floorf(back) + 1.0F);
+        near = camera_trail_back(index);
+        far = camera_trail_back(index + 1);
+        blend = back - (Float)index;
+        along = &point;
+        along->x = near->x + ((far->x - near->x) * blend);
+        along->y = near->y + ((far->y - near->y) * blend);
+        along->z = near->z + ((far->z - near->z) * blend);
+        camera_state->pos.x += (along->x - camera_state->pos.x) * part;
+        camera_state->pos.y += (along->y - camera_state->pos.y) * part;
+        camera_state->pos.z += (along->z - camera_state->pos.z) * part;
+        camera_state->target.x = player_work[0]->pos.x;
+        camera_state->target.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->target.z = player_work[0]->pos.z;
+        point.x = camera_state->pos.x - player_work[0]->pos.x;
+        point.y = camera_state->pos.y - player_work[0]->pos.y -
+                  player_get(0)->consts.eye_height;
+        point.z = camera_state->pos.z - player_work[0]->pos.z;
+        if (njScalor(&point) < 20.0F) {
+            trail_state = 2;
+        }
+        trail_steps++;
+        if (trail_steps >= 90) {
+            trail_state = 2;
+        }
+        break;
+    case 2:
+        switch (camera_get_mode()) {
+        case CAMERA_MODE_A_TRAIL:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 1);
+            break;
+        case CAMERA_MODE_A_TRAIL + 1:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 2);
+            break;
+        case CAMERA_MODE_A_TRAIL + 2:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 3);
+            break;
+        default:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES);
+            camera_set_adjust(CAMERA_ADJUST_RELATIVE4C);
+            break;
+        }
+        break;
+    }
+}
+#endif
+
 /* an empty function no code calls. it isn't static, since SHC would leave
  * a static out */
 /* NOLINTNEXTLINE(misc-use-internal-linkage) */
@@ -3972,12 +4118,15 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
                 }
                 if (diff <= -0x100) {
                     diff = -0x100;
-                } else {
+                }
+#ifndef SA_US
+                else {
                     /* @hack redundant: an empty else, here and in the two arms
                      * below, whose jump leaves the next load of last's angle
                      * in R2 and camera_state's address in R3 (0x8c0255e2,
                      * 0x8c0255e4); without them, 12 of 223 words differ */
                 }
+#endif
                 adjust->turn_y = diff;
                 camera_state->ang_y = diff + last->ang.y;
             } else {
@@ -3997,8 +4146,11 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
                 }
                 if (diff >= 0x100) {
                     diff = 0x100;
-                } else {
                 }
+#ifndef SA_US
+                else {
+                }
+#endif
                 adjust->turn_y = diff;
                 camera_state->ang_y = diff + last->ang.y;
             }
@@ -4032,8 +4184,11 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
             }
             if (diff <= -0x200) {
                 diff = -0x200;
-            } else {
             }
+#ifndef SA_US
+            else {
+            }
+#endif
             adjust->turn_x = diff;
             camera_state->ang_x = diff + last->ang.x;
         } else {
@@ -4138,10 +4293,12 @@ void camera_adjust_slow(struct task_work *work, struct task_work *last,
             /* @hack redundant: a test of diff that never runs, which keeps
              * change in FR5 and step in FR7 (0x8c02590c, 0x8c025986); without
              * it, the two trade and 11 of 280 words differ */
+#ifndef SA_US
             if (0) {
                 if (diff) {
                 }
             }
+#endif
             if (diff <= -0x200) {
                 diff = -0x200;
             }
@@ -4304,6 +4461,11 @@ static void adjust_ease_start(struct task_work *work, struct task_work *last,
     ease_off_aim.x = angle_distance(last->ang.x, ease_aim.x);
     ease_off_aim.y = angle_distance(last->ang.y, ease_aim.y);
     ease_start_move = camera_moved;
+#ifdef SA_US
+    ease_sweeps = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].sweeps;
+    ease_steps = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].steps;
+    ease_blend = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].blend;
+#else
     ease_sweeps =
         eases[(unsigned char)(camera_get_adjust() - CAMERA_ADJUST_THREE1)]
             .sweeps;
@@ -4313,6 +4475,7 @@ static void adjust_ease_start(struct task_work *work, struct task_work *last,
     ease_blend =
         eases[(unsigned char)(camera_get_adjust() - CAMERA_ADJUST_THREE1)]
             .blend;
+#endif
     dat_8c6c0e68 = 0;
 }
 
@@ -4426,7 +4589,13 @@ static void adjust_ease_limit(struct task_work *work, struct task_work *last,
 /* the modes, by number. the comment over each group names its entries in
  * order, as editor.c's camera_mode_names spells them */
 /* clang-format off */
-struct camera_mode camera_mode_list[CAMERA_MODES] = {
+#ifdef SA_US
+/* the US release adds the four TRAIL modes after LEAVE */
+#define MODE_LIST_COUNT (CAMERA_MODES + 4)
+#else
+#define MODE_LIST_COUNT CAMERA_MODES
+#endif
+struct camera_mode camera_mode_list[MODE_LIST_COUNT] = {
     /* FOLLOW, A_FOLLOW, C_FOLLOW, COL_FOLLOW */
     {camera_step_manual, CAMERA_LEVEL_NORMAL, CAMERA_FROM_TARGET, {0, 0},
      TRUE, NULL},
@@ -4594,6 +4763,17 @@ struct camera_mode camera_mode_list[CAMERA_MODES] = {
     /* LEAVE */
     {camera_step_leave, CAMERA_LEVEL_NORMAL, CAMERA_LOOK_AT, {0, 0},
      FALSE, NULL},
+#ifdef SA_US
+    /* TRAIL, A_TRAIL, C_TRAIL, COL_TRAIL: new in the US release */
+    {camera_step_trail, CAMERA_LEVEL_NORMAL, CAMERA_LOOK_AT, {0, 0},
+     TRUE, NULL},
+    {camera_step_trail, CAMERA_LEVEL_AREA, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+    {camera_step_trail, CAMERA_LEVEL_COMP, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+    {camera_step_trail, CAMERA_LEVEL_COLI, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+#endif
     /* EDITOR */
     {camera_orbit, CAMERA_LEVEL_DEBUG, CAMERA_FROM_TARGET, {0, 0},
      FALSE, NULL},
