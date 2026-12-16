@@ -109,6 +109,15 @@ struct bonus_extra {
 static void tally_step(struct task *task);
 static void time_bonus_step(struct task *task);
 
+/* the US release builds the lock-on strips apart from the bonuses, as two
+ * objects: US_PART 1 is the bonuses, and 2 the strips. a build of no US_PART
+ * builds both */
+#ifdef US_PART
+#define BONUS_PART US_PART
+#else
+#define BONUS_PART 0
+#endif
+#if BONUS_PART != 2
 static NJS_TEXNAME e102time_textures[] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -137,14 +146,8 @@ static struct task *time_bonus_task = NULL;
  * taken it since */
 static struct task *volley_bonus = NULL;
 
-/* the US release builds the lock-on strips apart from the bonuses, as two
- * objects: US_PART 1 is the bonuses, and 2 the strips. a build of no US_PART
- * builds both */
-#ifdef US_PART
-#define BONUS_PART US_PART
-#else
-#define BONUS_PART 0
 #endif
+
 #if BONUS_PART != 1
 static NJS_POINT3 cube_corners[8] = {
 #include "player/e102_bonus/cube_corners.inc"
