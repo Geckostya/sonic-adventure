@@ -410,6 +410,60 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe in {"kamui-r31-texture-prefix", "kamui-r31-texture-suffix"}:
+        if source != "sdk/ninja/kmtex_kamui_lib.c":
+            raise ValueError(f"{source}: expected Kamui's texture library")
+        copy = root / "kmtex.c"
+        copy.write_bytes(Path(source).read_bytes())
+        prefix = recipe.endswith("-prefix")
+        asm = compile_c(copy, Path("tools/shc-v5.0r31"),
+                        flags=("-speed" if prefix else "-size", "-macsave=0", "-double=float", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        start = "_kmLoadYUVTexture:" if prefix else "_kmFreeTexture:"
+        if text.count(start) != 1:
+            raise ValueError("texture library compiler unit boundary changed")
+        head, tail = text.split(start)
+        directive = r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[ \t]*\n"
+        if prefix:
+            code = re.search(r"(?m)^[ \t]*\.SECTION[ \t]+P,CODE,", head)
+            pool = re.search(r"(?m)^L1164:[^\n]*\n(?:[ \t]+\.DATA\.L[^\n]*\n){2}", tail)
+            if not code or not pool:
+                raise ValueError("texture prefix code or compiler-owned pool changed")
+            body = (head[code.start():] + "          .SECTION    TPOOL,CODE,ALIGN=4\n"
+                    + pool[0] + "          .END\n")
+        else:
+            body = "          .SECTION    P,CODE,ALIGN=32\n          .RES.W      4\n" + start + tail
+        present = set(re.findall(r"(?m)^(\w+):", body))
+        tokens = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
+        other = tokens & (set(re.findall(r"(?m)^(\w+):", text)) - present)
+        decl = {name: op for op, name in re.findall(directive, text)
+                if name in (present if op == "EXPORT" else tokens)}
+        items = {"L406": "describe_surface", "L413": "load_mipmapped", "L415": "load_small_vq"}
+        if prefix:
+            if other != items.keys():
+                raise ValueError("texture prefix dependencies changed")
+            for name in sorted(items):
+                alias = "_TX_" + name
+                body = re.sub(r"\b" + name + r"\b", alias, body)
+                decl[alias] = "IMPORT"
+        else:
+            if other or decl.pop("_kmGetTexture", None) != "EXPORT":
+                raise ValueError("texture suffix compiler symbol inventory changed")
+            # These three helpers really are the early code's call targets
+            # in this independently placed suffix. The unfinished GetTexture
+            # entry is kept local until its original boundary is known.
+            for key, name in items.items():
+                label = re.search(r"(?m)^(\w+):[ \t]*; function: " + name + r"\b", body)
+                if not label:
+                    raise ValueError("expected a compiler-produced texture helper")
+                alias = "_TX_" + key
+                body = re.sub(r"\b" + label[1] + r"\b", alias, body)
+                decl[alias] = "EXPORT"
+        emitted = root / "texture_sections.src"
+        header = "".join(f"          .{op:<10} {name}\n" for name, op in decl.items())
+        emitted.write_bytes((header + body).encode("latin-1"))
+        game = assemble_model_render(emitted)
     elif recipe == "kamui-r31-interrupt-prefix":
         if source != "sdk/ninja/interupt_kamui_lib.c":
             raise ValueError(f"{source}: expected Kamui's interrupt library")
@@ -593,7 +647,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
