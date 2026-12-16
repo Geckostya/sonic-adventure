@@ -380,18 +380,23 @@ def build(root, spec, proof=None, unit='smodels'):
         handler = re.search(r"(?m)^_kmiInterruptHandlerSH:\s*; function: kmiInterruptHandlerSH", text)
         data = re.search(r"(?m)^[ \t]*\.SECTION\s+D,DATA,", text)
         pool = re.search(r"(?m)^L807:[^\n]*\n(?:[ \t]+\.DATA\.L[^\n]*\n){7}", text)
-        if not (handler and data and pool and handler.start() < pool.start() < data.start()):
+        default = re.search(r"(?ms)^_kmiDefaultInterruptHandler:[^\n]*\n.*?(?=^L809:)", text)
+        default_pool = re.search(r"(?m)^L809:[^\n]*\n(?:[ \t]+\.DATA\.L[^\n]*\n){4}", text)
+        if not (handler and data and pool and default and default_pool
+                and handler.start() < pool.start() < default.start() < default_pool.start() < data.start()):
             raise ValueError("Kamui interrupt prefix or shared literal pool changed")
         prefix, n_handler = re.subn(r"(?m)^([ \t]*)\.EXPORT[ \t]+_kmiInterruptHandlerSH[ \t]*$",
                                    r"\1.IMPORT     _kmiInterruptHandlerSH", text[:handler.start()])
-        prefix, n_tail = re.subn(r"(?m)^[ \t]*\.EXPORT[ \t]+_kmiDefaultInterruptHandler[ \t]*\n", "", prefix)
-        if (n_handler, n_tail) != (1, 1):
+        if n_handler != 1:
             raise ValueError("Kamui interrupt exported symbols changed")
         # The selected prefix shares part of one literal pool with the omitted handler.
         # Keep compiler expressions, but link the pool at its own US address.
         assembly = root / "interrupt_prefix.src"
         assembly.write_bytes((prefix + "          .SECTION    IPOOL,CODE,ALIGN=4\n"
-                              + pool[0] + text[data.start():]).encode("latin-1"))
+                              + pool[0] + "          .SECTION    SDEF,CODE,ALIGN=4\n"
+                              + "          .RES.W      1\n" + default[0]
+                              + "          .SECTION    DPOOL,CODE,ALIGN=4\n"
+                              + default_pool[0] + text[data.start():]).encode("latin-1"))
         game = assemble_model_render(assembly)
     elif recipe in {"shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size"}:
         expected = "vmsphys.c" if recipe == "shinobi-vmsphys-r03-size" else "vmscmd.c"
