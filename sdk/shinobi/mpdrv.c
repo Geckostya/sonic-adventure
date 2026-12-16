@@ -4,6 +4,63 @@
 #include <machine.h>
 #include <mpdrv.h>
 #include <sg_xpt.h>
+#ifdef SA_US
+/* Kaede 1.45's driver state, which has two more words after gun_port, the
+ * second the border colour a gun frame flashes (kdapi.c). received and all
+ * after it lie 8 bytes further on than mpdrv.h, which follows 1.23, has them.
+ * _mp and _mp_Context are read through this layout */
+struct mp_context_145 {
+    Uint32 tag_port;
+    KDS_PORT port[MPDRV_PORTS];
+    Uint32 tag_dev;
+    struct maple_device device[KDD_DEV_MAX];
+    Uint32 tag_info;
+    KDS_DEVICEINFO info[KDD_DEV_MAX];
+    Uint32 tag_enbl;
+    char enable[KDD_DEV_MAX];
+    Uint32 tag_stat;
+    Sint32 gunmode;
+    Uint32 gun_ports;
+    Sint32 gun_port;
+    Uint32 unk_fb8;
+    Sint32 gun_border;
+    Sint32 received;
+    Uint32 sendbuf;
+    Uint32 recvbuf;
+    Uint32 *last_cmd;
+    Uint8 unk_fd0[4];
+    Uint8 *send_end;
+    Sint32 last_cmd_words;
+    Sint32 send_size;
+    Sint32 next_seq;
+    Uint32 tag_radr;
+    Uint32 *recv_data[2][KDD_DEV_MAX];
+    Uint8 *send_frame[2];
+    void *last_send;
+    Sint32 recv_side;
+    Sint32 send_side;
+    Uint32 tag_tout;
+    Sint32 timeout;
+    Sint32 swapmode;
+    Sint32 debugmode;
+    Sint32 nopcount;
+    Sint32 speed;
+    Uint32 tag_drqc;
+    Uint32 dreqcount;
+    Uint32 rootplay;
+    Sint32 optimize;
+    Sint32 nops;
+    Sint32 recv_pending;
+    Uint32 unk_10e4;
+    Uint32 tag_func;
+    volatile Sint32 *reg;
+    Uint32 tag_end;
+};
+#define _mp (*(struct mp_context_145 **)&_mp)
+#define _mp_Context (*(struct mp_context_145 *)&_mp_Context)
+/* the file's own struct mp_context locals take the same layout */
+#define mp_context mp_context_145
+#endif
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #include <string.h>
@@ -155,7 +212,11 @@ void mpdrv_init_globals(void)
     _mp->nops = 0;
     _mp->gunmode = 0;
     _mp->gun_ports = 0;
+#ifdef SA_US
+    _mp->gun_border = 0;
+#else
     _mp->gun_port = 0;
+#endif
     _mp->tag_port = TAG_PORT;
     _mp->tag_dev = TAG_DEV;
     _mp->tag_info = TAG_INFO;

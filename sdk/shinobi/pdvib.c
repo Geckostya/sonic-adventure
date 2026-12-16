@@ -32,7 +32,11 @@ void pdVibGetUnitInfoCallback(Sint32 device, Sint32 seqno, KDS_DEVICE *dev,
 void pdVibEnumUnitCallback(Sint32 device, Sint32 seqno, KDS_DEVICE *dev,
                            KDS_DEVICEINFO *info);
 
+#ifdef SA_US
+const char pdgVibBuild[] = "\npdVib Ver 1.01 Build:Mar 02 1999 21:20:29\n";
+#else
 const char pdgVibBuild[] = "\npdVib Ver 0.30 Build:Nov 05 1998 19:00:38\n";
+#endif
 
 /* the port of the controller on each port's connector */
 static const Uint8 vib_roots[PORTS] = {0,  0,  0,  0,  0,  0,  6,  6,
@@ -112,6 +116,9 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
     Uint8 power;
     Uint8 flag;
     Sint32 err;
+#ifdef SA_US
+    Sint8 level;
+#endif
 
     if (!pdVibIsReady(port)) {
         return PDD_VIBERR_NO_VIBRATOR;
@@ -123,6 +130,26 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
          * the function runs 4 bytes short and 83 of 88 words differ */
         flag = param->flag;
         *byte++ = (param->unit << 4) | (flag & PDD_VIB_FLAG_CONTINUOUS);
+#ifdef SA_US
+        /* the newer library raises a power of 1 to 2 (and -1 to -2) when
+         * neither the exhalation nor the convergence flag is set */
+        level = param->power;
+        if (!(flag & (PDD_VIB_FLAG_EXHALATION | PDD_VIB_FLAG_CONVERGENCE))) {
+            if (level == 1) {
+                level = 2;
+            }
+            if (level == -1) {
+                level = -2;
+            }
+        }
+        if (level > 0) {
+            power = (level << 4) & 0x70;
+        } else if (level < 0) {
+            power = -level & 7;
+        } else {
+            power = 0;
+        }
+#else
         if (param->power > 0) {
             power = (param->power << 4) & 0x70;
         } else if (param->power < 0) {
@@ -130,6 +157,7 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
         } else {
             power = 0;
         }
+#endif
         power |= flag & (PDD_VIB_FLAG_EXHALATION | PDD_VIB_FLAG_CONVERGENCE);
         *byte++ = power;
         *byte++ = param->freq;
@@ -277,6 +305,10 @@ Sint32 pdVibEnumerateUnit(Uint32 port, PD_VIBENUMUNITCALLBACK func,
             err = kdSetGetMediaInfoEx(port, KDD_FUNC_VIBRATION, 1,
                                       pdVibEnumUnitCallback);
             if (err < 0) {
+#ifdef SA_US
+                /* the newer library ends the walk when the request fails */
+                vib->busy = false;
+#endif
                 err = PDD_VIBERR_BUSY;
             } else {
                 err = PDD_VIBERR_OK;
