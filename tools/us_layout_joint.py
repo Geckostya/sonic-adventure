@@ -10,7 +10,7 @@ import sys
 
 import link
 from shc_object import SECTIONS, definitions, records, references, section_table
-from us_layout import conflicts, stored_spans
+from us_layout import conflicts, owner as object_owner, stored_spans
 from us_layout_asset_object import materialize
 from us_layout_models import place_split
 import us_layout_joint_start as boot
@@ -117,7 +117,7 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges
 
     for i, (spec, inv) in enumerate(zip(specs, inventories)):
         code = spec['code']
-        name = code['source']
+        name = object_owner(code)
         for symbol, address in code['imports'].items():
             if fixed.setdefault(symbol, address) != address:
                 raise ValueError(f'{symbol}: contradictory bindings')

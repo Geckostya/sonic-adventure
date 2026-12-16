@@ -46,3 +46,12 @@ class LayoutTests(unittest.TestCase):
         a['fragments']['P'].append([9, 1, None])
         with self.assertRaisesRegex(ValueError, 'fragment outside section or overlapping'):
             coverage([a], 4, 16)
+
+
+    def test_distinct_parts_can_share_a_source_name(self):
+        first = obj('a', {'P': [4, 4]}, ['P']) | {'part': 1}
+        second = obj('a', {'P': [8, 4]}, ['P']) | {'part': 2}
+        self.assertEqual(conflicts([first, second]), [])
+        self.assertEqual(coverage([first, second], 4, 12)[1], [])
+        with self.assertRaisesRegex(ValueError, 'duplicate object'):
+            conflicts([first, first])

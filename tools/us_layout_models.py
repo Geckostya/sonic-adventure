@@ -107,6 +107,12 @@ def build(root, spec, proof=None, unit='smodels'):
             raise ValueError(f"{source}: dedicated recipe symbol inventory changed")
     else:
         os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
+        if "part" in entry:
+            part = entry["part"]
+            count = int(matcher.per_source().get(source, {}).get("parts", 0))
+            if type(part) is not int or not 1 <= part <= count:
+                raise ValueError(f"{source}: invalid US part {part!r}")
+            os.environ["US_DEFINE"] = f",US_PART={part}"
         game,err=matcher.compile_us(source,matcher.load_commands("1st_read")[source])
         if not game: raise ValueError(err)
     if "data" not in spec:

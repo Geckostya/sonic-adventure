@@ -11,11 +11,21 @@ import json
 from pathlib import Path
 
 
+def owner(obj):
+    """Two independently compiled parts of one source have distinct ownership."""
+    part = obj.get('part')
+    if part is None:
+        return obj['source']
+    if type(part) is not int or part < 1:
+        raise ValueError(f"{obj['source']}: invalid part number")
+    return f"{obj['source']} (part {part})"
+
+
 def conflicts(objects):
     """Return conflicts and the sources each involves, including BSS."""
     sections, symbols, owners = [], defaultdict(lambda: defaultdict(set)), {}
     for obj in objects:
-        source = obj['source']
+        source = owner(obj)
         if source in owners:
             raise ValueError(f'duplicate object: {source}')
         owners[source] = obj
@@ -44,7 +54,7 @@ def conflicts(objects):
     exports = defaultdict(set)
     for obj in objects:
         for name in obj['exports']:
-            exports[name].add(obj['source'])
+            exports[name].add(owner(obj))
     for name, sources in sorted(exports.items()):
         if len(sources) > 1:
             found.append((f'{name}: multiply defined', sources))
@@ -78,7 +88,7 @@ def coverage(objects, base, end):
         for section, start, size, _ in stored_spans(obj):
             if not size or not base <= start < start + size <= end:
                 raise ValueError(f"{obj['source']}:{section}: invalid stored span")
-            spans.append((start, start + size, obj['source'], section))
+            spans.append((start, start + size, owner(obj), section))
     spans.sort()
     at, holes = base, []
     for start, stop, source, section in spans:
@@ -107,7 +117,7 @@ def main():
     if args.consistent is None and problems:
         return 1
     excluded = set().union(*(sources for _, sources in problems))
-    selected = [obj for obj in objects if obj['source'] not in excluded]
+    selected = [obj for obj in objects if owner(obj) not in excluded]
     spans, holes = coverage(selected, args.base, args.end)
     print(f'{len(selected)}/{len(objects)} consistent objects; {len(spans)} stored ranges; '
           f'{sum(stop-start for start, stop, _, _ in spans)} bytes; {len(holes)} uncovered ranges')

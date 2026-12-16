@@ -29,9 +29,14 @@
 #define TEXT_24_LENGTH 10
 #define TEXT_25_LENGTH 10
 #define TEXT_26_LENGTH 10
+#ifndef SA_US
 #include "enemy/sai_textures/text.inc"
+#endif
 
 NJS_TEXNAME e_sai_textures[26] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
@@ -39,6 +44,7 @@ NJS_TEXNAME e_sai_textures[26] = {
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0},
+#endif
 };
 NJS_TEXLIST e_sai_texlist = {
 #include "enemy/sai_textures/e_sai_texlist.inc"

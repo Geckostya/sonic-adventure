@@ -244,10 +244,15 @@
 #define TEXT_237_LENGTH 9
 #define TEXT_238_LENGTH 10
 #define TEXT_239_LENGTH 9
+#ifndef SA_US
 #include "system/texlists/text.inc"
+#endif
 
 /* the effects' textures, from EFF_REGULAR */
 NJS_TEXNAME eff_regular_textures[EFF_REGULAR_TEXTURES] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_1, 0, 0},   {TEXT_2, 0, 0},   {TEXT_3, 0, 0},   {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},   {TEXT_6, 0, 0},   {TEXT_7, 0, 0},   {TEXT_8, 0, 0},
     {TEXT_9, 0, 0},   {TEXT_10, 0, 0},  {TEXT_11, 0, 0},  {TEXT_12, 0, 0},
@@ -283,6 +288,7 @@ NJS_TEXNAME eff_regular_textures[EFF_REGULAR_TEXTURES] = {
     {TEXT_127, 0, 0}, {TEXT_128, 0, 0}, {TEXT_129, 0, 0}, {TEXT_130, 0, 0},
     {TEXT_131, 0, 0}, {TEXT_132, 0, 0}, {TEXT_133, 0, 0}, {TEXT_134, 0, 0},
     {TEXT_135, 0, 0}, {TEXT_136, 0, 0},
+#endif
 };
 NJS_TEXLIST eff_regular_texlist = {
 #include "system/texlists/eff_regular_texlist.inc"
@@ -290,6 +296,9 @@ NJS_TEXLIST eff_regular_texlist = {
 
 /* the hud's, from CON_REGULAR, whose first ten are its small digits */
 NJS_TEXNAME con_regular_textures[CON_REGULAR_TEXTURES] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_137, 0, 0}, {TEXT_138, 0, 0}, {TEXT_139, 0, 0}, {TEXT_140, 0, 0},
     {TEXT_141, 0, 0}, {TEXT_142, 0, 0}, {TEXT_143, 0, 0}, {TEXT_144, 0, 0},
     {TEXT_145, 0, 0}, {TEXT_146, 0, 0}, {TEXT_147, 0, 0}, {TEXT_148, 0, 0},
@@ -304,6 +313,7 @@ NJS_TEXNAME con_regular_textures[CON_REGULAR_TEXTURES] = {
     {TEXT_179, 0, 0}, {TEXT_180, 0, 0}, {TEXT_181, 0, 0}, {TEXT_182, 0, 0},
     {TEXT_183, 0, 0}, {TEXT_184, 0, 0}, {TEXT_185, 0, 0}, {TEXT_186, 0, 0},
     {TEXT_187, 0, 0}, {TEXT_188, 0, 0}, {TEXT_189, 0, 0}, {TEXT_190, 0, 0},
+#endif
 };
 NJS_TEXLIST con_regular_texlist = {
 #include "system/texlists/con_regular_texlist.inc"
@@ -312,9 +322,13 @@ NJS_TEXLIST con_regular_texlist = {
 /* the loading screen's, from LOADING: the two halves of its picture, then
  * the texture stretched into the bars around it */
 static NJS_TEXNAME loading_textures[3] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_191, 0, 0},
     {TEXT_192, 0, 0},
     {TEXT_193, 0, 0},
+#endif
 };
 NJS_TEXLIST loading_texlist = {
 #include "system/texlists/loading_texlist.inc"
@@ -322,8 +336,12 @@ NJS_TEXLIST loading_texlist = {
 
 /* the game over screen's, from GAMEOVER */
 static NJS_TEXNAME game_over_textures[7] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_194, 0, 0}, {TEXT_195, 0, 0}, {TEXT_196, 0, 0}, {TEXT_197, 0, 0},
     {TEXT_198, 0, 0}, {TEXT_175, 0, 0}, {TEXT_176, 0, 0},
+#endif
 };
 NJS_TEXLIST game_over_texlist = {
 #include "system/texlists/game_over_texlist.inc"
@@ -331,8 +349,12 @@ NJS_TEXLIST game_over_texlist = {
 
 /* the coming soon screen's, from COMESOON */
 static NJS_TEXNAME coming_soon_textures[6] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_199, 0, 0}, {TEXT_200, 0, 0}, {TEXT_201, 0, 0},
     {TEXT_202, 0, 0}, {TEXT_203, 0, 0}, {TEXT_204, 0, 0},
+#endif
 };
 NJS_TEXLIST coming_soon_texlist = {
 #include "system/texlists/coming_soon_texlist.inc"
@@ -340,27 +362,39 @@ NJS_TEXLIST coming_soon_texlist = {
 
 /* the score screens', each from the pvm of its name */
 static NJS_TEXNAME score_act_textures[7] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_205, 0, 0}, {TEXT_206, 0, 0}, {TEXT_207, 0, 0}, {TEXT_208, 0, 0},
     {TEXT_209, 0, 0}, {TEXT_210, 0, 0}, {TEXT_211, 0, 0},
+#endif
 };
 NJS_TEXLIST score_act_texlist = {
 #include "system/texlists/score_act_texlist.inc"
 };
 
 static NJS_TEXNAME score_back_textures[3] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_212, 0, 0},
     {TEXT_213, 0, 0},
     {TEXT_214, 0, 0},
+#endif
 };
 NJS_TEXLIST score_back_texlist = {
 #include "system/texlists/score_back_texlist.inc"
 };
 
 static NJS_TEXNAME score_board_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_211, 0, 0},
     {TEXT_208, 0, 0},
     {TEXT_209, 0, 0},
     {TEXT_210, 0, 0},
+#endif
 };
 NJS_TEXLIST score_board_texlist = {
 #include "system/texlists/score_board_texlist.inc"
@@ -368,19 +402,27 @@ NJS_TEXLIST score_board_texlist = {
 
 /* the boss trial's */
 static NJS_TEXNAME score_boss_textures[11] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_215, 0, 0}, {TEXT_216, 0, 0}, {TEXT_217, 0, 0}, {TEXT_218, 0, 0},
     {TEXT_219, 0, 0}, {TEXT_220, 0, 0}, {TEXT_221, 0, 0}, {TEXT_222, 0, 0},
     {TEXT_223, 0, 0}, {TEXT_224, 0, 0}, {TEXT_225, 0, 0},
+#endif
 };
 NJS_TEXLIST score_boss_texlist = {
 #include "system/texlists/score_boss_texlist.inc"
 };
 
 static NJS_TEXNAME score_cart_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_226, 0, 0},
     {TEXT_227, 0, 0},
     {TEXT_228, 0, 0},
     {TEXT_225, 0, 0},
+#endif
 };
 NJS_TEXLIST score_cart_texlist = {
 #include "system/texlists/score_cart_texlist.inc"
@@ -388,18 +430,26 @@ NJS_TEXLIST score_cart_texlist = {
 
 /* the hedgehog hammer's */
 static NJS_TEXNAME score_mole_textures[4] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_229, 0, 0},
     {TEXT_230, 0, 0},
     {TEXT_231, 0, 0},
     {TEXT_210, 0, 0},
+#endif
 };
 NJS_TEXLIST score_mole_texlist = {
 #include "system/texlists/score_mole_texlist.inc"
 };
 
 static NJS_TEXNAME score_result_textures[6] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_232, 0, 0}, {TEXT_233, 0, 0}, {TEXT_234, 0, 0},
     {TEXT_235, 0, 0}, {TEXT_236, 0, 0}, {TEXT_237, 0, 0},
+#endif
 };
 NJS_TEXLIST score_result_texlist = {
 #include "system/texlists/score_result_texlist.inc"
@@ -407,9 +457,13 @@ NJS_TEXLIST score_result_texlist = {
 
 /* sky chase's */
 static NJS_TEXNAME score_shoot_textures[3] = {
+#ifdef SA_US
+    {0, 0, 0},
+#else
     {TEXT_207, 0, 0},
     {TEXT_238, 0, 0},
     {TEXT_239, 0, 0},
+#endif
 };
 NJS_TEXLIST score_shoot_texlist = {
 #include "system/texlists/score_shoot_texlist.inc"

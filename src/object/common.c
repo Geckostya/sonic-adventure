@@ -86,7 +86,9 @@ struct save menu_saves[SAVE_COUNT];
 struct task *npc_task;
 Bool npc_disabled;
 static enum battle_outcome battle_result;
+#ifndef SA_US
 static Sint32 dat_8c794db4;
+#endif
 #endif
 #if COMMON_PART != 1
 /* the root of the tree that draws the world models' copies, in one
