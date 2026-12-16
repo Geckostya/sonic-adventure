@@ -218,6 +218,9 @@ EXTRA_SDK_ROUTES = {
     "kamui-r31-vertex-tables": ("sdk/ninja/kmvertex_kamui_lib.c", "5.0r31",
         "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
         ("-speed", "-macsave=0", "-double=float", "-extra=a=1800"), ("C", "D"), ()),
+    "kamui-r31-vertex-context": ("sdk/ninja/kmvertex_kamui_lib.c", "5.0r31",
+        "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
+        ("-speed", "-macsave=0", "-double=float", "-extra=a=1800"), (), ("vertex-context",)),
     "ninja-r10-control": ("sdk/ninja/njControl.c", "5.0r10",
         "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
         ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), (), ("align-pool",)),
@@ -276,6 +279,31 @@ def build_extra_sdk(root, source, recipe):
                 raise ValueError("unexpected Kamui vertex table alignment")
         filtered.write_bytes(tables.encode("latin-1"))
         obj = filtered
+    if patches == ("vertex-context",):
+        text = obj.read_text(encoding="latin-1")
+        directive = r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)[ \t]*\n"
+        key = "_kmiPutGlobalParam:"
+        if text.count(key) != 1:
+            raise ValueError("unexpected Kamui vertex context entry")
+        before, body = text.split(key)
+        body = key + body
+        present = set(re.findall(r"(?m)^(\w+):", body))
+        tokens = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
+        if tokens & (set(re.findall(r"(?m)^(\w+):", before)) - present):
+            raise ValueError("vertex context now refers to omitted code or pools")
+        header = "".join(f"          .{op:<10} {name}\n"
+                         for op, name in re.findall(directive, before)
+                         if name in (present if op == "EXPORT" else tokens))
+        body, n = re.subn(r"(?m)^([ \t]*\.SECTION\s+D,DATA,ALIGN=)8$",
+                          r"\g<1>4", body)
+        if n != 1:
+            raise ValueError("unexpected Kamui vertex table alignment")
+        context = root / "vertex_context.src"
+        # Code begins 28 bytes into its 32-aligned group. The reserved prefix
+        # is not part of the function and is never counted as proved bytes.
+        context.write_bytes((header + "          .SECTION    P,CODE,ALIGN=32\n"
+                             + "          .RES.W      14\n" + body).encode("latin-1"))
+        return assemble_model_render(context)
     if patches:
         patched = root / "sdk_patched.src"
         subprocess.run(["build/shckit", "apply", *[v for patch in patches for v in ("-p", patch)],
