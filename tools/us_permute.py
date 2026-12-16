@@ -461,12 +461,17 @@ def m_not(toks, rng):
     if c[0] == 'not':
         _, k, e = c
         inner = toks[k + 1:e + 1]
+        if inner[0].s == '(' and match_fwd(inner, 0) == len(inner) - 1:
+            inner = inner[1:-1]
         new = [Tok('(', toks[k].ws)] + [Tok(inner[0].s, '', inner[0].kind)] + inner[1:] + \
               [Tok('==', ' '), Tok('0', ' ', 'num'), Tok(')')]
         return toks[:k] + new + toks[e + 1:], f'!{text_of(inner)} -> == 0'
     _, ls, le, k = c
     inner = toks[ls:le + 1]
-    new = [Tok('!', inner[0].ws), Tok('(')] + [Tok(inner[0].s, '', inner[0].kind)] + inner[1:] + [Tok(')')]
+    if inner[0].s == '(' and match_fwd(inner, 0) == len(inner) - 1:
+        new = [Tok('!', inner[0].ws), Tok('(')] + inner[1:]
+    else:
+        new = [Tok('!', inner[0].ws), Tok('(')] + [Tok(inner[0].s, '', inner[0].kind)] + inner[1:] + [Tok(')')]
     return toks[:ls] + new + toks[k + 2:], f'{text_of(inner)} == 0 -> !'
 
 
@@ -672,6 +677,7 @@ def m_split_var(toks, rng):
     cands = []
     for blk, s, e, d in sts:
         if blk == lo and not d and toks[s].s in decls and s + 1 < e and toks[s + 1].s == '=' \
+                and not re.search(r'_\d+$', toks[s].s) \
                 and not uses(toks, toks[s].s, s + 2, e):
             cands.append(s)
     # for (v = ...; in the function's own block
@@ -682,7 +688,7 @@ def m_split_var(toks, rng):
         elif toks[k].s == '}':
             depth -= 1
         if depth == 1 and toks[k].s == 'for' and toks[k + 1].s == '(' and toks[k + 2].s in decls \
-                and toks[k + 3].s == '=':
+                and toks[k + 3].s == '=' and not re.search(r'_\d+$', toks[k + 2].s):
             semi = next(j for j in range(k + 3, hi) if toks[j].s == ';')
             if not uses(toks, toks[k + 2].s, k + 4, semi):
                 cands.append(k + 2)
@@ -1169,6 +1175,7 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
     best, best_toks, best_steps = first, base_toks, []
     cur, cur_toks, cur_steps = first, base_toks, []
     seen = {hashlib.sha1(join(base_toks).encode('latin-1')).digest()}
+    limit = len(base_toks) * 11 // 10 + 8
     deadline = time.time() + 60 * minutes
     tries = compiled = since = 0
     scores = {}
@@ -1192,12 +1199,14 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
         scores[s] = scores.get(s, 0) + 1
         if s is None:
             continue
-        if s <= cur:
+        # a tie moves the walk on, while the text stays near its size
+        if s < cur or (s == cur and len(toks) <= limit):
             cur, cur_toks, cur_steps = s, toks, steps
         if s < best:
             best, best_toks, best_steps = s, toks, steps
             since = 0
-            print(f'{time.strftime("%H:%M:%S")} try {tries} score {s}: ' + '; '.join(steps), file=log, flush=True)
+            print(f'{time.strftime("%H:%M:%S")} try {tries} score {s}: ' + '; '.join(steps[-8:])
+                  + (f' (and {len(steps) - 8} before)' if len(steps) > 8 else ''), file=log, flush=True)
             write_best(out, func, join(best_toks), best_steps)
             if s == 0:
                 status = t.confirm(built)
