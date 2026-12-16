@@ -152,6 +152,14 @@
         }                                                                      \
     }
 
+/* WEIGH where only the JP build (SHC 5.0) needs it: SHC 5.1 gives out the
+ * registers the US release has without it */
+#ifdef SA_US
+#define WEIGH_JP(value)
+#else
+#define WEIGH_JP(value) WEIGH(value)
+#endif
+
 /* a cursor through a model's meshsets: the points of the polygon or strip it
  * has reached, in the space its strip_next gives them */
 struct strip {
@@ -2227,10 +2235,10 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
     if (!found) {
         return FALSE;
     }
-    /* WEIGH(mesh) here gives the test along z p0->x in FR8, p0->y in FR7
+    /* WEIGH_JP(mesh) here gives the test along z p0->x in FR8, p0->y in FR7
      * and p2->y in FR6 (0x8c029f44 to 0x8c029f76). without it, 105 of 773
      * words differ */
-    WEIGH(mesh);
+    WEIGH_JP(mesh);
     polygon = mesh->polygons;
     mesh_flags = mesh->flags;
     for (; polygon != NULL; polygon = polygon->next) {
@@ -2247,7 +2255,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         p1 = &polygon->vertex[1];
         p2 = &polygon->vertex[2];
 
-        /* the three blocks below look along z, x and y. WEIGH(&njPrintC) in
+        /* the three blocks below look along z, x and y. WEIGH_JP(&njPrintC) in
          * each keeps 0.0F in FR15 and 1.0F in FR13 (0x8c029ed0, 0x8c029ec0).
          * the three also put the reach test's differences in x, y and z in
          * FR6, FR5 and FR4 (0x8c029f0a to 0x8c029f16). without them, 547 of
@@ -2255,17 +2263,17 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH(&njPrintC);
+            WEIGH_JP(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, x, y);
             e2 = EDGE_SIDE(p1, p2, &query->pos, x, y);
             e3 = EDGE_SIDE(p2, p0, &query->pos, x, y);
             if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
                 break;
             }
-            /* WEIGH(any) here has the test along z keep query->pos.y at
+            /* WEIGH_JP(any) here has the test along z keep query->pos.y at
              * R15+28 (0x8c029f48). without it, p0->x takes that frame word
              * instead, and 194 of 773 words differ */
-            WEIGH(any);
+            WEIGH_JP(any);
             triangle_normal((const char *)p0, (const char *)p1,
                             (const char *)p2, &normal);
             plane =
@@ -2305,7 +2313,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH(&njPrintC);
+            WEIGH_JP(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, y, z);
             e2 = EDGE_SIDE(p1, p2, &query->pos, y, z);
             e3 = EDGE_SIDE(p2, p0, &query->pos, y, z);
@@ -2351,7 +2359,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH(&njPrintC);
+            WEIGH_JP(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, z, x);
             e2 = EDGE_SIDE(p1, p2, &query->pos, z, x);
             e3 = EDGE_SIDE(p2, p0, &query->pos, z, x);
@@ -3865,7 +3873,9 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     Float length;
     Float spacing;
     Float travelled;
+#ifndef SA_US
     Float radius;
+#endif
     Float height;
     Float scale;
     Float e1;
@@ -3893,9 +3903,9 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             found = TRUE;
             break;
         }
-        WEIGH(mesh);
+        WEIGH_JP(mesh);
     }
-    WEIGH(found);
+    WEIGH_JP(found);
     if (!found) {
         return FALSE;
     }
@@ -3912,8 +3922,16 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         Float y;
         Float z;
         NJS_POINT3 *vertex;
+#ifdef SA_US
+        Float radius;
+#endif
 
+#ifdef SA_US
+        ((Float *)&tri[0])[0] = ((Float *)&tri[0])[1] =
+            ((Float *)&tri[0])[2] = 0.0F;
+#else
         tri[0].x = tri[0].y = tri[0].z = 0.0F;
+#endif
         vertex = &(*near)->vertex[0];
         /* @hack spelling: Float cursors stepped across the three vertices'
          * members; as vertex[0] to vertex[2]'s members, with v0 kept for its
@@ -3921,7 +3939,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         v0 = &vertex->x;
         v1 = &vertex[1].x;
         v2 = &vertex[2].x;
-        WEIGH(v0);
+        WEIGH_JP(v0);
         x0 = *v0++;
         x = *v1++ - x0;
         y0 = *v0++;
@@ -3942,10 +3960,10 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
          * of 1121 words differ */
         edge = &tri[2].x + 3;
         *--edge = z;
-        WEIGH(x);
+        WEIGH_JP(x);
         *--edge = y;
         *--edge = x;
-        WEIGH(x0);
+        WEIGH_JP(x0);
         pos.x = ball->pos.x - x0;
         pos.y = ball->pos.y - y0;
         pos.z = ball->pos.z - z0;
@@ -3954,9 +3972,14 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         /* @hack type: each point's x converted back to its NJS_POINT3, as in
          * sweep_model; as (const char *)&tri[0] and so on, 227 of 1121 words
          * differ */
+#ifdef SA_US
+        triangle_normal((const char *)&tri[0], (const char *)&tri[1],
+                        (const char *)&tri[2], &normal);
+#else
         triangle_normal((const char *)(NJS_POINT3 *)&tri[0].x,
                         (const char *)(NJS_POINT3 *)&tri[1].x,
                         (const char *)(NJS_POINT3 *)&tri[2].x, &normal);
+#endif
         /* @hack redundant: the unit normal in a loop of one pass, which has
          * SHC load ANGLE_PER_RADIAN into FR14, njCalcPoint's address into R11
          * and 0.0F into FR15 only once the loop over near has passed its
@@ -4020,8 +4043,8 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             at.y += stride.y;
             at.z += stride.z;
             travelled += spacing;
-            WEIGH(spacing);
-            WEIGH(spacing);
+            WEIGH_JP(spacing);
+            WEIGH_JP(spacing);
         }
         if (hit) {
             if (debug_hidden >= 0) {
@@ -4113,14 +4136,14 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             }
         }
         njPopMatrix(1);
-        WEIGH(&njPrintC);
-        WEIGH(&atan2f);
+        WEIGH_JP(&njPrintC);
+        WEIGH_JP(&atan2f);
     }
     count = touch_polygon_count;
     if (count < 1) {
         return FALSE;
     }
-    WEIGH(count);
+    WEIGH_JP(count);
     nearest = 0;
     height = touch_polygons[0].contact.height_after;
     for (i = 1, touched = &touch_polygons[1]; i < count; i++, touched++) {
@@ -4129,7 +4152,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             nearest = i;
         }
     }
-    WEIGH(i);
+    WEIGH_JP(i);
     for (i = count, touched = touch_polygons, listed = polygon_contacts; i > 0;
          i--, touched++, listed++) {
         *listed = touched->contact;
