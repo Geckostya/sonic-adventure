@@ -4492,6 +4492,12 @@ static void sonic_draw(struct task *task)
         TURN(njRotateY, 0x8000 - work->ang.y);
         if (action == ACTION_SPIN && (work->flags & PLAYER_ON_GROUND)) {
             NJS_VECTOR squash;
+#ifdef SA_US
+            /* @hack frame: an unused 4-byte array after squash, which puts
+             * squash at @(8,R15) in a 20-byte frame (ADD #-20,R15 at US
+             * 0x8c0ae184); without it, a 16-byte frame and 9 words differ */
+            Float pad[1];
+#endif
 
             squash.x = 0.0F;
             squash.y = -1.0F;

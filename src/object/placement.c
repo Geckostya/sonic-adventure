@@ -776,6 +776,20 @@ static void change_act(struct task_work *work)
 }
 
 static void clear_placements(void)
+#ifdef SA_US
+{
+    Sint16 i;
+
+    placement_count = 0;
+    for (i = PLACEMENT_COUNT - 1; i >= 0; i--) {
+        placements[i].tasks = 0;
+        placements[i].state = 0;
+        placements[i].flags = 0;
+        placements[i].entry = NULL;
+        placements[i].leave.pose = NULL;
+    }
+}
+#else
 {
     Sint16 i = PLACEMENT_COUNT - 1;
 
@@ -789,6 +803,7 @@ static void clear_placements(void)
         i--;
     }
 }
+#endif
 
 /* give each entry of the set file an active placement, and set
  * placement_count to their count, up to PLACEMENT_COUNT. i counts from

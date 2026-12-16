@@ -20,7 +20,12 @@
 
 /* GD filesystem limits: open files, directory entries and init attempts */
 #define GD_FILES 8
+#ifdef SA_US
+/* the US release reads a larger directory */
+#define GD_ENTRIES 2100
+#else
 #define GD_ENTRIES 1920
+#endif
 #define GD_TRIES 8
 
 /* advance to the next 32-byte boundary, even if already aligned.
