@@ -1082,12 +1082,12 @@ class Target:
         self.cand.write_text(text, newline='\n')
         listing = uf.scratch() / 'listing.lis'
         if listing.exists():
-            listing.unlink()
+            listing.unlink(missing_ok=True)
         saved = os.environ.get('US_FLAGS', '')
         os.environ['US_FLAGS'] = saved + f' -listfile={listing.as_posix()} -show=object'
         stale = Path(os.environ['US_SCRATCH']) / 'obj' / (self.source[:-2] + '.obj')
         if stale.exists():
-            stale.unlink()
+            stale.unlink(missing_ok=True)
         try:
             obj, log = um.compile_us(self.source, self.command())
         finally:
