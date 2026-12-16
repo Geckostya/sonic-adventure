@@ -4117,17 +4117,13 @@ int player_collide(struct task_work *work, struct task_motion *motion,
     } else if (work->collision->flags & COLLISION_HIT) {
 #ifdef SA_US
         /* the US release checks the hit has an owner */
-        owner_hit = work->collision->hit;
         do {
-            if (owner_hit->owner == NULL) {
+            if ((owner_hit = work->collision->hit)->owner == NULL) {
                 break;
             }
             other = owner_hit->owner->work;
             {
-                if (other == NULL) {
-                    break;
-                }
-                if (other->id != OTTOTTO_ID) {
+                if (other == NULL || other->id != OTTOTTO_ID) {
                     break;
                 }
                 if ((work->flags & PLAYER_ON_LAND) &&
@@ -4402,7 +4398,7 @@ static Uint32 player_collide_world(struct task_work *work,
 #ifdef SA_US
     k = count - 1;
     if (record->ground_task != NULL) {
-        last = &sorted[k];
+        last = &sorted[count - 1];
         for (j = 0; j < count; j++) {
             if (hit == TRUE && j == saved) {
                 hit = FALSE;
@@ -4417,8 +4413,9 @@ static Uint32 player_collide_world(struct task_work *work,
             }
         }
     } else {
-        last = &sorted[k];
-        for (j = count - 1; j >= 0; j--) {
+        j = k;
+        last = &sorted[j];
+        for (; j >= 0; j--) {
             if (hit == TRUE && j == saved) {
                 hit = FALSE;
             } else {
@@ -6600,7 +6597,7 @@ static Uint32 player_collide_pinball(struct task_work *work,
 #ifdef SA_US
     k = count - 1;
     if (record->ground_task != NULL) {
-        last = &sorted[k];
+        last = &sorted[count - 1];
         for (j = 0; j < count; j++) {
             if (hit == TRUE && j == saved) {
                 hit = FALSE;
@@ -6615,8 +6612,9 @@ static Uint32 player_collide_pinball(struct task_work *work,
             }
         }
     } else {
-        last = &sorted[k];
-        for (j = count - 1; j >= 0; j--) {
+        j = k;
+        last = &sorted[j];
+        for (; j >= 0; j--) {
             if (hit == TRUE && j == saved) {
                 hit = FALSE;
             } else {
@@ -6676,7 +6674,17 @@ static Uint32 player_collide_pinball(struct task_work *work,
             continue;
         }
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+#ifdef SA_US
+        /* in act 3 the US release also lands on a nearly level deflecting
+         * surface */
+        if (!(work->flags & PLAYER_ON_TASK) &&
+            (!(entry->flags & 0x200040) ||
+             ((entry->flags & WORLD_DEFLECT) &&
+              (Uint8)stage_get_stage_act() == 3 &&
+              0.99F < ball->hit.normal.y)) &&
+#else
         if (!(work->flags & PLAYER_ON_TASK) && !(entry->flags & 0x200040) &&
+#endif
             (ang <= FACING_TURN || ball->normal.y < ball->hit.normal.y) &&
             (!(old_flags & PLAYER_ON_GROUND) ||
              (record->last_flags & PLAYER_ON_GROUND)) &&
@@ -7970,11 +7978,21 @@ static void player_anim_make_blend(struct player_anim *anim)
 
 static void player_anim_free_blend(struct player_anim *anim)
 {
+#ifdef SA_US
+    NJS_ACTION *blend;
+    NJS_MOTION *motion = (blend = anim->blend)->motion;
+#else
     NJS_MOTION *motion = anim->blend->motion;
+#endif
     void **keys = (void **)motion->mdata;
     Uint16 kinds = motion->inp_fn;
     int i;
 
+#ifdef SA_US
+    if (0) {
+        (void)&blend;
+    }
+#endif
     for (i = anim->actions[anim->action].nodes; i > 0; i--) {
         if (*keys != NULL) {
             heap_free(*keys);
