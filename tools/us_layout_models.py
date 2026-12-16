@@ -624,6 +624,40 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe == "ninja-r03-pvm-reader-prefix":
+        if source != "sdk/ninja/njLoadTexturePvmFile.c":
+            raise ValueError(f"{source}: expected Ninja PVM reader")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        start = text.index("_njMemOpen:")
+        end = text.index("_njLoadTexturePvmFile:", start)
+        tail = text.index("          .SECTION    C,DATA,ALIGN=4", end)
+        body = text[start:end]
+        # SHC order of the consecutive accepted chunk tags differs in US.
+        # Permute only the seven emitted constants; the comparison chain
+        # already reads these slots in order and branches to one handler.
+        pool = (r"(?m)(?:^[ \t]*\.DATA\.L[ \t]+H'[0-9A-F]{8}[ \t]*\n){7}")
+        def reorder(match):
+            lines = match[0].splitlines(keepends=True)
+            return "".join(lines[i] for i in (3, 4, 1, 0, 2, 5, 6))
+        body, count = re.subn(pool, reorder, body)
+        if count != 1:
+            raise ValueError("Ninja PVM reader chunk tag pool changed")
+        body += text[tail:]
+        defs = set(re.findall(r"(?m)^(\w+):", body))
+        words = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
+        decl = "".join(f"          .{op:<10} {name}\n"
+                       for op, name in re.findall(
+                           r"(?m)^[ \t]*\.(EXPORT|IMPORT)[ \t]+(\w+)", text[:start])
+                       if (op == "EXPORT" and name in defs and name in entry.get("exports", {}))
+                       or (op == "IMPORT" and name in words))
+        out = root / "pvm_reader.src"
+        out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=4\n" + body).encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "sofdec-r03-audio-messages":
         if source != "sdk/sofdec/mw_rna.c":
             raise ValueError(f"{source}: expected Sofdec audio renderer")
@@ -721,7 +755,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
