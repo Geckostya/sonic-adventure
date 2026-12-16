@@ -171,8 +171,10 @@ def our_functions(config, source, base, ours):
     return out
 
 
-def place_functions(config, source, base, ours, us_data, at):
-    """Each function of ours as (name, offset, length, us_start, us_length)."""
+def place_functions(config, source, base, ours, us_data, at, pinned=False):
+    """Each function of ours as (name, offset, length, us_start, us_length).
+    pinned: at came from versions/us/shc.txt, so the first function starts
+    there, whatever the alignment of a mismatching first function says."""
     funcs = our_functions(config, source, base, ours)
     span = len(ours) * 3 // 2 + 0x200
     lo = max(US_LO, at - 0x100)
@@ -181,6 +183,8 @@ def place_functions(config, source, base, ours, us_data, at):
     mapped = aligner(a, um.coarse(window, lo))
     out = []
     starts = [mapped(off // 2) for _, off, _ in funcs]
+    if pinned and starts:
+        starts[0] = (at - lo) // 2
     ends = starts[1:] + [mapped(len(a) - 1) + 1]
     for (name, off, n), s, e in zip(funcs, starts, ends):
         out.append((name, off, n, lo + 2 * s, max(0, 2 * (e - s))))
@@ -256,7 +260,8 @@ def part_rows(config, cmds, source, us_data, version, maps, part=0):
     if at is None:
         return []
     rows = []
-    placed = place_functions(config, source, base, ours, us_data, at)
+    placed = place_functions(config, source, base, ours, us_data, at,
+                             key in own)
     us_file_lo = min(p[3] for p in placed) if placed else at
     us_file_hi = max(p[3] + max(p[4], p[2]) for p in placed) if placed else at + len(ours)
     for name, off, n, us_start, us_n in placed:
@@ -337,9 +342,10 @@ def func(image, source, name):
     # versions/us/shc.txt can give a source's US start, as at=0x..., where
     # the search finds the wrong one
     key = f'at{part}' if part else 'at'
-    if key in um.per_source().get(source, {}):
+    pinned = key in um.per_source().get(source, {})
+    if pinned:
         at = int(um.per_source()[source][key], 16)
-    placed = place_functions(config, source, base, ours, us_data, at)
+    placed = place_functions(config, source, base, ours, us_data, at, pinned)
     hit = [p for p in placed if p[0] == name]
     if not hit:
         raise SystemExit(f'{name} not in {source}: ' + ' '.join(p[0] for p in placed))
