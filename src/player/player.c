@@ -86,10 +86,17 @@ extern Bool us_player_flag_8c1bdfe0;
 /* TRUE once player_collide_world finds WORLD_NO_SLOPE ground among the
  * world objects it gathers near the player. it stays FALSE while
  * event_in_control holds */
+#ifdef SA_US
+/* The US keeps this flag immediately before the stepping and board parameters. */
+#pragma section player_tail
+static Bool no_slope_near = FALSE;
+#pragma section
+#else
 static Bool no_slope_near;
 /* a static no source reads, whose 4 bytes keep the weld matrices below at
  * their place in the zeroed data */
 static Sint32 dat_8c7a1214;
+#endif
 /* the matrices of a weld's two nodes in the pose, and their inverses back
  * into each node's frame */
 static NJS_MATRIX player_weld_matrix_a;
@@ -199,6 +206,10 @@ struct death_zone **death_zones[STAGE_COUNT] = {
     NULL,
 };
 
+#ifdef SA_US
+#pragma section player_tail
+#endif
+
 /* the foot and head heights player_step_up takes for slot 5 while
  * no_slope_near is TRUE, in place of 4.0 and the ball's radius */
 static Float step_up_foot = 5.2F;
@@ -225,6 +236,10 @@ static struct hud_number air_number = {
     1.0F,
     0xffffff60,
 };
+
+#ifdef SA_US
+#pragma section
+#endif
 
 struct drown {
     Uint8 player;

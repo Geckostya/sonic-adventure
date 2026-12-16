@@ -114,7 +114,7 @@ def model_render_sections(text):
                    if (n in owned if op=="EXPORT" else n in tokens))+body+"          .END\n"
 
 
-def append_ninja_render_units(text, base, units):
+def append_ninja_render_units(text, base, units, imports):
     """Emit selected whole compiler functions with independently resolved labels."""
     items = list(re.finditer(r"(?m)^([_A-Za-z]\w*):[ \t]*; function: (\w+)[^\n]*\n", text))
     data = re.search(r"(?m)^[ \t]*\.SECTION[ \t]+D,DATA,ALIGN=4", text)
@@ -144,6 +144,8 @@ def append_ninja_render_units(text, base, units):
                 op = global_names[name]
                 if op == "IMPORT" or name in local:
                     declarations[name] = op
+                elif name in imports:
+                    declarations.setdefault(name, "IMPORT")
         body += f"          .SECTION    {section},CODE,ALIGN=4\n"
         if halfword:
             body += "          .RES.W      1\n"
@@ -311,7 +313,7 @@ def build(root, spec, proof=None, unit='smodels'):
             compiler_text = patched.read_text(encoding="latin-1")
             text = model_render_sections(compiler_text)
             if entry.get("render_units"):
-                text = append_ninja_render_units(compiler_text, text, entry["render_units"])
+                text = append_ninja_render_units(compiler_text, text, entry["render_units"], entry["imports"])
             render = root / "model_sections.src"
             render.write_bytes(text.encode("latin-1"))
             game = assemble_model_render(render)

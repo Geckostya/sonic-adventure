@@ -217,7 +217,8 @@ static Sint16 idle_voices_25[4] = {
     6, 1, 387,
     -1,
 };
-static Sint16 *idle_voices[STAGE_ROWS] = {
+/* Unlike the JP-sized stage tables, the US voice table ends at stage 42. */
+static Sint16 *idle_voices[STAGE_COUNT] = {
     idle_voices_0, /* 0 */
     idle_voices_1, /* 1 */
     idle_voices_2, /* 2 */
@@ -261,7 +262,6 @@ static Sint16 *idle_voices[STAGE_ROWS] = {
     idle_voices_39, /* 40 */
     idle_voices_39, /* 41 */
     NULL, /* 42 */
-    NULL, /* 43 */
 };
 #endif
 
@@ -606,7 +606,7 @@ void player_idle_voice(struct task_work *work)
     if (character == CHARACTER_AMY && stage == 32 && act == 2) {
         stage = 0;
     }
-    list = idle_voices[stage];
+    list = stage < STAGE_COUNT ? idle_voices[stage] : NULL;
     switch (character) {
     case CHARACTER_SONIC:
         if (stage == 19) {
