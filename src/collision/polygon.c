@@ -65,22 +65,7 @@
 #define EVAL_UNIT (NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_ANG | NJD_EVAL_UNIT_SCL)
 #define EVAL_UNTURNED (NJD_EVAL_UNIT_ANG | NJD_EVAL_UNIT_SCL)
 
-#ifdef SA_US
-/* the US release reads each vector's members through its address cast to a
- * Float array: SHC 5.1 forms the address again for every member */
-#define DOT(a, b)                                                              \
-    ((((Float *)(a))[0] * (b)->x) + (((Float *)(a))[1] * (b)->y) +            \
-     (((Float *)(a))[2] * (b)->z))
-/* both vectors through (&v->x)[i], not a Float * cast: SHC 5.1 then keeps
- * the z products on the stack first, as the US code does */
-#define DOT_FLOATS(a, b)                                                       \
-    (((&(a)->x)[0] * (&(b)->x)[0]) + ((&(a)->x)[1] * (&(b)->x)[1]) +          \
-     ((&(a)->x)[2] * (&(b)->x)[2]))
-#define SQUARED_FLOATS(v) DOT_FLOATS(v, v)
-#else
 #define DOT(a, b) (((a)->x * (b)->x) + ((a)->y * (b)->y) + ((a)->z * (b)->z))
-#define SQUARED_FLOATS(v) VECTOR_SQUARED(v)
-#endif
 
 /* the side of the line from a to b the point lies on, seen in the plane of
  * axes u and v. the sign gives the side, and 0 is on the line. a point
@@ -89,27 +74,7 @@
     ((((b)->u - (a)->u) * ((point)->v - (a)->v)) -                             \
      (((b)->v - (a)->v) * ((point)->u - (a)->u)))
 
-#ifdef SA_US
-/* EDGE_SIDE in the plane of z and x, the point's members read through its
- * address cast to a Float array, which SHC 5.1 forms again for each read */
-#define EDGE_SIDE_ZX_FLOATS(a, b, point)                                       \
-    ((((b)->z - (a)->z) * (((Float *)(point))[0] - (a)->x)) -                  \
-     (((b)->x - (a)->x) * (((Float *)(point))[2] - (a)->z)))
-#endif
-
 /* the normal made a unit vector, or straight up when it has no length */
-#ifdef SA_US
-/* the US release writes the normal's members through its address cast to a
- * Float array */
-#define UNIT_NORMAL(normal)                                                    \
-    if (njScalor(normal) == 0.0F) {                                            \
-        ((Float *)(normal))[0] = 0.0F;                                         \
-        ((Float *)(normal))[1] = 1.0F;                                         \
-        ((Float *)(normal))[2] = 0.0F;                                         \
-    } else {                                                                   \
-        njUnitVector(normal);                                                  \
-    }
-#else
 #define UNIT_NORMAL(normal)                                                    \
     if (njScalor(normal) == 0.0F) {                                            \
         (normal)->x = 0.0F;                                                    \
@@ -118,25 +83,14 @@
     } else {                                                                   \
         njUnitVector(normal);                                                  \
     }
-#endif
 
 /* the vector made a unit vector, or left with no length */
-#ifdef SA_US
-#define UNIT_VECTOR(vector)                                                    \
-    if (njScalor(vector) == 0.0F) {                                            \
-        ((Float *)(vector))[0] = ((Float *)(vector))[1] =                      \
-            ((Float *)(vector))[2] = 0.0F;                                     \
-    } else {                                                                   \
-        njUnitVector(vector);                                                  \
-    }
-#else
 #define UNIT_VECTOR(vector)                                                    \
     if (njScalor(vector) == 0.0F) {                                            \
         (vector)->x = (vector)->y = (vector)->z = 0.0F;                        \
     } else {                                                                   \
         njUnitVector(vector);                                                  \
     }
-#endif
 
 /* util.h's TURN, a turn by ang unless it's 0, as an if statement, which
  * polygon_sweep and polygon_cast_ray turn with */
@@ -161,8 +115,8 @@
         }                                                                      \
     }
 
-/* WEIGH where only the JP build (SHC 5.0) needs it: SHC 5.1 gives out the
- * registers the US release has without it */
+/* WEIGH where only the JP build needs it: the US release's polygon_sweep,
+ * built by the same SHC 5.0, gives out its registers without these uses */
 #ifdef SA_US
 #define WEIGH_JP(value)
 #else
@@ -965,15 +919,9 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         more = FALSE;
                     }
                     if (njAbs(at.y) <= ball->radius) {
-#ifdef SA_US
-                        e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
-                        e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
-                        e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
-#else
                         e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                         e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                         e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
-#endif
                         if (e1 * e2 >= 0.0F && e2 * e3 >= 0.0F &&
                             e1 * e3 >= 0.0F) {
                             hit = TRUE;
@@ -1769,11 +1717,7 @@ int polygon_collect_near(struct polygon_ball *ball)
         last = mesh->last;
         z = ball->pos.z;
         low = z - mesh->span - reach;
-#ifdef SA_US
-        high = mesh->span + reach + z;
-#else
         high = z + mesh->span + reach;
-#endif
         if (polygon->center.z < low && last->center.z > high) {
             while (polygon->center.z <= low) {
                 if ((polygon = polygon->next) == NULL) {
@@ -2252,10 +2196,10 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
     if (!found) {
         return FALSE;
     }
-    /* WEIGH_JP(mesh) here gives the test along z p0->x in FR8, p0->y in FR7
+    /* WEIGH(mesh) here gives the test along z p0->x in FR8, p0->y in FR7
      * and p2->y in FR6 (0x8c029f44 to 0x8c029f76). without it, 105 of 773
      * words differ */
-    WEIGH_JP(mesh);
+    WEIGH(mesh);
     polygon = mesh->polygons;
     mesh_flags = mesh->flags;
     for (; polygon != NULL; polygon = polygon->next) {
@@ -2272,7 +2216,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         p1 = &polygon->vertex[1];
         p2 = &polygon->vertex[2];
 
-        /* the three blocks below look along z, x and y. WEIGH_JP(&njPrintC) in
+        /* the three blocks below look along z, x and y. WEIGH(&njPrintC) in
          * each keeps 0.0F in FR15 and 1.0F in FR13 (0x8c029ed0, 0x8c029ec0).
          * the three also put the reach test's differences in x, y and z in
          * FR6, FR5 and FR4 (0x8c029f0a to 0x8c029f16). without them, 547 of
@@ -2280,17 +2224,17 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH_JP(&njPrintC);
+            WEIGH(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, x, y);
             e2 = EDGE_SIDE(p1, p2, &query->pos, x, y);
             e3 = EDGE_SIDE(p2, p0, &query->pos, x, y);
             if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
                 break;
             }
-            /* WEIGH_JP(any) here has the test along z keep query->pos.y at
+            /* WEIGH(any) here has the test along z keep query->pos.y at
              * R15+28 (0x8c029f48). without it, p0->x takes that frame word
              * instead, and 194 of 773 words differ */
-            WEIGH_JP(any);
+            WEIGH(any);
             triangle_normal((const char *)p0, (const char *)p1,
                             (const char *)p2, &normal);
             plane =
@@ -2330,7 +2274,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH_JP(&njPrintC);
+            WEIGH(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, y, z);
             e2 = EDGE_SIDE(p1, p2, &query->pos, y, z);
             e3 = EDGE_SIDE(p2, p0, &query->pos, y, z);
@@ -2376,7 +2320,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         do {
             NJS_VECTOR normal;
 
-            WEIGH_JP(&njPrintC);
+            WEIGH(&njPrintC);
             e1 = EDGE_SIDE(p0, p1, &query->pos, z, x);
             e2 = EDGE_SIDE(p1, p2, &query->pos, z, x);
             e3 = EDGE_SIDE(p2, p0, &query->pos, z, x);
@@ -3890,9 +3834,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     Float length;
     Float spacing;
     Float travelled;
-#ifndef SA_US
     Float radius;
-#endif
     Float height;
     Float scale;
     Float e1;
@@ -3932,9 +3874,9 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             found = TRUE;
             break;
         }
-        WEIGH_JP(mesh);
+        WEIGH(mesh);
     }
-    WEIGH_JP(found);
+    WEIGH(found);
 #endif
     if (!found) {
         return FALSE;
@@ -3952,16 +3894,8 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         Float y;
         Float z;
         NJS_POINT3 *vertex;
-#ifdef SA_US
-        Float radius;
-#endif
 
-#ifdef SA_US
-        ((Float *)&tri[0])[0] = ((Float *)&tri[0])[1] =
-            ((Float *)&tri[0])[2] = 0.0F;
-#else
         tri[0].x = tri[0].y = tri[0].z = 0.0F;
-#endif
         vertex = &(*near)->vertex[0];
         /* @hack spelling: Float cursors stepped across the three vertices'
          * members; as vertex[0] to vertex[2]'s members, with v0 kept for its
@@ -3990,7 +3924,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
          * of 1121 words differ */
         edge = &tri[2].x + 3;
         *--edge = z;
-        WEIGH_JP(x);
+        WEIGH(x);
         *--edge = y;
         *--edge = x;
         WEIGH(x0);
@@ -4058,15 +3992,9 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
                 at.z = pos.z + speed.z;
             }
             if (njAbs(at.y) <= ball->radius) {
-#ifdef SA_US
-                e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
-                e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
-                e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
-#else
                 e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                 e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                 e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
-#endif
                 if (e1 * e2 >= 0.0F && e2 * e3 >= 0.0F && e1 * e3 >= 0.0F) {
                     hit = TRUE;
                     break;
@@ -4172,14 +4100,14 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             }
         }
         njPopMatrix(1);
-        WEIGH_JP(&njPrintC);
-        WEIGH_JP(&atan2f);
+        WEIGH(&njPrintC);
+        WEIGH(&atan2f);
     }
     count = touch_polygon_count;
     if (count < 1) {
         return FALSE;
     }
-    WEIGH_JP(count);
+    WEIGH(count);
     nearest = 0;
     height = touch_polygons[0].contact.height_after;
     for (i = 1, touched = &touch_polygons[1]; i < count; i++, touched++) {
@@ -4188,7 +4116,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             nearest = i;
         }
     }
-    WEIGH_JP(i);
+    WEIGH(i);
     for (i = count, touched = touch_polygons, listed = polygon_contacts; i > 0;
          i--, touched++, listed++) {
         *listed = touched->contact;
@@ -4331,11 +4259,7 @@ Bool polygon_cast_ray(struct ray_query *query)
                 triangle_normal((const char *)&tri[0], (const char *)edge,
                                 (const char *)&tri[2], &normal);
                 if (!(polygon->attr & NJD_FLAG_DOUBLE_SIDE)) {
-#ifdef SA_US
-                    if (DOT_FLOATS(&normal, &dir) > -0.01F) {
-#else
                     if (DOT(&normal, &dir) > -0.01F) {
-#endif
                         continue;
                     }
                 }
@@ -4381,15 +4305,9 @@ Bool polygon_cast_ray(struct ray_query *query)
                     at.x = -(dir.x * origin.y / dir.y) + origin.x;
                     at.z = -(dir.z * origin.y / dir.y) + origin.z;
                     at.y = 0.0F;
-#ifdef SA_US
-                    e1 = EDGE_SIDE_ZX_FLOATS(&tri[0], &tri[1], &at);
-                    e2 = EDGE_SIDE_ZX_FLOATS(&tri[1], &tri[2], &at);
-                    e3 = EDGE_SIDE_ZX_FLOATS(&tri[2], &tri[0], &at);
-#else
                     e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
                     e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
                     e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
-#endif
                     if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
                         break;
                     }
@@ -4730,15 +4648,9 @@ static NJS_OBJECT *segment_cross_mesh(struct segment_query *query,
         if (mesh->object == object) {
             for (polygon = mesh->polygons; polygon != NULL;
                  polygon = polygon->next) {
-#ifdef SA_US
-                v0 = &polygon->vertex[0];
-                v1 = v0 + 1;
-                v2 = v0 + 2;
-#else
                 v0 = &polygon->vertex[0];
                 v1 = &polygon->vertex[1];
                 v2 = &polygon->vertex[2];
-#endif
                 first.x = v1->x - v0->x;
                 first.y = v1->y - v0->y;
                 first.z = v1->z - v0->z;
@@ -4885,17 +4797,17 @@ Bool polygon_find_nearest_height(struct line_query *query, NJS_OBJECT *object,
                 edge.x = v1->x - v0->x;
                 edge.y = v1->y - v0->y;
                 edge.z = v1->z - v0->z;
-                reach = SQUARED_FLOATS(&edge);
+                reach = VECTOR_SQUARED(&edge);
                 edge.x = v2->x - v1->x;
                 edge.y = v2->y - v1->y;
                 edge.z = v2->z - v1->z;
-                if ((length2 = SQUARED_FLOATS(&edge)) > reach) {
+                if ((length2 = VECTOR_SQUARED(&edge)) > reach) {
                     reach = length2;
                 }
                 edge.x = v0->x - v2->x;
                 edge.y = v0->y - v2->y;
                 edge.z = v0->z - v2->z;
-                if ((length2 = SQUARED_FLOATS(&edge)) > reach) {
+                if ((length2 = VECTOR_SQUARED(&edge)) > reach) {
                     reach = length2;
                 }
                 reach += VECTOR_SQUARED(&query->speed) + SQUARE(query->radius);
