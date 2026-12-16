@@ -83,25 +83,43 @@ static void knuckles_hint_destroy(struct task *task);
  * struct script_pages and script_show take no const, so each use casts it
  * away */
 
+#ifdef SA_US
+extern int us_language_8c754bfc;
+
+/* the call in each language (Japanese, English, French, Spanish, German):
+ * one page, which shows for 60 steps. a leading BEL centers it */
+static const struct script_page knuckles_hint_pages[5][2] = {
+    {{"\a\x82\xb1\x82\xc1\x82\xbf\x82\xe6\x81I", 60}, {NULL, 0}},
+    {{"\aThis way!", 60}, {NULL, 0}},
+    {{"\aPar ici!", 60}, {NULL, 0}},
+    {{"\a\xa1Por aqu\xed!", 60}, {NULL, 0}},
+    {{"\aHier entlang!", 60}, {NULL, 0}},
+};
+
+/* the call's pages by the text language */
+static struct script_page *knuckles_hint_lang_pages[5] = {
+    (struct script_page *)knuckles_hint_pages[0],
+    (struct script_page *)knuckles_hint_pages[1],
+    (struct script_page *)knuckles_hint_pages[2],
+    (struct script_page *)knuckles_hint_pages[3],
+    (struct script_page *)knuckles_hint_pages[4],
+};
+
+/* the call in VOICE_CALL, with no flag to set or clear. the US sets its
+ * pages by language before it shows */
+static struct script_pages knuckles_hint_pick = {
+    (struct script_page *)knuckles_hint_pages[0], VOICE_CALL, -1};
+#else
 /* the call: one page, which shows for 60 steps */
 static const struct script_page knuckles_hint_pages[] = {
     {TEXT_1, 60},
     {NULL, 0},
 };
 
-#ifdef SA_US
-extern int us_language_8c754bfc;
-/* the call's pages in each language */
-extern struct script_page *us_knuckles_hint_pages_8c1ba39c[];
-/* the US sets the pick's pages by language before it shows */
-#define PICK_CONST
-#else
-#define PICK_CONST const
-#endif
-
 /* the call in VOICE_CALL, with no flag to set or clear */
-static PICK_CONST struct script_pages knuckles_hint_pick = {
+static const struct script_pages knuckles_hint_pick = {
     (struct script_page *)knuckles_hint_pages, VOICE_CALL, -1};
+#endif
 
 void knuckles_hint_init(struct task *task)
 {
@@ -167,7 +185,7 @@ static void knuckles_hint_wait(struct task *task)
         hints_used++;
 #ifdef SA_US
         knuckles_hint_pick.pages =
-            us_knuckles_hint_pages_8c1ba39c[us_language_8c754bfc];
+            knuckles_hint_lang_pages[us_language_8c754bfc];
 #endif
         script_show((struct script_pages *)&knuckles_hint_pick);
         work->timer = CALL_STEPS;

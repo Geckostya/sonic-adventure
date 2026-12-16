@@ -378,15 +378,19 @@ static NJS_SPRITE digit_sprite = {
 /* US 0x8c754bfc, new in the US release: the text language; nonzero picks
  * the English (_E) score textures and mission sprite */
 extern int us_language_8c754bfc;
-/* the US release adds a fourth sprite, the result for the other text
- * language */
-#define MISSION_SPRITES 4
-#else
-#define MISSION_SPRITES 3
 #endif
-static NJS_SPRITE mission_sprites[MISSION_SPRITES] = {
+static NJS_SPRITE mission_sprites[3] = {
 #include "hud/hud/mission_sprites.inc"
 };
+#ifdef SA_US
+/* the US release adds a fourth sprite, the result in English, French,
+ * Spanish or German, 20 dots left of the Japanese result. the code reaches
+ * it as mission_sprites[3], straight after the three, which its body keeps
+ * at three as the Japanese release has them */
+static NJS_SPRITE mission_result_sprite_other = {
+    {364.0F, 352.0F, 0.0F}, 1.0F, 1.0F, 0, &score_result_texlist,
+    mission_texanims};
+#endif
 
 /* the rings' label alone, which a field draws in place of HUD_LABELS */
 static NJS_TEXANIM field_label_texanims[1] = {
@@ -1755,6 +1759,7 @@ static void score_mission(struct task *task)
                 njDrawSprite2D(&mission_sprites[2], cleared + 4, -1.15F,
                                NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
             } else {
+                /* mission_result_sprite_other, which follows the three */
                 njDrawSprite2D(&mission_sprites[3], cleared + 4, -1.15F,
                                NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
             }

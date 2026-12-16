@@ -83,8 +83,12 @@ static void print_angle(const Angle *ang, int x, int y, Uint32 digit);
 static void print_float(const Float *value, int x, int y, int digit);
 static void multi_line_up(struct task_work *work);
 
+/* the US release builds none of the editor's code: of its data it keeps
+ * only the variables down to common_set, and editor_kind */
+#ifndef SA_US
 static const char act_names[ACT_MODES][15] = {"PLACE", "MULTI", "SYSTEM"};
 static const char sub_names[SUB_MODES][15] = {"POSITION", "ROTATION", "SCALE"};
+#endif
 
 Sint16 edit_mode = 0;
 /* editor_reset sets dat_8c1b1844, dat_8c1b1848 and dat_8c1b184c, and
@@ -104,6 +108,7 @@ static Bool common_set = TRUE;
  * that name the stage in them. rows 0 to 15 are stages 0 to 15, and rows
  * 16 to 24 name no folder. row 25 holds STAGE_STATION_SQUARE, and from
  * there on row r is stage r + 1. nothing reads either table */
+#ifndef SA_US
 static char set_dirs[33][32] = {
     "Stg00_Practice",
     "Stg01_Emerald",
@@ -143,7 +148,9 @@ static char set_codes[33][5] = {
     "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21",
     "22", "23", "24", "SS", "SS", "SS", "EC", "EC", "EC", "EC", "  ",
 };
+#endif
 Sint16 editor_kind = 0;
+#ifndef SA_US
 /* how many slots are in use, from slot 0 */
 static Sint16 slot_count = 1;
 /* the multi mode's row: how far apart its objects stand, and how high
@@ -1217,3 +1224,4 @@ int editor_request_open(void)
     return 0;
 }
 #endif
+#endif /* SA_US */

@@ -325,17 +325,54 @@ struct us_font {
     Uint8 high;
 };
 extern int us_language_8c754bfc;
-extern struct us_font us_fonts_8c15497c[];
+/* the glyphs of the fonts for French, Spanish and German: the codes from a
+ * space to 0xff */
+extern const Uint32 us_font_ascii_eu_8c14ee3c[];
+
+#pragma section widths
+/* their widths in dots, less 1 */
+static const Sint8 us_font_widths_eu[224] = {
+    10, 3, 9, 19, 13, 17, 14, 3, 8, 8, 11, 10, 4, 9, 4, 11,
+    14, 8, 12, 11, 13, 12, 12, 13, 12, 13, 3, 4, 8, 9, 8, 11,
+    19, 14, 12, 14, 14, 13, 12, 15, 15, 11, 14, 12, 12, 19, 17, 18,
+    11, 20, 13, 14, 15, 15, 14, 22, 15, 14, 16, 7, 10, 6, 10, 16,
+    5, 12, 11, 11, 13, 11, 10, 12, 11, 4, 8, 11, 3, 17, 11, 11,
+    11, 11, 10, 10, 10, 11, 11, 15, 12, 12, 11, 9, 3, 9, 12, 1,
+    15, 1, 4, 14, 8, 13, 13, 13, 9, 20, 13, 7, 21, 1, 16, 1,
+    1, 4, 4, 9, 9, 5, 9, 18, 10, 17, 10, 8, 19, 1, 11, 14,
+    1, 3, 13, 16, 14, 12, 3, 11, 9, 17, 11, 14, 10, 9, 18, 17,
+    8, 11, 7, 6, 6, 14, 16, 4, 6, 7, 10, 14, 12, 13, 13, 11,
+    14, 14, 14, 14, 14, 14, 23, 12, 12, 12, 12, 12, 11, 11, 11, 11,
+    15, 16, 16, 16, 16, 16, 16, 9, 17, 14, 14, 14, 14, 13, 11, 9,
+    12, 12, 12, 12, 12, 12, 18, 11, 11, 11, 11, 11, 5, 5, 9, 10,
+    9, 11, 11, 11, 11, 11, 11, 9, 12, 11, 11, 11, 11, 11, 11, 11,
+};
+
+/* the font of each language: Japanese and English take two-byte codes from
+ * 0x80 to 0xff, French, Spanish and German none */
+const struct us_font us_fonts_8c15497c[5] = {
+    {NULL, font_widths, (const Uint8 *)font_ascii, (const Uint8 *)font_wide,
+     0x80, 0xff},
+    {NULL, font_widths, (const Uint8 *)font_ascii, (const Uint8 *)font_wide,
+     0x80, 0xff},
+    {NULL, us_font_widths_eu, (const Uint8 *)us_font_ascii_eu_8c14ee3c,
+     (const Uint8 *)font_wide, 0, 0},
+    {NULL, us_font_widths_eu, (const Uint8 *)us_font_ascii_eu_8c14ee3c,
+     (const Uint8 *)font_wide, 0, 0},
+    {NULL, us_font_widths_eu, (const Uint8 *)us_font_ascii_eu_8c14ee3c,
+     (const Uint8 *)font_wide, 0, 0},
+};
+#pragma section
 
 #pragma inline(us_font_current)
-static struct us_font *us_font_current(void)
+static const struct us_font *us_font_current(void)
 {
     return &us_fonts_8c15497c[us_language_8c754bfc];
 }
 
 static const Uint8 *font_glyph(int code)
 {
-    struct us_font *font = us_font_current();
+    const struct us_font *font = us_font_current();
     int high;
     int low;
     int row;
@@ -411,7 +448,7 @@ static const Uint8 *font_glyph(int code)
 #ifdef SA_US
 static int font_width(int code)
 {
-    struct us_font *font = us_font_current();
+    const struct us_font *font = us_font_current();
     int high;
     int low;
 
@@ -561,7 +598,7 @@ void bitmap_print(struct bitmap *bitmap, const char *text)
         bitmap_print_block(bitmap, text + 1);
     } else {
 #ifdef SA_US
-        struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+        const struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
         int low = font->low;
         int high = font->high;
 
@@ -587,7 +624,7 @@ static void bitmap_print_line(struct bitmap *bitmap, const char *text)
 {
     int code;
 #ifdef SA_US
-    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    const struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
     int low = font->low;
     int high = font->high;
 #endif
@@ -614,7 +651,7 @@ static void bitmap_print_centered(struct bitmap *bitmap, const char *text)
     int width;
     int code;
 #ifdef SA_US
-    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    const struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
     int low = font->low;
     int high = font->high;
 #endif
@@ -660,7 +697,7 @@ static void bitmap_print_block(struct bitmap *bitmap, const char *text)
     int widest;
     int x;
 #ifdef SA_US
-    struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
+    const struct us_font *font = &us_fonts_8c15497c[us_language_8c754bfc];
     int low = font->low;
     int high = font->high;
 #endif
