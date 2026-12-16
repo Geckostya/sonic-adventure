@@ -8,6 +8,14 @@
 
 #include "shinobi/gdfs.h"
 
+#ifdef SA_US
+/* gdFs 1.07 calls its own G functions, not the public calls */
+#define gdFsSetGlobalErr gdFsSetGlobalErrG
+#define gdFsCreateHn gdFsCreateHnG
+#define gdFsGetDrvStat gdFsGetDrvStatG
+#define gdFsReqDrvStat gdFsReqDrvStatG
+#endif
+
 /* a sector's frame address is its ISO 9660 sector number plus 150. the
  * GD-ROM's high-density area starts at frame address 45150, where track 3
  * starts */
@@ -67,7 +75,7 @@ const struct gdfs_lif gdg_fs_lif_tbl = {
     NULL,
     NULL,
     NULL,
-    gdFsInitG,
+    GDFS_LIF_INITG,
     gdFsReinitG,
     gdFsFinishG,
     gdFsSetGlobalErrG,
@@ -124,6 +132,27 @@ OVS_LIB_OBJ gdg_fs_libhdl = {(struct _ov_lif *)&gdg_fs_lif_tbl,
 volatile Uint32 gdg_fs_vcnt;
 /* the drive's version text, as get_ver writes it */
 static char gdc_ver_str[32];
+#ifdef SA_US
+/* the system area's boot directory record: the directory's name, up to a
+ * space, then a mode byte, which is BOOTDIR_ON when a directory is named,
+ * and another byte */
+#define BOOTDIR_NAME 12
+struct gdfs_bootinfo {
+    Sint8 name[BOOTDIR_NAME];
+    Sint8 mode;
+    Sint8 arg;
+};
+#define BOOT_INFO ((const struct gdfs_bootinfo *)0x8c0080f0)
+#define BOOTDIR_ON 1
+struct gdfs_bootdir {
+    Sint16 mode;
+    Sint16 arg;
+    Sint32 fad; /* the directory's frame address once it is read */
+    Sint8 name[16];
+};
+static struct gdfs_bootdir gdfs_bootdir_rec;
+static struct gdfs_bootdir *gdfs_bootdir;
+#endif
 /* the drive state, track and index that the last head position request
  * wrote. nothing reads them */
 static Sint32 da_stat;
@@ -139,6 +168,14 @@ static Sint32 da_repeats;
  * paused */
 static Sint32 da_play_fad;
 static Sint32 da_stop_fad;
+
+#ifdef SA_US
+/* the drive states as gdFs 1.07's driver gives them: the continue and fatal
+ * states moved, and a state 67 is new */
+#define US_GDD_STAT_CONTINUE 65
+#define US_GDD_STAT_FATAL 64
+#define US_GDD_STAT_67 67
+#endif
 
 Sint32 gdFsGetLE4(const Uint8 *p)
 {
@@ -236,10 +273,19 @@ Sint32 gdFsGetStatG(void)
                 } else if (act == GDFS_ACT_DAPOS) {
                     /* request the head position. its frame address goes
                      * where fid points: to da_play_fad or da_stop_fad */
+#ifdef SA_US
+                    /* gdFs 1.07 keeps the request's state to return */
+                    result = gd_wk->dcf->get_pos(&da_stat, &da_track,
+                                                 (Sint32 *)gdfs->fid,
+                                                 &da_index);
+                    if (result != 0) {
+                        gdfs->gdchn = result;
+#else
                     stat = gd_wk->dcf->get_pos(&da_stat, &da_track,
                                                (Sint32 *)gdfs->fid, &da_index);
                     if (stat != 0) {
                         gdfs->gdchn = stat;
+#endif
                         gdfs->stat = GDD_STAT_BUSY;
                         gdfs->act = GDFS_ACT_CMD;
                         gd_wk->now_work = gdfs;
@@ -253,7 +299,11 @@ Sint32 gdFsGetStatG(void)
                 }
             }
             break;
+#ifdef SA_US
+        case US_GDD_STAT_CONTINUE:
+#else
         case GDD_STAT_CONTINUE:
+#endif
             result = gd_wk->dcf->check_trans(gdfs->gdchn, &size);
             if (result == 0) {
                 if (size > 0) {
@@ -272,8 +322,16 @@ Sint32 gdFsGetStatG(void)
                 gdfs->trnsed = info[REQ_TRNSED];
             }
             break;
+#ifdef SA_US
+        case US_GDD_STAT_67:
+            /* gdFs 1.07 leaves the request running in this state */
+            break;
+        case GDD_STAT_ERR:
+        case US_GDD_STAT_FATAL:
+#else
         case GDD_STAT_ERR:
         case GDD_STAT_FATAL:
+#endif
             gdfs->stat = stat;
             gdfs->err = info[REQ_ERR];
             gdfs->ex_errcode = info[REQ_EX_ERRCODE];
@@ -331,6 +389,277 @@ Sint32 gdFsReadWG(Sint32 fad, Sint32 nsct, void *buf)
     return result;
 }
 
+#ifdef SA_US
+/* gdFs 1.07 (the US release) passes the work to its interrupt handlers, no
+ * longer counts vertical blanks, can read a boot directory named in the
+ * system area at startup, and calls its own G functions directly */
+
+/* the GD-ROM DMA end interrupt's handler. obj is the library work */
+static void gdfs_cddmae_handler(void *obj)
+{
+    GDFS gdfs = ((GDFS_WORK *)obj)->now_work;
+    GDFS_FUNC func = NULL;
+    void *arg = NULL;
+
+    if (gdfs != NULL && gdfs->trendcb != NULL) {
+        func = gdfs->trendcb;
+        arg = gdfs->trcb_1st;
+    }
+    gdGdcG1DmaEnd(func, arg);
+}
+
+/* the vertical blank interrupt's handler. obj is the library work */
+static void gdfs_vblank_handler(void *obj)
+{
+    if (((GDFS_WORK *)obj)->f_svr != TRUE) {
+        gdFsExecServerG();
+    }
+}
+
+/* a root directory read as the boot directory has its parent entry point to
+ * the directory itself */
+static void gdfs_set_root_parent(GDFS_DIRREC dir)
+{
+    GDFS_DIRREC_ENT *ent;
+
+    if (dir != NULL && dir->dir_num >= 2) {
+        ent = dir->dirrec_tbl;
+        ent[1].sector = ent[0].sector;
+    }
+}
+
+static Sint32 gdfs_init_drive(void)
+{
+    Sint32 mask;
+    GDFS gdfs;
+    Sint32 gdchn;
+    Sint32 err;
+    Sint32 stat;
+    Sint32 fad;
+    Sint32 size;
+    Sint32 i;
+    const struct gdfs_bootinfo *boot;
+    const Sint8 *src;
+    Sint8 *dst;
+
+    do {
+        mask = get_imask();
+        set_imask(IMASK_ALL);
+        if (gdfs_vblank_chain == 0) {
+            gdfs_vblank_chain =
+                syChainAddHandler(SYD_CHAIN_EVENT_IML6_VBLANK,
+                                  gdfs_vblank_handler, VBLANK_PRI, gd_wk);
+        }
+        if (gdfs_cddmae_chain == 0) {
+            gdfs_cddmae_chain =
+                syChainAddHandler(SYD_CHAIN_EVENT_IML4_CDDMAE,
+                                  gdfs_cddmae_handler, CDDMAE_PRI, gd_wk);
+        }
+        gdfs = gdFsReopenHn(gd_wk->syshdl, 0, 0, 0);
+        if (gdfs == NULL) {
+            err = GDD_ERR_RESET;
+            break;
+        }
+        gdchn = gd_wk->dcf->init_drive();
+        if (gdchn == 0) {
+            err = GDD_ERR_RESET;
+            break;
+        }
+        gdfs->gdchn = gdchn;
+        gdfs->stat = GDD_STAT_BUSY;
+        gdfs->wk->now_work = gdfs;
+        stat = gdFsWaitCompleteReq(gdfs);
+        {
+            Sint32 info[2];
+
+            if (gd_wk->dcf->get_drv_stat(info) == FALSE) {
+                err = GDD_ERR_RESET;
+                break;
+            }
+            if (stat != GDD_ERR_OK) {
+                if (stat == GDD_ERR_NOTREADY && *info == GDD_DRVSTAT_OPEN) {
+                    err = GDD_ERR_TRAYOPEND;
+                } else {
+                    err = stat;
+                }
+                break;
+            }
+            if (info[DRV_DISC] != DISC_GDROM) {
+                err = GDD_ERR_DISC;
+                break;
+            }
+        }
+        gdfs = gdFsReopenHn(gd_wk->syshdl, 0, 0, 0);
+        if (gdfs == NULL) {
+            err = GDD_ERR_RESET;
+            break;
+        }
+        gd_wk->gdc_ver = 0;
+        gdchn = gd_wk->dcf->get_ver(gdc_ver_str);
+        if (gdchn != 0) {
+            gdfs->gdchn = gdchn;
+            gdfs->stat = GDD_STAT_BUSY;
+            gdfs->wk->now_work = gdfs;
+            stat = gdFsWaitCompleteReq(gdfs);
+            if (stat == GDD_ERR_OK) {
+                gd_wk->gdc_ver |= (gdc_ver_str[VER_TEXT] - '0') << 16;
+                gd_wk->gdc_ver |= (gdc_ver_str[VER_TEXT + 2] - '0') << 8;
+                gd_wk->gdc_ver |= gdc_ver_str[VER_TEXT + 3] - '0';
+            }
+        }
+        err = gdFsReadWG(gdg_fs_pvd, 1, gd_wk->sctbuf);
+        if (err != GDD_ERR_OK) {
+            err = GDD_ERR_MOUNT;
+            break;
+        }
+        if (!is_iso_vd((Uint8 *)gd_wk->sctbuf)) {
+            err = GDD_ERR_DISC;
+            break;
+        }
+        gd_wk->pathtbl_fad =
+            gdFsGetLE4((Uint8 *)gd_wk->sctbuf + PVD_PATHTBL_SECTOR);
+        gd_wk->pathtbl_fad += FAD_OFS;
+        gd_wk->pathtbl_size =
+            gdFsGetLE4((Uint8 *)gd_wk->sctbuf + PVD_PATHTBL_SIZE);
+        /* the boot directory, from the system area */
+        boot = BOOT_INFO;
+        gdfs_bootdir = &gdfs_bootdir_rec;
+        gdfs_bootdir->mode = boot->mode;
+        if (gdfs_bootdir->mode == BOOTDIR_ON) {
+            src = boot->name;
+            gdfs_bootdir->arg = boot->arg;
+            gdfs_bootdir->fad = 0;
+            dst = gdfs_bootdir->name;
+            for (i = 0; i < BOOTDIR_NAME; i++) {
+                if (*src == ' ') {
+                    break;
+                }
+                *dst++ = *src++;
+            }
+            *dst = '\0';
+        }
+        fad = gdFsGetLE4((Uint8 *)gd_wk->sctbuf + PVD_ROOT_SECTOR);
+        fad += FAD_OFS;
+        size = gdFsGetLE4((Uint8 *)gd_wk->sctbuf + PVD_ROOT_SIZE);
+        gd_wk->curdir->dir_fad = 0;
+        stat = gdFsGetDirEnt((Uint8 *)gd_wk->sctbuf, fad, gd_wk->curdir, size);
+        if (stat == GDD_ERR_DIROVER) {
+            err = stat;
+            break;
+        } else if (stat != GDD_ERR_OK) {
+            err = GDD_ERR_MOUNT;
+            break;
+        }
+        if (gd_wk->curdir->dir_num == 0) {
+            err = GDD_ERR_DISC;
+            break;
+        }
+        if (gdfs_bootdir->mode == BOOTDIR_ON) {
+            GDFS_DIRINFO dirinfo;
+
+            if (gdFsGetDirInfoG(gdfs_bootdir->name, &dirinfo) != GDD_ERR_OK) {
+                err = GDD_ERR_MOUNT;
+                break;
+            }
+            fad = gdfs_bootdir->fad = dirinfo.fad;
+            stat = gdFsGetDirEnt((Uint8 *)gd_wk->sctbuf, fad, gd_wk->curdir, 1);
+            if (stat == GDD_ERR_DIROVER) {
+                err = stat;
+                break;
+            } else if (stat != GDD_ERR_OK) {
+                err = GDD_ERR_MOUNT;
+                break;
+            }
+            if (gd_wk->curdir->dir_num == 0) {
+                err = GDD_ERR_DISC;
+                break;
+            }
+            gdfs_set_root_parent(gd_wk->curdir);
+        }
+        gd_wk->f_init = TRUE;
+        err = GDD_ERR_OK;
+    } while (FALSE);
+    set_imask(mask);
+    return err;
+}
+
+Sint32 gdFsInit(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                void *dirbuf)
+{
+    return gdFsInitOvl(max_open, gdfs_work, max_dirent, dirbuf);
+}
+
+/* lif is the interface table gdFsInitOvl reaches this through */
+Sint32 gdFsInitG(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                 void *dirbuf, const struct gdfs_lif *lif)
+{
+    const GD_DCF *dcf;
+    Sint32 mask;
+    GDFS gdfs;
+    Sint32 i;
+
+    if (gd_wk != NULL && gd_wk->f_init == TRUE) {
+        return GDD_ERR_OK;
+    }
+    if (((Uint32)gdfs_work & 31) != 0) {
+        return GDD_ERR_32ALIGN;
+    }
+    dcf = gdFsGetGdDcf();
+    dcf->init_system();
+    mask = get_imask();
+    set_imask(IMASK_ALL);
+    gd_wk = gdfs_work;
+    gd_wk->f_init = FALSE;
+    gd_wk->f_svr = FALSE;
+    gd_wk->max_open = max_open;
+    gd_wk->curdir = gdFsCreateDirhn(dirbuf, max_dirent);
+    gd_wk->dcf = dcf;
+    gd_wk->now_work = NULL;
+    gd_wk->daplayed = FALSE;
+    gd_wk->g_errcb = NULL;
+    gd_wk->istray = FALSE;
+    gd_wk->lif = lif;
+    for (i = 0, gdfs = gd_wk->hndlist; i < gd_wk->max_open + 1; i++, gdfs++) {
+        gdfs->used = FALSE;
+        gdfs->wk = gd_wk;
+    }
+    gd_wk->syshdl = &gd_wk->hndlist[0];
+    gd_wk->hndtbl = &gd_wk->hndlist[1];
+    gdFsCreateHnG(gd_wk->syshdl, 0, 0, 0);
+    set_imask(mask);
+    return gdfs_init_drive();
+}
+
+Sint32 gdFsReinitG(void)
+{
+    Sint32 mask;
+    GDFS gdfs;
+    Sint32 i;
+
+    if (gd_wk == NULL) {
+        return GDD_ERR_INIT;
+    }
+    for (i = 0, gdfs = gd_wk->hndlist; i < gd_wk->max_open + 1; gdfs++, i++) {
+        gdFsClose(gdfs);
+    }
+    mask = get_imask();
+    set_imask(IMASK_ALL);
+    gd_wk->dcf->init_system();
+    gd_wk->f_init = FALSE;
+    gd_wk->f_svr = FALSE;
+    gd_wk->now_work = NULL;
+    gd_wk->daplayed = FALSE;
+    for (i = 0, gdfs = gd_wk->hndlist; i < gd_wk->max_open + 1; i++, gdfs++) {
+        gdfs->used = FALSE;
+        gdfs->wk = gd_wk;
+    }
+    gd_wk->syshdl = &gd_wk->hndlist[0];
+    gd_wk->hndtbl = &gd_wk->hndlist[1];
+    gdFsCreateHnG(gd_wk->syshdl, 0, 0, 0);
+    set_imask(mask);
+    return gdfs_init_drive();
+}
+#else
 /* the GD-ROM DMA end interrupt's handler. it ends the DMA with now_work's
  * transfer end callback, or with none */
 static void gdfs_cddmae_handler(void *obj)
@@ -562,6 +891,7 @@ Sint32 gdFsReinitG(void)
     set_imask(mask);
     return gdfs_init_drive();
 }
+#endif
 
 void gdFsFinishG(void)
 {
@@ -582,6 +912,59 @@ void gdFsFinishG(void)
     gd_wk = NULL;
 }
 
+#ifdef SA_US
+/* gdFs 1.07 searches a path below the boot directory once one was read, and
+ * has the boot directory's parent entry point to itself when it reads it
+ * again */
+Sint32 gdFsLoadDirG(const char *dirname, GDFS_DIRREC gf_dirrec)
+{
+    GDFS_DIRREC_ENT *ent;
+    Sint32 fad;
+    Sint32 size;
+    Sint32 no;
+    Sint32 result;
+    struct gdfs_bootdir *boot;
+
+    if (gf_dirrec == NULL) {
+        gf_dirrec = gd_wk->curdir;
+    }
+    boot = gdfs_bootdir;
+    if (*dirname == '/' || *dirname == '\\') {
+        if (boot->mode == BOOTDIR_ON) {
+            no = gdFsSearchPath_dds((Uint8 *)gd_wk->sctbuf + PATHTBL_ROOM,
+                                    gd_wk->pathtbl_fad, gd_wk->pathtbl_size,
+                                    dirname, (char *)boot->name);
+        } else {
+            no = gdFsSearchPath((Uint8 *)gd_wk->sctbuf + PATHTBL_ROOM,
+                                gd_wk->pathtbl_fad, gd_wk->pathtbl_size,
+                                dirname);
+        }
+        if (no == 0) {
+            return GDD_ERR_NOTFOUND;
+        }
+        fad = no + FAD_OFS;
+        size = GDD_FS_SCTSIZE;
+    } else {
+        no = gdFsSearchName(dirname, gd_wk->curdir, FALSE);
+        if (no == 0) {
+            return GDD_ERR_NOTFOUND;
+        }
+        ent = gd_wk->curdir->dirrec_tbl;
+        ent += no - 1;
+        if ((ent->flag & GDD_FF_DIRECTORY) == 0) {
+            return GDD_ERR_NOTDIR;
+        }
+        fad = ent->sector + FAD_OFS;
+        size = ent->fsize;
+    }
+    result = gdFsGetDirEnt((Uint8 *)gd_wk->sctbuf, fad, gf_dirrec, size);
+    if (gdfs_bootdir->mode == BOOTDIR_ON && gdfs_bootdir->fad == fad &&
+        (result == GDD_ERR_OK || result == GDD_ERR_DIROVER)) {
+        gdfs_set_root_parent(gf_dirrec);
+    }
+    return result;
+}
+#else
 Sint32 gdFsLoadDirG(const char *dirname, GDFS_DIRREC gf_dirrec)
 {
     GDFS_DIRREC_ENT *ent;
@@ -624,6 +1007,7 @@ Sint32 gdFsLoadDirG(const char *dirname, GDFS_DIRREC gf_dirrec)
     result = gdFsGetDirEnt((Uint8 *)gd_wk->sctbuf, fad, gf_dirrec, size);
     return result;
 }
+#endif
 
 Sint32 gdFsLoadDirFastG(const char *dirname, GDFS_DIRREC gf_dirrec)
 {
@@ -682,7 +1066,12 @@ GDFS gdFsCreateHnG(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
     gdfs->fid = fid;
     gdfs->fad = fad;
     gdfs->fsize = fsize;
+#ifdef SA_US
+    /* gdFs 1.07 shifts, and clears gdchn_wait too */
+    gdfs->fsctsize = (gdfs->fsize + GDD_FS_SCTSIZE - 1) >> 11;
+#else
     gdfs->fsctsize = (gdfs->fsize + GDD_FS_SCTSIZE - 1) / GDD_FS_SCTSIZE;
+#endif
     gdfs->ofs = 0;
     gdfs->trnsed = 0;
     gdfs->rsize = 0;
@@ -691,6 +1080,9 @@ GDFS gdFsCreateHnG(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
     gdfs->trendcb = NULL;
     gdfs->errcb = NULL;
     gdfs->gdchn = 0;
+#ifdef SA_US
+    gdfs->gdchn_wait = 0;
+#endif
     gdfs->ex_errcode = 0;
     gdfs->act = GDFS_ACT_NONE;
     gdfs->trflag = GDD_FS_TRANS_READY;
@@ -867,6 +1259,13 @@ Sint32 gdFsDaPlayG(Sint32 st_track, Sint32 end_track, Sint32 reptime)
     Sint32 mask;
     Sint32 gdchn;
 
+#ifdef SA_US
+    /* gdFs 1.07 moves the tracks by the boot directory's track byte */
+    if (gdfs_bootdir->mode == BOOTDIR_ON) {
+        st_track += gdfs_bootdir->arg - 4;
+        end_track += gdfs_bootdir->arg - 4;
+    }
+#endif
     if (st_track < GD_START_TRACK) {
         return GDD_ERR_BUSY;
     }

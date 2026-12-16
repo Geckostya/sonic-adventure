@@ -83,6 +83,33 @@ void ADXT_StartFname(ADXT adxt, char *fname)
     ADXCRS_Unlock();
 }
 
+#ifdef SA_US
+/* ADXT 5.51 (the US release) starts the data through ADXT_StartMem2, which
+ * takes the data's length */
+void ADXT_StartMem2(ADXT adxt, void *adxdat, Sint32 datlen);
+
+void ADXT_StartMem(ADXT adxt, void *adxdat)
+{
+    ADXT_StartMem2(adxt, adxdat, ADXT_MAX_DATASIZE);
+}
+
+void ADXT_StartMem2(ADXT adxt, void *adxdat, Sint32 datlen)
+{
+    SJ sj;
+
+    ADXT_Stop(adxt);
+    ADXCRS_Lock();
+    sj = SJMEM_Create(adxdat, datlen);
+    if (sj == NULL) {
+        ADXCRS_Unlock();
+        ADXERR_CallErrFunc("E8101207: can't create sj (ADXT_StartMem)\n");
+    } else {
+        adxt_start_sj(adxt, sj);
+        adxt->pmode = ADXT_PMODE_MEM;
+    }
+    ADXCRS_Unlock();
+}
+#else
 void ADXT_StartMem(ADXT adxt, void *adxdat)
 {
     SJ sj;
@@ -102,6 +129,7 @@ void ADXT_StartMem(ADXT adxt, void *adxdat)
     }
     ADXCRS_Unlock();
 }
+#endif
 
 /* start file no of the ACX archive at acx. a no outside the archive's files
  * stops the stream and starts nothing */

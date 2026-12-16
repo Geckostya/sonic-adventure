@@ -176,6 +176,20 @@ void ADXPD_ExecHndl(ADXPD xpd)
     }
 }
 
+#ifdef SA_US
+void ADXPD_ExecServer(void)
+{
+    ADXPD_OBJ *xpd;
+    Sint32 i;
+
+    for (i = 0; i < ADXPD_MAX_OBJ; i++) {
+        xpd = &adxpd_obj[i];
+        if (xpd->used == 1) {
+            ADXPD_ExecHndl(xpd);
+        }
+    }
+}
+#else
 void ADXPD_ExecServer(void)
 {
     Sint32 i;
@@ -186,3 +200,4 @@ void ADXPD_ExecServer(void)
         }
     }
 }
+#endif

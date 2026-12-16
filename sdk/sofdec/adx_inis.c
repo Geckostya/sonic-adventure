@@ -22,6 +22,57 @@ void ADXT_ConfigVsyncSvr(Sint32 flag)
     adxt_vsync_svr_flag = flag;
 }
 
+#ifdef SA_US
+/* ADXT 5.51 (the US release) counts its users: only the first ADXT_Init
+ * starts the library, and only the last ADXT_Finish shuts it down.
+ * ADXT_Reset starts it again whatever the count */
+void ADXT_Init(void)
+{
+    if (adxt_init_cnt > 0) {
+        return;
+    }
+    adxt_init_cnt++;
+    ADXCRS_Init();
+    ADXRNA_Init();
+    ADXCRS_Lock();
+    ADXF_Init();
+    SJRBF_Init();
+    SJMEM_Init();
+    ADXSTM_Init();
+    ADXSJD_Init();
+    ADXERR_Init();
+    memset(adxt_obj, 0, sizeof(adxt_obj));
+    if (adxt_vsync_svr_flag == true) {
+        adxt_chain = syChainAddHandler(SYD_CHAIN_EVENT_IML6_VBLANK,
+                                       (void (*)(void *))ADXT_ExecServer,
+                                       SERVER_PRIORITY, NULL);
+    }
+    ADXCRS_Unlock();
+}
+
+void ADXT_Reset(void)
+{
+    adxt_init_cnt = 0;
+    ADXT_Init();
+}
+
+void ADXT_Finish(void)
+{
+    adxt_init_cnt--;
+    if (adxt_init_cnt > 0) {
+        return;
+    }
+    ADXCRS_Lock();
+    if (adxt_chain != 0) {
+        syChainDeleteHandler(adxt_chain);
+        adxt_chain = 0;
+    }
+    ADXRNA_Finish();
+    ADXSJD_Finish();
+    ADXSTM_Finish();
+    ADXCRS_Unlock();
+}
+#else
 void ADXT_Init(void)
 {
     ADXCRS_Init();
@@ -66,3 +117,4 @@ void ADXT_Finish(void)
     ADXCRS_Unlock();
     adxt_init_cnt--;
 }
+#endif

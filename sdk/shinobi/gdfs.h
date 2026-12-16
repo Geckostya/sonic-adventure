@@ -55,14 +55,8 @@ struct GDS_FS_HANDLE {
 #define GDFS_ACT_SEEK 2
 #define GDFS_ACT_STOP 3 /* a read being stopped */
 #define GDFS_ACT_GDREAD 4 /* a read the drive holds for gdFsTrans32 */
-#ifdef SA_US
-/* gdFs 1.07 (the US release) renumbers these */
-#define GDFS_ACT_CMD 64
-#define GDFS_ACT_SUBCODE 65 /* a subcode request, decoded into a GDFS_DAINFO */
-#else
 #define GDFS_ACT_CMD 6
 #define GDFS_ACT_SUBCODE 7 /* a subcode request, decoded into a GDFS_DAINFO */
-#endif
 #define GDFS_ACT_DAPOS 8 /* a CD-DA command, then a head position request */
 #define GDFS_ACT_DRVSTAT 10
 
@@ -137,8 +131,7 @@ struct GDS_DCF {
  * hndtbl to the max_open file handles that follow it */
 #ifdef SA_US
 /* gdFs 1.07 (the US release) orders the work differently, holds f_init and
- * daplayed in halfwords, and adds a word at 60 that gdFsInitG's fifth
- * argument sets. the fields at 44 and 60 are unconfirmed */
+ * daplayed in halfwords, and keeps the interface table gdFsInitG is given */
 struct GDS_FS_WORK {
     Sint32 max_open;
     Sint32 pathtbl_fad;
@@ -156,7 +149,7 @@ struct GDS_FS_WORK {
     Bool istray;
     Sint16 f_init;
     Sint16 daplayed;
-    Sint32 us_60;
+    const struct gdfs_lif *lif; /* gdFsInitG's interface table */
     Uint32 sctbuf[((GDD_FS_SCTSIZE * 2) + 64) / 4];
     GDFS_HANDLE hndlist[1];
 };
@@ -266,8 +259,18 @@ GDFS gdFsOpenFast(const char *fname, GDFS_DIRREC gf_dirrec);
 /* the functions behind the interface, which gdg_fs_lif_tbl holds. each has
  * the contract of the call it serves. each but gdFsInitG needs gd_wk, and only
  * gdFsReinitG checks it */
+#ifdef SA_US
+/* gdFs 1.07's gdFsInitG takes the interface table it is reached through, and
+ * the table holds it cast to the four-argument Init */
+Sint32 gdFsInitG(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                 void *dirbuf, const struct gdfs_lif *lif);
+#define GDFS_LIF_INITG                                                         \
+    ((Sint32(*)(Sint32, void *, Sint32, void *))gdFsInitG)
+#else
 Sint32 gdFsInitG(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
                  void *dirbuf);
+#define GDFS_LIF_INITG gdFsInitG
+#endif
 Sint32 gdFsReinitG(void);
 void gdFsFinishG(void);
 Sint32 gdFsSetGlobalErrG(Sint32 err);
