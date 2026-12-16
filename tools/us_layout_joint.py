@@ -64,7 +64,7 @@ def prepare(root, index, spec):
     return json.loads(inventory.read_text())
 
 
-def build(root, specs, workers, asset_manifest=None, with_startup=False):
+def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges=None):
     if not specs:
         raise ValueError('empty job')
     clash = conflicts([s['code'] for s in specs])
@@ -175,7 +175,7 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False):
         sizes = {name: entry[0] for obj in objects for name, entry in section_table(obj).items()}
         protected = [(addr, addr + sizes[name]) for addr, names in start_groups.items()
                      for name in names if sizes[name]]
-        asset, placements, checked = materialize(root, asset_manifest, protected)
+        asset, placements, checked = materialize(root, asset_manifest, protected, bridges)
         objects.append(asset)
         for addr, section in placements:
             start_groups[addr].append(section)
@@ -248,7 +248,11 @@ def main():
     parser.add_argument('--assets', type=Path, metavar='MANIFEST',
                         help='also link verified sparse ranges from rebuilt JP data assets')
     parser.add_argument("--startup", action="store_true", help="also link the verified bootstrap and VMU prefix")
+    parser.add_argument("--asset-relocations", type=Path, metavar="MANIFEST",
+                        help="link additional gaps with pointers translated through the asset map")
     args = parser.parse_args()
+    if args.asset_relocations is not None and args.assets is None:
+        parser.error("--asset-relocations requires --assets")
     try:
         root = args.scratch.resolve().relative_to(Path.cwd().resolve())
         if not root.relative_to('build').parts:
@@ -258,7 +262,7 @@ def main():
     if not 1 <= args.j <= 16:
         parser.error('-j must be between 1 and 16')
     root.mkdir(parents=True, exist_ok=False)
-    build(root, json.loads(args.manifest.read_text()), args.j, args.assets, args.startup)
+    build(root, json.loads(args.manifest.read_text()), args.j, args.assets, args.startup, args.asset_relocations)
 
 
 if __name__ == '__main__':

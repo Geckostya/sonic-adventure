@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from us_layout_start import assemble
 from us_layout_data import verify
+from us_layout_reloc_assets import relocated_spans
 
 
 def data_directives(data, address):
@@ -19,7 +20,7 @@ def data_directives(data, address):
         yield f"        .DATA.B H'{byte:02x}"
 
 
-def materialize(root, manifest, protected):
+def materialize(root, manifest, protected, bridges=None):
     assets = Path('build/1st_read/gen/1st_read')
     spans = json.loads(Path(manifest).read_text())
     verify(spans, assets)
@@ -28,17 +29,23 @@ def materialize(root, manifest, protected):
     # An SHC section starts on four bytes. Never reserve across the actual
     # extents of any already selected code or generated data section.
     boundaries = [(a & ~3, (b + 3) & ~3) for a,b in protected]
-    intervals=[]
+    candidates = []
     for span in spans:
-        a, b = span['address'], span['address'] + span['size']
-        slices=[(a,b)]
-        for c,d in boundaries:
-            if d <= a: continue
-            if c >= b: break
-            slices=[r for l,h in slices for r in ((l,min(h,c)),(max(l,d),h)) if r[0]<r[1]]
-        for lo,hi in slices:
-            off = span['offset'] + lo - a
-            intervals.append((lo,cached[span['asset']][off:off+hi-lo]))
+        start, size, offset = (span[k] for k in ('address', 'size', 'offset'))
+        candidates.append((start, cached[span['asset']][offset:offset+size]))
+    if bridges is not None:
+        candidates.extend(relocated_spans(spans, cached, json.loads(Path(bridges).read_text())))
+    intervals = []
+    for a, data in sorted(candidates):
+        b = a + len(data)
+        slices = [(a, b)]
+        for c, d in boundaries:
+            if d <= a:
+                continue
+            if c >= b:
+                break
+            slices = [r for l, h in slices for r in ((l, min(h, c)), (max(l, d), h)) if r[0] < r[1]]
+        intervals.extend((lo, data[lo-a:hi-a]) for lo, hi in slices)
     if not intervals: raise ValueError('no usable asset ranges')
     sections, resolved, lines = [],[],[]
     at = -1

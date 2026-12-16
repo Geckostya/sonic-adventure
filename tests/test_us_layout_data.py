@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from us_layout_data import BASE, locate, verify
+from us_layout_reloc_assets import relocated_spans
 
 
 class DataLayoutTests(unittest.TestCase):
@@ -23,6 +24,23 @@ class DataLayoutTests(unittest.TestCase):
             (path / self.NAME).write_bytes(data[:-1])
             with self.assertRaisesRegex(ValueError, 'digest changed'):
                 verify(spans, path)
+
+    def test_asset_bridge_translates_pointer_from_verified_placement(self):
+        jp_base = int(self.NAME[2:-4], 16)
+        first = BASE + 0x200
+        target = (first + 1).to_bytes(4, 'little')
+        places = [dict(asset=self.NAME, offset=0, address=first, size=4),
+                  dict(asset=self.NAME, offset=8, address=first+8, size=4)]
+        loaded = {self.NAME: bytes(4) + (jp_base + 1).to_bytes(4, 'little') + bytes(4)}
+        bridge = dict(asset=self.NAME, offset=4, address=first+4, size=4, sites=[4],
+                      sha256=hashlib.sha256(target).hexdigest())
+        self.assertEqual(relocated_spans(places, loaded, [bridge]), [(first+4, target)])
+        with self.assertRaisesRegex(ValueError, 'overlaps'):
+            relocated_spans(places, loaded, [bridge | {'address': first+2}])
+        with self.assertRaisesRegex(ValueError, 'no verified address translation'):
+            relocated_spans(places[1:], loaded, [bridge])
+        with self.assertRaisesRegex(ValueError, 'digest changed'):
+            relocated_spans(places, loaded, [bridge | {'sha256': '0' * 64}])
 
     def test_ambiguous_copy_is_not_proven(self):
         data = random.Random(12).randbytes(384)
