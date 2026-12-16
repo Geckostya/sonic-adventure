@@ -268,47 +268,51 @@ static Sint32 make_full_frame(void)
 
 /* as before, except that a change of gun ports takes effect here: the bus
  * gets the gun's timeout while any port is in gun mode, and the start timeout
- * otherwise */
+ * otherwise. it reads _mp through a word pointer to it, so _mp is loaded
+ * afresh for each statement instead of being kept across a branch */
+#define MP_W ((struct mp_context_145 *)*mpp)
 Sint32 mpdrv_frame_send(void)
 {
     Sint32 i;
     struct maple_device *device;
+    Uint32 *mpp = (Uint32 *)&_mp;
 
-    if (_mp->received != true) {
+    if (MP_W->received != true) {
         return -3;
     }
-    if (_mp->reg[MAPLE_START] & 1) {
+    if (MP_W->reg[MAPLE_START] & 1) {
         return -1;
     }
     if (!tas(_mp_SemaphoreAddress)) {
         mpdrv_dpf("***FATAL ERROR:Cannot get semaphore!\n");
         return -2;
     }
-    if (_mp->gun_ports != _mp->gunmode) {
-        _mp->gun_ports = _mp->gunmode;
-        if (_mp->gunmode) {
-            _mp->timeout = (Sint32)MAPLE_TIMEOUT(
+    if (MP_W->gun_ports != MP_W->gunmode) {
+        MP_W->gun_ports = MP_W->gunmode;
+        if (MP_W->gunmode) {
+            MP_W->timeout = (Sint32)MAPLE_TIMEOUT(
                 (us_mp_gun_timeout_8c66d344 * 1000) / 20);
         } else {
-            _mp->timeout = (Sint32)MAPLE_TIMEOUT(START_TIMEOUT);
+            MP_W->timeout = (Sint32)MAPLE_TIMEOUT(START_TIMEOUT);
         }
-        _mp->reg[MAPLE_ENABLE] = 0;
-        _mp->reg[MAPLE_SYSTEM] = _mp->timeout | _mp->speed;
-        _mp->reg[MAPLE_ENABLE] = 1;
+        MP_W->reg[MAPLE_ENABLE] = 0;
+        MP_W->reg[MAPLE_SYSTEM] = MP_W->timeout | MP_W->speed;
+        MP_W->reg[MAPLE_ENABLE] = 1;
     }
     make_full_frame();
-    _mp->last_send = _mp->send_frame[_mp->send_side];
-    _mp->reg[MAPLE_DMA_TABLE] =
-        (Sint32)mpdrv_v2p(_mp->send_frame[_mp->send_side]);
-    _mp->reg[MAPLE_START] = 1;
-    _mp->last_cmd_words = 0;
-    _mp->send_side ^= 1;
-    _mp->last_cmd = (Uint32 *)_mp->send_frame[_mp->send_side];
-    _mp->recv_side ^= 1;
-    _mp->send_size = 0;
-    device = &_mp->device[0];
-    for (i = 0; i < KDD_DEV_MAX; i++, device++) {
-        if (!_mp->enable[i]) {
+    MP_W->last_send = MP_W->send_frame[MP_W->send_side];
+    MP_W->reg[MAPLE_DMA_TABLE] =
+        (Sint32)mpdrv_v2p(MP_W->send_frame[MP_W->send_side]);
+    MP_W->reg[MAPLE_START] = 1;
+    MP_W->last_cmd_words = 0;
+    MP_W->send_side ^= 1;
+    MP_W->last_cmd = (Uint32 *)MP_W->send_frame[MP_W->send_side];
+    MP_W->recv_side ^= 1;
+    MP_W->send_size = 0;
+    device = &MP_W->device[0];
+    i = 0;
+    for (; i < KDD_DEV_MAX; i++, device++) {
+        if (!MP_W->enable[i]) {
             continue;
         }
         device->sent = device->queued;
@@ -316,10 +320,11 @@ Sint32 mpdrv_frame_send(void)
         device->sent_seq = device->queued_seq;
         device->queued_seq = 0;
     }
-    _mp->received = false;
+    MP_W->received = false;
     *_mp_SemaphoreAddress = 0;
     return 0;
 }
+#undef MP_W
 
 Sint32 mpdrv_frame_recv_pre(void)
 {
