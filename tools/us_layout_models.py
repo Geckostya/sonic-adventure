@@ -335,6 +335,15 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe in {"shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size"}:
+        expected = "vmsphys.c" if recipe == "shinobi-vmsphys-r03-size" else "vmscmd.c"
+        if Path(source) != Path("sdk/shinobi") / expected:
+            raise ValueError(f"{source}: expected Shinobi's backup filesystem source")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
+                         flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
     elif recipe == "ninja-r10-lights":
@@ -479,7 +488,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:

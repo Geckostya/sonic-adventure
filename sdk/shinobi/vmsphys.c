@@ -1106,7 +1106,9 @@ Sint32 vmsfs_fclose(BUFILE file, Sint32 report)
     struct vmsfs_drive *drv;
     Sint32 drive;
     Sint32 result;
+#ifndef SA_US
     Sint32 i;
+#endif
     struct dir_entry *dir;
     Uint8 type;
 
@@ -1148,12 +1150,31 @@ Sint32 vmsfs_fclose(BUFILE file, Sint32 report)
         _vm->set_word(dir, DIR_FIRST_BLOCK, file->first_block);
         _vm->set_word(dir, DIR_BLOCKS, file->written);
         _vm->set_word(dir, DIR_HDROFS, file->hdrofs);
+#ifdef SA_US
+        /* The card stores the name and timestamp in adjacent byte fields. */
+        {
+            Uint8 *write = (Uint8 *)dir + DIR_FNAME;
+            Uint8 *name_end = write + FNAME_SIZE;
+            Uint8 *time_end;
+            const Uint8 *read = (const Uint8 *)file->fname;
+
+            while (write < name_end) {
+                *write++ = *read++;
+            }
+            time_end = name_end + TIME_SIZE;
+            read = file->time;
+            while (write < time_end) {
+                *write++ = *read++;
+            }
+        }
+#else
         for (i = 0; i < FNAME_SIZE; i++) {
             dir->fname[i] = file->fname[i];
         }
         for (i = 0; i < TIME_SIZE; i++) {
             dir->time[i] = file->time[i];
         }
+#endif
         dir_touch(drive, file->slot);
         if ((result = flush_dir(drive)) < 0) {
             goto done;
