@@ -752,22 +752,32 @@ static void chao_clear_records(void)
     struct chao *records = chao_records;
     int i;
 
-    records_cleared = 1;
 #ifdef SA_US
-    memset(chao_records, 0, sizeof(chao_records));
-    /* @bug logic: as in the JP build, the chao_file_data clear is given the
-     * records */
-    memset(chao_records, 0, sizeof(chao_file_data));
-    for (i = 0; i < CHAO_COUNT; i++) {
-        chao_records[i].type = CHAO_NOTHING;
-    }
-    /* @hack spelling: records' address taken, which keeps it in a frame
-     * slot as the US image does (MOV.L R14,@R15 at 0x8c026a50); the loop's
-     * start from that slot and its end as a pool word are still unmatched */
-    if (0) {
-        (void)&records;
+    {
+        struct chao *start = records;
+        struct chao *p;
+
+        records_cleared = 1;
+        memset(records, 0, sizeof(chao_records));
+        /* @bug logic: as in the JP build, the chao_file_data clear is given
+         * the records */
+        memset(records, 0, sizeof(chao_file_data));
+        /* @hack spelling: the walk starts from a frame copy of the records
+         * (MOV.L @R15,R4 at 0x8c026a6c) and ends at a pool word, two
+         * records a pass with byte-cast steps so 5.1 hoists the stride */
+        p = start;
+        while (p < &chao_records[CHAO_COUNT]) {
+            p->type = CHAO_NOTHING;
+            p = (struct chao *)((Uint8 *)p + sizeof(struct chao));
+            p->type = CHAO_NOTHING;
+            p = (struct chao *)((Uint8 *)p + sizeof(struct chao));
+        }
+        if (0) {
+            (void)&start;
+        }
     }
 #else
+    records_cleared = 1;
     memset(chao_records, 0, sizeof(chao_records));
     /* @bug logic: the clear sized for chao_file_data is given
      * chao_records (MOV R14,R4 in the JSR's slot at 0x8c027382, with 0x180
