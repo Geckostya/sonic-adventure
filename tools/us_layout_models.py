@@ -886,6 +886,31 @@ def build(root, spec, proof=None, unit='smodels'):
             out = root / "driver_slice.src"
             out.write_bytes((header + code + "\n          .END\n").encode("latin-1"))
             game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-gdctl-tail":
+        if source != "sdk/shinobi/gdctl.c":
+            raise ValueError(f"{source}: expected GD controller source")
+        copy = root / "gdctl.c"
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_bytes().decode("latin-1")
+        tail = re.search(r"(?ms)^L631:[ \t]*; function: gdc_get_drv_stat.*?(?=^[ \t]*\.SECTION[ \t]+C,)", text)
+        if tail is None or "_gdFsGetGdDcf:" not in tail[0]:
+            raise ValueError("GD controller suffix boundary changed")
+        tokens = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", tail[0])))
+        labels = r"(?m)^(\w+):"
+        if tokens & (set(re.findall(labels, text)) - set(re.findall(labels, tail[0]))) != {"L685"}:
+            raise ValueError("GD controller suffix dependencies changed")
+        # The suffix refers to the native controller callback table. Its
+        # prefix functions are a different release phase; don't emit that table.
+        code = re.sub(r"\bL685\b", "_us_gd_dcf_table", tail[0])
+        decl = re.finditer(r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[^\n]*\n", text)
+        header = "".join(m[0] for m in decl if m[2] in tokens)
+        out = root / "gdctl_tail.src"
+        out.write_bytes((header + "          .IMPORT _us_gd_dcf_table\n"
+                         + "          .SECTION    P,CODE,ALIGN=4\n" + code + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "shinobi-r03-settings-code":
         src = Path(source)
         if src.parent != Path("sdk/shinobi") or src.name not in {"sg_sybt.c", "sg_syrtc.c", "lcdvms.c"}:
@@ -1220,7 +1245,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
