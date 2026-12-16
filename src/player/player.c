@@ -7675,6 +7675,297 @@ static void player_anim_blend_from(struct player_anim *anim)
     }
 }
 
+#ifdef SA_US
+static void player_anim_make_blend(struct player_anim *anim)
+{
+    NJS_OBJECT *nodes[PLAYER_BLEND_NODES];
+    NJS_OBJECT *object;
+    NJS_OBJECT *node;
+    /* SHC 5.1 spelling: the image keeps each new key block in the frame and
+     * reloads it at every use */
+    NJS_MKEY_F *volatile pkey;
+    NJS_MKEY_A *volatile akey;
+    NJS_MKEY_F *volatile skey;
+    NJS_MOTION *next;
+    NJS_MOTION *prev;
+    Uint16 next_n;
+    Uint16 prev_n;
+    NJS_MDATA2 *src;
+    NJS_MDATA2 *old;
+    NJS_MDATA2 *dst;
+    Uint32 i;
+    Uint16 index = anim->action;
+    Uint16 current = anim->current;
+
+    object = anim->actions[index].action->object;
+    anim->blend->object = object;
+    tree_list_nodes(object, nodes);
+    next = anim->actions[index].action->motion;
+    prev = anim->actions[current].action->motion;
+    if (next->type & NJD_MTYPE_SCL_2) {
+        next_n = 3;
+    } else {
+        next_n = 2;
+    }
+    if (prev->type & NJD_MTYPE_SCL_2) {
+        prev_n = 3;
+    } else {
+        prev_n = 2;
+    }
+    src = next->mdata;
+    old = prev->mdata;
+    dst = anim->blend->motion->mdata;
+    /* loops are tested on entry and again at the bottom */
+    i = 0;
+    if (i < anim->actions[index].nodes) do {
+        node = nodes[i];
+        if (src->p[0] != NULL || old->p[0] != NULL) {
+            /* the US release leaves the keys out when the heap is full */
+            if ((pkey = heap_alloc(2 * sizeof(NJS_MKEY_F))) == NULL) {
+                goto no_pos;
+            }
+            dst->p[0] = pkey;
+            pkey->keyframe = 0;
+            if (old->p[0] != NULL) {
+                NJS_MKEY_F *keys = old->p[0];
+                Uint32 last = old->nb[0] - 1;
+                Uint32 start = 0;
+                Uint32 end = 0;
+                Uint32 span;
+                Float share;
+
+                if (anim->frame > (Float)keys[end].keyframe) do {
+                    if (end >= last) {
+                        end = 0;
+                        start = last;
+                        break;
+                    }
+                    start = end;
+                    end++;
+                } while (anim->frame > (Float)keys[end].keyframe);
+                pkey->key[0] = keys[start].key[0];
+                pkey->key[1] = keys[start].key[1];
+                pkey->key[2] = keys[start].key[2];
+                if (end != start) {
+                    span = keys[end].keyframe - keys[start].keyframe;
+                    if (end < start) {
+                        span += prev->nbFrame;
+                    }
+                    share = (anim->frame - (Float)keys[start].keyframe) /
+                            (Float)span;
+                    pkey->key[0] +=
+                        (keys[end].key[0] - keys[start].key[0]) * share;
+                    pkey->key[1] +=
+                        (keys[end].key[1] - keys[start].key[1]) * share;
+                    pkey->key[2] +=
+                        (keys[end].key[2] - keys[start].key[2]) * share;
+                }
+            } else {
+                pkey->key[0] = node->pos[0];
+                pkey->key[1] = node->pos[1];
+                pkey->key[2] = node->pos[2];
+            }
+            pkey[1].keyframe = 1;
+            if (src->p[0] != NULL) {
+                NJS_MKEY_F *keys = src->p[0];
+
+                pkey[1].key[0] = keys->key[0];
+                pkey[1].key[1] = keys->key[1];
+                pkey[1].key[2] = keys->key[2];
+            } else {
+                pkey[1].key[0] = node->pos[0];
+                pkey[1].key[1] = node->pos[1];
+                pkey[1].key[2] = node->pos[2];
+            }
+            dst->nb[0] = 2;
+        } else {
+        no_pos:
+            dst->p[0] = NULL;
+            dst->nb[0] = 0;
+        }
+        if (src->p[1] != NULL || old->p[1] != NULL) {
+            if ((akey = heap_alloc(2 * sizeof(NJS_MKEY_A))) == NULL) {
+                goto no_ang;
+            }
+            dst->p[1] = akey;
+            akey->keyframe = 0;
+            if (old->p[1] != NULL) {
+                NJS_MKEY_A *keys = old->p[1];
+                Uint32 last = old->nb[1] - 1;
+                Uint32 start = 0;
+                Uint32 end = 0;
+                Uint32 span;
+                Float share;
+
+                if (anim->frame > (Float)keys[end].keyframe) do {
+                    if (end >= last) {
+                        end = 0;
+                        start = last;
+                        break;
+                    }
+                    start = end;
+                    end++;
+                } while (anim->frame > (Float)keys[end].keyframe);
+                akey->key[0] = keys[start].key[0];
+                akey->key[1] = keys[start].key[1];
+                akey->key[2] = keys[start].key[2];
+                if (end != start) {
+                    span = keys[end].keyframe - keys[start].keyframe;
+                    if (end < start) {
+                        span += prev->nbFrame;
+                    }
+                    share = (anim->frame - (Float)keys[start].keyframe) /
+                            (Float)span;
+                    akey->key[0] +=
+                        (Angle)((Float)angle_difference(keys[start].key[0],
+                                                        keys[end].key[0]) *
+                                share);
+                    akey->key[1] +=
+                        (Angle)((Float)angle_difference(keys[start].key[1],
+                                                        keys[end].key[1]) *
+                                share);
+                    akey->key[2] +=
+                        (Angle)((Float)angle_difference(keys[start].key[2],
+                                                        keys[end].key[2]) *
+                                share);
+                }
+            } else {
+                akey->key[0] = node->ang[0];
+                akey->key[1] = node->ang[1];
+                akey->key[2] = node->ang[2];
+            }
+            akey[1].keyframe = 1;
+            if (src->p[1] != NULL) {
+                NJS_MKEY_A *keys = src->p[1];
+
+                akey[1].key[0] = keys->key[0];
+                akey[1].key[1] = keys->key[1];
+                akey[1].key[2] = keys->key[2];
+            } else {
+                akey[1].key[0] = node->ang[0];
+                akey[1].key[1] = node->ang[1];
+                akey[1].key[2] = node->ang[2];
+            }
+            NARROW_ANGLE(akey->key[0]);
+            NARROW_ANGLE(akey->key[1]);
+            NARROW_ANGLE(akey->key[2]);
+            NARROW_ANGLE(akey[1].key[0]);
+            NARROW_ANGLE(akey[1].key[1]);
+            NARROW_ANGLE(akey[1].key[2]);
+            akey[1].key[0] = angle_unwrap(akey->key[0], akey[1].key[0]);
+            akey[1].key[1] = angle_unwrap(akey->key[1], akey[1].key[1]);
+            akey[1].key[2] = angle_unwrap(akey->key[2], akey[1].key[2]);
+            dst->nb[1] = 2;
+        } else {
+        no_ang:
+            dst->p[1] = NULL;
+            dst->nb[1] = 0;
+        }
+        if (prev_n == 3 || next_n == 3) {
+            NJS_MDATA3 *dst3;
+            NJS_MDATA3 *src3;
+            NJS_MDATA3 *old3;
+
+            src3 = (NJS_MDATA3 *)src;
+            dst3 = (NJS_MDATA3 *)dst;
+            old3 = (NJS_MDATA3 *)old;
+            dst3->nb[1] = dst->nb[1];
+            dst3->nb[0] = dst->nb[0];
+            if ((next_n == 3 && src3->p[2] != NULL) ||
+                (prev_n == 3 && old3->p[2] != NULL)) {
+                if ((skey = heap_alloc(2 * sizeof(NJS_MKEY_F))) == NULL) {
+                    goto no_scl;
+                }
+                dst3->p[2] = skey;
+                skey->keyframe = 0;
+                if (prev_n == 3 && old3->p[2] != NULL) {
+                    /* @hack spelling: start declared ahead of nb, so that
+                     * end's zero copies from start in R6 (MOV R6,R5 at
+                     * 0x8c07ebcc); declared after nb, 1 of 812 words
+                     * differ */
+                    NJS_MKEY_F *keys = old3->p[2];
+                    Uint32 start = 0;
+                    Uint32 last = old3->nb[2] - 1;
+                    Uint32 end = 0;
+                    Uint32 span;
+                    Float share;
+
+                    if (anim->frame > (Float)keys[end].keyframe) do {
+                        if (end >= last) {
+                            end = 0;
+                            start = last;
+                            break;
+                        }
+                        start = end;
+                        end++;
+                    } while (anim->frame > (Float)keys[end].keyframe);
+                    skey->key[0] = keys[start].key[0];
+                    skey->key[1] = keys[start].key[1];
+                    skey->key[2] = keys[start].key[2];
+                    if (end != start) {
+                        span = keys[end].keyframe - keys[start].keyframe;
+                        if (end < start) {
+                            span += prev->nbFrame;
+                        }
+                        share = (anim->frame - (Float)keys[start].keyframe) /
+                                (Float)span;
+                        skey->key[0] +=
+                            (keys[end].key[0] - keys[start].key[0]) * share;
+                        skey->key[1] +=
+                            (keys[end].key[1] - keys[start].key[1]) * share;
+                        skey->key[2] +=
+                            (keys[end].key[2] - keys[start].key[2]) * share;
+                    }
+                } else {
+                    skey->key[0] = node->scl[0];
+                    skey->key[1] = node->scl[1];
+                    skey->key[2] = node->scl[2];
+                }
+                skey[1].keyframe = 1;
+                if (next_n == 3 && src3->p[2] != NULL) {
+                    NJS_MKEY_F *keys = src3->p[2];
+
+                    skey[1].key[0] = keys->key[0];
+                    skey[1].key[1] = keys->key[1];
+                    skey[1].key[2] = keys->key[2];
+                } else {
+                    skey[1].key[0] = node->scl[0];
+                    skey[1].key[1] = node->scl[1];
+                    skey[1].key[2] = node->scl[2];
+                }
+                dst3->nb[2] = 2;
+            } else {
+            no_scl:
+                dst3->p[2] = NULL;
+                dst3->nb[2] = 0;
+            }
+        }
+        if (next_n == 3 || prev_n == 3) {
+            dst = (NJS_MDATA2 *)((NJS_MDATA3 *)dst + 1);
+        } else {
+            dst++;
+        }
+        if (next_n == 3) {
+            src = (NJS_MDATA2 *)((NJS_MDATA3 *)src + 1);
+        } else {
+            src++;
+        }
+        if (prev_n == 3) {
+            old = (NJS_MDATA2 *)((NJS_MDATA3 *)old + 1);
+        } else {
+            old++;
+        }
+    } while (++i < anim->actions[index].nodes);
+    if (next_n == 3 || prev_n == 3) {
+        anim->blend->motion->type =
+            NJD_MTYPE_POS_0 | NJD_MTYPE_ANG_1 | NJD_MTYPE_SCL_2;
+        anim->blend->motion->inp_fn = 3;
+    } else {
+        anim->blend->motion->type = NJD_MTYPE_POS_0 | NJD_MTYPE_ANG_1;
+        anim->blend->motion->inp_fn = 2;
+    }
+}
+#else
 static void player_anim_make_blend(struct player_anim *anim)
 {
     NJS_OBJECT *nodes[PLAYER_BLEND_NODES];
@@ -7714,12 +8005,6 @@ static void player_anim_make_blend(struct player_anim *anim)
         if (src->p[0] != NULL || old->p[0] != NULL) {
             NJS_MKEY_F *key = heap_alloc(2 * sizeof(NJS_MKEY_F));
 
-#ifdef SA_US
-            /* the US release leaves the keys out when the heap is full */
-            if (key == NULL) {
-                goto no_pos;
-            }
-#endif
             dst->p[0] = key;
             key->keyframe = 0;
             if (old->p[0] != NULL) {
@@ -7775,20 +8060,12 @@ static void player_anim_make_blend(struct player_anim *anim)
             }
             dst->nb[0] = 2;
         } else {
-#ifdef SA_US
-        no_pos:
-#endif
             dst->p[0] = NULL;
             dst->nb[0] = 0;
         }
         if (src->p[1] != NULL || old->p[1] != NULL) {
             NJS_MKEY_A *key = heap_alloc(2 * sizeof(NJS_MKEY_A));
 
-#ifdef SA_US
-            if (key == NULL) {
-                goto no_ang;
-            }
-#endif
             dst->p[1] = key;
             key->keyframe = 0;
             if (old->p[1] != NULL) {
@@ -7859,9 +8136,6 @@ static void player_anim_make_blend(struct player_anim *anim)
             key[1].key[2] = angle_unwrap(key->key[2], key[1].key[2]);
             dst->nb[1] = 2;
         } else {
-#ifdef SA_US
-        no_ang:
-#endif
             dst->p[1] = NULL;
             dst->nb[1] = 0;
         }
@@ -7879,11 +8153,6 @@ static void player_anim_make_blend(struct player_anim *anim)
                 (prev_n == 3 && old3->p[2] != NULL)) {
                 NJS_MKEY_F *key = heap_alloc(2 * sizeof(NJS_MKEY_F));
 
-#ifdef SA_US
-                if (key == NULL) {
-                    goto no_scl;
-                }
-#endif
                 dst3->p[2] = key;
                 key->keyframe = 0;
                 if (prev_n == 3 && old3->p[2] != NULL) {
@@ -7943,9 +8212,6 @@ static void player_anim_make_blend(struct player_anim *anim)
                 }
                 dst3->nb[2] = 2;
             } else {
-#ifdef SA_US
-            no_scl:
-#endif
                 dst3->p[2] = NULL;
                 dst3->nb[2] = 0;
             }
@@ -7975,6 +8241,7 @@ static void player_anim_make_blend(struct player_anim *anim)
         anim->blend->motion->inp_fn = 2;
     }
 }
+#endif
 
 static void player_anim_free_blend(struct player_anim *anim)
 {
