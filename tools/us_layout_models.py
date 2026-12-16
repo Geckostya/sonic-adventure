@@ -624,6 +624,63 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode,))
+    elif recipe in {"kamui-r31-surface-flip", "kamui-r31-vtx-control", "kamui-r31-vtx-config"}:
+        modes = {
+            "kamui-r31-surface-flip": ("kmsurfac", "_kmiReqRestOfDMA", "L486",
+                                      ("L882", "L408", "L410")),
+            "kamui-r31-vtx-control": ("kmvtxbuf", "_kmChangeLatencyModel",
+                                     "_kmSetSystemConfiguration", ("L1010",)),
+            "kamui-r31-vtx-config": ("kmvtxbuf", "_kmiAllocSysConfig", "D",
+                                    ("L410",)),
+        }
+        lib, first, after, data = modes[recipe]
+        if source != f"sdk/ninja/{lib}_kamui_lib.c":
+            raise ValueError(f"{source}: wrong Kamui render library for {recipe}")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.0r31"),
+                        flags=("-speed", "-macsave=0", "-double=float", "-extra=a=1800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        start = text.index(first + ":")
+        stop = text.index(after + ":", start) if after != "D" else text.index(
+            "          .SECTION    D,DATA,ALIGN=8", start)
+        body = text[start:stop]
+        new = []
+        for label in data:
+            at = re.search(rf"(?m)^{label}:[^\n]*\n", text)
+            if at is None:
+                raise ValueError(f"{source}: missing Kamui compiler label {label}")
+            if label == "L882":
+                finish = text.index("          .ALIGN      32", at.end())
+                parts = ("POOL", "SurfFlipPool", text[at.end():finish])
+            elif label == "L1010":
+                words = text[at.end():].splitlines(keepends=True)[:12]
+                if len(words) != 12 or not all(".DATA.L" in row for row in words):
+                    raise ValueError("Kamui vertex control pool changed")
+                parts = ("POOL", "VertexControlPool", "".join(words))
+            elif lib == "kmsurfac" and label == "L408":
+                finish = text.index("          .SECTION    C,DATA,ALIGN=8", at.end())
+                block = text[at.end():finish].replace("L409:", "SurfRenderDirect:")
+                parts = ("SURFD", "SurfVertexBank", block)
+            elif lib == "kmsurfac":
+                finish = text.index("          .SECTION    B,DATA,ALIGN=8", at.end())
+                parts = ("SURFC", "SurfListEnd", text[at.end():finish])
+            else:
+                finish = text.index("          .SECTION    C,DATA,ALIGN=8", at.end())
+                block = text[at.end():finish].replace("L411:", "VertexDirectMode:")
+                parts = ("VERTD", "VertexConfigFlags", block)
+            section, dest, block = parts
+            body = re.sub(rf"\b{label}\b", dest, body)
+            new.append(f"          .SECTION    {section},DATA,ALIGN=4\n{dest}:\n" + block)
+        body = re.sub(r"\bL409\b", "SurfRenderDirect", body) if lib == "kmsurfac" else body
+        body = re.sub(r"\bL411\b", "VertexDirectMode", body) if recipe.endswith("vtx-config") else body
+        decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
+        decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
+        out = root / "kamui_controls.src"
+        out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=32\n" + body
+                         + "".join(new) + "          .END\n").encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "shinobi-r03-gdfs-handle-reader":
         if source != "sdk/shinobi/gdfshn.c":
             raise ValueError(f"{source}: expected GD file handles")
@@ -814,7 +871,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r10-lights", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-surface-flip", "kamui-r31-vtx-control", "kamui-r31-vtx-config", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
