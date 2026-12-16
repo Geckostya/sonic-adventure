@@ -2308,7 +2308,12 @@ static Sint32 rechain_dir(Sint32 drive)
     first = drv->media->dir_block;
     count = drv->media->dir_size;
     block = first;
+#ifdef SA_US
+    i = 0;
+    while (i < count) {
+#else
     for (i = 0; i < count; i++) {
+#endif
         next = fat_fetch(drive, block);
         fat_store(drive, block, FAT_FREE);
         if (next == FAT_LAST) {
@@ -2318,9 +2323,17 @@ static Sint32 rechain_dir(Sint32 drive)
             break;
         }
         block = next;
+#ifdef SA_US
+        i = i + 1;
+#endif
     }
     block = first;
+#ifdef SA_US
+    i = 0, last = count - 1;
+    while (i < count) {
+#else
     for (i = 0, last = count - 1; i < count; i++) {
+#endif
         for (;;) {
             result =
                 vmsfs_write_retry(drive, block, drv->dir + (i * BLOCK_SIZE));
@@ -2349,6 +2362,9 @@ static Sint32 rechain_dir(Sint32 drive)
             fat_store(drive, block, next);
             block = next;
         }
+#ifdef SA_US
+        i++;
+#endif
     }
     if (first != drv->media->dir_block) {
         _vm->set_word(drv->sys, SYS_DIR_BLOCK, first);
