@@ -90,6 +90,14 @@ def build(root, specs, workers, asset_manifest=None, with_startup=False, bridges
     with ThreadPoolExecutor(max_workers=workers) as workers:
         jobs = [workers.submit(prepare, root, i, s) for i, s in enumerate(specs)]
         inventories = [job.result() for job in jobs]
+    # Generated files can export thousands of declarations. Keep only their
+    # inventory hash in the committed manifest, and check the derived symbols
+    # with the same conflict rules used for explicit exports.
+    specs = [{**spec, 'code': {**spec['code'], 'exports': inv.get('exports', spec['code']['exports'])}}
+             for spec, inv in zip(specs, inventories)]
+    clash = conflicts([s['code'] for s in specs])
+    if clash:
+        raise ValueError(clash[0][0])
 
     objects, start_groups = [], defaultdict(list)
     fixed, exports, by_model, wanted = {}, {}, {}, {}

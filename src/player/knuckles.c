@@ -607,6 +607,7 @@ static NJS_POINT3 knuckles_piece_line[2];
 
 /* each mode's name in the image, in enum knuckles_mode's order. no code
  * reads them, but they open the object's data */
+#ifndef SA_US
 static char knuckles_mode_names[][8] = {
     "MD_INIT", "MD_STND", "MD_WALK", "MD_1DWK", "MD_ROLL", "MD_1DSP", "MD_JUMP",
     "MD_SPRG", "MD_LUNC", "MD_FALL", "MD_STOP", "MD_GLID", "MD_GTRN", "MD_PUSH",
@@ -617,6 +618,7 @@ static char knuckles_mode_names[][8] = {
     "MD_HGWT", "MD_HGGO", "MD_LDWT", "MD_LDGO", "MD_PNJP", "MD_PNWT", "MD_ICED",
     "EVENT",   "MD_DOZA", "MD_KILL", "MD_S3A2", "MD_EDIT",
 };
+#endif
 
 /* his actions, which record->anim.action indexes. knuckles_try_punch and
  * knuckles_punch_next rewrite the first three punches' nexts */
@@ -659,7 +661,12 @@ static struct player_action knuckles_actions[] = {
      1.0F},
     {&knuckles_skid_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
     {&knuckles_turn_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 1.0F},
+#ifdef SA_US
+    /* US uses the grip animation for the initial push. */
+    {&knuckles_grip_action, 73, PLAYER_ANIM_ONCE, ACTION_PUSH, 0.125F, 3.0F},
+#else
     {&knuckles_push_action, 73, PLAYER_ANIM_ONCE, ACTION_PUSH, 0.125F, 3.0F},
+#endif
     {&knuckles_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_PUSH, 0.25F, 3.0F},
     {&knuckles_hurt_action, 73, PLAYER_ANIM_LOOP, ACTION_HURT, 0.25F, 1.0F},
     {&knuckles_hurt_land_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,

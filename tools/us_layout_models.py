@@ -144,10 +144,30 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(Path(source).read_bytes())
         game = compile_c(copy, Path("tools/shc-v5.0r26"), asm=False,
                          flags=("-speed", "-extra=a=c00", "-section=p=PSG,c=CSG,d=DSGLH,b=BSG"))
+    elif recipe == "generated-r03-data":
+        generated = Path(source)
+        if generated.parent != Path("build/gen/1st_read") or not re.fullmatch(r"d_[0-9a-f]{8}\.c", generated.name):
+            raise ValueError(f"{source}: expected a generated primary image data source")
+        text = generated.read_text()
+        for symbol in spec.get("null_texture_names", ()):
+            if not re.fullmatch(r"dat_[0-9a-f]{8}", symbol):
+                raise ValueError(f"invalid US texture name: {symbol}")
+            text, declarations = re.subn(r"(?m)^extern char " + symbol + r"\[\];\n", "", text)
+            text, fields = re.subn(r"(\{[ \t]*)" + symbol + r"(?=,[ \t]*0x0,[ \t]*0x0[ \t]*\})",
+                                   r"\g<1>0", text)
+            if declarations != 1 or fields < 1 or re.search(r"\b" + symbol + r"\b", text):
+                raise ValueError(f"{source}: US texture name use changed: {symbol}")
+        copy = root / generated.name
+        copy.write_bytes(text.encode())
+        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False, includes="sdk/include,src,modules")
+        actual_layout = section_table(game)
+        if set(actual_layout) != {"D"} or actual_layout["D"][1:] != (4, False):
+            raise ValueError(f"{source}: expected a four-aligned initialized data section")
     elif recipe in {"fonts", "r03-cdata"}:
         game = compile_data(root, source, recipe == "fonts")
+    inventory_exports = {}
     if recipe is not None:
-        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "shinobi-overlay-r26", "fonts", "r03-cdata"}:
+        if recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "shinobi-src", "runtime-src", "shinobi-overlay-r26", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
@@ -155,8 +175,15 @@ def build(root, spec, proof=None, unit='smodels'):
         names = list(actual)
         exports = {n: entry["sections"][names[i]][0] + offset
                    for n, (i, offset) in definitions(game).items() if i is not None}
-        if exports != entry["exports"] or references(game) - exports.keys() != entry["imports"].keys():
-            raise ValueError(f"{source}: dedicated recipe symbol inventory changed")
+        if recipe == "generated-r03-data":
+            encoded = json.dumps(exports, sort_keys=True, separators=(",", ":")).encode()
+            if entry["exports"] or sha256(encoded).hexdigest() != entry["exports_sha256"]:
+                raise ValueError(f"{source}: generated export inventory changed")
+            inventory_exports = {"exports": exports}
+        elif exports != entry["exports"]:
+            raise ValueError(f"{source}: dedicated recipe export inventory changed")
+        if references(game) - exports.keys() != entry["imports"].keys():
+            raise ValueError(f"{source}: dedicated recipe import inventory changed")
     else:
         os.environ.update(US_SCRATCH=root.as_posix(),US_SHC="5.1r03",US_EXTRA="1800")
         if "part" in entry:
@@ -170,7 +197,7 @@ def build(root, spec, proof=None, unit='smodels'):
     if "data" not in spec:
         if proof is not None:
             raise ValueError("code-only object has no models to discover")
-        return {"game": game.as_posix()}
+        return {"game": game.as_posix(), **inventory_exports}
 
     base=0x8c010000
     generated=Path(spec["data"]).read_text()
