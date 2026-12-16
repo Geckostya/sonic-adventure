@@ -684,6 +684,26 @@ def build(root, spec, proof=None, unit='smodels'):
         phase.write_bytes((header + "\n".join(lines) + "\n" + literals
                            + "          .END\n").encode("latin-1"))
         game = assemble_model_render(phase)
+    elif recipe == "ninja-r03-line2d-native":
+        if source != "sdk/ninja/njDrawLine2D.c":
+            raise ValueError(f"{source}: expected Ninja's 2D line source")
+        copy = root / Path(source).name
+        copy.write_bytes(Path(source).read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"),
+                        flags=("-double=float", "-size", "-macsave=0", "-extra=a=400"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_bytes().decode("latin-1")
+        # Both strip loops have scheduling NOPs between an ordinary MOV
+        # and CMP/PZ, not in a branch delay slot. US omits both. Reassemble
+        # so the dispatch pointers and every relocation adjust from source.
+        pattern = (r"(?m)^(L(?:960|964):[^\n]*\n[ \t]*MOV[ \t]+R1[34],R0[^\n]*\n)"
+                   r"[ \t]*NOP[ \t]*\r?\n(?=[ \t]*CMP/PZ[ \t]+R0)")
+        text, changed = re.subn(pattern, r"\1", text)
+        if changed != 2:
+            raise ValueError("Ninja 2D line strip scheduling changed")
+        native = root / "line2d_native.src"
+        native.write_bytes(text.encode("latin-1"))
+        game = assemble_model_render(native)
     elif recipe in {"ninja-r03-native-400", "ninja-r03-native-0"}:
         sdk_source = Path(source)
         if sdk_source.parent != Path("sdk/ninja") or (sdk_source.name != "dummy.c" and not re.fullmatch(r"nj[A-Za-z0-9_]+\.c", sdk_source.name)):
@@ -1402,7 +1422,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
