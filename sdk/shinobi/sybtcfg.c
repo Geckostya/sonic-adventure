@@ -18,7 +18,14 @@ const char *syBtCfggBuild = "\nsyBtCfg Ver 1.00 Build:Sep 29 1998 15:00:47\n";
 Sint32 syBtCfgSet(Sint32 permit, void *work)
 {
     char packet[FMD_DATA_BYTES];
+#ifdef SA_US
+    /* @hack register: settings declared register and the shift spelled >>=
+     * below, as the US library builds it; as in the JP text, 2 halfwords
+     * differ (found by tools/us_permute.py) */
+    register char *settings;
+#else
     char *settings;
+#endif
     Sint32 result;
     Sint32 status;
 
@@ -86,7 +93,11 @@ copy:
              * keeps the copy loop's from in R6 and its count in R5
              * (0x8c11b86c, 0x8c11b870); as >>=, the two trade and 5 of 116
              * words differ */
+#ifdef SA_US
+            permit >>= 1;
+#else
             permit = permit >> 1;
+#endif
             /* after TM's four bytes, the last step takes to one byte below
              * packet's start. a pointer there is undefined in C, so the step
              * subtracts from the address as an integer */
