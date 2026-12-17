@@ -220,11 +220,15 @@ void mwRnaInit(void)
 
     memset(mwg_rna_obj, 0, sizeof(mwg_rna_obj));
     memset(mwg_rna_zero, 0, sizeof(mwg_rna_zero));
+    /* @hack order: i = 0 set before p and outside the for, so SHC loads
+     * the fill word and the zero before the count, as US does; in the for
+     * the count load comes first and 4 words differ */
+    i = 0;
     p = mwg_rna_zero_adpcm;
     if (0) {
         *p = 0x80808080;
     }
-    for (i = 0; i < MWRNA_ZERO_NWORD; i = i + 1) {
+    for (; i < MWRNA_ZERO_NWORD; i = i + 1) {
         *p++ = 0x80808080;
     }
     mwSndInit();
@@ -249,11 +253,13 @@ void mwRnaFinish(void)
     }
     memset(mwg_rna_obj, 0, sizeof(mwg_rna_obj));
     memset(mwg_rna_zero, 0, sizeof(mwg_rna_zero));
+    /* as in mwRnaInit; here the count and p still swap R6/R7 */
+    i = 0;
     p = mwg_rna_zero_adpcm;
     if (0) {
         *p = 0x80808080;
     }
-    for (i = 0; i < MWRNA_ZERO_NWORD; i = i + 1) {
+    for (; i < MWRNA_ZERO_NWORD; i = i + 1) {
         *p++ = 0x80808080;
     }
 }

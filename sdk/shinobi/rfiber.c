@@ -93,7 +93,10 @@ struct rf_server *rfCreateServer(Sint32 fibers)
 
     mask = get_imask();
     set_imask(IMASK_ALL);
-    for (i = 0, server = fiber_servers; i < SERVERS; i++, server++) {
+    /* @hack order: server set before the for, i in it; SHC then loads the
+     * zero before fiber_servers (US); both in the for, the zero comes after */
+    server = fiber_servers;
+    for (i = 0; i < SERVERS; i++, server++) {
         if (!server->used) {
             break;
         }

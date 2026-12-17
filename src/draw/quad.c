@@ -146,8 +146,12 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
     if (quad->flags & NJD_SPRITE_ANGLE) {
         ang = quad->ang;
         sine = njSin(ang);
-        cosine = njCos(ang);
-        for (i = 0, offset = quad_offsets; i < 4; i++, offset++) {
+        /* @hack order: cosine set in the for's init, which brings the US
+         * function closer (0.944 vs 0.914 set on its own line); still not
+         * matching: x/y load into FR6/FR5 in US and the second loop counts
+         * up */
+        for (cosine = njCos(ang), i = 0, offset = quad_offsets; i < 4;
+             i++, offset++) {
             x = offset->x;
             y = offset->y;
             offset->x = (cosine * x) - (sine * y);
