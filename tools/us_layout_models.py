@@ -4754,7 +4754,411 @@ def select_sdk_tables(text, wanted):
     return header + body + "          .END\n"
 
 
-def build_extra_sdk(root, source, recipe):
+def native_kamui_header_emitters():
+    """Emit US polygon headers for the same fields in kmvertex_kamui_lib.c."""
+    def asm(s):
+        ls=[]
+        for t in s.strip().splitlines():
+            if not t or t.startswith(';') or t.endswith(':'):
+                ls.append(t)
+            else:
+                op,arg=t.split(' ',1) if ' ' in t else (t,'')
+                if op=='FMOV' and '@' in arg:op='FMOV.S'
+                ls.append(('          '+op.ljust(12)+arg).rstrip())
+        return '\n'.join(ls)+'\n'
+    def pad(n):
+        return asm(".DATA.W "+",".join(["H'0900"]*n))
+    def color_copy(src,dst,offset,order=""):
+        # Hold raw float channel words in the context, without conversion.
+        if src<=124: setup=f"MOV #{src},R0"
+        else: setup="ADD #84,R0"
+        return asm(f"""
+{setup}
+FMOV @(R0,R4),FR3
+MOV #{offset},R0
+{order}
+FMOV FR3,@(R0,{dst})
+""")
+    def prefix_words(f):
+        # First three generated parameter words.
+        return asm(f"""
+MOV.L @(16,{f}),R2
+MOV {f},R{'14' if f=='R6' else '3'}
+MOV.L {'KVSLongs+24' if f=='R6' else 'KMSLongs+20'},R1
+ADD #16,R{'14' if f=='R6' else '3'}
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(20,{f}),R2
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(24,{f}),R2
+MOV.L R2,@R4
+MOV.L @R1,R0
+""")
+    def dispatch(x,then):
+        s=asm(f"""
+CMP/EQ #0,R0
+BT/S {x}Plain
+ADD #4,R4
+""")
+        for i,kind in ((1,'Intensity'),(2,'Offset'),(3,'Volumes'),(4,'IntensityVolumes')):
+            s+=asm(f"CMP/EQ #{i},R0\nBT {x}{kind}")
+        s+=asm(f"""
+CMP/EQ #16,R0
+BF {x}Other
+BRA {x}Sprite
+NOP
+{x}Other:
+BRA {then}
+NOP
+""")
+        if x=="KMS":s+=asm(f"{x}Plain:\nBRA {then}\nADD #16,R4")
+        return s
+    def argb_ptr(base,at,setup1="",setup2="",extra=""):
+        return asm(f"""
+MOV #{at},R0
+{setup1}
+FMOV @(R0,{base}),FR3
+MOV #{at+4},R0
+FMUL FR4,FR3
+FTRC FR3,FPUL
+FMOV @(R0,{base}),FR3
+FMUL FR4,FR3
+STS FPUL,R1
+FTRC FR3,FPUL
+SHLL16 R1
+SHLL8 R1
+STS FPUL,R0
+SHLL16 R0
+OR R0,R1
+MOV #{at+8},R0
+FMOV @(R0,{base}),FR3
+FMUL FR4,FR3
+FTRC FR3,FPUL
+STS FPUL,R0
+SHLL8 R0
+OR R0,R1
+MOV #{at+12},R0
+FMOV @(R0,{base}),FR3
+{setup2}
+FMUL FR4,FR3
+FTRC FR3,FPUL
+STS FPUL,R0
+OR R0,R1
+MOV.L R1,@R4
+{extra}
+""")
+    def cases(x,f,vol,sink):
+        s=asm(f"""
+{x}Intensity:
+MOV {vol},R2
+MOV.L @(16,R2),R0
+MOV {f},R1
+MOV.L R0,@R4
+ADD #4,R4
+MOV.L @(36,R1),R0
+MOV.L R0,@R4
+ADD #4,R4
+MOV.L @(40,R1),R0
+MOV.L R0,@R4
+ADD #4,R4
+BRA {x}LastIntensity
+ADD #44,R1
+{x}Offset:
+MOV {vol},R2
+ADD #16,R2
+MOV.L @R2,R0
+ADD #16,R4
+MOV {f},R1
+MOV.L R0,@R4
+ADD #4,R4
+""")
+        for off in (36,40,44,48,52,56):
+            s+=asm(f"MOV.L @({off},R1),R0")
+            if off==56:s+=asm("ADD #60,R1")
+            s+=asm("MOV.L R0,@R4\nADD #4,R4")
+        s+=asm(f"""
+{x}LastIntensity:
+MOV.L @R1,R0
+BRA {x}FinishIntensity
+MOV.L R0,@R4
+{x}Volumes:
+MOV #68,R0
+MOV.L @(R0,{f}),R2
+MOV #72,R0
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(R0,{f}),R2
+MOV.L R2,@R4
+BRA {sink}
+ADD #12,R4
+{x}IntensityVolumes:
+MOV #68,R0
+MOV {f},R1
+MOV.L @(R0,{f}),R2
+MOV #72,R0
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(R0,{f}),R2
+MOV.L R2,@R4
+ADD #12,R4
+MOV.L @(32,R1),R1
+MOV.L R1,@R4
+""")
+        for off in (36,40,44,80,84,88,92):
+            s+=asm(f"MOV {f},R1")
+            if off<=60:s+=asm(f"MOV.L @({off},R1),R1")
+            else:s+=asm(f"ADD #{off},R1\nMOV.L @R1,R1")
+            s+=asm("ADD #4,R4\nMOV.L R1,@R4")
+        s+=asm(f"""
+{x}FinishIntensity:
+BRA {sink}
+ADD #4,R4
+{x}Sprite:
+MOVA {x}FloatPool,R0
+FMOV @R0,FR4
+""")
+        s+=argb_ptr(vol,16,setup2=f"MOV {f},{vol}",extra="ADD #4,R4")
+        s+=argb_ptr(vol,32,setup1=f"ADD #16,{vol}")
+        s+=asm(f"""
+BRA {sink}
+ADD #12,R4
+{x}ModifierList:
+MOV #64,R0
+MOV.L @(R0,{f}),R1
+MOV.L R1,@R4
+ADD #28,R4
+""")
+        return s
+
+    s=asm("""
+_kmSetVertexRenderState:
+; Save the polygon's first volume and normalize opaque blend bits.
+MOV.W KVSWordPool,R0
+MOV.L KVSLongs,R6
+MOV.L KVSLongs+4,R7
+MOV.L R14,@-R15
+MOV.L @(R0,R4),R3
+ADD #4,R0
+MOV.L R3,@R6
+MOV.L @(R0,R4),R2
+ADD #4,R0
+MOV.L R2,@(16,R6)
+MOV.L @(R0,R4),R3
+MOV.L R3,@(20,R6)
+MOV.L @R6,R0
+SHLR16 R0
+SHLR8 R0
+TST #7,R0
+BF KVSTexture
+MOV R6,R5
+ADD #16,R5
+MOV.L @(4,R5),R2
+MOV.L KVSLongs+8,R3
+AND R3,R2
+OR R7,R2
+MOV.L R2,@(4,R5)
+KVSTexture:
+MOV.W KVSWordPool+2,R0
+MOV.L @(R0,R4),R3
+MOV #112,R0
+MOV.L R3,@(24,R6)
+FMOV @(R0,R4),FR3
+MOV #32,R0
+FMOV FR3,@(R0,R6)
+""")
+    for idx in range(1,8):
+        s+=color_copy(112+idx*4,"R6",32+idx*4,
+                        "MOV.L KVSLongs+16,R2" if idx==7 else "")
+    s+=asm("""
+ADD #100,R0
+MOV.L @(R0,R4),R3
+MOV #64,R0
+MOV.L KVSLongs+12,R5
+MOV.L R3,@(R0,R6)
+MOV #32,R3
+MOV.L @R6,R14
+MOV R5,R4
+AND R14,R2
+SHLR16 R2
+AND R14,R7
+SHLR2 R2
+AND R14,R0
+SHLR16 R7
+SHLR2 R0
+SHLR8 R7
+AND R14,R3
+SHLR2 R2
+SHLR2 R3
+SHLR R0
+OR R2,R7
+SHLR R3
+OR R0,R7
+OR R3,R7
+MOV #16,R3
+AND R14,R3
+SHLR2 R3
+SHLR R3
+OR R3,R7
+MOV.L KVSLongs+20,R0
+MOV #4,R3
+MOV.L KVSLongs+24,R2
+AND R14,R3
+SHLR2 R3
+OR R3,R7
+SHLL2 R7
+MOV.L @(R0,R7),R3
+MOV.L KVSLongs+28,R7
+MOV.L R3,@R2
+MOV.L @R6,R3
+MOV.L R3,@R4
+MOV.L KVSLongs+32,R3
+MOV.L @R6,R2
+AND R3,R2
+SHLR16 R2
+SHLR8 R2
+MOV R2,R0
+TST #1,R0
+MOV.L R2,@R7
+BT/S KVSMain
+ADD #4,R4
+BRA KVSModifierList
+NOP
+KVSMain:
+""")+prefix_words("R6")+dispatch("KVS","KVSFinish")+pad(2)+asm("""
+KVSWordPool:
+.DATA.W 144,156
+KVSLongs:
+.DATA.L L409,H'20000000,H'03FFFFFF,_kmiGlobalWork,H'01000000
+.DATA.L L408,L410,_kmiCurrentListType,H'07000000
+""")+pad(12)+asm("""
+KVSPlain:
+BRA KVSFinish
+ADD #16,R4
+""")+cases("KVS","R6","R14","KVSFinish")+asm("""
+KVSFinish:
+MOV.L @R7,R3
+SUB R5,R4
+MOV.L KVSFloatPool+4,R6
+MOV #0,R0
+MOV.L R3,@R6
+MOV.L R4,@(4,R6)
+RTS
+MOV.L @R15+,R14
+""")+pad(3)+asm("""
+KVSFloatPool:
+.FDATA.S F'255.0
+.DATA.L _kmiCurrentListState
+""")+pad(12)
+    s+=asm("""
+_kmSetModifierRenderState:
+; Update only the second volume, then dispatch the same header formats.
+MOV.W KMSWordPool,R0
+MOV.L KMSLongs,R5
+MOV.L @(R0,R4),R3
+MOV #68,R0
+MOV.L KMSLongs+4,R6
+MOV.L R3,@(R0,R5)
+ADD #88,R0
+MOV.L @(R0,R4),R2
+MOV #72,R0
+MOV.L KMSLongs+12,R3
+MOV.L R2,@(R0,R5)
+""")
+    for idx in range(4):
+        s+=color_copy(112+idx*4,"R5",80+idx*4,"MOV R6,R4" if idx==3 else "")
+    s+=asm("""
+MOV.L @R5,R7
+MOV.L KMSLongs+8,R0
+AND R7,R3
+SHLR16 R3
+MOV.L KMSLongs+16,R1
+SHLR8 R3
+MOV.L KMSLongs+20,R2
+AND R7,R1
+SHLR16 R1
+SHLR2 R1
+SHLR2 R1
+OR R1,R3
+""")
+    for field,sh in ((64,3),(32,3),(16,3),(4,2)):
+        s+=asm(f"MOV #{field},R1\nAND R7,R1\nSHLR2 R1")
+        if sh==3:s+=asm("SHLR R1")
+        s+=asm("OR R1,R3")
+    s+=asm("""
+SHLL2 R3
+MOV.L @(R0,R3),R3
+MOV.L R3,@R2
+MOV.L @R5,R3
+MOV.L R3,@R4
+MOV.L @R5,R2
+MOV.L KMSLongs+28,R3
+MOV.L KMSLongs+24,R7
+AND R3,R2
+SHLR16 R2
+SHLR8 R2
+MOV R2,R0
+TST #1,R0
+MOV.L R2,@R7
+BT/S KMSMain
+ADD #4,R4
+BRA KMSModifierList
+NOP
+KMSMain:
+""")+prefix_words("R5")+dispatch("KMS","KMSFinish")+pad(4)+asm("""
+KMSWordPool:
+.DATA.W 152,0
+KMSLongs:
+.DATA.L L409,_kmiGlobalWork,L408,H'20000000,H'01000000,L410
+.DATA.L _kmiCurrentListType,H'07000000
+""")+pad(14)+cases("KMS","R5","R3","KMSFinish")+asm("""
+KMSFinish:
+MOV.L @R7,R3
+SUB R6,R4
+MOV.L KMSFloatPool+4,R5
+MOV.L R3,@R5
+MOV.L R4,@(4,R5)
+RTS
+MOV #0,R0
+_kmSetStripLength:
+MOV.L KMSFloatPool+8,R3
+MOV.L R4,@R3
+RTS
+MOV #0,R0
+_kmSetCheapShadowMode:
+STS.L PR,@-R15
+MOV.L KMSFloatPool+12,R5
+CMP/PZ R4
+BT/S KMSShadowEnable
+MOV #1,R6
+BRA KMSShadowWrite
+MOV.L R6,@R5
+""")+pad(11)+asm("""
+KMSFloatPool:
+.FDATA.S F'255.0
+.DATA.L _kmiCurrentListState,_kmiDeviceExtension+H'1DC,L406
+""")+pad(8)+asm("""
+KMSShadowEnable:
+MOV #0,R3
+MOV.L R3,@R5
+KMSShadowWrite:
+MOV.L @R5,R2
+EXTU.B R4,R4
+MOV.L L829,R3
+SUB R2,R6
+SHLL8 R6
+MOV R6,R5
+OR R4,R5
+JSR @R3
+MOV #116,R4
+LDS.L @R15+,PR
+RTS
+MOV #0,R0
+""")
+    return s
+
+
+def build_extra_sdk(root, source, recipe, native_headers=False):
     expected, version, includes, flags, sections, patches = EXTRA_SDK_ROUTES[recipe]
     if source != expected:
         raise ValueError(f"{source}: unexpected source for {recipe}")
@@ -4791,7 +5195,8 @@ def build_extra_sdk(root, source, recipe):
         if text.count(key) != 1:
             raise ValueError("unexpected Kamui vertex context entry")
         before, body = text.split(key)
-        body = key + body
+        prefix = native_kamui_header_emitters() if native_headers else "          .RES.W      14\n"
+        body = (prefix if native_headers else "") + key + body
         present = set(re.findall(r"(?m)^(\w+):", body))
         tokens = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
         if tokens & (set(re.findall(r"(?m)^(\w+):", before)) - present):
@@ -4807,7 +5212,7 @@ def build_extra_sdk(root, source, recipe):
         # Code begins 28 bytes into its 32-aligned group. The reserved prefix
         # is not part of the function and is never counted as proved bytes.
         context.write_bytes((header + "          .SECTION    P,CODE,ALIGN=32\n"
-                             + "          .RES.W      14\n" + body).encode("latin-1"))
+                             + ("" if native_headers else prefix) + body).encode("latin-1"))
         return assemble_model_render(context)
     if patches:
         patched = root / "sdk_patched.src"
@@ -5329,7 +5734,8 @@ def build(root, spec, proof=None, unit='smodels'):
                          flags=("-double=float", "-size", "-macsave=0", "-extra=a=0" if recipe.endswith("-0") else "-extra=a=400"),
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
-        game = build_extra_sdk(root, source, recipe)
+        game = build_extra_sdk(root, source, recipe,
+                               entry.get("native_header_emitters", False))
     elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
