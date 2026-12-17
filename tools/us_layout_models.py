@@ -1637,6 +1637,93 @@ def extend_unlit_near_strips(text, base):
             +"".join("          .EXPORT     _us_njmodel_"+n+"\n" for n in names)+base)
 
 
+def unlit_tail_variants(label,part):
+    """Preserve native strip initialization and packet scheduling."""
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';')))
+        if not after:before+='\n'
+        if part.count(before)!=count:raise ValueError(f"{label}: unexpected {old}: {part.count(before)}")
+        part=part.replace(before,after)
+    def swap(a,z,first,last):
+        nonlocal part
+        a=part.index(a);z=part.index(z,a)
+        part=part[:a]+re.sub(r'\b(?:'+first+'|'+last+r')\b',
+                          lambda m:last if m[0]==first else first,part[a:z])+part[z:]
+    pool={'L2955':'L7211','L3017':'L7217','L3080':'L7222','L3143':'L7226'}[label]
+    exp=r'(?m)^([ \t]+MOV\.L[ \t]+'+pool+r'\+4),R2([^\n]*\n[ \t]+EXTU\.W[ \t]+R3,R3\n[ \t]+TST[ \t]+)R2,R3'
+    part,n=re.subn(exp,r'\1,R4\2R4,R3',part)
+    if n!=1:raise ValueError(f"{label}: unexpected strip winding mask")
+    if label=='L2955':return part
+    if label in ('L3017','L3143'):
+        # Separate the branch's flag store from the setup of the polygon counter.
+        yes,done,pool,off=('L6053','L6054','L7214',44) if label=='L3017' else ('L6104','L6105','L7223',36)
+        a=part.index(line('BT/S '+yes)); z=part.index(line(f'MOV.L {pool}+{off+4},R2'),a)
+        setup=['BT '+yes,f"MOV.L {pool}+{off},R2; H'00008000",'BRA '+done,'NOP',
+               yes+':','MOV #0,R2',done+':','MOV.L R2,@(16,R15)','MOV #0,R1']
+        part=part[:a]+'\n'.join(s if s.endswith(':') else line(s) for s in setup)+'\n'+part[z:]
+        sub('MOV.L R4,@(8,R15)','MOV.L R1,@(8,R15)')
+        if label=='L3017':
+            part=part.replace('L7214:',"          .DATA.L     0\nL7214:",1)
+            swap(line('FMOV.S @(R0,R12),FR14'),line('FSUB FR2,FR3'),'FR13','FR14')
+            swap('L6067:',line('TST R3,R3'),'FR13','FR14')
+            return part
+        part=part.replace('          MOV.L       L7223+20,R9; __nj_light_material_\n'
+                          '          MOV.L       L7223+24,R3; L873\n',
+                          '          MOV.L       L7223+24,R3; L873\n'
+                          '          MOV.L       L7223+20,R9; __nj_light_material_\n',1)
+        sub('FNEG FR12','')
+        exp=r"(?m)^(          BT/S +L6107\n)          FLDI1 +FR15\n          MOV\.L +@R15,R3\n(          MOV\.W +L7226,R4[^\n]*\n)          FMOV\.S +FR12,FR15\n(          AND +R4,R3\n)"
+        part,n=re.subn(exp,r'\1          FMOV.S      FR12,FR15\n\2          MOV.L       @R15,R3\n          FLDI1       FR15\n\3          FNEG        FR15\n',part)
+        assert n==1
+        sub('BF/S L6109;FLDI1 FR4','BF/S L6109;FMOV.S FR12,FR4')
+        sub('BT L6109;FMOV.S FR12,FR4','BT L6109;FLDI1 FR4;FNEG FR4')
+    # Copy the four material components after establishing both pointers.
+    packet=r"(?m)^          MOV +R9,R5\n          MOV +(?P<addr>R1[0-3]),R4\n          ADD +#16,R5\n          ADD +#32,R4\n(?P<name>L\d+:)\n" + re.escape(
+        "        FMOV.S      @R5+,FR3\n        FMOV.S      FR3,@R4\n"
+        "        FMOV.S      @R5+,FR3\n        ADD         #4,R4\n        FMOV.S      FR3,@R4\n"
+        "        ADD         #4,R4\n        FMOV.S      @R5+,FR3\n        FMOV.S      FR3,@R4\n"
+        "        FMOV.S      @R5,FR2\n        ADD         #4,R4\n        FMOV.S      FR2,@R4\n")
+    def native_packet(m):
+        return ('\n'.join((line('MOV R9,R5'),line('ADD #16,R5'),m['name'],
+                               '        FMOV.S      @R5+,FR3',line(f'MOV {m["addr"]},R4'),
+                               line('ADD #32,R4'),'        FMOV.S      FR3,@R4'))+'\n'
+                + ('        ADD         #4,R4\n        FMOV.S      @R5+,FR3\n        FMOV.S      FR3,@R4\n')*2
+                +'        ADD         #4,R4\n        FMOV.S      @R5,FR2\n        FMOV.S      FR2,@R4\n')
+    part,n=re.subn(packet,native_packet,part)
+    if n!=5:raise ValueError(f"{label}: unlit packet block count {n}")
+    return part
+
+
+def extend_unlit_strip_tail(text, base):
+    """Place the last unlit near/checked strips with their real next-pool references."""
+    labels=("L2955","L3017","L3080","L3143","L992")
+    parts=[]
+    for name,next_name in zip(labels,labels[1:]):
+        start=text.index(name+":")
+        end=text.index(next_name+":",start)
+        parts.append(unlit_tail_variants(name,text[start:end]))
+    body=re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$",r"\1.DATA.W     0","".join(parts))
+    names=labels[:-1]+("L7208","L7218")
+    for name in names+("L1071",):
+        body=re.sub(r"\b"+name+r"\b","_us_njmodel_"+name,body)
+    before=base.index("          .SECTION    V80,CODE,ALIGN=4\n")
+    after=base.index("          .SECTION",before+1)
+    base=base[:before]+base[after:]
+    strip=base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end=base.index("          .SECTION",strip+1)
+    base=base[:strip_end]+body+base[strip_end:]
+    for name in names:
+        base,n=re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_"+name+r"[ \t]*\n","",base)
+        if n!=(0 if name in ("L2955","L3017","L3080") else 1):
+            raise ValueError(f"unexpected Ninja strip-tail entry/pool: {name}")
+    return "".join("          .EXPORT     _us_njmodel_"+n+"\n" for n in names)+base
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -1972,6 +2059,8 @@ def build(root, spec, proof=None, unit='smodels'):
                 text = extend_flat_near_strips(compiler_text, text)
             if entry.get("unlit_near_strips", False):
                 text = extend_unlit_near_strips(compiler_text, text)
+            if entry.get("unlit_strip_tail", False):
+                text = extend_unlit_strip_tail(compiler_text, text)
             render = root / "model_sections.src"
             render.write_bytes(text.encode("latin-1"))
             game = assemble_model_render(render)
