@@ -424,6 +424,95 @@ void ADXB_Reset(ADXB adxb);
 Sint32 ADXB_GetDecDtLen(ADXB adxb);
 Sint32 ADXB_GetDecNumSmpl(ADXB adxb);
 void ADXB_ExecHndl(ADXB adxb);
+#ifdef SA_US
+/* the US release's newer ADXB reads AIFF and AU too. its PCM readers live in
+ * modules of their own (US 0x8c669528 to 0x8c66ab9c), so its object is here.
+ * ADXB_DecodeHeader asks each reader's check in turn, and ADXB_ExecHndl runs
+ * its step */
+#define ADXB_FORMAT_AIFF 3
+#define ADXB_FORMAT_AU 4
+/* pcmtype: 16-bit, 8-bit or 4-bit samples */
+#define ADXB_PCM_16 0
+#define ADXB_PCM_8 1
+#define ADXB_PCM_4 2
+/* one decode step's parameters. ADXB_EntryData sets the input. a header
+ * reader sets the block layout, the ring and the filter, and get_wr sets where
+ * the step writes */
+typedef struct {
+    Sint8 *ibuf;
+    Sint32 nblk;
+    Sint32 nch;
+    Sint32 blklen;
+    Sint32 blksmpl;
+    Sint16 *obuf;
+    Sint32 obufsize;
+    Sint32 obufdist;
+    /* get_wr's results: the write position in obuf, the samples of room from
+     * there, and nleft, the samples left before decoding stops */
+    Sint32 wpos;
+    Sint32 nroom;
+    Sint32 nleft;
+    Sint16 coef[2];
+    Sint16 *dly;
+    Sint32 unk_34;
+} ADXB_DEC;
+typedef struct adxb_obj {
+    Sint16 used;
+    Sint16 unk_02;
+    Sint32 stat;
+    ADXPD xpd;
+    Sint8 enc;
+    Sint8 bps;
+    Sint8 nch;
+    Sint8 blklen;
+    Sint32 blksmpl;
+    Sint32 sfreq;
+    Sint32 total;
+    Sint16 cof;
+    Sint16 unk_1e;
+    Sint32 lp_ins_nsmpl;
+    Sint16 nloop;
+    Sint16 lp_type;
+    Sint32 lp_start_pos;
+    Sint32 lp_start_ofst;
+    Sint32 lp_end_pos;
+    Sint32 lp_end_ofst;
+    Sint32 maxnch;
+    Sint16 *pcmbuf; /* the ring the decoder writes */
+    Sint32 pcmbsize; /* in samples of one channel */
+    Sint32 pcmbdist; /* samples from the first channel's ring to the second's */
+    Sint16 k0;
+    Sint16 k1;
+    Sint16 dly[ADXT_MAX_NCH];
+    ADXB_DEC dec;
+    ADXB_GETWR get_wr;
+    void *get_obj;
+    ADXB_ADDWR add_wr;
+    void *add_obj;
+    Sint32 nsmpl; /* the samples adxb_DefAddWr has counted */
+    Sint32 wpos; /* adxb_DefGetWr's write position in pcmbuf */
+    Sint32 dec_nsmpl; /* the samples of each channel the last step decoded */
+    Sint32 dec_dtlen; /* the input bytes the last step decoded */
+    /* the format, now a halfword, and the PCM formats' sample type */
+    Sint16 format;
+    Sint16 pcmtype;
+} ADXB_OBJ;
+/* true when hdr starts a header of the reader's format */
+Sint32 ADXB_CheckSpsd(Sint8 *hdr);
+Sint32 ADXB_CheckWav(Sint8 *hdr);
+Sint32 ADXB_CheckAiff(Sint8 *hdr);
+Sint32 ADXB_CheckAu(Sint8 *hdr);
+/* as ADXB_DecodeHeader, for the reader's format */
+Sint32 ADXB_DecodeHeaderSpsd(ADXB adxb, Sint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderWav(ADXB adxb, Sint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderAiff(ADXB adxb, Sint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderAu(ADXB adxb, Sint8 *hdr, Sint32 size);
+/* as ADXB_ExecHndl, for the reader's format */
+void ADXB_ExecOneSpsd(ADXB adxb);
+void ADXB_ExecOneWav(ADXB adxb);
+void ADXB_ExecOneAiff(ADXB adxb);
+void ADXB_ExecOneAu(ADXB adxb);
+#endif
 
 /* ADX stream decoders, each from an input joint through a basic decoder into a
  * joint for each channel. a decoder is stopped, reading its stream's header,

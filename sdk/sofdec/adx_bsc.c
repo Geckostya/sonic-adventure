@@ -19,6 +19,9 @@
  * 12 bytes and the chunk's ID and length */
 #define WAV_FMT_BODY 20
 
+#ifdef SA_US
+/* the US release's ADXB object is in sofdec.h, for the PCM readers' modules */
+#else
 /* one decode step's parameters. ADXB_EntryData sets the input. a header
  * reader sets the block layout, the ring and the filter, and get_wr sets where
  * the step writes */
@@ -85,12 +88,15 @@ typedef struct adxb_obj {
     Sint32 dec_dtlen; /* the input bytes the last step decoded */
     Sint32 format;
 } ADXB_OBJ;
+#endif
 
 ADXB_OBJ adxb_obj[ADXB_MAX_OBJ];
+#ifndef SA_US
 /* the RIFF form type and the data chunk's ID. ADX_DecodeInfoWav looks for the
  * data chunk alone, so adxb_wave_id is unused */
 static char *adxb_wave_id = "WAVE";
 static char *adxb_data_id = "data";
+#endif
 
 void ADXB_Init(void)
 {
@@ -160,6 +166,7 @@ void ADXB_Destroy(ADXB adxb)
     }
 }
 
+#ifndef SA_US
 /* the body of a WAV file's fmt chunk */
 typedef struct {
     Sint16 tag;
@@ -334,6 +341,8 @@ Sint32 ADXB_DecodeHeaderSpsd(ADXB adxb, Sint8 *hdr, Sint32 size)
     return dtofs;
 }
 
+#endif
+
 Sint32 ADXB_DecodeHeaderAdx(ADXB adxb, Sint8 *hdr, Sint32 size)
 {
     Sint16 dtofs;
@@ -372,6 +381,28 @@ Sint32 ADXB_DecodeHeaderAdx(ADXB adxb, Sint8 *hdr, Sint32 size)
     return dtofs;
 }
 
+#ifdef SA_US
+/* ADX_MARK starts an ADX header. any other header goes to the first reader
+ * whose check knows it, and one no reader knows gives 0 */
+Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
+{
+    Uint16 mark;
+
+    mark = ADX_SWAP16(*(Uint16 *)hdr);
+    if (mark == ADX_MARK) {
+        return ADXB_DecodeHeaderAdx(adxb, hdr, size);
+    } else if (ADXB_CheckSpsd(hdr)) {
+        return ADXB_DecodeHeaderSpsd(adxb, hdr, size);
+    } else if (ADXB_CheckWav(hdr)) {
+        return ADXB_DecodeHeaderWav(adxb, hdr, size);
+    } else if (ADXB_CheckAiff(hdr)) {
+        return ADXB_DecodeHeaderAiff(adxb, hdr, size);
+    } else if (ADXB_CheckAu(hdr)) {
+        return ADXB_DecodeHeaderAu(adxb, hdr, size);
+    }
+    return 0;
+}
+#else
 /* ADX_MARK starts an ADX header, "SPSD" an SPSD one, and any other header is
  * read as WAV */
 Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
@@ -393,6 +424,7 @@ Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
         return ADXB_DecodeHeaderWav(adxb, hdr, size);
     }
 }
+#endif
 
 void ADXB_EntryGetWrFunc(ADXB adxb, ADXB_GETWR func, void *obj)
 {
@@ -426,6 +458,29 @@ Sint32 ADXB_GetNumChan(ADXB adxb)
     return adxb->nch;
 }
 
+#ifdef SA_US
+/* the bits of each output sample: 4 or 8 for 4-bit or 8-bit SPSD, 4 for 4-bit
+ * WAV, and 16 for everything else */
+Sint32 ADXB_GetOutBps(ADXB adxb)
+{
+    if (adxb->format == ADXB_FORMAT_ADX) {
+        return 16;
+    }
+    if (adxb->format == ADXB_FORMAT_SPSD) {
+        if (adxb->pcmtype == ADXB_PCM_4) {
+            return 4;
+        }
+        if (adxb->pcmtype == ADXB_PCM_8) {
+            return 8;
+        }
+    } else if (adxb->format == ADXB_FORMAT_WAV) {
+        if (adxb->pcmtype == ADXB_PCM_4) {
+            return 4;
+        }
+    }
+    return 16;
+}
+#else
 /* the bits of each output sample: 16 for ADX and for an unknown format, and
  * the stream's own depth for SPSD and WAV */
 Sint32 ADXB_GetOutBps(ADXB adxb)
@@ -444,6 +499,7 @@ Sint32 ADXB_GetOutBps(ADXB adxb)
     }
     return 16;
 }
+#endif
 
 Sint32 ADXB_GetBlkSmpl(ADXB adxb)
 {
@@ -510,7 +566,13 @@ void ADXB_EntryData(ADXB adxb, Sint8 *ibuf, Sint32 ibuflen)
         adxb->dec.nblk = ibuflen / adxb->blklen;
     } else {
         adxb->dec.ibuf = ibuf;
+#ifdef SA_US
+        /* PCM data counts in sets of one sample of each channel, of the
+         * stream's own depth */
+        adxb->dec.nblk = ibuflen / ((adxb->bps / 8) * adxb->nch);
+#else
         adxb->dec.nblk = ibuflen / (adxb->nch * sizeof(Sint16));
+#endif
     }
     adxb->dec.unk_34 = 0;
     adxb->dec_nsmpl = 0;
@@ -737,6 +799,7 @@ void ADXB_EndDecode(ADXB adxb)
     }
 }
 
+#ifndef SA_US
 /* run one step on 16-bit WAV data. it copies as many samples of each channel
  * as the ring's end, the room and the data allow. two channels' interleaved
  * samples go to their two rings */
@@ -882,6 +945,8 @@ void ADXB_ExecOneSpsd(ADXB adxb)
     }
 }
 
+#endif
+
 void ADXB_ExecOneAdx(ADXB adxb)
 {
     ADXB_DEC *dec = &adxb->dec;
@@ -906,6 +971,19 @@ void ADXB_ExecOneAdx(ADXB adxb)
 
 void ADXB_ExecHndl(ADXB adxb)
 {
+#ifdef SA_US
+    if (adxb->format == ADXB_FORMAT_ADX) {
+        ADXB_ExecOneAdx(adxb);
+    } else if (adxb->format == ADXB_FORMAT_SPSD) {
+        ADXB_ExecOneSpsd(adxb);
+    } else if (adxb->format == ADXB_FORMAT_AIFF) {
+        ADXB_ExecOneAiff(adxb);
+    } else if (adxb->format == ADXB_FORMAT_AU) {
+        ADXB_ExecOneAu(adxb);
+    } else if (adxb->format == ADXB_FORMAT_WAV) {
+        ADXB_ExecOneWav(adxb);
+    }
+#else
     if (adxb->format == ADXB_FORMAT_ADX) {
         ADXB_ExecOneAdx(adxb);
     } else if (adxb->format == ADXB_FORMAT_SPSD) {
@@ -915,8 +993,23 @@ void ADXB_ExecHndl(ADXB adxb)
     } else {
         ADXB_ExecOneWav16(adxb);
     }
+#endif
 }
 
+#ifdef SA_US
+void ADXB_ExecServer(void)
+{
+    ADXB adxb;
+    Sint32 i;
+
+    for (i = 0; i < ADXB_MAX_OBJ; i++) {
+        adxb = &adxb_obj[i];
+        if (adxb->used == 1) {
+            ADXB_ExecHndl(adxb);
+        }
+    }
+}
+#else
 void ADXB_ExecServer(void)
 {
     Sint32 i;
@@ -927,3 +1020,4 @@ void ADXB_ExecServer(void)
         }
     }
 }
+#endif
