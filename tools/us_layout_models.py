@@ -4121,6 +4121,39 @@ RTS
     return "          .SECTION    SRO,CODE,ALIGN=32\n"+prefix+entries+kamui_render_3v(loops).split("KR_Latency3V:",1)[1]+pools+render_tail+direct+texture+old_textured
 
 
+def sprite_us_billboard_aspect(data):
+    """US scales each billboard edge by screen aspect before translation."""
+    text=data.decode("latin-1")
+    new="\r\n" if "\r\n" in text else "\n"
+    anchor=new.join((
+        "        FMOV.S      @R15+,FR3",
+        "        FMOV.S      @R15+,FR7",
+        "        FADD        FR3,FR0",
+        "        FADD        FR7,FR1",
+        "        FADD        FR3,FR4",
+        "        FADD        FR7,FR5",
+        "        FADD        FR3,FR8",
+        "        FADD        FR7,FR9",
+        "        FADD        FR3,FR12",
+        "        FADD        FR7,FR13",
+    ))
+    a=text.index("\n_sprite_emit_billboard:")
+    b=text.index("\n_sprite_emit_transformed:",a)
+    before,body,after=text[:a],text[a:b],text[b:]
+    if body.count(anchor)!=1:
+        raise ValueError("Kamui sprite billboard translation sequence changed")
+    head,*ops=anchor.split(new)[1:]
+    scaled=[anchor.split(new)[0],head,
+            "        MOV.L       #__nj_scr_aspect_x_,R0",
+            "        FMOV.S      @R0,FR6",
+            "        MOV.L       #__nj_scr_aspect_y_,R1",
+            "        FMOV.S      @R1,FR10"]
+    for k,op in enumerate(ops):
+        reg=op.split(",")[1]
+        scaled+=["        FMUL        "+("FR6," if k%2==0 else "FR10,")+reg,op]
+    return (before+body.replace(anchor,new.join(scaled),1)+after).encode("latin-1")
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -5892,7 +5925,12 @@ def build(root, spec, proof=None, unit='smodels'):
                 or ".." in asm_source.parts or asm_source.suffix != ".src"):
             raise ValueError(f"{source}: expected assembler source under {directory}")
         copy = root / asm_source.name
-        copy.write_bytes(asm_source.read_bytes())
+        source_bytes = asm_source.read_bytes()
+        if entry.get("us_billboard_aspect", False):
+            if recipe != "ninja-src" or asm_source != Path("sdk/ninja/njSprite.src"):
+                raise ValueError(f"{source}: US billboard aspect requires the Ninja sprite source")
+            source_bytes = sprite_us_billboard_aspect(source_bytes)
+        copy.write_bytes(source_bytes)
         game = assemble(copy, "-sjis", "-private")
     elif recipe == "shinobi-overlay-r26":
         if source != "sdk/shinobi/ov_main.c":
