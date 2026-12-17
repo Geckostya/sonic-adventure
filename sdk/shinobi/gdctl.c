@@ -148,12 +148,23 @@ static Sint32 gdc_get_cmd_stat(Sint32 gdchn, Sint32 *info)
         result = GDD_STAT_COMPLETE;
         info[REQ_TRNSED] = stat.trnsed;
         break;
+#ifdef SA_US
+    /* the US library reports a stream and an aborted command with their own
+     * codes, which shinobi.h of SDK 1.30J doesn't name */
+    case GDC_STAT_STREAMING:
+        result = 0x41;
+        break;
+    case GDC_STAT_ABORTED:
+        result = 0x43;
+        break;
+#else
     case GDC_STAT_STREAMING:
         result = GDD_STAT_CONTINUE;
         break;
     case GDC_STAT_ABORTED:
         result = GDD_STAT_BUSY;
         break;
+#endif
     case GDC_STAT_FAILED:
         info[REQ_EX_ERRCODE] = stat.ex_errcode;
         result = GDD_STAT_ERR;

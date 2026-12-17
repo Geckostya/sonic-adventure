@@ -430,17 +430,17 @@ static void gdfs_set_root_parent(GDFS_DIRREC dir)
 
 static Sint32 gdfs_init_drive(void)
 {
-    Sint32 mask;
+    const Sint8 *src;
+    Sint32 i;
     GDFS gdfs;
+    Sint32 mask;
     Sint32 gdchn;
     Sint32 err;
     Sint32 stat;
     Sint32 fad;
     Sint32 size;
-    Sint32 i;
-    const struct gdfs_bootinfo *boot;
-    const Sint8 *src;
     Sint8 *dst;
+    const struct gdfs_bootinfo *boot;
 
     do {
         mask = get_imask();
@@ -526,15 +526,17 @@ static Sint32 gdfs_init_drive(void)
         gdfs_bootdir = &gdfs_bootdir_rec;
         gdfs_bootdir->mode = boot->mode;
         if (gdfs_bootdir->mode == BOOTDIR_ON) {
-            src = boot->name;
             gdfs_bootdir->arg = boot->arg;
+            src = boot->name;
+            i = 0;
             gdfs_bootdir->fad = 0;
             dst = gdfs_bootdir->name;
-            for (i = 0; i < BOOTDIR_NAME; i++) {
+            while (i < BOOTDIR_NAME) {
                 if (*src == ' ') {
                     break;
                 }
                 *dst++ = *src++;
+                i += 1;
             }
             *dst = '\0';
         }

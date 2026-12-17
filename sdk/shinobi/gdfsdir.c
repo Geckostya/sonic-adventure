@@ -201,7 +201,11 @@ Sint32 gdFsGetDirEnt(Uint8 *buf, Sint32 fad, GDFS_DIRREC gf_dirrec, Sint32 size)
     dr = buf;
 #endif
     while (size > 0) {
+#ifdef SA_US
+        result = gdFsReadWG(fad, 1, buf);
+#else
         result = gdFsReadW(fad, 1, buf);
+#endif
         if (result != GDD_ERR_OK) {
             gf_dirrec->dir_fad = 0;
             return result;
@@ -281,6 +285,71 @@ Sint32 gdFsSearchName(const char *name, GDFS_DIRREC gf_dirrec, Bool exact)
     return 0;
 }
 
+#ifdef SA_US
+/* the US build's search: the pad test masks the length's low bit, and a
+ * sector is read through gdFsReadWG */
+Sint32 gdFsSearchPath(Uint8 *buf, Sint32 fad, Sint32 size, const char *path)
+{
+    Sint32 parent;
+    Sint32 no;
+    Sint32 len;
+    const char *name;
+    Uint8 *pt;
+    Uint8 *end;
+    struct path_record *cur;
+    struct path_record *rec;
+    Uint16 rec_parent;
+    Sint32 result;
+    Sint32 step;
+    Sint32 done;
+
+    name = path + 1;
+    pt = buf + GDD_FS_SCTSIZE;
+    no = 1;
+    parent = 1;
+    len = 0;
+    done = 0;
+    cur = (struct path_record *)pt;
+    end = (Uint8 *)cur;
+    for (;;) {
+        cur = (struct path_record *)pt;
+        if (pt >= end ||
+            cur->name_len + (cur->name_len & 1) + PT_HEADER + pt >= end) {
+            step = buf + GDD_FS_SCTSIZE - pt;
+            cur = (struct path_record *)(buf - step);
+            gdFsMemcpy(pt, cur, step);
+            result = gdFsReadWG(fad, 1, buf);
+            if (result != GDD_ERR_OK) {
+                break;
+            }
+            pt = (Uint8 *)cur;
+            fad++;
+        }
+        rec = cur;
+        gdFsMemcpy(rec->parent, &rec_parent, 2);
+        if (rec_parent == parent &&
+            (no == 1 ||
+             (rec->name_len == len && name_starts(rec->name, name, len)))) {
+            name += len;
+            parent = no;
+            if (*name == '\0') {
+                return gdFsGetLE4(rec->extent);
+            }
+            if (no != 1) {
+                name++;
+            }
+            len = name_len(name, "/\\");
+        }
+        no++;
+        step = (rec->name_len & 1) + rec->name_len + PT_HEADER, done += step;
+        pt += step;
+        if (done >= size) {
+            break;
+        }
+    }
+    return 0;
+}
+#else
 Sint32 gdFsSearchPath(Uint8 *buf, Sint32 fad, Sint32 size, const char *path)
 {
     Sint32 parent;
@@ -352,7 +421,108 @@ Sint32 gdFsSearchPath(Uint8 *buf, Sint32 fad, Sint32 size, const char *path)
     }
     return 0;
 }
+#endif
 
+#ifdef SA_US
+Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
+                          const char *first_name)
+{
+    Sint32 parent;
+    Sint32 no;
+    Sint32 done;
+    Sint32 len;
+    Bool first;
+    Sint32 first_len;
+    Sint32 want;
+    const char *match;
+    const char *s;
+    const char *name;
+    Uint8 *pt;
+    Uint8 *end;
+    struct path_record *cur;
+    struct path_record *rec;
+    Uint16 rec_parent;
+    Sint32 step;
+    Sint32 result;
+
+    name = path;
+    first = TRUE;
+    first_len = 0;
+    s = first_name;
+    while (*s++ != '\0') {
+        first_len++;
+    }
+    name++;
+    len = 0;
+    parent = 1;
+    no = 1;
+    done = 0;
+    pt = buf + GDD_FS_SCTSIZE;
+    /* @hack spelling: end is taken through cur. SHC then keeps it at @(8,R15)
+     * (MOV.L R14,@(8,R15) at 0x8c65ee04). taken from pt, it is kept at
+     * @(20,R15), the other slots move, two locals trade R10 and R11, and 22
+     * of 162 words differ */
+    cur = (struct path_record *)pt;
+    end = (Uint8 *)cur;
+    do {
+        cur = (struct path_record *)pt;
+        if (pt >= end ||
+            cur->name_len + (cur->name_len & 1) + PT_HEADER + pt >= end) {
+            step = buf + GDD_FS_SCTSIZE - pt;
+            cur = (struct path_record *)(buf - step);
+            gdFsMemcpy(pt, cur, step);
+            result = gdFsReadWG(fad, 1, buf);
+            if (result != GDD_ERR_OK) {
+                break;
+            }
+            pt = (Uint8 *)cur;
+            fad++;
+        }
+        /* @hack spelling: rec is a second pointer to the record, which keeps
+         * pt in R14 and the record in R13 (0x8c65ee4c, 0x8c65eeda). through
+         * cur alone, the two trade, the frame's slots move, and 67 of 162
+         * words differ */
+        rec = cur;
+        gdFsMemcpy(rec->parent, &rec_parent, 2);
+        if (rec_parent == parent) {
+            if (no == 1) {
+                parent = no;
+            } else {
+                if (first == TRUE) {
+                    want = first_len;
+                    match = first_name;
+                } else {
+                    want = len;
+                    match = name;
+                }
+                if (rec->name_len == want &&
+                    name_starts((const char *)rec->name, match, want)) {
+                    if (!first) {
+                        name += len;
+                    }
+                    if (*name == '\0') {
+                        return gdFsGetLE4(rec->extent);
+                    }
+                    if (first == TRUE) {
+                        first = FALSE;
+                    } else if (no != 1) {
+                        name++;
+                    }
+                    len = name_len(name, "/\\");
+                    parent = no;
+                }
+            }
+        }
+        no++;
+        /* @hack spelling: the step and the count are one statement, which loads
+         * the name's length into R5 (MOV.B @R13,R5 at 0x8c65eeda). as two
+         * statements, it is loaded into R4, and 10 of 162 words differ */
+        step = (rec->name_len & 1) + rec->name_len + PT_HEADER, done += step;
+        pt += step;
+    } while (done < size);
+    return 0;
+}
+#else
 Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
                           const char *first_name)
 {
@@ -451,3 +621,4 @@ Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
     } while (done < size);
     return 0;
 }
+#endif
