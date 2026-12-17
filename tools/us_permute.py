@@ -40,6 +40,7 @@ sources are searched part by part for FUNCTION.
 
 import argparse
 import difflib
+import gc
 import hashlib
 import os
 from pathlib import Path
@@ -1088,10 +1089,19 @@ class Target:
                 break
         else:
             raise SystemExit(f'{name}: not among {source}\'s functions')
-        ratio, at, first = um.locate(self.version, self.us_data, um_lo(), ours, base, None)
         key = f'at{self.part}' if self.part else 'at'
         if key in own:
             at = int(own[key], 16)
+        else:
+            ratio, at, first = um.locate(self.version, self.us_data, um_lo(), ours, base, None)
+        # locate's index of the whole image is some 800 MB the worker never
+        # needs again; under MSYS each compile forks the worker, and a fork
+        # copies it all (about 0.35 s of CPU a compile)
+        um.INDEX.clear()
+        gc.collect()
+        # the image's symbols, which every link reads again, once
+        syms = self.config.symbols()
+        self.config.symbols = lambda: list(syms)
         placed = uf.place_functions(self.config, source, base, ours, self.us_data, at)
         self.us_file_lo = min(p[3] for p in placed)
         self.us_file_hi = max(p[3] + max(p[4], p[2]) for p in placed)
@@ -1171,7 +1181,11 @@ class Target:
             a = um.coarse(ours[off:end], base + off)
             sim = difflib.SequenceMatcher(None, a, self.coarse_us, autojunk=False).ratio()
             return 1000 + abs(n - self.us_n) + int(1000 * (1 - sim)), (base, ours, off, n)
-        mine = um.masked(ours, base, base, base + len(ours))[off // 2:(off + n) // 2]
+        # masked a word or two either side of the function only: a word's
+        # mask depends on its neighbours and the file's bounds, not on more
+        lo, hi = max(0, off - 4), min(len(ours), off + n + 4)
+        k = (off - lo) // 2
+        mine = um.masked(ours[lo:hi], base + lo, base, base + len(ours))[k:k + n // 2]
         return sum(x != y for x, y in zip(mine, self.theirs)), (base, ours, off, n)
 
     def confirm(self, built):
