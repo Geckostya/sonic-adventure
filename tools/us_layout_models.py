@@ -2965,6 +2965,1162 @@ def kamui_render_direct_sections(text):
             "          .SECTION    STDIR,CODE,ALIGN=4\n          .RES.W      1\n"+textured]
 
 
+def kamui_render_3v(loops):
+    """Render list size/terminator loops, specialized to the US pool and frame."""
+    a=loops.index("\nL824:")+1
+    b=loops.index("\n          .ALIGN      32",a)+1
+    body=loops[a:b]
+    def replace(old,new):
+        nonlocal body
+        if body.count(old)!=1:
+            raise ValueError(f"Kamui render list loop changed: {old!r}")
+        body=body.replace(old,new)
+    def asm(lines):
+        return ''.join("          " + w + "\n" for w in lines.splitlines())
+    def subst(old,new):
+        trim=lambda s:'\n'.join(re.split(r';',v)[0].strip() for v in s.splitlines())
+        a,b=trim(old),trim(new)
+        # Strip SHC pool comments and normalize whitespace without affecting labels.
+        nonlocal body
+        if ' ; ' in body:
+            body=re.sub(r'(?m)[ \t]*;[^\n]*$', '',body)
+        body=re.sub(r'(?m)^([ \t]+)(\S+)[ \t]+',r'          \2 ',body)
+        replace(asm(a),asm(b))
+    # Delay-slot register roles changed: bit mask, outer limit, clear, inner i.
+    body=re.sub(r"\bR(?:9|10|11|13)\b", lambda m:
+                {"R9":"R10","R10":"R11","R11":"R13","R13":"R9"}[m[0]],body)
+    names={"L824":"KR_Latency3V","L687":"KR_3V_Length",
+           "L688":"KR_3V_LengthNext","L689":"KR_3V_LengthWords",
+           "L690":"KR_3V_Clear","L691":"KR_3V_ClearNext",
+           "L693":"KR_3V_Max","L694":"KR_3V_MaxNext",
+           "L695":"KR_3V_Limit","L698":"KR_3V_Shrink",
+           "L699":"KR_3V_ShrinkNext","L804":"KR_LimitError",
+           "L701":"KR_RenderFinish"}
+    body=re.sub(r"\bL\d+\b",lambda m:names.get(m[0],m[0]),body)
+    addresses={84:84,92:88,96:96}
+    body=re.sub(r"L823\+(84|92|96)\b",lambda m:"KR_ListPool+"+str(addresses[int(m[1])]),body)
+    subst("""MOV.L @(R0,R14),R2
+MOV.L L823+88,R0
+MOV.L @R15,R3
+MOV.L @R0,R1
+MOV.L @R15,R0
+MOV.L @(R0,R1),R1
+MOV R15,R0
+ADD #68,R0""","""MOV.L @R9,R1
+MOV.L @(R0,R14),R2
+MOV.L @(R0,R1),R1
+MOV R15,R0
+MOV.L @R15,R3
+ADD #68,R0""")
+    subst("""SHAR R1
+MOV.L L823+88,R3
+SHAR R1
+MOV.L KR_ListPool+88,R5
+SHLL2 R1
+MOV.L R1,@R2
+MOV #4,R6
+MOV.L @R3,R2""","""SHAR R1
+MOV.L KR_ListPool+88,R5
+SHAR R1
+SHLL2 R1
+MOV.L R1,@R2
+MOV #4,R6
+MOV.L @R9,R2""")
+    subst("""MOV.L L823+88,R2
+MOV.L @R15,R0
+MOV.L @R2,R3
+MOV.L @(R0,R3),R1
+ADD #32,R1
+MOV.L R1,@(R0,R3)""","""MOV.L @R15,R0
+MOV.L @R9,R3
+MOV.L @(R0,R3),R2
+ADD #32,R2
+MOV.L R2,@(R0,R3)""")
+    subst("""MOV R9,R2
+MOV R5,R0
+ADD #44,R2
+MOV.L @(R0,R14),R3
+ADD R5,R2
+MOV.L @R3,R3
+MOV.L @R2,R2
+CMP/HI R2,R3
+BF KR_3V_Limit
+MOV R4,R5
+SHLL2 R5
+MOV R5,R0
+MOV.L @(R0,R14),R2
+MOV R9,R3
+ADD #44,R3
+MOV.L @R2,R2
+ADD R5,R3
+MOV.L R2,@R3""","""MOV R5,R0
+MOV.L KR_ListPool+92,R2
+MOV.L @(R0,R14),R3
+MOV.L @(R0,R2),R2
+MOV.L @R3,R3
+CMP/HI R2,R3
+BF KR_3V_Limit
+MOV R4,R5
+SHLL2 R5
+MOV R5,R0
+MOV.L @(R0,R14),R3
+MOV.L KR_ListPool+92,R2
+MOV.L @R3,R3
+ADD R5,R2
+MOV.L R3,@R2""")
+    subst("""MOV.L R4,@(4,R15)
+ADD #68,R3
+ADD R3,R4
+MOV.L R4,@(8,R15)""","""MOV.L R4,@(8,R15)
+ADD #68,R3
+ADD R3,R4
+MOV.L R4,@(4,R15)""")
+    subst("""MOV.L @(8,R15),R4
+MOV #4,R6""","""MOV.L @(4,R15),R4
+MOV #4,R6""")
+    subst("""MOV.L @(4,R15),R0
+MOV #32,R2""","""MOV.L @(8,R15),R0
+MOV #32,R2""")
+    assert "L823" not in body
+    return body
+
+
+def kamui_render_buffers(loops, instr, ext, pad, pool):
+    """Buffered variants of the tracked Kamui render-list preparation."""
+    a=loops.index("\nL702:")+1
+    b=loops.index("\nL835:",a)+1
+    buffered=loops[a:b]
+    def replace(old,new):
+        nonlocal buffered
+        old=instr(old)
+        new=instr(new)
+        if buffered.count(old)!=1:
+            raise ValueError(f"Kamui buffered render source changed: {old}")
+        buffered=buffered.replace(old,new)
+    buffered=re.sub(r"\bR(?:9|10|11|13)\b", lambda m:
+        {"R9":"R10","R10":"R11","R11":"R13","R13":"R9"}[m[0]],buffered)
+    names={"L702":"KR_Buffered","L729":"KR_BufferedLength","L730":"KR_LengthWords",
+           "L731":"KR_BufferedStats","L732":"KR_BufferedNext","L733":"KR_BufferedLimit",
+           "L735":"KR_BufferedReduce","L736":"KR_ClearBuffered","L737":"KR_NextReduced",
+           "L804":"KR_LimitError","L835":"KR_RenderFinish","L701":"KR_RenderFinish"}
+    buffered=re.sub(r"\bL\d+\b",lambda m:names.get(m[0],m[0]),buffered)
+    buffered=re.sub(r"(?m)[ \t]*;[^\n]*$", '',buffered)
+    buffered=re.sub(r'(?m)^[ \t]+(\S+)[ \t]+',r'          \1 ',buffered)
+    buffered=re.sub(r"L834(\+\d+)?\b",lambda m:
+        "KR_SharedPool"+(f"+{int(m[1][1:])-(4 if int(m[1][1:]) in (4,8,12) else 0)}" if m[1] else ""),buffered)
+    replace("""MOV.L KR_SharedPool+0,R1
+MOV.L @R15,R0
+SHLL2 R0
+MOV.L R0,@(4,R15)
+MOV.L @R1,R2
+MOV R15,R1
+ADD #68,R1
+MOV.L @(R0,R1),R1
+MOV.L @(R0,R2),R2
+MOV.L @R1,R1
+SUB R1,R2
+CMP/PZ R2
+BT/S KR_LengthWords
+MOV.L @(R0,R14),R3
+ADD #3,R2
+""","""MOV.L @R15,R0
+SHLL2 R0
+MOV.L R0,@(4,R15)
+MOV.L @R9,R2
+MOV.L @(R0,R2),R1
+MOV R15,R2
+ADD #68,R2
+MOV.L @(R0,R2),R2
+MOV.L @R2,R2
+SUB R2,R1
+CMP/PZ R1
+BT/S KR_LengthWords
+MOV.L @(R0,R14),R3
+ADD #3,R1
+""")
+    replace("""SHAR R2
+MOV.L KR_SharedPool+4,R5
+SHAR R2
+SHLL2 R2
+MOV.L R2,@R3
+MOV #4,R6
+MOV.L KR_SharedPool+0,R2
+MOV.L @(4,R15),R0
+MOV.L @R2,R3
+JSR @R12
+MOV.L @(R0,R3),R4
+MOV.L KR_SharedPool+0,R2
+MOV.L @(4,R15),R0
+MOV.L @R2,R3
+MOV.L KR_SharedPool+8,R2
+MOV.L @(R0,R3),R1
+ADD #32,R1
+MOV.L R1,@(R0,R3)
+MOV R10,R0
+MOV.L @R15,R3
+SHAD R3,R0
+MOV.L @R2,R1
+TST R1,R0
+BF KR_BufferedStats
+MOV R3,R0
+SHLL2 R0
+MOV.L @(R0,R14),R1
+MOV.L R13,@R1
+""","""SHAR R1
+MOV.L KR_SharedPool+4,R5
+SHAR R1
+SHLL2 R1
+MOV.L R1,@R3
+MOV #4,R6
+MOV.L @R9,R3
+MOV.L @(4,R15),R0
+JSR @R12
+MOV.L @(R0,R3),R4
+MOV.L @(4,R15),R0
+MOV R10,R1
+MOV.L @R9,R3
+MOV.L @(R0,R3),R2
+ADD #32,R2
+MOV.L R2,@(R0,R3)
+MOV.L @R15,R3
+MOV.L KR_SharedPool+8,R0
+SHAD R3,R1
+MOV.L @R0,R2
+TST R2,R1
+BF KR_BufferedStats
+MOV R3,R0
+SHLL2 R0
+MOV.L @(R0,R14),R2
+MOV.L R13,@R2
+""")
+    replace("""MOV R9,R1
+MOV.L R3,@(4,R15)
+MOV R3,R0
+MOV.L @(4,R15),R2
+ADD #44,R1
+MOV.L @(R0,R14),R3
+ADD R2,R1
+MOV.L @R3,R3
+MOV.L @R1,R2
+CMP/HI R2,R3
+BF KR_BufferedLimit
+MOV R9,R1
+MOV.L @(4,R15),R3
+ADD #44,R1
+MOV R3,R0
+ADD R3,R1
+MOV.L @(R0,R14),R3
+MOV.L @R3,R2
+MOV.L R2,@R1
+""","""MOV R3,R0
+MOV.L R3,@(4,R15)
+MOV.L @(R0,R14),R3
+MOV.L KR_SharedPool+12,R0
+MOV.L @(4,R15),R2
+MOV.L @R3,R3
+MOV.L @(R0,R2),R1
+CMP/HI R1,R3
+BF KR_BufferedLimit
+MOV.L @(4,R15),R3
+MOV R3,R0
+MOV.L @(R0,R14),R2
+MOV.L KR_SharedPool+12,R0
+MOV.L @R2,R1
+MOV.L R1,@(R0,R3)
+""")
+
+    # Non-buffered draws skip the accelerator's selected list; other lists
+    # record length and copy a terminator, or are cleared when not enabled.
+    direct=instr("""
+MOV.L KR_NoBufPool,R1
+MOV.L @R1,R0
+TST #32,R0
+BF KR_NoBuf
+BRA KR_Buffered
+NOP
+KR_NoBuf
+MOV R15,R3
+ADD #16,R3
+MOV.L R13,@R15
+MOV.L R3,@(4,R15)
+KR_NoBufList
+MOV.L KR_NoBufPool+4,R3
+MOV.L @R3,R2
+MOV.L @R15,R1
+CMP/EQ R2,R1
+BF KR_OffHardwareList
+BRA KR_NoBufNext
+NOP
+KR_OffHardwareList
+MOV.L @R15,R2
+MOV R10,R1
+MOV.L KR_NoBufPool+8,R3
+SHAD R2,R1
+MOV.L @R3,R0
+TST R0,R1
+BT KR_NoBufClear
+SHLL2 R2
+MOV.L R2,@(8,R15)
+ADD R14,R2
+MOV.L R2,@(12,R15)
+MOV.L @R2,R1
+MOV.L @(8,R15),R0
+MOV.L @R9,R2
+MOV.L @(8,R15),R3
+MOV.L @(R0,R2),R2
+MOV R15,R0
+ADD #68,R0
+MOV.L @(R0,R3),R3
+MOV.L @R3,R0
+SUB R0,R2
+CMP/PZ R2
+BT KR_NoBufWords
+ADD #3,R2
+KR_NoBufWords
+SHAR R2
+MOV.L KR_NoBufPool+12,R5
+SHAR R2
+SHLL2 R2
+MOV.L R2,@R1
+MOV #4,R6
+MOV.L @R9,R2
+MOV.L @(8,R15),R0
+JSR @R12
+MOV.L @(R0,R2),R4
+MOV.L @(8,R15),R0
+MOV.L @R9,R3
+MOV.L @(R0,R3),R2
+ADD #32,R2
+MOV.L R2,@(R0,R3)
+MOV.L @(12,R15),R3
+MOV.L KR_NoBufPool+16,R0
+MOV.L @(8,R15),R1
+MOV.L @R3,R2
+MOV.L @(R0,R1),R3
+MOV.L @R2,R2
+CMP/HI R3,R2
+BF KR_NoBufLimit
+MOV.L @R15,R4
+MOV R0,R2
+SHLL2 R4
+MOV R4,R0
+MOV.L @(R0,R14),R3
+ADD R4,R2
+MOV.L @R3,R3
+MOV.L R3,@R2
+KR_NoBufLimit
+MOV.L @R15,R4
+MOV.L KR_NoBufPool+20,R2
+SHLL2 R4
+MOV R4,R0
+MOV.L @(R0,R14),R3
+MOV.L @(R0,R2),R2
+MOV.L @R3,R3
+CMP/HI R2,R3
+BF KR_NoBufNext
+MOV R13,R10
+KR_NoBufReduce
+MOV.L KR_NoBufPool+4,R3
+MOV.L @R3,R2
+CMP/EQ R2,R10
+BT KR_NoBufReduceClear
+MOV.L KR_NoBufPool+8,R1
+MOV #1,R0
+SHAD R10,R0
+MOV.L @R1,R2
+TST R2,R0
+BT KR_NoBufReduceClear
+MOV.L @(4,R15),R3
+MOV R10,R4
+SHLL2 R4
+MOV R15,R5
+MOV R3,R2
+MOV.L @R2,R1
+MOV R10,R2
+SHLL16 R2
+SHLL8 R2
+AND R8,R1
+OR R2,R1
+MOV.L R1,@R3
+MOV R15,R3
+MOV.L R4,@R15
+ADD #68,R3
+ADD R3,R4
+MOV.L R4,@(8,R15)
+MOV #32,R6
+MOV.L @R4,R4
+ADD #16,R5
+JSR @R12
+MOV.L @R4,R4
+MOV.L @(8,R15),R4
+MOV #4,R6
+MOV.L KR_NoBufPool+12,R5
+MOV.L @R4,R4
+MOV.L @R4,R4
+JSR @R12
+ADD #32,R4
+MOV.L @R15,R0
+MOV #32,R2
+MOV.L @(R0,R14),R3
+MOV.L R2,@R3
+BRA KR_NoBufReduced
+NOP
+KR_NoBufReduceClear
+MOV R10,R0
+SHLL2 R0
+MOV.L @(R0,R14),R3
+MOV.L R13,@R3
+KR_NoBufReduced
+ADD #1,R10
+CMP/GE R11,R10
+BF KR_NoBufReduce
+MOV.L KR_NoBufPool+24,R3
+JSR @R3
+MOV #2,R4
+BRA KR_CheckHardwareList
+NOP
+KR_NoBufClear
+MOV R2,R0
+SHLL2 R0
+MOV.L @(R0,R14),R1
+MOV.L R13,@R1
+KR_NoBufNext
+MOV.L @R15,R3
+ADD #1,R3
+CMP/GE R11,R3
+BT/S KR_CheckHardwareList
+MOV.L R3,@R15
+BRA KR_NoBufList
+NOP
+KR_CheckHardwareList
+MOV.L KR_NoBufPool+4,R2
+MOV.L @R2,R3
+MOV.L @R9,R0
+SHLL2 R3
+MOV.L @(R0,R3),R3
+MOV R2,R0
+MOV.L @R0,R1
+MOV R15,R2
+ADD #68,R2
+SHLL2 R1
+ADD R2,R1
+MOV.L @R1,R1
+MOV.L @R1,R1
+CMP/EQ R1,R3
+BT KR_EmptyHardwareList
+BRA KR_RenderFinish
+NOP
+KR_EmptyHardwareList
+MOV.L KR_NoBufPool+28,R1
+MOV #16,R4
+MOV.L R4,@R1
+MOV.L KR_NoBufPool+32,R3
+MOV.L R4,@R3
+MOV R15,R4
+ADD #16,R4
+MOV.L @R4,R2
+AND R2,R8
+MOV.L KR_NoBufPool+4,R2
+MOV.L @R2,R0
+AND #7,R0
+MOV R2,R1
+SHLL16 R0
+SHLL8 R0
+OR R0,R8
+MOV.L R8,@R4
+MOV.L @R1,R14
+MOV.L @R9,R0
+SHLL2 R14
+MOV.L KR_NoBufPool+36,R3
+MOV R15,R5
+MOV.L @(R0,R14),R14
+ADD #16,R5
+MOV.L KR_NoBufPool+40,R2
+MOV #32,R6
+AND R3,R14
+OR R2,R14
+JSR @R12
+MOV R14,R4
+PREF @R14
+BRA KR_RenderFinish
+NOP
+""")+pad(8)+instr("KR_NoBufPool")+pool([
+        ext(0x418),ext(0x41c),ext(0x460),"SurfListEnd","_kmiIntStatisticData+H'2C",
+        ext(0x4bc),"_kmiFatalErrorEntry","H'FF000038","H'FF00003C","H'03FFFFFF","H'E0000000"
+    ])+pad(10)
+    return direct+buffered+instr("KR_RenderFinish")
+
+
+def kamui_texture_lists(loops,instr):
+    """The five list lengths, terminators and limit checks in kmRenderTexture."""
+    a=loops.index("\nL743:")+1
+    b=loops.index("\n          MOV.L       L836+24,R1",loops.index("BF          L743",a))+1
+    body=loops[a:b]
+    expected={"L743":"KR_TexList","L744":"KR_TexListWords",
+              "L745":"KR_NextTexList","L746":"KR_WantsTexList"}
+    body=re.sub(r"\bL\d+\b",lambda m:expected.get(m[0],m[0]),body)
+    ref={20:20,24:24,28:28,32:32,36:36,40:40,44:44,48:48}
+    body=re.sub(r"L836\+(\d+)\b",lambda m:"KR_TextureState+"+str(ref[int(m[1])]),body)
+    return body
+
+
+def kamui_texture_wait(prefix,status_slot,busy,vsync,callback,timeout,initial,instr):
+    """Poll the normal render or tile busy flag until its vertical sync limit."""
+    return instr(f"""
+MOV.L {vsync},R3
+MOV.L R12,@R3
+MOV.L {busy},R{initial}
+MOV.L R12,{status_slot}
+MOV.L @R{initial},R{1 if initial==0 else 2}
+TST R{1 if initial==0 else 2},R{1 if initial==0 else 2}
+BT {prefix}_Done
+{prefix}_Poll
+MOV.L {callback},R3
+MOV.L @R3,R2
+JSR @R2
+MOV.L @(4,R3),R4
+MOV.L {timeout},R0
+MOV.L {vsync},R3
+MOV.L @R0,R1
+MOV.L @R3,R2
+CMP/HI R1,R2
+BF {prefix}_Continue
+BRA {prefix}_Done
+MOV.L R13,{status_slot}
+""")
+
+
+def kamui_texture_wait_first(loops,instr):
+    return kamui_texture_wait("KR_Tile","@R15","KR_TexturePool+36",
+            "KR_TexturePool+32","KR_TexturePool+40","KR_TexturePool+44",0,instr)
+
+
+def kamui_texture_prepare(loops,instr,pool,pad,ext):
+    # 3V tiles can finish before we submit any lists, and the framebuffer has
+    # its own ordinary busy flag, callback and timeout.
+    prep=instr("""
+KR_Tile_Continue
+MOV.L KR_TextureState,R2
+MOV.L @R2,R3
+TST R3,R3
+BF KR_Tile_Poll
+KR_Tile_Done
+MOV.L @R15,R3
+TST R3,R3
+BT KR_FillTextureLists
+MOV.L KR_TextureState+4,R3
+MOV.L R12,@R3
+MOV.L KR_TextureState,R2
+BRA KR_TextureNotReady
+MOV.L R12,@R2
+KR_FillTextureLists
+MOV.L KR_TextureState+8,R4
+MOV.L KR_TextureState+12,R0
+MOV.L @R4,R2
+MOV.L @(4,R15),R3
+MOV.L @R2,R1
+MOV.L R1,@(R0,R3)
+MOV.L @R4,R3
+MOV.L KR_TextureState+16,R0
+MOV.L @(4,R3),R2
+MOV.L @(4,R15),R5
+MOV.L R2,@(R0,R5)
+""")
+    for off in (8,12,16):
+        prep+=instr(f"""
+MOV.L @R4,R3
+ADD #16,R0
+MOV.L @({off},R3),R2
+MOV.L R2,@(R0,R5)
+""")
+    prep+=instr("MOV.L R12,@(4,R15)")+kamui_texture_lists(loops,instr)
+    prep+=instr("""
+MOV.L KR_TextureState+52,R1
+MOV.L @R1,R2
+MOV.L KR_TextureState+56,R3
+MOV.L R2,@(20,R15)
+MOV.L R12,@R3
+MOV.L KR_TextureState+60,R0
+MOV.L R12,@(8,R15)
+MOV.L @R0,R2
+TST R2,R2
+BT KR_FrameReady
+KR_FramePoll
+MOV.L KR_TextureState+64,R3
+MOV.L @R3,R2
+JSR @R2
+MOV.L @(4,R3),R4
+MOV.L KR_TextureState+68,R0
+MOV.L KR_TextureState+56,R3
+MOV.L @R0,R1
+MOV.L @R3,R2
+CMP/HI R1,R2
+BF KR_FrameContinue
+BRA KR_FrameReady
+MOV.L R13,@(8,R15)
+KR_FrameContinue
+MOV.L KR_TextureState+60,R2
+MOV.L @R2,R3
+TST R3,R3
+BF KR_FramePoll
+KR_FrameReady
+MOV.L @(8,R15),R3
+TST R3,R3
+BT KR_FrameStart
+MOV.L KR_TextureState,R3
+MOV.L R12,@R3
+KR_TextureNotReady
+JSR @R10
+MOV.L @R9,R4
+BRA KR_TextureReturn
+MOV #-1,R0
+""")
+    return prep+pad(4)+instr("KR_TextureState")+pool([
+        ext(0x20c),ext(0x370),"_kmiVertexBuff",ext(0x378),ext(0x388),"_kmiCurrentVertexBuff",
+        ext(0x33c),ext(0x41c),ext(0x460),"SurfListEnd+40","_kmiMemCopy4",
+        ext(0x4bc),"_kmiFatalErrorEntry",ext(0x1b4),ext(0x368),ext(0x208),ext(0x268),ext(0x224)
+    ])+pad(12)+instr("KR_FrameStart")
+
+
+def kamui_texture_finish(instr,pool,pad,ext):
+    """Normal TA configuration, framebuffer clipping, and final sync."""
+    def reset_begin(label,off):
+        return instr(f"""
+MOV.L {label}+{off},R3
+MOV #1,R5
+JSR @R3
+MOV #8,R4
+MOV.L {label}+{off},R2
+MOV #0,R5
+JSR @R2
+MOV #8,R4
+""")
+    def reset_end(label,off,init):
+        return instr(f"""
+MOV.L {label}+{off},R2
+MOV.W {label}+10,R4
+MOV.L {label}+{init},R5
+JSR @R2
+NOP
+MOV.W {label}+10,R4
+JSR @R8
+NOP
+""")
+    code=instr("""
+MOV.L KR_PreRenderPool+12,R2
+MOV.L R13,@R2
+MOV.L KR_PreRenderPool+16,R3
+MOV.L R13,@R3
+MOV.L @(16,R15),R1
+MOV.L KR_PreRenderPool+20,R0
+SHLL2 R1
+SHLL2 R1
+SHLL R1
+MOV.L R1,@R15
+MOV.L @R0,R2
+TST R2,R2
+BF KR_PreRender
+""")+reset_begin("KR_PreRenderPool",24)
+    for register,field in enumerate((12,16,24,28,20)):
+        code+=instr(f"""
+MOV.L KR_PreRenderPool+28,R5
+MOV.L @R15,R3
+MOV.W KR_PreRenderPool+{register*2},R4
+ADD R3,R5
+MOV.L KR_PreRenderPool+24,R3
+JSR @R3
+MOV.L @({field},R5),R5
+""")
+    code+=reset_end("KR_PreRenderPool",24,32)+instr("KR_PreRender")
+    code+=kamui_texture_wait("KR_Render","@(16,R15)","KR_PreRenderPool+40",
+                            "KR_PreRenderPool+36","KR_PreRenderPool+44",
+                            "KR_PreRenderPool+48",1,instr)
+    code+=instr("""
+KR_Render_Continue
+MOV.L KR_PreRenderPool+40,R2
+MOV.L @R2,R3
+TST R3,R3
+BF KR_Render_Poll
+KR_Render_Done
+MOV.L @(16,R15),R3
+TST R3,R3
+BT KR_SubmitRender
+MOV.L KR_PreRenderPool+12,R3
+MOV.L R12,@R3
+JSR @R10
+MOV.L @R9,R4
+BRA KR_TextureReturn
+MOV #-2,R0
+KR_PreRenderPool
+.DATA.W H'0124,H'012C,H'0128,H'0130,H'0164,H'0144
+""")+pool([ext(0x370),ext(0x20c),ext(0x33c),"_kmiWriteRegister",ext(0x464),
+            "H'80000000",ext(0x368),ext(0x208),ext(0x268),ext(0x224)])+pad(6)
+    # Existing standard render queue handoff, no DMA implementation changes.
+    code+=instr("""
+KR_SubmitRender
+MOV.L KR_RenderPool+4,R2
+MOV.L R14,@R2
+MOV.L KR_RenderPool+8,R1
+MOV.L @R1,R3
+MOV.L KR_RenderPool+12,R0
+MOV.L R3,@R0
+ADD #8,R2
+MOV.L R12,@R2
+MOV.L KR_RenderPool+16,R1
+MOV.L @R1,R3
+TST R3,R3
+BF KR_FinalizeHardwareList
+MOV.W KR_RenderPool,R4
+BRA KR_RenderLists
+NOP
+KR_FinalizeHardwareList
+MOV.L KR_RenderPool+20,R0
+MOV #16,R3
+MOV.L R3,@R0
+MOV R3,R2
+MOV.L KR_RenderPool+24,R3
+MOV.L R2,@R3
+MOV.L KR_RenderPool+28,R1
+MOV.L @R1,R14
+MOV.L KR_RenderPool+32,R2
+SHLL2 R14
+MOV.L KR_RenderPool+36,R3
+MOV #4,R6
+MOV.L @R2,R0
+MOV.L KR_RenderPool+40,R2
+MOV.L @(R0,R14),R14
+MOV.L KR_RenderPool+44,R5
+AND R3,R14
+MOV.L KR_RenderPool+48,R3
+OR R2,R14
+JSR @R3
+MOV R14,R4
+PREF @R14
+MOV.L KR_RenderPool+28,R2
+MOV.L @R2,R4
+KR_RenderLists
+MOV.L KR_RenderPool+52,R3
+JSR @R3
+NOP
+MOV.L KR_RenderPool+56,R3
+MOV.L @R3,R1
+MOV.L R1,@(8,R15)
+MOV.L KR_RenderPool+60,R1
+MOV.L @R1,R2
+MOV.L KR_RenderPool+64,R0
+MOV.L R2,@(16,R15)
+MOV.L @(16,R11),R7
+MOV.L R7,@(12,R15)
+MOV.L @R0,R2
+CMP/HI R2,R7
+BF/S KR_ClampYSurface
+MOV.L @(12,R11),R6
+MOV.L KR_RenderPool+64,R3
+MOV.L @R3,R7
+BRA KR_ClampX
+NOP
+KR_ClampYSurface
+MOV.L @(12,R15),R7
+KR_ClampX
+MOV.L KR_RenderPool+68,R2
+MOV.L R6,@(4,R15)
+MOV.L @R2,R3
+CMP/HI R3,R6
+BF/S KR_ClampXSurface
+MOV #0,R5
+MOV.L KR_RenderPool+68,R1
+BRA KR_ApplyTextureClip
+MOV.L @R1,R6
+""")+pad(11)+instr("""
+KR_RenderPool
+.DATA.W H'00FF,0
+""")+pool([
+        ext(0x35c),ext(0x460),ext(0x360),ext(0x33c),"H'FF000038","H'FF00003C",
+        ext(0x41c),"_kmiCurrentVertexBuff","H'03FFFFFF","H'E0000000",
+        "SurfListEnd+40","_kmiMemCopy4","_kmiReqRestOfDMA",ext(0x2ac),
+        ext(0x2b0),ext(0x4c),ext(0x48)
+    ])+pad(12)+instr("""
+KR_ClampXSurface
+MOV.L @(4,R15),R6
+KR_ApplyTextureClip
+MOV.L KR_FinishPool,R2
+JSR @R2
+MOV R5,R4
+MOV.L KR_FinishPool+4,R2
+MOV.L @R2,R3
+MOV.L KR_FinishPool+8,R1
+MOV.L R3,@R1
+MOV.L KR_FinishPool+12,R3
+MOV.L @R3,R0
+MOV.L KR_FinishPool+16,R2
+MOV.L R0,@R2
+MOV.L KR_FinishPool+4,R0
+MOV.L @(8,R15),R1
+MOV.L R1,@R0
+MOV.L KR_FinishPool+12,R1
+MOV.L @(16,R15),R3
+MOV.L R3,@R1
+MOV.L KR_FinishPool+20,R4
+BSR _kmiStartRenderTextureEntry
+NOP
+MOV.L KR_FinishPool+24,R3
+MOV.L @(20,R15),R2
+MOV.L R2,@R3
+JSR @R10
+MOV.L @R9,R4
+MOV.L KR_FinishPool+28,R2
+MOV.L @R2,R0
+CMP/EQ #1,R0
+BT KR_FinalVSync
+BRA KR_TextureSuccess
+NOP
+KR_FinalVSync
+MOV.L KR_FinishPool+32,R1
+MOV.L R12,@R1
+MOV.L KR_FinishPool+36,R0
+MOV.L @R0,R3
+TST R3,R3
+BT/S KR_FinalReady
+MOV R12,R14
+KR_FinalPoll
+MOV.L KR_FinishPool+40,R3
+MOV.L @R3,R2
+JSR @R2
+MOV.L @(4,R3),R4
+MOV.L KR_FinishPool+44,R0
+MOV.L KR_FinishPool+32,R3
+MOV.L @R0,R1
+MOV.L @R3,R2
+CMP/HI R1,R2
+BF KR_FinalContinue
+BRA KR_FinalReady
+MOV R13,R14
+KR_FinalContinue
+MOV.L KR_FinishPool+36,R2
+MOV.L @R2,R3
+TST R3,R3
+BF KR_FinalPoll
+KR_FinalReady
+TST R14,R14
+BT KR_FinalReset
+MOV.L KR_FinishPool+48,R2
+MOV.L R12,@R2
+BRA KR_TextureReturn
+MOV #-3,R0
+""")+pad(3)+instr("KR_FinishPool")+pool([
+        "_kmSetPixelClipping",ext(0x2ac),"_kmiTextureRenderParam+12",ext(0x2b0),
+        "_kmiTextureRenderParam+16","_kmiTextureRenderParam",ext(0x1b4),
+        ext(0x33c),ext(0x368),ext(0x208),ext(0x268),ext(0x224),ext(0x370)
+    ])+pad(6)+instr("KR_FinalReset")+reset_begin("KR_TextureEndPool",12)
+    code+=instr("""
+MOV.L KR_TextureEndPool+16,R5
+MOV.L @R15,R3
+MOV.W KR_TextureEndPool,R4
+ADD R3,R5
+MOV.L KR_TextureEndPool+12,R3
+JSR @R3
+MOV.L @(12,R5),R5
+MOV.W KR_TextureEndPool+2,R4
+MOV.L KR_TextureEndPool+12,R3
+MOV.L @R15,R14
+MOV.L KR_TextureEndPool+20,R0
+JSR @R3
+MOV.L @(R0,R14),R5
+""")
+    for register,bank in ((4,24),(6,28)):
+        code+=instr(f"""
+MOV.L KR_TextureEndPool+12,R3
+MOV.W KR_TextureEndPool+{register},R4
+MOV.L KR_TextureEndPool+{bank},R0
+JSR @R3
+MOV.L @(R0,R14),R5
+""")
+    code+=instr("""
+MOV.L KR_TextureEndPool+12,R3
+MOV.W KR_TextureEndPool+8,R4
+MOV.L KR_TextureEndPool+32,R0
+JSR @R3
+MOV.L @(R0,R14),R5
+""")+reset_end("KR_TextureEndPool",12,36)+instr("KR_TextureSuccess")
+    return code
+
+
+def kamui_render_ordinary_sections(text, loops):
+    """Lower the US layouts of the render entry setup and shared return path.
+
+    The list pointers and sizes are the same STARTS/SIZES fields as in the
+    tracked Kamui surface source; the US entry schedules their loads differently.
+    The render-to-texture entry keeps its narrower slot cursors, tests the
+    surface flag before choosing the stride, and uses the native shared pool.
+    """
+    def instr(s):
+        return ''.join(v+':\n' if v.startswith('KR_') and ' ' not in v else
+                       '          '+v+'\n' for v in s.strip().splitlines())
+    def pad(n):
+        return "          .DATA.W " + ",".join(["H'0900"]*n) + "\n" if n else ""
+    def hole(n):
+        return f"          .RES.B {n}\n"
+    def pool(words):
+        return ''.join("          .DATA.L "+v+"\n" for v in words)
+    def ext(n):
+        return f"H'{n:08X}+_kmiDeviceExtension"
+
+    start=text.index("\n_kmRender:")+1
+    end=text.index("\nL686:",start)
+    prefix=text[start:end+1]
+    # Same copy of the eight-word empty list header, two loads per copy pair.
+    old=re.search(r"(?ms)^          MOV.L +@R3,R1\n.*?^          MOV.L +R1,@\(28,R2\)\n",prefix)
+    if not old or "BSR         _kmiSetOpaqueDummy" not in prefix:
+        raise ValueError("Kamui render prologue changed")
+    header=instr("""
+MOV.L @R3,R1
+MOV.L @(4,R3),R0
+MOV.L R1,@R2
+MOV.L R0,@(4,R2)
+""")
+    for q in (8,16,24):
+        header+=instr(f"""
+MOV.L @({q+4},R3),R0
+MOV.L @({q},R3),R1
+MOV.L R1,@({q},R2)
+MOV.L R0,@({q+4},R2)
+""")
+    prefix=prefix[:old.start()]+header+prefix[old.end():]
+    prefix=re.sub(r"\bL884\b","KR_ListPool",prefix)
+    prefix=re.sub(r"\bL686\b","KR_StartLists",prefix)
+
+    # Frame layout (start pointer offsets 68..84, size pointers 48..64).
+    entries=instr("""
+KR_StartLists
+MOV.L KR_ListPool+20,R1
+MOV.L @R1,R13
+MOV.L KR_ListPool+24,R2
+SHLL2 R13
+MOV R15,R3
+ADD #68,R3
+ADD R13,R2
+MOV.L R3,@(4,R15)
+MOV.L R2,@R3
+MOV R15,R5
+MOV.L KR_ListPool+32,R2
+ADD #76,R5
+MOV.L KR_ListPool+28,R3
+MOV R15,R6
+ADD R13,R2
+MOV R15,R7
+ADD #72,R6
+MOV R15,R14
+ADD R13,R3
+MOV.L R3,@R6
+MOV R15,R3
+MOV.L R2,@R5
+ADD #80,R3
+MOV.L KR_ListPool+36,R2
+ADD #84,R7
+MOV.L R3,@R15
+ADD #48,R14
+ADD R13,R2
+MOV.L R2,@R3
+MOV.L KR_ListPool+40,R3
+MOV.L KR_ListPool+44,R2
+ADD R13,R3
+ADD R13,R2
+MOV.L R3,@R7
+MOV.L KR_ListPool+48,R3
+MOV.L KR_ListPool+64,R4
+ADD R13,R3
+MOV.L R2,@R14
+MOV.L R3,@(4,R14)
+MOV.L KR_ListPool+56,R3
+MOV.L KR_ListPool+52,R2
+ADD R13,R3
+ADD R13,R2
+MOV.L R2,@(8,R14)
+MOV.L R3,@(12,R14)
+MOV.L KR_ListPool+60,R2
+ADD R2,R13
+MOV.L R13,@(16,R14)
+MOV.L @R4,R0
+MOV.L @(4,R15),R3
+MOV.L @R0,R0
+MOV.L @R3,R3
+MOV.L R0,@R3
+MOV.L @R4,R0
+MOV.L @R6,R3
+MOV.L @(4,R0),R0
+MOV.L R0,@R3
+MOV.L @R4,R0
+MOV.L @R5,R3
+MOV.L @(8,R0),R0
+MOV.L R0,@R3
+MOV.L @R15,R3
+MOV.L @R4,R0
+MOV.L @R3,R3
+MOV.L @(12,R0),R0
+MOV.L R0,@R3
+MOV.L @R4,R0
+MOV #1,R10
+MOV.L @R7,R3
+MOV #5,R11
+MOV.L @(16,R0),R0
+MOV.L KR_ListPool+76,R12
+MOV.L R0,@R3
+MOV.L KR_ListPool+80,R0
+MOV.L KR_ListPool+72,R9
+MOV.L KR_ListPool+68,R8
+MOV.L @R0,R3
+TST R3,R3
+BT/S KR_Latency3V
+MOV #0,R13
+BRA KR_BufferMode
+NOP
+KR_Latency3V
+""")
+    pools=pad(1)+instr("KR_ListPool")+pool([
+        "SurfListEnd+8",*(ext(n) for n in
+                         (0x08,0x4A8,0x4B0,0x1C4,0x354,0x378,0x388,0x398,
+                          0x3A8,0x3B8,0x3C8,0x3D8,0x3E8,0x3F8,0x408)),
+        "_kmiVertexBuff","H'F0FFFFFF","_kmiCurrentVertexBuff","_kmiMemCopy4",
+        ext(0x33c),ext(0x460),"SurfListEnd","_kmiIntStatisticData+H'2C",ext(0x4bc)
+    ])+pad(14)+instr("KR_BufferMode")+kamui_render_buffers(loops,instr,ext,pad,pool)
+    render_tail=instr("""
+MOV.L KR_SharedPool+28,R14
+MOV.L KR_SharedPool+24,R2
+MOV.L KR_SharedPool+32,R3
+MOV.L R13,@R2
+MOV.L @R14,R0
+ADD #1,R0
+AND #1,R0
+MOV.L R0,@R14
+JSR @R3
+MOV R0,R4
+MOV #0,R0
+ADD #88,R15
+LDS.L @R15+,PR
+MOV.L @R15+,R8
+MOV.L @R15+,R9
+MOV.L @R15+,R10
+MOV.L @R15+,R11
+MOV.L @R15+,R12
+MOV.L @R15+,R13
+RTS
+MOV.L @R15+,R14
+""")
+
+    a=text.index("\n_kmRenderDirect:")+1
+    b=text.index("\n_kmRenderTexture:",a)+1
+    direct=text[a:b].replace("L905","KR_SharedPool+12")
+    # Parenthesize the original pool's addend as one displacement.
+    direct=re.sub(r"KR_SharedPool\+12\+(\d+)",lambda x:
+                  "KR_SharedPool+"+str(12+int(x[1])),direct)
+    a=b
+    b=text.index("\n          .ALIGN      32",a)+1
+    texture=text[a:b]
+    texture=texture.replace("R4,R12","R4,R11")
+    texture=texture.replace("L905+16,R11; L408","KR_SharedPool+28,R9")
+    texture=texture.replace("L905+20,R10; _kmiFlipVertexBuffer","KR_SharedPool+32,R10")
+    lines=texture.splitlines(keepends=True)
+    at=next(i for i,l in enumerate(lines) if "KR_SharedPool+28,R9" in l)
+    if not "MOV         R0,R14" in lines[at+1] or not "KR_SharedPool+32,R10" in lines[at+2]:
+        raise ValueError("Kamui texture prologue changed")
+    lines[at],lines[at+2]=lines[at+2],lines[at]
+    texture=''.join(lines).replace("@R11,R4","@R9,R4").replace(
+        "L778","KR_TextureBegin").replace("L779","KR_TextureReturn")
+    texture+=pad(3)+instr("KR_SharedPool")+pool([
+        "_kmQueryFinishFlushVertexBuffer","SurfListEnd",ext(0x460),
+        "_kmiIntStatisticData+H'2C",ext(0x4bc),"_kmiFatalErrorEntry",
+        "SurfRenderDirect","SurfVertexBank","_kmiFlipVertexBuffer",
+        ext(0x36c),ext(0x374)
+    ])+pad(10)
+    texture+=instr("""
+KR_TextureBegin
+MOV.L @(24,R11),R0
+MOV.L KR_TexturePool+4,R8
+TST #16,R0
+BT KR_SurfaceWidth
+MOV.W KR_TexturePool,R4
+JSR @R8
+NOP
+AND #31,R0
+MOV.L KR_TexturePool+8,R3
+SHLL2 R0
+SHLL2 R0
+SHLL R0
+SHLL2 R0
+SHLL2 R0
+SHLR2 R0
+SHLR2 R0
+SHLR2 R0
+BRA KR_TextureAddress
+MOV.L R0,@R3
+KR_SurfaceWidth
+MOV.L @(12,R11),R1
+MOV.L KR_TexturePool+8,R2
+SHLL2 R1
+SHLL2 R1
+SHLR2 R1
+SHLR2 R1
+SHLR2 R1
+MOV.L R1,@R2
+KR_TextureAddress
+MOV.L @(28,R11),R0
+MOV.L KR_TexturePool+12,R3
+MOV.L KR_TexturePool+16,R2
+MOV.L KR_TexturePool+20,R1
+OR R3,R0
+MOV.L R0,@R2
+MOV.L @R1,R14
+MOV R14,R2
+MOV R14,R3
+MOV #1,R13
+MOV.L KR_TexturePool+24,R0
+SHLL2 R2
+AND R13,R3
+ADD #36,R1
+MOV.L R3,@(16,R15)
+MOV.L R2,@(4,R15)
+ADD R1,R2
+MOV.L R2,@(12,R15)
+MOV.L @(4,R15),R3
+MOV.L KR_TexturePool+28,R2
+ADD R3,R0
+MOV.L R0,@(8,R15)
+MOV.L @R2,R1
+TST R1,R1
+BF/S KR_FillTextureLists
+MOV #0,R12
+""")+kamui_texture_wait_first(loops,instr)+pad(8)+instr("""
+KR_TexturePool
+.DATA.W H'00E4,0
+""")+pool([
+        "_kmiReadRegister","_kmiTextureRenderParam+4","H'01000000",
+        "_kmiTextureRenderParam+8",*(ext(n) for n in
+                        (0x354,0x3C8,0x33c,0x368,0x20C,0x268,0x228))
+    ])+pad(8)+kamui_texture_prepare(loops,instr,pool,pad,ext)
+    texture+=kamui_texture_finish(instr,pool,pad,ext)+instr("""
+MOV.L KR_TextureEndPool+40,R3
+MOV.L KR_TextureEndPool+44,R2
+MOV.L R12,@R3
+MOV.L R15,@R2
+MOV #0,R0
+KR_TextureReturn
+ADD #56,R15
+LDS.L @R15+,PR
+MOV.L @R15+,R8
+MOV.L @R15+,R9
+MOV.L @R15+,R10
+MOV.L @R15+,R11
+MOV.L @R15+,R12
+MOV.L @R15+,R13
+RTS
+""")
+    # The old direct texture entry starts immediately after the return slot.
+    texture+=instr("MOV.L @R15+,R14")
+    old_textured=kamui_render_direct_sections(text)[1].splitlines(keepends=True)[2:]
+    old_textured=''.join(old_textured).replace("\nL915:","\nKR_TextureEndPool:\nL915:")
+    return "          .SECTION    SRO,CODE,ALIGN=32\n"+prefix+entries+kamui_render_3v(loops).split("KR_Latency3V:",1)[1]+pools+render_tail+direct+texture+old_textured
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -4129,7 +5285,23 @@ def build(root, spec, proof=None, unit='smodels'):
             new.extend(["          .SECTION    SF1,CODE,ALIGN=4\n" + first,
                         "          .SECTION    SF2,CODE,ALIGN=4\n" + second,
                         "          .SECTION    SFPOOL,DATA,ALIGN=4\nSurfFormatPool:\n" + "".join(words)])
-        if lib == "kmsurfac" and entry.get("direct_render", False):
+        if lib == "kmsurfac" and entry.get("ordinary_render_prefix", False):
+            if entry.get("render_init", False):
+                a=text.index("\n_kmiInitRenderer:")+1
+                b=text.index("\n          .ALIGN      32",a)+1
+                init=text[a:b]
+                if not re.search(r"(?m)^          RTS[ \t]*$\n^          NOP[ \t]*$",init):
+                    raise ValueError("Kamui render initializer changed")
+                if not new[-2].startswith("          .SECTION    SF2,"):
+                    raise ValueError("Kamui format helper ordering changed")
+                new[-2]+=init+"          .DATA.W     H'0900\n"
+                new.append("          .SECTION    SRPAD,CODE,ALIGN=4\n          .DATA.W     "+
+                           ",".join(["H'0900"]*12)+"\n")
+            asm=compile_c(copy,Path("tools/shc-v5.0r31"),
+                          flags=("-speed","-noloop","-macsave=0","-double=float","-extra=a=1800"),
+                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+            new.append(kamui_render_ordinary_sections(text,asm.read_text(encoding="latin-1")))
+        elif lib == "kmsurfac" and entry.get("direct_render", False):
             new.extend(kamui_render_direct_sections(text))
         if lib == "kmvtxbuf":
             start = text.index("_kmiAllocSysConfig:")
