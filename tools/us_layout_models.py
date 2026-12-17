@@ -4154,6 +4154,408 @@ def sprite_us_billboard_aspect(data):
     return (before+body.replace(anchor,new.join(scaled),1)+after).encode("latin-1")
 
 
+def native_rgb_helpers(text):
+    """Keep the R10 light calculators; schedule US color and fade helpers."""
+    def asm(s):
+        ls=[]
+        for t in s.strip().splitlines():
+            if not t or t.startswith(';') or t.endswith(':'):
+                ls.append(t)
+            else:
+                op,arg=t.split(' ',1) if ' ' in t else (t,'')
+                if op=='FMOV' and '@' in arg:op='FMOV.S'
+                ls.append(('          '+op.ljust(12)+arg).rstrip())
+        return '\n'.join(ls)+'\n'
+    def reverse(nrm,frame,label):
+        # The normal lives in the shared light context; reverse into frame.
+        return asm(f"""
+MOV.L @{nrm},R3
+MOV #{frame},R0
+FMOV @R3,FR3
+FNEG FR3
+FMOV FR3,@(R0,R15)
+MOV #4,R0
+MOV.L @{nrm},R3
+FMOV @(R0,R3),FR3
+MOV #{frame+4},R0
+FNEG FR3
+FMOV FR3,@(R0,R15)
+MOV #8,R0
+MOV.L @{nrm},R3
+FMOV @(R0,R3),FR3
+MOV R15,R3
+ADD #{frame},R3
+FNEG FR3
+MOV #{frame+8},R0
+FMOV FR3,@(R0,R15)
+MOV.L R3,@{nrm}
+{label}:
+""")
+    def accumulate(pool,call,mat,point=None):
+        # Run queued color calculators, add diffuse alpha, then depth fade.
+        s=asm(f"""
+MOV.L {pool}+{call},R2
+JSR @R2
+NOP
+MOV.L {pool}+{mat},R3
+MOV.L @R14,R1
+FMOV @R3,FR3
+FMOV @R1,FR2
+FADD FR3,FR2
+FMOV FR2,@R1
+""")
+        if point:s+=asm(f"BSR L838\nMOV.L {point},R4")
+        return s
+    s=asm("""
+L838:
+; Optional fade of the shared diffuse alpha.
+MOV.L RGBPool,R2
+MOV.L @R2,R3
+TST R3,R3
+BT RGBFadeDone
+MOV.L RGBPool+4,R3
+MOV #8,R0
+MOV.L RGBPool+8,R1
+MOV.L @R3,R4
+FMOV @R1,FR4
+FMOV @(R0,R4),FR3
+FCMP/GT FR4,FR3
+BF RGBFadeDone
+MOV.L RGBPool+16,R3
+FMOV @(R0,R4),FR2
+FMOV @R3,FR3
+MOV.L RGBPool+12,R2
+FCMP/GT FR2,FR3
+BF/S RGBFadeZero
+MOV.L @R2,R5
+FMOV @(R0,R4),FR3
+MOV.L RGBPool+20,R1
+FSUB FR4,FR3
+FLDI1 FR1
+FMOV @R1,FR2
+FMUL FR2,FR3
+FNEG FR3
+FMOV FR3,FR4
+FADD FR1,FR4
+FMOV @R5,FR3
+BRA RGBFadeWrite
+FMUL FR4,FR3
+RGBFadeZero:
+FLDI0 FR3
+RGBFadeWrite:
+FMOV FR3,@R5
+RGBFadeDone:
+RTS
+NOP
+_njCalculateLightsRGB:
+MOV.L R14,@-R15
+MOV.L R13,@-R15
+MOV.L R8,@-R15
+FMOV FR15,@-R15
+STS.L PR,@-R15
+ADD #-12,R15
+MOV.L RGBPool+4,R3
+MOV #12,R8
+MOV.L RGBPool+12,R14
+MOV R4,R0
+FLDI0 FR15
+MOV R4,R1
+MOV R4,R2
+MOV.L RGBPool+24,R13
+TST R7,R7
+MOV.L R6,@R13
+MOV.L R5,@R3
+MOV R4,R3
+ADD R3,R8
+MOV.L R4,@R14
+MOV #8,R3
+FMOV FR15,@R8
+FMOV FR15,@(R0,R3)
+MOV #4,R0
+FMOV FR15,@(R0,R1)
+MOV #12,R0
+FMOV FR15,@R2
+MOV.L @R14,R4
+ADD #16,R4
+FMOV FR15,@(R0,R4)
+MOV R3,R0
+FMOV FR15,@(R0,R4)
+MOV #4,R0
+BT/S RGBApplyLights
+FMOV FR15,@(R0,R4)
+MOV.L @R13,R2
+MOV #4,R0
+FMOV @R2,FR3
+FNEG FR3
+FMOV FR3,@R15
+MOV.L @R13,R3
+FMOV @(R0,R3),FR3
+MOV #4,R0
+FNEG FR3
+FMOV FR3,@(R0,R15)
+MOV #8,R0
+MOV.L @R13,R3
+FMOV @(R0,R3),FR3
+MOV R15,R3
+MOV #8,R0
+FNEG FR3
+FMOV FR3,@(R0,R15)
+MOV.L R3,@R13
+RGBApplyLights:
+""")+accumulate("RGBPool",28,32)+asm("""
+; The float RGB entry inlines the same fade calculation into its output.
+MOV.L RGBPool,R1
+MOV.L @R1,R2
+TST R2,R2
+BT RGBDone
+MOV.L RGBPool+4,R2
+MOV #8,R0
+MOV.L RGBPool+8,R3
+MOV.L @R2,R4
+FMOV @R3,FR4
+FMOV @(R0,R4),FR3
+FCMP/GT FR4,FR3
+BF RGBDone
+MOV.L RGBPool+16,R1
+FMOV @(R0,R4),FR2
+FMOV @R1,FR3
+FCMP/GT FR2,FR3
+BF/S RGBZero
+MOV.L @R14,R5
+FMOV @(R0,R4),FR3
+MOV.L RGBPool+20,R3
+FSUB FR4,FR3
+FLDI1 FR1
+FMOV @R3,FR2
+FMUL FR2,FR3
+FNEG FR3
+FMOV FR3,FR4
+FADD FR1,FR4
+FMOV @R5,FR3
+FMUL FR4,FR3
+BRA RGBDone
+FMOV FR3,@R5
+RGBZero:
+FMOV FR15,@R5
+RGBDone:
+ADD #12,R15
+LDS.L @R15+,PR
+FMOV @R15+,FR15
+MOV.L @R15+,R8
+MOV.L @R15+,R13
+RTS
+MOV.L @R15+,R14
+_njCalculateLightsRGBVertex:
+MOV.L R14,@-R15
+MOV.L R13,@-R15
+MOV.L R12,@-R15
+STS.L PR,@-R15
+ADD #-52,R15
+MOV.L RGBPool+4,R2
+MOV R4,R13
+MOV.L RGBPool+12,R14
+MOV.L RGBPool+24,R12
+MOV.L RGBPool+36,R1
+MOV.L R5,@R15
+MOV.L R7,@(4,R15)
+MOV.L R6,@R12
+MOV.L @R15,R3
+MOV.L R3,@R2
+MOV R15,R3
+ADD #8,R3
+MOV.L R3,@R14
+JSR @R1
+MOV R3,R4
+MOV.L RGBPool+36,R3
+MOV.L @R14,R4
+JSR @R3
+ADD #16,R4
+MOV.L @(4,R15),R2
+TST R2,R2
+BT RGBVertexApply
+""")+reverse("R12",40,"RGBVertexApply")+accumulate("RGBPool",28,32,"@R15")+asm("""
+; Multiply diffuse RGBA and specular RGB by the generated lighting.
+MOV.L @R14,R3
+MOV #4,R0
+FMOV @R13,FR2
+MOV R0,R1
+FMOV @R3,FR3
+MOV R13,R4
+ADD #16,R4
+FMUL FR3,FR2
+FMOV FR2,@R13
+MOV.L @R14,R3
+FMOV @(R0,R13),FR2
+ADD R3,R1
+FMOV @R1,FR3
+FMUL FR3,FR2
+FMOV FR2,@(R0,R13)
+""")
+    for off,ptr in ((8,"R13"),(12,"R13"),(4,"R4"),(8,"R4"),(12,"R4")):
+        s+=asm(f"""
+MOV #{off},R0
+MOV.L @R14,R3
+MOV R0,R1
+FMOV @(R0,{ptr}),FR2
+""")
+        if ptr=="R4":s+=asm("ADD #16,R3")
+        s+=asm(f"""
+ADD R3,R1
+FMOV @R1,FR3
+FMUL FR3,FR2
+FMOV FR2,@(R0,{ptr})
+""")
+    s+=asm("""
+ADD #52,R15
+LDS.L @R15+,PR
+MOV.L @R15+,R12
+MOV.L @R15+,R13
+RTS
+MOV.L @R15+,R14
+RGBPool:
+.DATA.L __nj_depth_enable_,__nj_ptr_rgb_lt_pnt_,__nj_depth_near_,__nj_ptr_rgb_lt_argb_
+.DATA.L __nj_depth_far_,__nj_depth_range_,__nj_ptr_rgb_lt_nml_,L835
+.DATA.L __nj_light_material_+16,L832
+_njCalculateLightsRGBPacked:
+MOV.L R14,@-R15
+MOV.L R13,@-R15
+STS.L PR,@-R15
+ADD #-56,R15
+MOV.L RGBPackedPool+4,R2
+MOV.L RGBPackedPool+8,R14
+MOV.L RGBPackedPool,R13
+MOV.L RGBPackedPool+12,R1
+MOV.L R4,@R15
+MOV.L R5,@(4,R15)
+MOV.L R7,@(8,R15)
+MOV.L R6,@R13
+MOV.L @(4,R15),R3
+MOV.L R3,@R2
+MOV R15,R3
+ADD #12,R3
+MOV.L R3,@R14
+JSR @R1
+MOV R3,R4
+MOV.L RGBPackedPool+12,R3
+MOV.L @R14,R4
+JSR @R3
+ADD #16,R4
+MOV.L @(8,R15),R2
+TST R2,R2
+BT RGBPackedApply
+""")+reverse("R13",44,"RGBPackedApply")+accumulate("RGBPackedPool",16,20,"@(4,R15)")+asm("""
+; Convert to unsigned channels in hardware order and saturate at 255.
+MOV.L @R14,R7
+MOVA RGBPackedPool+24,R0
+FMOV @R0,FR4
+MOV #4,R0
+FMOV @R7,FR3
+MOV.L @R14,R1
+FMUL FR4,FR3
+MOV.L @R14,R13
+MOV.L @R14,R6
+MOV.W RGBPackedLimit,R4
+FTRC FR3,FPUL
+FMOV @(R0,R1),FR3
+MOV #8,R0
+FMUL FR4,FR3
+STS FPUL,R7
+FTRC FR3,FPUL
+FMOV @(R0,R13),FR3
+MOV #12,R0
+CMP/HI R4,R7
+FMUL FR4,FR3
+STS FPUL,R1
+FTRC FR3,FPUL
+FMOV @(R0,R6),FR3
+FMUL FR4,FR3
+STS FPUL,R13
+FTRC FR3,FPUL
+BF/S RGBPackedA
+STS FPUL,R6
+MOV R4,R7
+RGBPackedA:
+CMP/HI R4,R1
+BF/S RGBPackedR
+MOV #0,R5
+MOV R4,R1
+RGBPackedR:
+CMP/HI R4,R13
+BF RGBPackedG
+MOV R4,R13
+RGBPackedG:
+CMP/HI R4,R6
+BF RGBPackedB
+MOV R4,R6
+RGBPackedB:
+SHLL16 R7
+MOV.L @R15,R3
+SHLL16 R1
+SHLL8 R7
+SHLL8 R13
+OR R1,R7
+OR R13,R7
+MOV #4,R0
+OR R6,R7
+MOV.L R7,@R3
+MOV.L @R14,R13
+ADD #16,R13
+FMOV @(R0,R13),FR3
+MOV #8,R0
+FMUL FR4,FR3
+FTRC FR3,FPUL
+FMOV @(R0,R13),FR3
+MOV #12,R0
+FMUL FR4,FR3
+STS FPUL,R6
+FTRC FR3,FPUL
+FMOV @(R0,R13),FR3
+CMP/HI R4,R6
+FMUL FR4,FR3
+STS FPUL,R7
+FTRC FR3,FPUL
+BF/S RGBSpecR
+STS FPUL,R14
+MOV R4,R6
+RGBSpecR:
+CMP/HI R4,R7
+BF RGBSpecG
+MOV R4,R7
+RGBSpecG:
+CMP/HI R4,R14
+BF RGBSpecB
+MOV R4,R14
+RGBSpecB:
+SHLL8 R7
+MOV.L RGBPackedPool+28,R2
+SHLL16 R6
+MOV.L @R15,R3
+OR R7,R6
+OR R14,R6
+OR R2,R6
+MOV.L R6,@(4,R3)
+ADD #56,R15
+LDS.L @R15+,PR
+MOV.L @R15+,R13
+RTS
+MOV.L @R15+,R14
+RGBPackedLimit:
+.DATA.W 255,0
+RGBPackedPool:
+.DATA.L __nj_ptr_rgb_lt_nml_,__nj_ptr_rgb_lt_pnt_,__nj_ptr_rgb_lt_argb_
+.DATA.L L832,L835,__nj_light_material_+16
+.FDATA.S F'255.0
+.DATA.L H'FF000000
+""")
+    a=text.index("\nL838:")+1
+    b=text.index("          .SECTION    DSG,",a)
+    old=text[a:b]
+    if any(old.count(k+":")!=1 for k in ("L838","_njCalculateLightsRGB",
+              "_njCalculateLightsRGBVertex","_njCalculateLightsRGBPacked")):
+        raise ValueError("Ninja lighting compiler entries changed")
+    return text[:a]+s+text[b:]
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -5128,6 +5530,10 @@ def build(root, spec, proof=None, unit='smodels'):
                                             + sym + r"[ \t]*\r?\n", "", text)
                     if changes != 1:
                         raise ValueError(f"{source}: expected one declaration for {sym}")
+            if entry.get("native_rgb_helpers", False):
+                if recipe != "ninja-r10-lights-trim-native":
+                    raise ValueError("Color helpers are only for the native Ninja lighting prefix")
+                text = native_rgb_helpers(text)
             out = root / "lighting_prefix.src"
             out.write_bytes(text.encode("latin-1"))
             asm = out
