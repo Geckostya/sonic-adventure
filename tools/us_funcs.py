@@ -112,7 +112,7 @@ def assembled_functions(listing):
             section = m.group(1)
             continue
         m = re.match(r'\s*\d+\s+([0-9A-F]{8})\s+\d+\s+\S+:\s+; function: (\S+)', line)
-        if m and section == 'P':
+        if m and section in um.CODE:
             out.append((m.group(2), int(m.group(1), 16)))
     return out
 
@@ -131,7 +131,7 @@ def listed_functions(listing):
             continue
         if m.group(1):
             section = m.group(1)
-        if section == 'P':
+        if section in um.CODE:
             found.append((m.group(3), int(m.group(2), 16)))
     return found
 

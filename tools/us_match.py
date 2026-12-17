@@ -38,6 +38,8 @@ from link import define, exported, place, symbols  # noqa: E402
 from shc_object import references, section_table  # noqa: E402
 
 OUT = Path('build/us')
+# the code section: P, or PSG in the SDK libraries (-section=p=PSG)
+CODE = ('P', 'PSG')
 US_DISC = {'1st_read': 'orig/us/1ST_READ.BIN'}
 DEFINE = 'SA_US'
 ELSEWHERE = 0x8CE00000
@@ -52,7 +54,8 @@ def image_file(image):
 def code_sources(config):
     found = {}
     for source, section, start, end in config.placements:
-        if section != 'P' or source.startswith('gen/') or not source.endswith('.c'):
+        # P, or PSG for the SDK libraries built with -section=p=PSG
+        if section not in CODE or source.startswith('gen/') or not source.endswith('.c'):
             continue
         found.setdefault(source, []).append((start, end))
     return found
@@ -178,12 +181,13 @@ def compile_us(source, command):
 def link_code(config, source, obj):
     """The object's P bytes, linked at the source's first P address."""
     ranges = config.ranges(source)
-    start = min(s for name, s, e in ranges if name == 'P')
+    code = next(c for c in CODE if any(name == c for name, s, e in ranges))
+    start = min(s for name, s, e in ranges if name == code)
     declared = section_table(obj)
-    starts = [(start, ['P'])]
+    starts = [(start, [code])]
     at = ELSEWHERE
-    for name, (size, align, code) in declared.items():
-        if name == 'P':
+    for name, (size, align, _) in declared.items():
+        if name == code:
             continue
         starts.append((at, [name]))
         at += (size + 0x100) & ~0xFF
@@ -198,7 +202,7 @@ def link_code(config, source, obj):
     out.parent.mkdir(parents=True, exist_ok=True)
     syms = define(out.with_name(out.name + '_syms.src'), ex, [])
     written = place([obj, syms], sorted(starts), out)
-    size = declared['P'][0]
+    size = declared[code][0]
     return start, bytes(written.get(a, 0) for a in range(start, start + size))
 
 

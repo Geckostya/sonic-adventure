@@ -1037,6 +1037,27 @@ def rewrite(toks, rng):
 
 # -- compiling and scoring ---------------------------------------------------
 
+def make_command(source):
+    """SOURCE's SHC command line from make -n, cached in ROOT/commands"""
+    cache = ROOT / 'commands'
+    if cache.exists():
+        for line in open(cache):
+            t = line.rstrip('\n').split('\t', 1)
+            if len(t) == 2 and t[0] == source:
+                return t[1]
+    out = subprocess.run(['make', '-n', '-W', source, f'build/{source[:-2]}.obj'],
+                         capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        m = re.search(r'(SHC_LIB=\S+ SHC_TMP=\S+ SHC_INC=\S+) timeout .*? (tools/shc-[^ ]+/shc\.exe \S+\.c .*?) >', line)
+        if m and m.group(2).split()[1] == source:
+            got = m.group(1) + ' ' + m.group(2)
+            ROOT.mkdir(parents=True, exist_ok=True)
+            with open(cache, 'a') as f:
+                f.write(f'{source}\t{got}\n')
+            return got
+    return None
+
+
 class Target:
     """FUNCTION of SOURCE as the US image holds it, and the means to score
     a candidate text of the source."""
@@ -1047,7 +1068,12 @@ class Target:
         self.config = Config(image)
         self.cmds = um.load_commands(image)
         if source not in self.cmds:
-            raise SystemExit(f'{source}: not a code source of {image}')
+            # a source linked into the image after the command list was
+            # cached: its command from make, as us_match.py commands gets it
+            got = make_command(source)
+            if got is None:
+                raise SystemExit(f'{source}: not a code source of {image}')
+            self.cmds[source] = got
         self.us_data = um.image_file(image).read_bytes()
         self.version = um.Version(image)
         self.maps = uf.Map(image)
