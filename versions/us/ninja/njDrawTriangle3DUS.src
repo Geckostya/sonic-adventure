@@ -1,0 +1,392 @@
+; Ninja US: triangle transformation, near clipping and draw dispatch.
+; Counterpart: sdk/ninja/njDrawTriangle3D.c.
+          .IMPORT     __nj_screen_
+          .IMPORT     _njGetkmPointer
+          .IMPORT     _njSetkmColorMode
+          .IMPORT     _njStartVertexTexTrans
+          .IMPORT     _njStartVertexTexOpaque
+          .IMPORT     _njStartVertexNonTexTrans
+          .IMPORT     _njStartVertexNonTexOpaque
+          .IMPORT     _njCalcPoint
+          .IMPORT     _njFarClipping
+          .IMPORT     _njNearClipping
+          .IMPORT     _njtri_filled_with_tex
+          .IMPORT     _njtri_filled
+          .IMPORT     _njtri_wiredpoly_with_tex
+          .IMPORT     _njtri_wiredpoly
+          .IMPORT     _njEndVertex
+          .IMPORT     _njSetkmPointer
+          .EXPORT     _njDrawTriangle3D
+          .SECTION    P,CODE,ALIGN=4
+_njDrawTriangle3D:
+          MOV.L       R14,@-R15
+          MOV.L       R13,@-R15
+          MOV.L       R12,@-R15
+          MOV.L       R11,@-R15
+          MOV.L       R10,@-R15
+          MOV.L       R9,@-R15
+          MOV.L       R8,@-R15
+          STS.L       PR,@-R15
+          MOV.W       TriEntryWords,R0
+          ADD         R0,R15
+          MOV.W       TriEntryWords+2,R2
+          MOV         R15,R1
+          MOV.W       TriEntryWords+4,R0
+          ADD         #76,R1
+          ADD         R15,R2
+          MOV.L       TriEntryLongs,R3
+          MOV         R6,R9
+          MOV         R4,R14
+          MOV.L       R5,@(28,R15)
+          FMOV.S      @R3,FR4
+          MOV.L       R2,@(R0,R15)
+          MOV         R15,R2
+          MOV.W       TriEntryWords+6,R0
+          ADD         #64,R2
+          MOV.L       R1,@(R0,R15)
+          MOV         R15,R1
+          MOV.W       TriEntryWords+8,R0
+          ADD         #88,R1
+          MOV.L       R2,@(R0,R15)
+          MOV         R15,R2
+          MOV.W       TriEntryWords+10,R0
+          ADD         #48,R2
+          MOV.L       R1,@(R0,R15)
+          MOV         R15,R1
+          MOV.W       TriEntryWords+12,R0
+          ADD         #32,R1
+          MOV.L       R2,@(R0,R15)
+          MOV.L       TriEntryLongs+4,R2
+          MOV.W       TriEntryWords+14,R0
+          JSR         @R2
+          MOV.L       R1,@(R0,R15)
+; Render mode: texturing and transparency select the matching start routine.
+          MOV.L       TriEntryLongs+12,R11
+          MOV.L       TriEntryLongs+8,R13
+          AND         R9,R11
+          TST         R11,R11
+          BT          TriNoTexture
+          MOV         #64,R2
+          TST         R9,R2
+          BT          TriOpaqueTexture
+          MOV.L       TriEntryLongs+16,R4
+          JSR         @R13
+          NOP
+          MOV.L       TriEntryLongs+20,R2
+          JSR         @R2
+          NOP
+          BRA         TriTexJoin
+          NOP
+TriOpaqueTexture:
+          TST         R11,R11
+          BT          TriNoTexture
+          MOV.L       TriEntryLongs+24,R4
+          JSR         @R13
+          NOP
+          MOV.L       TriEntryLongs+28,R3
+          JSR         @R3
+          NOP
+TriTexJoin:
+          BRA         TriIndexMode
+          MOV.L       R0,@R15
+TriNoTexture:
+          MOV         #64,R2
+          TST         R9,R2
+          BT          TriOpaqueColor
+          MOV.L       TriEntryLongs+32,R4
+          JSR         @R13
+          NOP
+          MOV.L       TriEntryLongs+36,R2
+          JSR         @R2
+          NOP
+          BRA         TriColorJoin
+          NOP
+TriOpaqueColor:
+          MOV.L       TriEntryLongs+40,R4
+          JSR         @R13
+          NOP
+          MOV.L       TriEntryLongs+44,R2
+          JSR         @R2
+          NOP
+TriColorJoin:
+          MOV.L       R0,@R15
+; Connected, fan or independent indices; streams advance by the same step.
+TriIndexMode:
+          MOV         R9,R3
+          MOV         R9,R2
+          MOV         #2,R5
+          MOV         #1,R4
+          TST         R5,R2
+          AND         R4,R3
+          BT/S        TriMaybeFan
+          MOV.L       R3,@(8,R15)
+          BRA         TriIndexInit
+          MOV         R4,R13
+TriMaybeFan:
+          TST         R3,R3
+          BT          TriIndependent
+          BRA         TriIndexInit
+          MOV         R5,R13
+TriIndependent:
+          MOV         #3,R13
+TriIndexInit:
+          MOV         #0,R3
+          MOV.L       TriEntryLongs+48,R12
+          MOV         R3,R4
+          MOV.L       R3,@(4,R15)
+          MUL.L       R13,R4
+          MOV         #32,R3
+          AND         R9,R3
+          STS         MACL,R4
+          ADD         #1,R4
+          MOV.L       R4,@(16,R15)
+          MOV.L       R4,@(20,R15)
+          MOV.L       R4,@(24,R15)
+          MOV.L       R3,@(12,R15)
+          MOV.L       @(28,R15),R2
+          CMP/PL      R2
+          BT          TriCheckFan
+          BRA         TriEnd
+          NOP
+TriCheckFan:
+          MOV.L       @(8,R15),R3
+          TST         R3,R3
+          BT          TriFirstIndex
+          BRA         TriTransform
+          MOV         #0,R10
+TriEntryWords:
+          .DATA.W     -204,136,188,192,196,172,176,180,0
+TriEntryLongs:
+          .DATA.L     __nj_screen_,_njGetkmPointer,_njSetkmColorMode
+          .DATA.L     H'80000000,H'0210000A,_njStartVertexTexTrans
+          .DATA.L     H'0008000A,_njStartVertexTexOpaque,H'02100002,_njStartVertexNonTexTrans
+          .DATA.L     H'00080002,_njStartVertexNonTexOpaque,_njCalcPoint
+TriFirstIndex:
+          MOV.L       @(4,R15),R10
+          MUL.L       R13,R10
+          STS         MACL,R10
+TriTransform:
+          MOV         R10,R5
+          MOV         R10,R3
+          SHLL        R5
+          MOV.W       TriMiddleWords,R0
+          MOV.L       @R14,R2
+          ADD         R3,R5
+          MOV.L       @(R0,R15),R6
+          SHLL2       R5
+          ADD         R2,R5
+          JSR         @R12
+          MOV         #0,R4
+          MOV.L       @(24,R15),R8
+          MOV.W       TriMiddleWords,R0
+          MOV         R8,R5
+          MOV         R8,R3
+          SHLL        R5
+          MOV.L       @R14,R2
+          ADD         R3,R5
+          MOV.L       @(R0,R15),R6
+          SHLL2       R5
+          ADD         R2,R5
+          ADD         #12,R6
+          JSR         @R12
+          MOV         #0,R4
+          ADD         #1,R8
+          MOV.W       TriMiddleWords,R0
+          MOV         R8,R5
+          MOV         R8,R3
+          SHLL        R5
+          MOV.L       @R14,R2
+          ADD         R3,R5
+          MOV.L       @(R0,R15),R6
+          SHLL2       R5
+          ADD         R2,R5
+          ADD         #24,R6
+          JSR         @R12
+          MOV         #0,R4
+          MOV.L       TriMiddleLongs,R3
+          MOV         #3,R5
+          MOV.W       TriMiddleWords,R4
+          JSR         @R3
+          ADD         R15,R4
+          TST         R0,R0
+          BF          TriTexCoords
+          BRA         TriAdvance
+          NOP
+TriTexCoords:
+          TST         R11,R11
+          BT          TriColors
+          MOV.W       TriMiddleWords+2,R0
+          MOV         R10,R4
+          MOV.L       @(8,R14),R3
+          SHLL2       R4
+          MOV.L       @(R0,R15),R2
+          MOV.W       TriMiddleWords+2,R0
+          ADD         R4,R3
+          MOV.W       @R3,R1
+          MOV.W       R1,@R2
+          MOV.L       @(R0,R15),R3
+          MOV.L       @(8,R14),R0
+          ADD         R4,R0
+          MOV.W       @(2,R0),R0
+          MOV.W       R0,@(2,R3)
+          MOV.L       @(20,R15),R4
+          MOV.L       @(8,R14),R2
+          MOV         R4,R5
+          MOV.W       TriMiddleWords+2,R0
+          SHLL2       R5
+          ADD         R5,R2
+          MOV.L       @(R0,R15),R3
+          MOV.W       @R2,R1
+          ADD         #1,R4
+          MOV.W       TriMiddleWords+2,R0
+          ADD         #4,R3
+          MOV.W       R1,@R3
+          MOV.L       @(R0,R15),R3
+          MOV.L       @(8,R14),R0
+          ADD         #4,R3
+          ADD         R5,R0
+          MOV.W       @(2,R0),R0
+          MOV.W       R0,@(2,R3)
+          MOV         R4,R5
+          MOV.L       @(8,R14),R2
+          MOV.W       TriMiddleWords+2,R0
+          SHLL2       R5
+          ADD         R5,R2
+          MOV.L       @(R0,R15),R3
+          MOV.W       @R2,R1
+          MOV.W       TriMiddleWords+2,R0
+          ADD         #8,R3
+          MOV.W       R1,@R3
+          MOV.L       @(R0,R15),R3
+          MOV.L       @(8,R14),R0
+          ADD         #8,R3
+          ADD         R5,R0
+          MOV.W       @(2,R0),R0
+          MOV.W       R0,@(2,R3)
+TriColors:
+          MOV         R10,R2
+          MOV.L       @(4,R14),R1
+          MOV.W       TriMiddleWords+4,R0
+          SHLL2       R2
+          ADD         R1,R2
+          MOV.W       TriMiddleWords+6,R6
+          MOV.L       @(R0,R15),R3
+          MOV         #3,R5
+          MOV.L       @R2,R0
+          ADD         R15,R6
+          MOV         R9,R7
+          MOV.L       R0,@R3
+          MOV.L       @(16,R15),R4
+          MOV.L       @(4,R14),R1
+          MOV         R4,R2
+          MOV.W       TriMiddleWords+4,R0
+          SHLL2       R2
+          ADD         R1,R2
+          MOV.L       @(R0,R15),R3
+          MOV.L       @R2,R0
+          ADD         #1,R4
+          ADD         #4,R3
+          MOV.L       R0,@R3
+          SHLL2       R4
+          MOV.L       @(4,R14),R2
+          MOV.W       TriMiddleWords+4,R0
+          ADD         R2,R4
+          MOV.L       @(R0,R15),R3
+          MOV.L       @R4,R1
+          ADD         #8,R3
+          MOV.W       TriMiddleWords,R4
+          MOV.L       R1,@R3
+; Near-plane clipping; three or four surviving points can be rendered.
+          MOV.L       TriMiddleLongs+4,R3
+          JSR         @R3
+          ADD         R15,R4
+          MOV         #3,R2
+          MOV         R0,R4
+          CMP/GE      R2,R4
+          BF          TriAdvance
+          MOV.L       @(12,R15),R1
+          TST         R1,R1
+          BT          TriFilledColor
+          TST         R11,R11
+          BT          TriFilledColor
+          MOV.L       TriMiddleLongs+8,R2
+          MOV         R15,R6
+          MOV.W       TriMiddleWords+6,R5
+          JSR         @R2
+          ADD         R15,R5
+          BRA         TriAdvance
+          NOP
+TriFilledColor:
+          MOV.L       @(12,R15),R2
+          TST         R2,R2
+          BT          TriTestWireTexture
+          MOV.L       TriMiddleLongs+12,R3
+          MOV         R15,R6
+          MOV.W       TriMiddleWords+6,R5
+          JSR         @R3
+          ADD         R15,R5
+          BRA         TriAdvance
+          NOP
+TriTestWireTexture:
+          TST         R11,R11
+          BT          TriWireColor
+          MOV.L       TriMiddleLongs+16,R2
+          MOV         R15,R6
+          MOV.W       TriMiddleWords+6,R5
+          JSR         @R2
+          ADD         R15,R5
+          BRA         TriAdvance
+          NOP
+TriMiddleWords:
+          .DATA.W     188,196,192,172,0
+TriMiddleLongs:
+          .DATA.L     _njFarClipping,_njNearClipping,_njtri_filled_with_tex
+          .DATA.L     _njtri_filled,_njtri_wiredpoly_with_tex
+TriWireColor:
+          MOV.L       TriEndLongs,R2
+          MOV         R15,R6
+          MOV.W       TriEndWords,R5
+          JSR         @R2
+          ADD         R15,R5
+TriAdvance:
+          MOV.L       @(4,R15),R3
+          ADD         #1,R3
+          MOV.L       R3,@(4,R15)
+          MOV.L       @(16,R15),R2
+          ADD         R13,R2
+          MOV.L       R2,@(16,R15)
+          MOV.L       @(20,R15),R1
+          ADD         R13,R1
+          MOV.L       R1,@(20,R15)
+          MOV.L       @(24,R15),R3
+          ADD         R13,R3
+          MOV.L       R3,@(24,R15)
+          MOV.L       @(28,R15),R2
+          MOV.L       @(4,R15),R0
+          CMP/GE      R2,R0
+          BT          TriEnd
+          BRA         TriCheckFan
+          NOP
+TriEnd:
+          MOV.L       TriEndLongs+4,R3
+          JSR         @R3
+          MOV.L       @R15,R4
+          MOV.L       TriEndLongs+8,R2
+          JSR         @R2
+          NOP
+          MOV.W       TriEndWords+2,R1
+          ADD         R1,R15
+          LDS.L       @R15+,PR
+          MOV.L       @R15+,R8
+          MOV.L       @R15+,R9
+          MOV.L       @R15+,R10
+          MOV.L       @R15+,R11
+          MOV.L       @R15+,R12
+          MOV.L       @R15+,R13
+          RTS
+          MOV.L       @R15+,R14
+TriEndWords:
+          .DATA.W     172,204
+TriEndLongs:
+          .DATA.L     _njtri_wiredpoly,_njEndVertex,_njSetkmPointer
+          .END
