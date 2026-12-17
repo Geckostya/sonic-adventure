@@ -37,10 +37,20 @@ void syMallocInit(void *heap, Uint32 size)
      * address from R4 into each (0x8c61c2ee and 0x8c61c2f0, and 0x8ce09472
      * and 0x8ce09474 in LOADER.BIN); as two statements, SHC copies it to R2
      * first, and 16 of 26 words differ */
+#ifdef SA_US
+    /* the US library rounds the heap's start up to a unit, not past one, and
+     * its size down to whole units */
+    heap_first = heap_base =
+        (union heap_unit *)(((Uint32)heap + sizeof(union heap_unit) - 1) &
+                            ~(sizeof(union heap_unit) - 1));
+    size &= ~(sizeof(union heap_unit) - 1);
+    heap_size = size;
+#else
     heap_first = heap_base =
         (union heap_unit *)(((Uint32)heap + sizeof(union heap_unit)) &
                             ~(sizeof(union heap_unit) - 1));
     heap_size = size;
+#endif
     free_head.header.next = free_last = &free_head;
     free_head.header.units = 0;
     /* free the heap onto the list as one block */
@@ -107,9 +117,20 @@ void *malloc(size_t size)
     union heap_unit *before;
     Uint32 units;
     Uint16 mask;
+#ifdef SA_US
+    Uint16 imask;
+
+    imask = get_imask();
+    set_imask(IMASK_ALL);
+    if (0) {
+        (void)&imask;
+    }
+    mask = imask;
+#else
 
     mask = get_imask();
     set_imask(IMASK_ALL);
+#endif
     units =
         ((size + sizeof(union heap_unit) - 1) / sizeof(union heap_unit)) + 1;
     before = free_last;
@@ -143,6 +164,39 @@ void syFree(void *ptr)
  * either side */
 void free(void *ptr)
 {
+#ifdef SA_US
+    union heap_unit *block;
+    union heap_unit *before;
+    Uint16 mask;
+
+    mask = get_imask();
+    set_imask(IMASK_ALL);
+    if (ptr != NULL) {
+        block = (union heap_unit *)ptr - 1;
+        before = free_last;
+        while (!(block > before && block < before->header.next)) {
+            if (before >= before->header.next &&
+                (block > before || block < before->header.next)) {
+                break;
+            }
+            before = before->header.next;
+        }
+        if (block + block->header.units == before->header.next) {
+            block->header.units += before->header.next->header.units;
+            block->header.next = before->header.next->header.next;
+        } else {
+            block->header.next = before->header.next;
+        }
+        if (before + before->header.units == block) {
+            before->header.units += block->header.units;
+            before->header.next = block->header.next;
+        } else {
+            before->header.next = block;
+        }
+        free_last = before;
+    }
+    set_imask(mask);
+#else
     union heap_unit *block;
     union heap_unit *before;
     Uint16 mask;
@@ -177,6 +231,7 @@ void free(void *ptr)
     }
     free_last = before;
     set_imask(mask);
+#endif
 }
 
 /* free ptr's block, then take a block as malloc does. unless it starts

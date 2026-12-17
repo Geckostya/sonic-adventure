@@ -181,6 +181,10 @@ Sint32 syCfgGetConsoleId(void *buf)
     }
     result = us_flash_id_8c603b84(0);
     id = kbCfgGetId();
+    /* the US build keeps id in a frame slot */
+    if (0) {
+        (void)&id;
+    }
     memcpy(buf, id + 2, 6);
     if (check_id((Uint8 *)id)) {
         result = 1;

@@ -6,6 +6,15 @@
 #include <sofdec.h>
 #include <string.h>
 
+/* the US release (ADXF 5.50) builds ADXF_Init and ADXF_Finish as an object of
+ * their own: US_PART 1 is the rest of the file, 2 those two. a build of no
+ * US_PART builds all of it */
+#ifdef US_PART
+#define ADXF_PART US_PART
+#else
+#define ADXF_PART 0
+#endif
+
 #define ADXF_OBJ_MAX 16
 #define ADXF_PART_MAX 256
 #define ADXF_SCT_SIZE 2048
@@ -48,6 +57,11 @@
 typedef struct adxf_obj {
     Sint8 used;
     Sint8 stat;
+#ifdef SA_US
+    /* new in ADXF 5.50, in what was padding: 1 for a request
+     * ADXF_ReadSj32Locked made, 0 for one of ADXF_ReadNw32 */
+    Sint8 us_2;
+#endif
     ADXSTM stm; /* the request's stream */
     SJ sj; /* the joint ADXF_ReadNw32 made for the request, or NULL */
     Sint32 fad; /* the frame address of the file's first sector */
@@ -84,16 +98,29 @@ typedef struct adxf_ptinfo {
 #define ADXF_PT_LOADED 0
 #define ADXF_PT_ADDED 1
 
+#if ADXF_PART != 2
 const char adxf_copyright[32] = "Copyright (c) 1998 CRI";
 const char adxf_version[32] = "ADXF Version 5.30";
 char *adxf_build = "\nADXF Ver.5.30 Build:Nov 10 1998 18:25:25\n";
+#endif
 
+/* the US object of ADXF_Init and ADXF_Finish holds the two tables */
+#if ADXF_PART != 1
 ADXF_OBJ adxf_obj[ADXF_OBJ_MAX];
 ADXF_PTINFO *adxf_ptinfo[ADXF_PART_MAX];
+#else
+/* named by their US addresses: the reference places both in this source */
+extern ADXF_OBJ us_adxf_obj_8c7ac10c[ADXF_OBJ_MAX];
+extern ADXF_PTINFO *us_adxf_ptinfo_8c7ac38c[ADXF_PART_MAX];
+#define adxf_obj us_adxf_obj_8c7ac10c
+#define adxf_ptinfo us_adxf_ptinfo_8c7ac38c
+#endif
+#if ADXF_PART != 2
 /* the sector buffers of ADXF_LoadPartition and ADXF_AddPartition, each used
  * from its first 32-byte boundary past its start */
 static Sint32 adxf_load_buf[0x820];
 static Sint32 adxf_add_buf[0x820];
+#endif
 
 ADXF ADXF_Open(char *fname, void *atr);
 void ADXF_Close(ADXF adxf);
@@ -102,6 +129,7 @@ Sint32 ADXF_Stop(ADXF adxf);
 Sint32 ADXF_GetNumReadSct(ADXF adxf);
 Sint32 ADXF_GetStat(ADXF adxf);
 
+#if ADXF_PART != 2
 void adxf_wait_1ms(void)
 {
     Sint32 i;
@@ -116,7 +144,9 @@ void adxf_wait_1ms(void)
 #endif
     }
 }
+#endif
 
+#if ADXF_PART != 1
 void ADXF_Init(void)
 {
     memset(adxf_obj, 0, sizeof(adxf_obj));
@@ -129,6 +159,9 @@ void ADXF_Finish(void)
     memset(adxf_obj, 0, sizeof(adxf_obj));
 }
 
+#endif
+
+#if ADXF_PART != 2
 Sint32 adxf_ChkPrmPt(Sint32 ptid, void *ptinfo)
 {
     if (ptid < 0 || ptid >= ADXF_PART_MAX || ptinfo == NULL) {
@@ -293,11 +326,19 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
      * which puts ret in R12 and file in R11, and nmax and adxf at frame
      * offsets 12 and 16, from 0x8c65c474; through files alone, 131 of 172
      * words differ */
+#ifdef SA_US
+    files = (ADXF_ENTRY *)((char *)pt + sizeof *pt);
+    buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
+    nentry = 0;
+    file = 0;
+    pt->nfile = 0;
+#else
     table_start = (char *)pt + sizeof *pt;
     buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
     nentry = file = 0;
     pt->nfile = 0;
     files = (ADXF_ENTRY *)table_start;
+#endif
     for (retry = 0; retry < ADXF_LOAD_RETRY;) {
         if (adxf_LoadData(adxf, 1, buf) > 0) {
             i = 0;
@@ -321,9 +362,16 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
                     /* @hack spelling: the rounding through sector_round,
                      * which makes the pool word at 0x8c65c638 2047; as the
                      * literal, it is 2048 and 5 of 172 words differ */
+#ifdef SA_US
+                    entry->ofst =
+                        (buf[i++] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+                    entry->fsize =
+                        (buf[i++] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+#else
                     sector_round = ADXF_SCT_SIZE - 1;
                     entry->ofst = (buf[i++] + sector_round) / ADXF_SCT_SIZE;
                     entry->fsize = (buf[i++] + sector_round) / ADXF_SCT_SIZE;
+#endif
                 }
                 file++;
                 if (file >= pt->nfile) {
@@ -382,6 +430,10 @@ ADXF adxf_CreateAdxFs(void)
     adxf->rdstpos = 0;
     adxf->rqnsct = 0;
     adxf->rdnsct = 0;
+#ifdef SA_US
+    adxf->us_2 = 0;
+    adxf->sj = NULL;
+#endif
     adxf->used = 1;
     return adxf;
 }
@@ -480,7 +532,12 @@ void adxf_CloseSjStm(ADXF adxf)
         ADXSTM_Close(adxf->stm);
         adxf->stm = NULL;
     }
+#ifdef SA_US
+    /* ADXF 5.50 destroys only the joints ADXF_ReadNw32 made */
+    if (adxf->sj != NULL && adxf->us_2 == 0) {
+#else
     if (adxf->sj != NULL) {
+#endif
         SJ_Destroy(adxf->sj);
         adxf->sj = NULL;
     }
@@ -547,6 +604,22 @@ Sint32 ADXF_ReadSj32(ADXF adxf, Sint32 nsct, SJ sj)
     return nsct;
 }
 
+#ifdef SA_US
+/* new in ADXF 5.50 (US 0x8c10c718, nothing in the game calls it):
+ * ADXF_ReadSj32 under the lock, marking the request as one into a caller's
+ * joint */
+Sint32 ADXF_ReadSj32Locked(ADXF adxf, Sint32 nsct, SJ sj)
+{
+    Sint32 n;
+
+    ADXCRS_Lock();
+    n = ADXF_ReadSj32(adxf, nsct, sj);
+    adxf->us_2 = 1;
+    ADXCRS_Unlock();
+    return n;
+}
+
+#endif
 /* as ADXF_ReadSj32, into the nsct sectors at buf through a joint of its own.
  * it returns ADXF_ERR_PRM for a NULL buf too, ADXF_ERR_FATAL while its last
  * joint stays, and ADXF_ERR_INTERNAL when SJRBF_Create fails */
@@ -580,6 +653,9 @@ Sint32 ADXF_ReadNw32(ADXF adxf, Sint32 nsct, void *buf)
     } else {
         adxf->sj = sj;
     }
+#ifdef SA_US
+    adxf->us_2 = 0;
+#endif
     ADXCRS_Unlock();
     return n;
 }
@@ -633,6 +709,19 @@ void adxf_ExecOne(ADXF adxf)
 
 void ADXF_ExecServer(void)
 {
+#ifdef SA_US
+    Sint32 i;
+    ADXF adxf;
+
+    ADXCRS_Lock();
+    for (i = 0; i < ADXF_OBJ_MAX; i++) {
+        adxf = &adxf_obj[i];
+        if (adxf->used == 1) {
+            adxf_ExecOne(adxf);
+        }
+    }
+    ADXCRS_Unlock();
+#else
     Sint32 i;
 
     ADXCRS_Lock();
@@ -642,6 +731,7 @@ void ADXF_ExecServer(void)
         }
     }
     ADXCRS_Unlock();
+#endif
 }
 
 /* move the read position pos sectors from the origin type names, and hold it
@@ -772,3 +862,4 @@ Sint32 ADXF_GetFileRange(Sint32 ptid, Sint32 flid, Sint32 *fad, Sint32 *fnsct)
 end:
     return ret;
 }
+#endif

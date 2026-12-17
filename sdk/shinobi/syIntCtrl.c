@@ -74,6 +74,21 @@ static void unblock_exceptions(void);
         purge_lines((Uint32 *)get_vbr() + (offset), (bottom) - (top));         \
     } while (0)
 
+#ifdef SA_US
+/* syInt 1.35 gives purge_lines the bytes the copy wrote, measured from
+ * where it started to where it stopped */
+#define INSTALL_STUB_US(top, bottom, offset)                                   \
+    do {                                                                       \
+        Uint32 *to = (Uint32 *)((char *)get_vbr() + (offset));                 \
+        Uint32 *from = (top);                                                  \
+        while (from <= (bottom)) {                                             \
+            *to++ = *from++;                                                   \
+        }                                                                      \
+        purge_lines((Uint32 *)get_vbr() + (offset),                            \
+                    (char *)to - ((char *)get_vbr() + (offset)));              \
+    } while (0)
+#endif
+
 /* clang-format off */
 #ifdef DREAMCAST
 /* write back and invalidate bytes / 32 + 1 operand cache lines from
@@ -154,9 +169,15 @@ void syIntInit(Uint32 mode, void *stack)
         syIntNestCount = 0;
         syIntIntStack = NULL;
     }
+#ifdef SA_US
+    INSTALL_STUB_US(&syIntExpISRTop, &syIntExpISRBottom, GENERAL_VECTOR);
+    INSTALL_STUB_US(&syIntExpISRTop, &syIntExpISRBottom, TLB_MISS_VECTOR);
+    INSTALL_STUB_US(&syIntISRTop, &syIntISRBottom, INTERRUPT_VECTOR);
+#else
     INSTALL_STUB(&syIntExpISRTop, &syIntExpISRBottom, GENERAL_VECTOR);
     INSTALL_STUB(&syIntExpISRTop, &syIntExpISRBottom, TLB_MISS_VECTOR);
     INSTALL_STUB(&syIntISRTop, &syIntISRBottom, INTERRUPT_VECTOR);
+#endif
     set_imask(level);
     for (code = FIRST_CODE; code < CODE_END; code += CODE_STEP) {
         USER_VECT(code) = (Uint32)syIntBrkRteRte;

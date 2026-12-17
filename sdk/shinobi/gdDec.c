@@ -100,7 +100,12 @@ static Uint16 crc_update(Uint32 seed, Sint8 *data, Sint32 size)
 /* check crc, the CRC a Q channel stores after its first Q_CRC bytes. the
  * channel stores their CRC-16 inverted. it returns 0 when crc matches, and -1
  * otherwise. size is never read */
+#ifdef SA_US
+/* the US library's crc_check drops the unused size */
+static Sint32 crc_check(Sint8 *data, Uint16 crc)
+#else
 static Sint32 crc_check(Sint32 size, Sint8 *data, Uint16 crc)
+#endif
 {
     /* @hack spelling: actual, the inverted CRC through a local of its own.
      * SHC reads crc back from the stack after the call (MOV.W @R15,R2 at
@@ -166,9 +171,14 @@ Sint32 gdDecSubcode(Sint8 *subcode, struct subcode_position *position)
             return NO_POSITION;
         }
     }
+#ifdef SA_US
+    if (crc_check(channels.q, ((Uint8)channels.q[Q_CRC] << 8) |
+                                  (Uint8)channels.q[Q_CRC + 1])) {
+#else
     if (crc_check(CHANNEL_SIZE, channels.q,
                   ((Uint8)channels.q[Q_CRC] << 8) |
                       (Uint8)channels.q[Q_CRC + 1])) {
+#endif
         return BAD_CRC;
     }
     position->track = unpack_bcd(channels.q[Q_TRACK]);
