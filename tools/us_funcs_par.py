@@ -25,6 +25,7 @@ import time
 sys.path.insert(0, str(Path(__file__).parent))
 import us_match as um  # noqa: E402
 from config import Config  # noqa: E402
+from us_funcs import overlapping  # noqa: E402
 
 
 def sources_of(image, only):
@@ -120,6 +121,18 @@ def main(argv):
     lines.sort(key=lambda l: int(l.split('\t')[2], 16))
     final.parent.mkdir(parents=True, exist_ok=True)
     final.write_text('\n'.join(lines) + '\n')
+    # a function whose US copy ran over another source's start is measured
+    # again with the US ends capped, which needs the whole table: one
+    # process, the rest of the table kept
+    _, again = overlapping(lines)
+    if again:
+        out = base / 'w0'
+        env = dict(os.environ, US_OUT=str(out), US_SCRATCH=str(out), US_TABLE=str(final),
+                   PYTHONUNBUFFERED='1')
+        subprocess.run([sys.executable, str(Path(__file__).with_name('us_funcs.py')),
+                        'table', image, *sorted(again)], env=env, check=True)
+        print(f'({len(parts)} processes, {time.time() - started:.0f} s)', file=sys.stderr)
+        return
     done = sum(int(l.split('\t')[3]) for l in lines if l.split('\t')[6].startswith('MATCH'))
     total = sum(int(l.split('\t')[3]) for l in lines)
     print(f'matched {done} of {total} bytes ({100 * done / max(1, total):.1f}%), '

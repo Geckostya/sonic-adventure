@@ -22,6 +22,7 @@ table writes build/us/funcs.tsv (or US_TABLE): source, function, reference
 address, bytes, US address, status, and prints the matched bytes.
 """
 
+import bisect
 import difflib
 from functools import lru_cache
 import os
@@ -206,6 +207,15 @@ def judge(ours, base, off, n, us_data, us_start, us_n, maps, file_lo, file_hi, u
     us_bytes = us_data[us_start - US_LO:us_start - US_LO + n]
     k = (us_start - us_file_lo) // 2
     theirs = theirs[k:k + n // 2]
+    # the fill after an object's last function: ours is zeros, the US
+    # linker's is zeros or its fill halfword 0x0900 (bytes 00 09) before
+    # the next object
+    if off + n == len(ours) and len(theirs) == len(mine):
+        theirs = list(theirs)
+        i = len(mine)
+        while i and mine[i - 1] == 0 and theirs[i - 1] in (0, 0x0900):
+            i -= 1
+            theirs[i] = 0
     same = sum(x == y for x, y in zip(mine, theirs))
     ratio = same / max(1, len(mine))
     if same == len(mine) and len(theirs) == len(mine) and us_n == n:
@@ -248,6 +258,36 @@ def source_rows(config, cmds, source, us_data, version, maps):
     return rows
 
 
+# US starts of matched functions of the whole table, set by table. A
+# function's US copy runs to the start of its source's next function, but
+# the US may have put another source's functions between the two (target.c
+# after player_give_invincibility); it ends where any other function starts.
+CAPS = []
+
+
+def capped(placed):
+    out = []
+    for name, off, n, us_start, us_n in placed:
+        k = bisect.bisect_right(CAPS, us_start)
+        if k < len(CAPS) and CAPS[k] < us_start + us_n:
+            us_n = CAPS[k] - us_start
+        out.append((name, off, n, us_start, us_n))
+    return out
+
+
+def overlapping(lines):
+    """sources with a function whose US copy runs over another's start"""
+    starts = sorted({int(t[4], 16) for t in (l.split('\t') for l in lines) if t[6].startswith('MATCH')})
+    found = set()
+    for l in lines:
+        t = l.split('\t')
+        a, n = int(t[4], 16), int(t[5])
+        k = bisect.bisect_right(starts, a)
+        if k < len(starts) and starts[k] < a + n:
+            found.add(t[0])
+    return starts, found
+
+
 def part_rows(config, cmds, source, us_data, version, maps, part=0):
     base, ours = build(config, cmds, source)
     ratio, at, first = um.locate(version, us_data, US_LO, ours, base, None)
@@ -260,8 +300,8 @@ def part_rows(config, cmds, source, us_data, version, maps, part=0):
     if at is None:
         return []
     rows = []
-    placed = place_functions(config, source, base, ours, us_data, at,
-                             key in own)
+    placed = capped(place_functions(config, source, base, ours, us_data, at,
+                                    key in own))
     us_file_lo = min(p[3] for p in placed) if placed else at
     us_file_hi = max(p[3] + max(p[4], p[2]) for p in placed) if placed else at + len(ours)
     for name, off, n, us_start, us_n in placed:
@@ -302,6 +342,22 @@ def table(image, only):
     lines = out
     for s, ls in keep.items():
         lines += ls
+    # again, with the US ends capped, for the sources whose functions ran
+    # over another's start
+    CAPS[:], again = overlapping(lines)
+    again &= set(sources)
+    if again:
+        lines = [l for l in lines if l.split('\t')[0] not in again]
+        for s in sources:
+            if s not in again:
+                continue
+            rows = source_rows(config, cmds, s, us_data, version, maps)
+            done = sum(r[3] for r in rows if r[6].startswith('MATCH'))
+            print(f'{s}\t{done}/{sum(r[3] for r in rows)} bytes\t'
+                  f'{sum(r[6].startswith("MATCH") for r in rows)}/{len(rows)} functions (US ends capped)', flush=True)
+            lines += ['\t'.join([r[0], r[1], f'{r[2]:#x}', str(r[3]), f'{r[4]:#x}', str(r[5]), r[6]])
+                      for r in rows]
+        CAPS[:] = []
     lines.sort(key=lambda l: int(l.split('\t')[2], 16))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('\n'.join(lines) + '\n')
@@ -345,7 +401,11 @@ def func(image, source, name):
     pinned = key in um.per_source().get(source, {})
     if pinned:
         at = int(um.per_source()[source][key], 16)
-    placed = place_functions(config, source, base, ours, us_data, at, pinned)
+    # US ends capped by the table's matched starts, as table caps them
+    path = Path(os.environ.get('US_TABLE', 'build/us/funcs.tsv'))
+    if path.exists():
+        CAPS[:] = overlapping([l.rstrip('\n') for l in open(path) if l.count('\t') >= 6])[0]
+    placed = capped(place_functions(config, source, base, ours, us_data, at, pinned))
     hit = [p for p in placed if p[0] == name]
     if not hit:
         raise SystemExit(f'{name} not in {source}: ' + ' '.join(p[0] for p in placed))
