@@ -43,6 +43,14 @@
  * address a tag holds */
 #define LINE_SIZE 32
 #define LINE_MASK 0x1fffffe0UL
+#ifdef SA_US
+/* syCache 1.52 keeps a range's first address in P1 or P0 as given (bit 31).
+ * the entry walks clear that bit for their compares and set it again on each
+ * line they operate on */
+#define FIRST_MASK 0x9fffffe0UL
+#else
+#define FIRST_MASK LINE_MASK
+#endif
 /* the sizes from which a range walks the operand cache's address array,
  * entry by entry, rather than its own lines. syCacheOCBI takes the first,
  * and syCacheOCBP and syCacheOCWB the second */
@@ -155,6 +163,53 @@ static void invalidate_lines(void *address, Uint32 size)
 /* @asm opcode: cache-line, OCBI @R1 at 0x8c61bbca, in syCacheOCBI, invalidates
  * a line */
 #pragma inline_asm(invalidate_low_entries)
+#ifdef SA_US
+static void invalidate_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00000000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00002000,R2
+        MOV.L       #H'00000FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBI        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+}
+#else
 static void invalidate_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R10,@-R15
@@ -194,6 +249,7 @@ static void invalidate_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
         MOV.L       @R15+,R9
         MOV.L       @R15+,R10
 }
+#endif
 
 /* invalidate_low_entries' walk over entries 256 to 511, for index mode. the
  * address takes the entry offset's low 13 bits a second time, which changes
@@ -206,6 +262,59 @@ static void invalidate_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 /* @asm opcode: cache-line, OCBI @R1 at 0x8c61bc46, in syCacheOCBI, invalidates
  * a line */
 #pragma inline_asm(invalidate_high_entries_indexed)
+#ifdef SA_US
+static void invalidate_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        MOV         R0,R11
+        AND         R10,R11
+        OR          R11,R1
+        OR          R12,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBI        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void invalidate_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -251,12 +360,62 @@ static void invalidate_high_entries_indexed(Uint32 first, Uint32 last, Uint32 ke
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 /* invalidate_low_entries' walk over entries 256 to 511, stopping after 383 with
  * keeps_ram set */
 /* @asm opcode: cache-line, OCBI @R1 at 0x8c61bcb6, in syCacheOCBI, invalidates
  * a line */
 #pragma inline_asm(invalidate_high_entries)
+#ifdef SA_US
+static void invalidate_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBI        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void invalidate_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -299,6 +458,7 @@ static void invalidate_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
         MOV.L       @R15+,R11
 }
 #endif
+#endif
 
 /* write back and invalidate the operand cache lines over size bytes from
  * address. address must be line-aligned, and size above 0 */
@@ -325,6 +485,53 @@ static void purge_lines(void *address, Uint32 size)
 /* @asm opcode: cache-line, OCBP @R1 at 0x8c61bdee, in syCacheOCBP, writes back
  * and invalidates a line */
 #pragma inline_asm(purge_low_entries)
+#ifdef SA_US
+static void purge_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00000000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00002000,R2
+        MOV.L       #H'00000FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBP        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+}
+#else
 static void purge_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R10,@-R15
@@ -364,6 +571,7 @@ static void purge_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
         MOV.L       @R15+,R9
         MOV.L       @R15+,R10
 }
+#endif
 
 /* purge_low_entries' walk over entries 256 to 511, for index mode. the address
  * takes the entry offset's low 13 bits a second time, which changes nothing */
@@ -376,6 +584,59 @@ static void purge_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 /* @asm opcode: cache-line, OCBP @R1 at 0x8c61be6a, in syCacheOCBP, writes back
  * and invalidates a line */
 #pragma inline_asm(purge_high_entries_indexed)
+#ifdef SA_US
+static void purge_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        MOV         R0,R11
+        AND         R10,R11
+        OR          R11,R1
+        OR          R12,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBP        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void purge_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -421,12 +682,62 @@ static void purge_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_r
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 /* purge_low_entries' walk over entries 256 to 511, stopping after 383 with
  * keeps_ram set */
 /* @asm opcode: cache-line, OCBP @R1 at 0x8c61beda, in syCacheOCBP, writes back
  * and invalidates a line */
 #pragma inline_asm(purge_high_entries)
+#ifdef SA_US
+static void purge_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBP        @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void purge_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -469,6 +780,7 @@ static void purge_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
         MOV.L       @R15+,R11
 }
 #endif
+#endif
 
 /* write back the operand cache lines over size bytes from address. address
  * must be line-aligned, and size above 0 */
@@ -495,6 +807,53 @@ static void write_back_lines(void *address, Uint32 size)
 /* @asm opcode: cache-line, OCBWB @R1 at 0x8c61c012, in syCacheOCWB, writes back
  * a line */
 #pragma inline_asm(write_back_low_entries)
+#ifdef SA_US
+static void write_back_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00000000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00002000,R2
+        MOV.L       #H'00000FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBWB       @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+}
+#else
 static void write_back_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R10,@-R15
@@ -534,6 +893,7 @@ static void write_back_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
         MOV.L       @R15+,R9
         MOV.L       @R15+,R10
 }
+#endif
 
 /* write_back_low_entries' walk over entries 256 to 511, for index mode. the
  * address takes the entry offset's low 13 bits a second time, which changes
@@ -546,6 +906,59 @@ static void write_back_low_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 /* @asm opcode: cache-line, OCBWB @R1 at 0x8c61c08e, in syCacheOCWB, writes back
  * a line */
 #pragma inline_asm(write_back_high_entries_indexed)
+#ifdef SA_US
+static void write_back_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        MOV         R0,R11
+        AND         R10,R11
+        OR          R11,R1
+        OR          R12,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBWB       @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void write_back_high_entries_indexed(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -591,12 +1004,62 @@ static void write_back_high_entries_indexed(Uint32 first, Uint32 last, Uint32 ke
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 /* write_back_low_entries' walk over entries 256 to 511, stopping after 383 with
  * keeps_ram set */
 /* @asm opcode: cache-line, OCBWB @R1 at 0x8c61c0fe, in syCacheOCWB, writes back
  * a line */
 #pragma inline_asm(write_back_high_entries)
+#ifdef SA_US
+static void write_back_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
+{
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       #H'00002000,R0
+        MOV.L       #H'F4000000,R8
+        MOV.L       #H'1FFFFC00,R9
+        MOV.L       #H'00001FFF,R10
+        MOV.L       #H'00004000,R2
+        MOV.L       #H'00002FE0,R3
+        MOV.L       #H'80000000,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         ?TEST
+        NOP
+?ENTRY:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          ?NEXT
+        CMP/HI      R5,R1
+        BT          ?NEXT
+        OR          R7,R1
+        OCBWB       @R1
+?NEXT:
+        TST         R6,R6
+        BT          ?STEP
+        CMP/EQ      R0,R3
+        BT          ?DONE
+?STEP:
+        ADD         #32,R0
+?TEST:
+        CMP/HI      R0,R2
+        BT          ?ENTRY
+?DONE:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+}
+#else
 static void write_back_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 {
         MOV.L       R11,@-R15
@@ -640,6 +1103,7 @@ static void write_back_high_entries(Uint32 first, Uint32 last, Uint32 keeps_ram)
 }
 #endif
 #endif
+#endif
 /* clang-format on */
 
 void syCachePREF_s(void *address, Uint32 size)
@@ -658,6 +1122,17 @@ void syCachePREF_s(void *address, Uint32 size)
 
 void syCacheInit_P2_(Uint32 form)
 {
+#ifdef SA_US
+    /* syCache 1.52 masks interrupts over the purge and CCR's updates */
+    Sint16 mask = get_imask();
+
+    set_imask(IMASK_ALL);
+    syCachePurgeAll();
+    CCR = form;
+    CCR = (CCR & ~CCR_ICI) | CCR_ICI;
+    CCR = (CCR & ~CCR_OCI) | CCR_OCI;
+    set_imask(mask);
+#else
     syCachePurgeAll();
 #ifdef NONMATCHING
     /* one store of form with CCR_ICI set, which SHC makes of the #else
@@ -668,6 +1143,7 @@ void syCacheInit_P2_(Uint32 form)
     CCR = (CCR & ~CCR_ICI) | CCR_ICI;
 #endif
     CCR = (CCR & ~CCR_OCI) | CCR_OCI;
+#endif
 }
 
 void syCacheICI_P2_(void)
@@ -763,7 +1239,7 @@ void syCacheOCBI(void *address, Sint32 size)
     if (size == 0) {
         return;
     }
-    first = (Uint32)address & LINE_MASK;
+    first = (Uint32)address & FIRST_MASK;
     /* a negative size walks the address array: size is compared unsigned
      * (CMP/HS at 0x8c61bada) */
     /* @hack spelling: the walk in an else rather than after a return, which
@@ -806,7 +1282,7 @@ void syCacheOCBP(void *address, Sint32 size)
     if (size == 0) {
         return;
     }
-    first = (Uint32)address & LINE_MASK;
+    first = (Uint32)address & FIRST_MASK;
     /* a negative size walks the address array: size is compared unsigned
      * (CMP/HS at 0x8c61bd08) */
     /* @hack spelling: the walk in an else rather than after a return, which
@@ -848,7 +1324,7 @@ void syCacheOCWB(void *address, Uint32 size)
     if (size == 0) {
         return;
     }
-    first = (Uint32)address & LINE_MASK;
+    first = (Uint32)address & FIRST_MASK;
     /* @hack spelling: the walk in an else rather than after a return, which
      * jumps to the epilogue through R2 (JMP @R2 at 0x8c61bf6a, and at
      * 0x8ce0c352 in LOADER.BIN); with a return, R1, and 2 of 211 words
@@ -880,7 +1356,7 @@ void syCacheOCWB(void *address, Uint32 size)
 
 void syCachePREF(void *address, Uint32 size)
 {
-    prefetch_lines((void *)((Uint32)address & LINE_MASK),
+    prefetch_lines((void *)((Uint32)address & FIRST_MASK),
                    ((Uint32)address & (LINE_SIZE - 1)) + size);
 }
 
@@ -966,8 +1442,14 @@ void syCachePurgeAll(void)
             OPERAND_TAG(entry) = 0;
         }
     }
+#ifdef SA_US
+    /* syCache 1.52 lets the pipeline settle before it unmasks */
+    settle_pipeline();
+    set_imask(saved_mask);
+#else
     set_imask(saved_mask);
     settle_pipeline();
+#endif
 #endif
 }
 

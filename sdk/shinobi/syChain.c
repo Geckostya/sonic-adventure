@@ -209,6 +209,15 @@ void syChainClx1Handler(SY_CHAIN_EVENT event)
         set_imask(4);
         pending = (INT_STATUS_NORMAL & INT_LEVEL4_NORMAL) >> NORMAL_FIRST;
         if (pending != 0) {
+#ifdef SA_US
+            for (source = 0; (1 << source) != (1 << NORMAL_SOURCES);
+                 source++) {
+                if (pending & (1 << source)) {
+                    syChainMasterHandler(SYD_CHAIN_EVENT_IML4_NRM +
+                                         (source << 5));
+                }
+            }
+#else
             source = 0;
             do {
                 if (pending & (1 << source)) {
@@ -217,8 +226,18 @@ void syChainClx1Handler(SY_CHAIN_EVENT event)
                 }
                 source++;
             } while ((1 << source) != (1 << NORMAL_SOURCES));
+#endif
         } else {
             pending = INT_STATUS_EXTERNAL & INT_LEVEL4_EXTERNAL;
+#ifdef SA_US
+            for (source = 0; (1 << source) != (1 << EXTERNAL_SOURCES);
+                 source++) {
+                if (pending & (1 << source)) {
+                    syChainMasterHandler(SYD_CHAIN_EVENT_IML4_EXT +
+                                         (source << 5));
+                }
+            }
+#else
             source = 0;
             do {
                 if (pending & (1 << source)) {
@@ -227,6 +246,7 @@ void syChainClx1Handler(SY_CHAIN_EVENT event)
                 }
                 source++;
             } while ((1 << source) != (1 << EXTERNAL_SOURCES));
+#endif
         }
         break;
     case KEY(EVENT_IML2):
