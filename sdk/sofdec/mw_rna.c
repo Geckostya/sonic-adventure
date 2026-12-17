@@ -731,7 +731,7 @@ Sint32 mwlRnaStartTrans(MWRNA_OBJ *rna)
         len = rna->ck[0].len;
     } else {
         ck0 = &rna->ck[0];
-        ck1 = &rna->ck[1];
+        ck1 = ck0 + 1;
         /* the US build stores both pointers in the frame */
         if (0) {
             ck0 = *(SJCK **)&ck1;
@@ -801,9 +801,8 @@ Sint32 mwlRnaInsrtSlntDat(MWRNA_OBJ *rna)
     bps = rna->bps;
     unit = 32 / bps * 8;
     room = room / unit * unit;
-    if (room < (rest = rna->bufsize - rna->flshpos)) {
-        n = room;
-    } else {
+    n = room;
+    if (room >= (rest = rna->bufsize - rna->flshpos)) {
         n = rest;
     }
     lim = MWRNA_ZERO_NBYTE / bps * 8;
@@ -1170,6 +1169,7 @@ void mwRnaSetOutPan(MWRNA rna, Sint32 ch, Sint32 pan)
 void mwRnaSetFx(MWRNA rna, Sint32 ch, Sint32 lev)
 {
     Sint32 err;
+    Sint32 l;
 
     if (rna == 0) {
         mwRnaErrCallFunc(TEXT_6);
@@ -1180,16 +1180,18 @@ void mwRnaSetFx(MWRNA rna, Sint32 ch, Sint32 lev)
         return;
     }
     if (lev < -45) {
-        lev = -45;
+        l = -45;
     } else if (lev > 0) {
-        lev = 0;
+        l = 0;
+    } else {
+        l = lev;
     }
-    err = mwSndSetFx(rna->snd, ch, lev);
+    err = mwSndSetFx(rna->snd, ch, l);
     if (err != 0) {
         mwRnaErrCallFunc(TEXT_17);
     }
     rna->fxch = ch;
-    rna->fxlev = lev;
+    rna->fxlev = l;
 }
 
 void mwRnaSetPitch(MWRNA rna, Sint32 semi, Sint32 fine)

@@ -5,6 +5,14 @@
 SDE_ERR sdSndMemGetBankStat(const SDE_DATA_TYPE data_type, const Sint8 bank_num,
                             Sint32 *allocate_ptr, Sint32 *allocate_size)
 {
+#ifdef SA_US
+    struct sd_bank *bank;
+    SDE_ERR err;
+    struct sd_work *work;
+
+    err = SDE_ERR_NOTHING;
+    if ((work = sdgWrkPtr) == NULL) {
+#else
     struct sd_work *work = sdgWrkPtr;
     SDE_ERR err = SDE_ERR_NOTHING;
     struct sd_bank *bank;
@@ -14,6 +22,7 @@ SDE_ERR sdSndMemGetBankStat(const SDE_DATA_TYPE data_type, const Sint8 bank_num,
      * them with OR (0x8c65e04c to 0x8c65e052). with ||, the function runs 8
      * bytes short and 99 of 117 words differ */
     if (work == NULL) {
+#endif
         err = SDE_ERR_NO_INIT;
     } else if ((allocate_ptr == NULL) | (allocate_size == NULL)) {
         err = SDE_ERR_PRM_OVER_RANGE;

@@ -1,5 +1,23 @@
 #include <multiprec.h>
 
+#ifdef SA_US
+/* the US release's _add walks a pointer down to the first byte, where the
+ * JP one counts n down */
+void _add(unsigned char *to, unsigned char *from, int n)
+{
+    int sum;
+    int carry = 0;
+    unsigned char *p;
+
+    sum = n - 1;
+    from += sum;
+    p = to + sum;
+    for (; p >= to; --p, --from) {
+        *p = sum = *p + *from + carry;
+        carry = sum / 256;
+    }
+}
+#else
 void _add(unsigned char *to, unsigned char *from, int n)
 {
     int sum;
@@ -16,3 +34,4 @@ void _add(unsigned char *to, unsigned char *from, int n)
         carry = sum / 256;
     }
 }
+#endif

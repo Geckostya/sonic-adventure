@@ -11,6 +11,79 @@
 #endif
 #endif
 
+#ifdef SA_US
+/* the US release's memcpy copies by words or halfwords when the two
+ * addresses and the size allow, still backward when s1 is above s2 */
+void *memcpy(void *s1, const void *s2, size_t n)
+{
+    size_t i;
+    size_t align;
+    size_t nh;
+    size_t nw;
+    char *to;
+    const char *from;
+
+    if (s1 != s2 && n > 0) {
+        align = (size_t)s1 | (size_t)s2 | n;
+        nh = (unsigned short)n >> 1;
+        nw = n >> 2;
+        if (s1 < s2) {
+            if ((align & 1) == 0) {
+                if ((align & 3) == 0) {
+                    unsigned long *t = s1;
+                    const unsigned long *f = s2;
+                    i = nw;
+                    do {
+                        *t++ = *f++;
+                    } while (--i != 0);
+                } else {
+                    unsigned short *t = s1;
+                    const unsigned short *f = s2;
+                    i = nh;
+                    do {
+                        *t++ = *f++;
+                    } while (--i != 0);
+                }
+            } else {
+                unsigned char *t = s1;
+                const unsigned char *f = s2;
+                i = n;
+                do {
+                    *t++ = *f++;
+                } while (--i != 0);
+            }
+        } else {
+            to = (char *)s1 + n;
+            from = (const char *)s2 + n;
+            if ((align & 1) == 0) {
+                if ((align & 3) == 0) {
+                    unsigned long *t = (unsigned long *)to;
+                    const unsigned long *f = (const unsigned long *)from;
+                    i = nw;
+                    do {
+                        *--t = *--f;
+                    } while (--i != 0);
+                } else {
+                    unsigned short *t = (unsigned short *)to;
+                    const unsigned short *f = (const unsigned short *)from;
+                    i = nh;
+                    do {
+                        *--t = *--f;
+                    } while (--i != 0);
+                }
+            } else {
+                unsigned char *t = (unsigned char *)to;
+                const unsigned char *f = (const unsigned char *)from;
+                i = n;
+                do {
+                    *--t = *--f;
+                } while (--i != 0);
+            }
+        }
+    }
+    return s1;
+}
+#else
 /* it copies backward when s1 is above s2, so blocks that overlap copy as
  * memmove copies them */
 void *memcpy(void *s1, const void *s2, size_t n)
@@ -36,6 +109,7 @@ void *memcpy(void *s1, const void *s2, size_t n)
     }
     return s1;
 }
+#endif
 
 #ifdef DREAMCAST
 #ifdef NONMATCHING
