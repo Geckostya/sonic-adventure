@@ -2436,6 +2436,491 @@ def print_debug_extended_sections(text, *, decimal=False):
     return head+code
 
 
+def camera_us_sections(text):
+    """Insert the US camera's acos range guards and move native literal pools."""
+    def change(old,new):
+        nonlocal text
+        if text.count(old)!=1:
+            raise ValueError(f"Ninja camera compiler source changed: {old}")
+        text=text.replace(old,new)
+
+    # Clamp the pitch cosine to [-1,1] before acos.
+    change("""        FSRRA       FR11
+        JSR         @R3
+        FMUL        FR11,FR4
+""","""        FSRRA       FR11
+        FMUL        FR11,FR4
+        FLDI1       FR2
+        FCMP/GT     FR2,FR4
+        BF          ?pitch_lo
+        BRA         ?pitch_acos
+        FLDI1       FR4
+        .DATA.W     H'0000
+?unit:
+        .DATA.L     __unit_matrix_
+?camera_matrix:
+        .DATA.L     __nj_camera_matrix_
+?rotate_z:
+        .DATA.L     _njRotateZ
+?acosf:
+        .DATA.L     _acosf
+?pitch_lo:
+        FNEG        FR2
+        FCMP/GT     FR4,FR2
+        BF          ?pitch_acos
+        FMOV.S      FR2,FR4
+?pitch_acos:
+        JSR         @R3
+        NOP
+""")
+
+    # A zero horizontal projection has no yaw; otherwise apply the same clamp.
+    change("""        MOV.L       ?acosf,R3
+        FMOV.S      FR15,FR4
+        FSRRA       FR4
+        JSR         @R3
+        FMUL        FR14,FR4
+        MOVA        ?radian_to_angle,R0
+        FMOV.S      @R0,FR3
+        MOV.L       ?angle_mask,R2
+""","""        FLDI0       FR2
+        FCMP/EQ     FR2,FR15
+        BT          ?translate_eye
+        MOV.L       ?yaw_acos_proc,R3
+        FMOV.S      FR15,FR4
+        FSRRA       FR4
+        FMUL        FR14,FR4
+        FLDI1       FR2
+        FCMP/GT     FR2,FR4
+        BF          ?yaw_lo
+        BRA         ?yaw_acos
+        FLDI1       FR4
+        .DATA.W     H'0000
+?angle_mask:
+        .DATA.L     H'0000FFFF
+?rotate_x:
+        .DATA.L     _njRotateX
+?yaw_acos_proc:
+        .DATA.L     _acosf
+?yaw_lo:
+        FNEG        FR2
+        FCMP/GT     FR4,FR2
+        BF          ?yaw_acos
+        FMOV.S      FR2,FR4
+?yaw_acos:
+        JSR         @R3
+        NOP
+        MOVA        ?radian_to_angle,R0
+        FMOV.S      @R0,FR3
+        MOV.L       ?yaw_angle_mask,R2
+""")
+    change("        MOV.L       ?translate,R3\n","?translate_eye:\n        MOV.L       ?translate,R3\n")
+    change("        MOV.L       ?base_matrix,R13\n        MOV.L       ?unit,R5\n",
+           "        MOV.L       ?base_matrix,R13\n        MOV.L       ?unit_tail,R5\n")
+    # Later copy/scale and clip-plane update use their own pool.
+    change("""        MOV.L       @R15+,R14
+        .DATA.W     H'0000
+?unit:
+        .DATA.L     __unit_matrix_
+?camera_matrix:
+        .DATA.L     __nj_camera_matrix_
+?rotate_z:
+        .DATA.L     _njRotateZ
+?acosf:
+        .DATA.L     _acosf
+?angle_mask:
+        .DATA.L     H'0000FFFF
+?rotate_x:
+        .DATA.L     _njRotateX
+""","""        MOV.L       @R15+,R14
+?yaw_angle_mask:
+        .DATA.L     H'0000FFFF
+""")
+    change("?current_matrix:\n", "?unit_tail:\n        .DATA.L     __unit_matrix_\n?current_matrix:\n")
+    change("          NOP\n          .END\n","          NOP\n          .DATA.L     0\n          .END\n")
+    return text
+
+
+def dma_us_tail_sections(text):
+    """Keep the native Kamui queue-poll, wait and direct transfer tail."""
+    start=text.index("\n_kmiQueryFinishDMA:")+1
+    start_data=text.index("          .SECTION    B,DATA,ALIGN=4\n",start)
+    body=text[start:start_data]
+
+    def change(old,new):
+        nonlocal body
+        if body.count(old)!=1:
+            raise ValueError(f"Kamui DMA tail changed: {old}")
+        body=body.replace(old,new)
+
+    change("""          MOV.L       L520+4,R6  ; L406
+          MOV.W       L520,R10   ; H'0200
+          MOV.L       R9,@-R15
+          MOV         R6,R7
+          ADD         R6,R10
+          MOV.L       R8,@-R15
+          MOV.W       L520+2,R14 ; H'0100
+          MOV         #8,R9
+          CMP/HS      R10,R7
+          MOV         R6,R5
+          MOV         R6,R12
+          MOV         #0,R8
+""","""          MOV         #8,R10
+          MOV.L       R9,@-R15
+          MOV         #0,R9
+          MOV.L       R8,@-R15
+          MOV.W       L520,R8    ; H'0200
+          MOV.L       L520+4,R6  ; L406
+          MOV.W       L520+2,R14 ; H'0100
+          ADD         R6,R8
+          MOV         R6,R7
+          CMP/HS      R8,R7
+          MOV         R6,R5
+          MOV         R6,R12
+""")
+    change("          MOV         R8,R0\nL505:", "          MOV         R9,R0\nL505:")
+    change("          CMP/HS      R9,R0\n","          CMP/HS      R10,R0\n")
+    change("          CMP/HS      R10,R7\n","          CMP/HS      R8,R7\n")
+
+    # US objects fill 32-byte code alignment using the linker's halfword pad.
+    marker="          .ALIGN      32\n"
+    if body.count(marker)!=3:
+        raise ValueError("Kamui DMA tail alignment inventory changed")
+    blocks=body.split(marker)
+    padding=lambda count:"          .DATA.W     "+",".join(["H'0900"]*count)+"\n"
+    body=blocks[0]+padding(6)+blocks[1]+padding(12)+blocks[2]+padding(5)+blocks[3]
+    change("          .RES.W      1\n","          .DATA.W     0\n")
+    body+="          .DATA.L     "+",".join(["0"]*7)+"\n"
+    decl="".join(f"          .EXPORT     {n}\n" for n in
+                 ("_kmiQueryFinishDMA", "_kmiWaitForFinishDMA", "_kmiCh2DMAtoTA"))
+    return decl+"          .SECTION    P,CODE,ALIGN=4\n"+body+text[start_data:]
+
+
+def dma_us_selected_sections(text):
+    """Build the queue initializer and DMA completion tail from native source."""
+    start=text.index("\n_kmiInitializeDMA:")+1
+    end=text.index("\n_kmiDMAHazardReset:",start)+1
+    init=text[start:end]
+
+    def c(old,new):
+        nonlocal init
+        if init.count(old)!=1:
+            raise ValueError(f"Kamui DMA initializer changed: {old}")
+        init=init.replace(old,new)
+
+    c("                                 ; frame size=0\n",
+      "                                 ; frame size=8\n"
+      "          MOV.L       R13,@-R15\n          ADD         #-4,R15\n")
+    c("          MOV.L       L515+60,R6 ; L406\n",
+      "          MOV.L       L515+60,R13; L406\n          MOV         #8,R7\n")
+    c("""          MOV         R6,R7
+          MOV.L       L515+44,R5 ; L409
+          MOV.L       L515+48,R3 ; L408
+""","""          MOV.L       L515+44,R5 ; L409
+          MOV.W       L515+2,R6  ; H'0100
+          MOV.L       L515+48,R3 ; L408
+""")
+    begin=init.index("          MOV.W       L515+2,R0")
+    end=init.index("L515:",begin)
+    init=init[:begin]+"""          MOV.L       R2,@R1
+          MOV         R13,R1
+          ADD         R6,R1
+          MOV.L       R13,@R15
+L477:
+          MOV         R1,R2
+          MOV         R13,R3
+          ADD         R5,R2
+          ADD         R5,R3
+          ADD         #32,R5
+          MOV.L       R4,@(24,R3)
+          CMP/HS      R6,R5
+          BF/S        L477
+          MOV.L       R7,@(24,R2)
+          ADD         #4,R15
+          RTS
+          MOV.L       @R15+,R13
+          .DATA.W     H'0900,H'0900,H'0900,H'0900,H'0900,H'0900,H'0900,H'0900
+"""+init[end:]
+    tail=dma_us_tail_sections(text)
+    key="          .SECTION    P,CODE,ALIGN=4\n"
+    pos=tail.index(key)
+    return ("          .EXPORT     _kmiInitializeDMA\n"+tail[:pos]+
+            "          .SECTION    P0,CODE,ALIGN=4\n"+init+tail[pos:])
+
+
+import re
+
+def kamui_driver_us_init(text):
+    """US 3.2.6.2 driver setup and alignment; preserve native local data/relocs."""
+    a=text.index("\n_kmiInitializeDriver:")+1
+    z=text.index("\n_kmiReleaseHardware:",a)+1
+    body=text[a:z]
+    def change(old,new):
+        nonlocal body
+        if body.count(old)!=1:
+            raise ValueError(f"Kamui driver init source changed: {old}")
+        body=body.replace(old,new)
+    def replace_span(start,end,new):
+        nonlocal body
+        i=body.index(start)
+        j=body.index(end,i+len(start))
+        body=body[:i]+new+body[j:]
+    def fill(n):
+        return "          .DATA.W     "+",".join(["H'0900"]*n)+"\n"
+
+    change("          MOV.L       R9,@-R15\n          STS.L       PR,@-R15\n",
+           "          MOV.L       R9,@-R15\n          MOV.L       R8,@-R15\n          STS.L       PR,@-R15\n")
+    # The version record is the US extension's trailing 20 bytes. The five
+    # stores identify Kamui 3.2.6.2 and point to the compiler-produced notice.
+    replace_span("          MOV.L       L482+16,R4", "          MOV.L       L482+56,R5","""          MOV.L       L482+16,R4
+          MOV         #3,R3
+          MOV         #6,R2
+          MOV.L       L482+8,R1
+          MOV.L       R3,@R4
+          MOV         #2,R5
+          MOV.L       L482+20,R3
+          MOV.L       R5,@(4,R4)
+          MOV.L       R2,@(8,R4)
+          MOV         R4,R2
+          MOV.L       R5,@(12,R4)
+          MOV.L       R3,@(16,R4)
+          MOV.L       R4,@R1
+          MOV.L       L482+24,R3
+          MOV         #0,R14
+          MOV.L       R14,@R3
+          MOV.L       L482+28,R2
+          MOV.L       R14,@R2
+          ADD         #60,R1
+          MOV.L       R14,@R1
+          ADD         #28,R3
+          MOV.L       R14,@R3
+          MOV.L       L482+36,R1
+          ADD         #28,R2
+          JSR         @R1
+          MOV.L       R14,@R2
+          MOV.L       L482+40,R3
+          MOV.L       R14,@R3
+          MOV.L       L482+44,R2
+          MOV.L       R14,@R2
+""")
+    change("""          MOV.L       L482+60,R2 ; H'000001E4+_kmiDeviceExtension
+          ADD         #-1,R0
+          MOV.L       R0,@R2
+          MOV         R2,R1
+          MOV.L       @R1,R3
+          MOV.L       L482+64,R0 ; H'000001E0+_kmiDeviceExtension
+          MOV.L       R3,@R0
+          MOV.L       L482+72,R3 ; H'00000014+_kmiDeviceExtension
+          MOV.L       L482+68,R2 ; H'00010000
+          MOV.L       R2,@R3
+          MOV.L       L482+80,R2 ; H'00000018+_kmiDeviceExtension
+          MOV.L       L482+76,R4 ; H'00800000
+          MOV.L       R4,@R2
+""","""          MOV.L       L482+60,R3
+          ADD         #-1,R0
+          MOV.L       R0,@R3
+          MOV         R3,R1
+          MOV.L       @R1,R2
+          MOV.L       L482+64,R0
+          MOV.L       R2,@R0
+          MOV.L       L482+72,R2
+          MOV.L       L482+68,R3
+          MOV.L       R3,@R2
+          MOV.L       L482+80,R3
+          MOV.L       L482+76,R4
+          MOV.L       R4,@R3
+""")
+    change("""          MOV.L       L482+88,R3 ; H'000001C8+_kmiDeviceExtension
+          MOV.L       R14,@R3
+          MOV.L       L482+92,R2 ; H'000001C4+_kmiDeviceExtension
+          MOV.L       R14,@R2
+""","""          MOV.L       L482+88,R2
+          MOV.L       R14,@R2
+          MOV.L       L482+92,R3
+          MOV.L       R14,@R3
+""")
+    replace_span("          MOV.L       L482+100,R0","          MOV.L       L482+112,R5","""          MOV.L       L482+100,R0
+          MOV         #3,R2
+          MOV.L       R2,@R0
+          MOV.L       L482+108,R1
+          MOV         #1,R3
+          MOV.L       L482+104,R2
+          JSR         @R1
+          MOV.L       R3,@R2
+""")
+    change("          MOV.L       R0,@(4,R15)\n          JSR         @R13\n          MOV         R12,R4\n          MOV.L       L482+128,R5",
+           "          MOV.L       R0,@(8,R15)\n          JSR         @R13\n          MOV         R12,R4\n          MOV.L       L482+128,R5")
+    change("          MOV.L       R0,@(8,R15)\n          JSR         @R13\n          MOV         R12,R4\n          MOV.L       L482+132,R5",
+           "          MOV.L       R0,@(4,R15)\n          JSR         @R13\n          MOV         R12,R4\n          MOV.L       L482+132,R5")
+
+    # Align each buffer to its existing allocation granularity, then calculate
+    # the offsets of the two tile-accelerator banks.
+    replace_span("          MOV.L       @(8,R15),R6","L482:", """          MOV.L       @(4,R15),R6
+          MOV         R0,R5
+          MOV.L       @R15,R4
+          SHLR8       R5
+          MOV.L       @(8,R15),R11
+          SHLR8       R6
+          SHLR8       R4
+          MOV.L       L482+136,R2
+          SHLR8       R11
+          SHLR2       R6
+          SHLR2       R11
+          SHLR2       R4
+          SHLR2       R5
+          SHLR        R11
+          SHLL8       R11
+          SHLL2       R11
+          SHLL        R11
+          SHLR        R6
+          SHLL8       R6
+          SHLL2       R6
+          SHLL        R6
+          SHLR        R4
+          SHLL8       R4
+          SHLL2       R4
+          SHLL        R4
+          SHLR        R5
+          SHLL8       R5
+          SHLL2       R5
+          SHLL        R5
+          MOV.L       R4,@R2
+          MOV.L       L482+140,R3
+          MOV.L       R5,@R3
+          MOV         R11,R7
+          ADD         R6,R7
+          ADD         R7,R4
+          MOV.L       L482+144,R8
+          MOV.L       L482+148,R10
+          MOV         R14,R6
+          MOV.L       R4,@R15
+          MOV         R14,R4
+          MOV         R14,R5
+          BRA         Kbank_check
+          MOV         #32,R9
+"""+fill(10))
+    change("          .DATA.L     _kmiVersionInfo\n","          .DATA.L     H'000004D0+_kmiDeviceExtension\n")
+    change("          .DATA.L     H'0000003C+_kmiDeviceExtension\n","")
+    change("          .DATA.L     H'0000006C+_kmiDeviceExtension\n          .ALIGN      32\n",fill(6))
+    body=re.sub(r"\bL482\+(\d+)",lambda m:f"L482+{int(m[1])-4}" if int(m[1])>=36 else m[0],body)
+
+    replace_span("L481:","          MOV.L       L483+4,R3", """L481:
+          MOV.L       L483first,R0
+          MOV.L       R5,@(R0,R4)
+          MOV         R5,R2
+          MOV         R0,R3
+          ADD         R11,R2
+          ADD         R4,R3
+          MOV.L       R2,@(4,R3)
+          MOV         R5,R2
+          MOV         R0,R3
+          ADD         R7,R2
+          ADD         R4,R3
+          MOV.L       R2,@(8,R3)
+          MOV.L       @R15,R2
+          MOV         R0,R3
+          ADD         R4,R3
+          ADD         R5,R2
+          MOV.L       R2,@(12,R3)
+          MOV         R8,R3
+          MOV.L       L483,R0
+          SUB         R5,R3
+          MOV.L       R3,@(R0,R6)
+          ADD         #16,R4
+          ADD         R10,R5
+          ADD         #4,R6
+Kbank_check:
+          CMP/HS      R9,R4
+          BF          L481
+""")
+    change("""          MOV.L       L483+36,R5 ; L439
+          MOV.L       L483+40,R4 ; L438
+          MOV.L       L483+28,R1 ; H'00000428+_kmiDeviceExtension
+          MOV.L       L483+32,R6 ; H'ACC00000
+          JSR         @R13
+          MOV.L       R9,@R1
+""","""          MOV.L       L483+36,R5
+          MOV         #1,R1
+          MOV.L       L483+40,R4
+          MOV.L       L483+32,R6
+          MOV.L       L483+28,R0
+          JSR         @R13
+          MOV.L       R1,@R0
+""")
+    change("          MOV         R11,R6\n","          MOV         R10,R6\n")
+    replace_span("          MOV.L       L483+92,R1","          MOV.L       L483+108,R3","""          MOV.L       L483+92,R0
+          MOV         #1,R1
+          MOV.L       R1,@R0
+          MOV.L       L483+96,R1
+          MOV         #15,R2
+          MOV.L       R2,@R1
+          MOV.L       @R1,R3
+          OR          R14,R3
+          MOV.L       R3,@R1
+          MOV.L       L483+100,R2
+          MOV.L       R14,@R2
+          MOV.L       L483+104,R3
+          MOV.L       R14,@R3
+""")
+    change("          LDS.L       @R15+,PR\n          MOV.L       @R15+,R9\n",
+           "          LDS.L       @R15+,PR\n          MOV.L       @R15+,R8\n          MOV.L       @R15+,R9\n")
+    return body
+
+
+def kamui_driver_helpers_sections(text):
+    """Retain the driver timer and hardware helpers in their US native layout."""
+    def span(a,b):
+        start=text.index("\n"+a+":")+1
+        return text[start:text.index("\n"+b+":",start)+1]
+    def change(t,old,new):
+        if t.count(old)!=1:
+            raise ValueError(f"Kamui driver helper inventory changed: {old}")
+        return t.replace(old,new)
+    padding=lambda n:"          .DATA.W     "+",".join(["H'0900"]*n)+"\n"
+    timer=span("_kmiInitTimer","_kmiInitializeDriver")
+    setup=span("_kmiReleaseHardware","L483")
+    setup=change(setup,"          .ALIGN      32\n","")
+    setup=re.sub(r"\bL483\+(\d+)",lambda m: "L483first" if int(m[1])==164 else
+                 (f"L483+{int(m[1])-4}" if int(m[1])>164 else m[0]), setup)
+
+    # Recheck the volatile timer counter at the top and after every increment.
+    setup=change(setup,"""          FMOV.S      @R0,FR3
+          FMUL        FR3,FR2
+          FTRC        FR2,FPUL
+          BRA         L479
+          STS         FPUL,R4
+""","""          FMOV.S      @R0,FR3
+          MOV.L       @R15,R3
+          FMUL        FR3,FR2
+          FTRC        FR2,FPUL
+          STS         FPUL,R4
+          CMP/HS      R4,R3
+          BT          Kwait_exit
+""")
+    loop=span("L480","_kmiFatalErrorEntry")
+    loop=change(loop,"          MOV.L       @R15,R2\n          ADD         #1,R2\n          MOV.L       R2,@R15\n",
+                "          MOV.L       @R15,R1\n          ADD         #1,R1\n          MOV.L       R1,@R15\n")
+    loop=change(loop,"          RTS\n","Kwait_exit:\n          RTS\n")
+
+    pool=span("L483","L480")
+    pool=change(pool,"          .ALIGN      32\n","")
+    first="          .DATA.L     H'0000006C+_kmiDeviceExtension\n"
+    pool="L483first:\n"+first+change(pool,first,"")
+    fatal=span("_kmiFatalErrorEntry","L484")
+    fatal=change(fatal,"          .ALIGN      32\n",padding(11))
+    data=text.index("          .SECTION    D,DATA,ALIGN=4\n")
+    fatal_pool=text[text.index("\nL484:")+1:data]
+    tail=re.sub(r"(?m)^([ \t]*)\.RES\.([BW])[ \t]+1[ \t]*$",r"\1.DATA.\2     0",text[data:])
+    code=("          .SECTION    P0,CODE,ALIGN=4\n"+timer+
+          "          .SECTION    P,CODE,ALIGN=4\n"+setup+loop+padding(2)+pool+
+          padding(6)+fatal+fatal_pool+"          .DATA.L     "+",".join(["0"]*7)+"\n"+tail)
+    used=set(re.findall(r"\b[_A-Za-z]\w*\b",re.sub(r";[^\n]*","",code)))
+    defined=set(re.findall(r"(?m)^(\w+):",code))
+    direct=re.findall(r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*$",text)
+    return "".join(f"          .{op:<10} {name}\n" for op,name in direct
+                   if (op=="IMPORT" and name in used) or (op=="EXPORT" and name in defined))+code
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -2710,6 +3195,50 @@ def build(root, spec, proof=None, unit='smodels'):
         copy.write_bytes(sdk_source.read_bytes())
         kit = link.R32 if recipe == "ninja-r32-asm" else Path("tools/shc-v5.1r03")
         game = assemble(compile_c(copy, kit), "-private")
+    elif recipe == "ninja-r03-camera-setup":
+        if source != "sdk/ninja/njSetCamera.c":
+            raise ValueError(f"{source}: expected Ninja camera setup")
+        unit = root / "njSetCamera.c"
+        unit.write_bytes(Path(source).read_bytes())
+        asm = compile_c(unit, Path("tools/shc-v5.1r03"),
+                        flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        out = root / "camera_us.src"
+        out.write_bytes(camera_us_sections(asm.read_text(encoding="latin-1")).encode("latin-1"))
+        game = assemble_model_render(out)
+    elif recipe == "kamui-r03-dma-init-tail":
+        if source != "sdk/ninja/dma_kamui_lib.c":
+            raise ValueError(f"{source}: expected Kamui DMA code")
+        unit = root / "dma_kamui_lib.c"
+        unit.write_bytes(Path(source).read_bytes())
+        asm = compile_c(unit, Path("tools/shc-v5.1r03"),
+                        flags=("-speed", "-macsave=0", "-extra=a=800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        out = root / "dma_us.src"
+        out.write_bytes(dma_us_selected_sections(asm.read_text(encoding="latin-1")).encode("latin-1"))
+        game = assemble_model_render(out)
+    elif recipe == "kamui-r03-driver-helpers":
+        if source != "sdk/ninja/internal_kamui_lib.c":
+            raise ValueError(f"{source}: expected Kamui driver code")
+        unit = root / "internal_kamui_lib.c"
+        unit.write_bytes(Path(source).read_bytes())
+        asm = compile_c(unit, Path("tools/shc-v5.1r03"),
+                        flags=("-size", "-macsave=0", "-extra=a=800"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        out = root / "driver_us.src"
+        compiler_text = asm.read_text(encoding="latin-1")
+        assembled = kamui_driver_helpers_sections(compiler_text)
+        if entry.get("complete_driver", False):
+            init = kamui_driver_us_init(compiler_text)
+            assembled = assembled.replace("          .SECTION    P,CODE,ALIGN=4\n",
+                    init + "          .SECTION    P,CODE,ALIGN=4\n", 1)
+            assembled = ("          .EXPORT     _kmiInitializeDriver\n"
+                         "          .IMPORT     _kmi_profile_unsigned_fallback\n"
+                         "          .IMPORT     _kmiInitializeBackGroundPlane\n"
+                         "          .IMPORT     _kmiInitCallback\n"
+                         "          .IMPORT     _memset\n" + assembled)
+        out.write_bytes(assembled.encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe in {"ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections"}:
         sdk_source = Path(source)
         partial = recipe != "ninja-r03-sdk-model"
@@ -4188,7 +4717,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"kamui-r03-driver-helpers", "kamui-r03-dma-init-tail", "ninja-r03-camera-setup", "ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
