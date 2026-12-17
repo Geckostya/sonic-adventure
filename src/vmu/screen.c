@@ -581,7 +581,15 @@ static Sint8 puzzle_find_blank(struct vmu_screen *screen)
 static Bool puzzle_slide(struct vmu_screen *screen, Sint8 cell)
 {
     Sint8 col;
+#ifdef SA_US
+    /* @hack register: row declared register, a step toward the US build's
+     * register choice (0.867 -> 0.884 of the words; screen, the 3 and row
+     * still sit one saved register off: R12/R11/R14 where US has
+     * R14/R12/R11) */
+    register Sint8 row;
+#else
     Sint8 row;
+#endif
     Sint8 blank;
     Sint8 blank_col;
     Sint8 blank_row;

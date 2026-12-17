@@ -445,15 +445,18 @@ Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
     Sint32 step;
     Sint32 result;
 
-    name = path;
-    first = TRUE;
-    first_len = 0;
+    /* @hack spelling: s is set ahead of name, and first after first_len,
+     * which moves the locals' registers toward the US build's (found by
+     * tools/us_permute.py; in JP's order 0.775 of the words match, with the
+     * moves below as well 0.977) */
     s = first_name;
+    name = path;
+    first_len = 0;
+    first = TRUE;
     while (*s++ != '\0') {
         first_len++;
     }
     name++;
-    len = 0;
     parent = 1;
     no = 1;
     done = 0;
@@ -464,6 +467,9 @@ Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
      * of 162 words differ */
     cur = (struct path_record *)pt;
     end = (Uint8 *)cur;
+    /* @hack spelling: len cleared only here, after end; cleared with the
+     * others above, 0.960 of the words match where this gives 0.965 */
+    len = 0;
     do {
         cur = (struct path_record *)pt;
         if (pt >= end ||
@@ -513,12 +519,15 @@ Sint32 gdFsSearchPath_dds(Uint8 *buf, Sint32 fad, Sint32 size, const char *path,
                 }
             }
         }
-        no++;
         /* @hack spelling: the step and the count are one statement, which loads
          * the name's length into R5 (MOV.B @R13,R5 at 0x8c65eeda). as two
          * statements, it is loaded into R4, and 10 of 162 words differ */
         step = (rec->name_len & 1) + rec->name_len + PT_HEADER, done += step;
-        pt += step;
+        /* @hack spelling: no counted after the step and pt stepped by an
+         * assignment (found by tools/us_permute.py); with no++ first and
+         * pt += step, 0.913 of the words match where this gives 0.960 */
+        no++;
+        pt = pt + step;
     } while (done < size);
     return 0;
 }

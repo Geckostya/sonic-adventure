@@ -1123,10 +1123,14 @@ static void pages_run_language(char **pages)
     Sint8 saved;
     Sint8 language;
 
-    language = (Sint8)(int)*pages;
     page = pages;
     shown = FALSE;
     page++;
+    /* @hack spelling: language read after page and shown are set, which
+     * moves page, text and language toward the US build's registers (found
+     * by tools/us_permute.py; read first, 0.772 of the words match, here
+     * 0.792) */
+    language = (Sint8)(int)*pages;
     /* entered at next, as pages_run_wait is */
     goto next;
     do {

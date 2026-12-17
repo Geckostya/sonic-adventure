@@ -348,9 +348,12 @@ long ADXT_IsCompleted(ADXT adxt)
 void ADXT_ExecServer(void)
 #ifdef SA_US
 {
+    /* @hack register: t2 is register too in the US library, unlike JP's;
+     * with plain t2 the saved registers rotate and 0.854 of the words
+     * match, with it 0.955 */
     register long t0;
     register long t1;
-    long t2;
+    register long t2;
     register long t3;
     register long t4;
     register long t5;

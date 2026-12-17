@@ -575,7 +575,13 @@ static void menu_step(struct task *task)
         work->tint = 0xffffffff;
         work->scale_x = menu_open_scales[work->step].x;
         work->scale_y = menu_open_scales[work->step].y;
+#ifdef SA_US
+        /* @hack spelling: the step as an assignment, which moves menu_step's
+         * registers toward the US build's (0.892 -> 0.922 of the words) */
+        work->step = work->step + 1;
+#else
         work->step++;
+#endif
         if (work->step >= SCALE_STEPS) {
             work->blink = 0;
             work->mode = MENU_CHOOSE;

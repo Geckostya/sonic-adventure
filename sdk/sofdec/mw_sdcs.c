@@ -501,13 +501,16 @@ int mwSndSetPitch(MwSnd *snd, Sint16 semi, Sint16 fine)
     int err;
     int i;
 
-    s = semi;
-    if (s <= -100) {
+    /* @hack spelling: s set inside the first test and scaled by an
+     * assignment below, as the US library builds it (found by
+     * tools/us_permute.py); as s = semi; and s *= 256, the registers rotate
+     * and 0.733 of the words match, here 0.872 */
+    if ((s = semi) <= -100) {
         s = -100;
     } else if (s >= 100) {
         s = 100;
     }
-    s *= 256;
+    s = s * 256;
     if (fine <= -100) {
         cents = -256;
     } else if (fine >= 100) {
@@ -681,8 +684,11 @@ void us_mwsnd_8c668708(MwSnd *snd, Sint32 ch, Sint32 nbyte, Sint8 *buf)
     Sint32 n;
     Sint32 i;
 
-    rest = nbyte % MWSND_BLK_SIZE;
-    if (rest > 0) {
+    /* @hack spelling: rest set inside the test, and adr stepped after dst
+     * by an assignment below (found by tools/us_permute.py); as written
+     * before, the saved registers rotate and 0.700 of the words match, here
+     * 0.756 */
+    if ((rest = nbyte % MWSND_BLK_SIZE) > 0) {
         p[0] = buf;
         dst = snd->bufptr[ch];
         adr = dst;
@@ -698,8 +704,8 @@ void us_mwsnd_8c668708(MwSnd *snd, Sint32 ch, Sint32 nbyte, Sint8 *buf)
             }
             us_sdSndMemCopy(adr, p[1], n);
             mwSndTrns(snd, ch, dst, p[1], n);
-            adr += n;
             dst += n;
+            adr = adr + n;
         }
         mwSndTrns(snd, ch, dst, p[0], rest);
     }
@@ -715,10 +721,15 @@ static void mwlSndGetDiv(Sint32 pos, Sint32 n, Sint32 *div)
         return;
     }
     *div = 1;
-    for (k = 2; *div <= 64; k += k) {
+    /* @hack spelling: k doubled in the body, ahead of the shift, rather
+     * than as the for's step, which trades k and n % k between R2 and R3 as
+     * the US library has them (a while form found by tools/us_permute.py;
+     * as the step, 0.679 of the words match, here 0.857) */
+    for (k = 2; *div <= 64;) {
         if (n % k != 0) {
             return;
         }
+        k += k;
         *div <<= 1;
     }
 }

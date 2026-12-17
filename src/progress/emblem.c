@@ -419,7 +419,15 @@ static void emblem_destroy(struct task *task)
 
 void emblem_step(struct task *task)
 {
+#ifdef SA_US
+    /* @hack register: work declared register, a step toward the US build's
+     * register choice (found by tools/us_permute.py; plain, 0.952 of the
+     * words match, here 0.957; the FR13-FR15 constants and R11/R12 still
+     * trade places) */
+    register struct task_work *work = task->work;
+#else
     struct task_work *work = task->work;
+#endif
     /* @hack spelling: the player through a local, which SHC stores at @R15
      * and loads back for the call (0x8c0acf64, 0x8c0acf68); passed directly,
      * 271 of 273 words differ */

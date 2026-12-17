@@ -283,7 +283,11 @@ void ADXT_ExecErrChk(ADXT adxt)
     /* ADXT 5.51 checks at most svrfreq times a second, by the CPU timer, and
      * not while paused or after decoding ends. a stuck sound takes five
      * seconds' checks, and short input five, or twenty before play */
-    Uint32 tcnt;
+    /* @hack register: tcnt declared register, which rotates the saved
+     * registers into the US library's order (adxt R13, stat R11, tcnt R14);
+     * plain, 0.743 of the words match, here 0.976. register on pos or ndata
+     * instead does as well */
+    register Uint32 tcnt;
     Sint32 micro;
     /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     Sint32 stat = adxt->stat;

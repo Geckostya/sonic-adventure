@@ -280,8 +280,11 @@ void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
         }
         chaos_follow_ground(work, object->model->points);
         i = 0;
-        kept = puddle_points;
+        /* @hack spelling: kept set after point, which moves the loop's
+         * registers toward the US build's (found by tools/us_permute.py;
+         * set before point, 0.911 of the words match, here 0.916) */
         point = object->model->points;
+        kept = puddle_points;
         while (i < count) {
             ang = kept->ang;
             point->y = kept->pos.y;

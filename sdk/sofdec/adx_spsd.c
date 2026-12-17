@@ -189,7 +189,10 @@ Sint32 ADX_DecodeInfoAiff(Sint8 *hdr, Sint32 size, Sint16 *dtofs, Sint8 *enc,
     Sint32 ch;
     Sint32 bits;
     Sint32 n;
-    Sint8 *data;
+    /* @hack register: data declared register, which swaps the saved hdr and
+     * dtofs stack slots to the US build's (found by tools/us_permute.py;
+     * plain, 0.908 of the words match, register 0.947) */
+    register Sint8 *data;
     Sint16 ofs;
 
     if (size < AIFF_MIN_SIZE) {

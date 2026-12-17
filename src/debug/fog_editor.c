@@ -658,7 +658,10 @@ static void fog_draw(void)
             point[1].y = 432.0F - (next >> 2);
             njDrawLine2D(&poly, 1, -0.5F, NJD_DRAW_NORMAL);
             prev = next;
-            right_x = right_x + 2;
+            /* @hack spelling: in this US copy the step is right_x += 2 (the
+             * JP copy below needs the long form); 0.914 of the words match
+             * with the long form, 0.920 with this */
+            right_x += 2;
         }
         if (0) {
             if (right_x) {
@@ -702,8 +705,10 @@ static void fog_draw(void)
         gray <<= 8;
         gray |= level * 255 >> 8;
         quad[0].x = 128.0F;
-        quad[0].y = 366.0F;
+        /* @hack spelling: the color stored ahead of quad[0].y, which
+         * schedules the stores as the US build does (0.920 -> 0.923) */
         quad_col[0].color = gray;
+        quad[0].y = 366.0F;
         quad[1].x = 128.0F;
         quad[1].y = 354.0F;
         quad_col[1].color = gray;
