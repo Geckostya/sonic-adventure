@@ -211,16 +211,22 @@ static Sint32 check_id(Uint8 *id)
 {
     Uint8 check;
     Uint8 sum_check;
-    Uint8 sum;
+    int sum;
     int i;
+    int total;
 
     check = id[0];
     sum_check = id[1];
-    sum = 0;
+    total = 0;
+    /* @hack spelling: total = total + id[i + 2], not +=, which keeps i and
+     * reads at i + 2 + id each pass (0x8c5ff4e0); through +=, the loop
+     * steps a pointer to the end of the bytes and the function is 62 bytes,
+     * not 70 */
     for (i = 0; i < 6; i++) {
-        sum += id[i + 2];
+        total = total + id[i + 2];
     }
-    if (sum == sum_check && (Uint8)~sum == check) {
+    sum = (Uint8)total;
+    if ((Uint8)sum == sum_check && (Uint8)~(Uint8)sum == check) {
         return 1;
     }
     return 0;

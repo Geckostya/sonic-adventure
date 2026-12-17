@@ -217,6 +217,9 @@ Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
     Sint32 file;
     Sint32 retry;
     Sint32 i;
+#ifdef SA_US
+    Sint32 *size;
+#endif
 
     ret = adxf_ChkPrmPt(ptid, ptinfo);
     if (ret < 0) {
@@ -268,8 +271,18 @@ Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
             /* the header's table pairs each file's offset word with its size
              * word, and a sector holds whole pairs, so the sizes are its odd
              * words */
+#ifdef SA_US
+            /* @hack spelling: the size word through its own pointer, stepped
+             * beside i, which keeps i for the loop's test (cmp/ge with 0x200
+             * at 0x8c10c2d2) as the US image does; through buf[i], the test
+             * compares the address with the sector's end and the function
+             * grows by 8 bytes */
+            for (size = &buf[i]; i < ADXF_SCT_SIZE / 4; i += 2, size += 2) {
+                fsize[file++] = (*size + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+#else
             for (; i < ADXF_SCT_SIZE / 4; i += 2) {
                 fsize[file++] = (buf[i] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+#endif
                 if (file >= pt->nfile) {
                     ret = 0;
                     goto done;
@@ -306,6 +319,9 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
     Sint32 nentry;
     Sint32 retry;
     Sint32 i;
+#ifdef SA_US
+    Sint32 n;
+#endif
 
     ret = adxf_ChkPrmPt(ptid, ptinfo);
     if (ret < 0) {
@@ -330,8 +346,9 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
     files = (ADXF_ENTRY *)((char *)pt + sizeof *pt);
     buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
     nentry = 0;
-    file = 0;
-    pt->nfile = 0;
+    /* @hack spelling: the 0 through file, which stores pt->nfile from
+     * file's R10 (0x8c10c3a4); as its own store of 0, it comes from R13 */
+    pt->nfile = file = 0;
 #else
     table_start = (char *)pt + sizeof *pt;
     buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
@@ -351,7 +368,16 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
                 pt->nfile = (nmax < buf[AFS_NFILE]) ? nmax : buf[AFS_NFILE];
                 i = AFS_FILES;
             }
+#ifdef SA_US
+            /* @hack spelling: the bound through n, which loads it to R5 and
+             * keeps it in R9 (0x8c10c3fc), and puts ret in R11 and file in
+             * R10; as the literal, 0x200 goes straight to R9, the function
+             * is 2 bytes short and 19 instructions differ */
+            n = ADXF_SCT_SIZE / 4;
+            while (i < n) {
+#else
             while (i < ADXF_SCT_SIZE / 4) {
+#endif
                 if (buf[i] == 0) {
                     i += 2;
                 } else {
