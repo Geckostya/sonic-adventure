@@ -804,6 +804,839 @@ def extend_smooth_cull(text, base):
             "          .IMPORT     _us_njmodel_L7029\n" + base)
 
 
+def fix_tex_all(label, part):
+    assert label == 'L1241'
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old, new):
+        nonlocal part
+        before = '\n'.join(map(line,old.split(';')))
+        after = '\n'.join(map(line,new.split(';'))) if new else ''
+        if not new: before += '\n'
+        assert part.count(before) == 1, old
+        part = part.replace(before,after)
+    sub('FMOV.S FR14,@-R15','')
+    sub('FMOV.S @R15+,FR14','')
+    part=part.replace('          .ALIGN      4\n          .RES.W      1\nL7029:                            \n          .RES.W      1\n',
+                      'L7029:\n          NOP\n',1)
+    sub('MOVA L7033+4,R0','')
+    sub('ADD R10,R3;MOV.L R3,@R15;ADD #-1,R10;FMOV.S @R0,FR15',
+        'ADD R10,R3;ADD #-1,R10;MOV.L R3,@R15')
+    sub('FMOV.S FR0,FR14','FMOV.S FR0,FR15')
+    sub('FCMP/GT FR3,FR14','FCMP/GT FR3,FR15')
+    sub('MOV R12,R5;MOV.W @R5+,R2;FMOV.S FR15,FR4;MOV R14,R4;LDS R2,FPUL;ADD #32,R4;ADD #4,R12;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;ADD #4,R4;MOV.W @R5,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;MOV R14,R4;ADD #32,R4',
+        'MOV R12,R4;MOV.W @R4+,R2;MOVA NinjaTexUVScale,R0;MOV R14,R5;LDS R2,FPUL;ADD #32,R5;FMOV.S @R0,FR15;ADD #4,R12;FLOAT FPUL,FR3;FMOV.S FR15,FR4;FMUL FR4,FR3;FMOV.S FR3,@R5;ADD #4,R5;MOV.W @R4,R3;MOV R14,R4;ADD #32,R4;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5')
+    sub('MOV R12,R4;MOV.W @R4+,R2;FMOV.S FR15,FR4;MOV R14,R5;LDS R2,FPUL;ADD #32,R5;ADD #4,R12;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5;ADD #4,R5;MOV.W @R4,R3;MOV R14,R4;ADD #32,R4;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5',
+        'MOV R12,R5;MOV.W @R5+,R2;FMOV.S FR15,FR4;MOV R14,R4;LDS R2,FPUL;ADD #32,R4;ADD #4,R12;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;ADD #4,R4;MOV.W @R5,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;MOV R14,R4;ADD #32,R4')
+    part,n=re.subn(r"(L7033:[^\n]*\n(?:[^\n]*\n){2})          \.DATA\.L     H'3B800000\n", r'\1',part)
+    assert n == 1
+    part=part.replace('L6913:',"NinjaTexUVScale:\n          .DATA.L     H'3B800000\nL6913:",1)
+    return re.sub(r'\bL7033\+(8|12|16|20|24)\b',lambda m:'L7033+'+str(int(m[1])-4),part)
+
+
+def fix_tex_cull(label, part):
+    assert label == 'L1277'
+    # The UV multiplier and rolling cull coordinate share two saved registers.
+    replacements=(
+        ('@R0,FR14','@R0,FR12'),
+        ('@(R0,R10),FR12','@(R0,R10),FR14'),
+        ('FR12,FR2','FR14,FR2'),
+        ('FR14,FR4','FR12,FR4'),
+        ('FR12,FR5','FR14,FR5'),
+        ('@(R0,R12),FR12','@(R0,R12),FR14'),
+    )
+    for old,new in replacements:
+        assert old in part,old
+        part=part.replace(old,new)
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';')))
+        assert part.count(before)==1,old
+        part=part.replace(before,after)
+    part,n=re.subn(r"          \.ALIGN +4\n          \.RES\.W +1\nL7035:[^\n]*\n          \.RES\.W +1\n",
+                   "\nL7035:\n",part)
+    assert n==1
+    part=re.sub(r'\bL7035\+(2|6|10|14|18|22|26|30|34)\b',lambda m:'L7035' +
+        ('+'+str(int(m[1])-2) if int(m[1])>2 else ''),part)
+    sub('MOV R14,R4;MOV.W @R4+,R2;FMOV.S FR12,FR4;MOV R10,R5;LDS R2,FPUL;ADD #32,R5;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5;ADD #4,R5;MOV.W @R4,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;BRA L5042;FMOV.S FR3,@R5',
+        'MOV R14,R5;MOV.W @R5+,R2;FMOV.S FR12,FR4;MOV R10,R4;LDS R2,FPUL;ADD #32,R4;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;MOV.W @R5,R3;LDS R3,FPUL;BRA NinjaFinishUV;ADD #4,R4')
+    pool,n=re.subn(r"          \.ALIGN +4\nL7037:[^\n]*\n([ \t]+\.DATA\.W[^\n]+)\n          \.RES\.W +1\n",
+                   "          .DATA.W     0\nL7037:\n"+r"\1\n",part)
+    assert n==1
+    part=re.sub(r'\bL7037\+(4|8|12|16|20)\b',lambda m:'L7037+'+str(int(m[1])-2),pool)
+    sub('MOV R14,R4;MOV.W @R4+,R2;FMOV.S FR12,FR4;MOV R9,R5;LDS R2,FPUL;ADD #32,R5;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5;ADD #4,R5;MOV.W @R4,R3;MOV R9,R4;ADD #32,R4;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5',
+        'MOV R14,R5;MOV.W @R5+,R2;FMOV.S FR12,FR4;MOV R9,R4;LDS R2,FPUL;ADD #32,R4;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;ADD #4,R4;MOV.W @R5,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;MOV R9,R4;ADD #32,R4')
+    a=part.index('L5606:');z=part.index('L5042:',a)
+    segment=part[a:z]
+    old='          LDS         R3,FPUL\n          FLOAT       FPUL,FR3\n'
+    assert segment.count(old)==1
+    part=part[:a]+segment.replace(old,'          LDS         R3,FPUL\nNinjaFinishUV:\n          FLOAT       FPUL,FR3\n',1)+part[z:]
+    sub('MOV R14,R5;MOV.W @R5+,R2;FMOV.S FR12,FR4;MOV R12,R4;LDS R2,FPUL;ADD #32,R4;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;ADD #4,R4;MOV.W @R5,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;MOV R12,R4;ADD #32,R4',
+        'MOV R14,R4;MOV.W @R4+,R2;FMOV.S FR12,FR4;MOV R12,R5;LDS R2,FPUL;ADD #32,R5;ADD #4,R14;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5;ADD #4,R5;MOV.W @R4,R3;MOV R12,R4;ADD #32,R4;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5')
+    return part
+
+
+def extend_smooth_texture_strips(text, base):
+    """Place the adjoining texture-strip pair and share its local pools."""
+    start = text.index("L1241:")
+    middle = text.index("L1277:", start)
+    end = text.index("L1340:", middle)
+    all_strip = fix_tex_all("L1241", text[start:middle])
+    cull_strip = fix_tex_cull("L1277", text[middle:end])
+    # The second strip's two redundant reserve halfwords are gone.
+    # Its consumers in the first strip use the new pool base directly.
+    all_strip = re.sub(r"\bL7035\+(2|6|10|14|18|22|26|30|34)\b",
+                       lambda m: "L7035" + ("+" + str(int(m[1])-2) if int(m[1]) > 2 else ""),
+                       all_strip)
+    all_strip = re.sub(r"\bL1241\b", "_us_njmodel_L1241", all_strip)
+    cull_strip = re.sub(r"\bL1277\b", "_us_njmodel_L1277", cull_strip)
+    cull_strip = re.sub(r"\bL7041\b", "_us_njmodel_L7041", cull_strip)
+    body = all_strip + cull_strip
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    for name in ("_us_njmodel_L1241", "_us_njmodel_L1277", "_us_njmodel_L7029"):
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+" + name + r"[ \t]*\n", "", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja texture-strip dispatcher: {name}")
+    base = re.sub(r"\b_us_njmodel_L7029\b", "L7029", base)
+    start = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    end = base.index("          .SECTION", start+1)
+    return ("          .EXPORT     _us_njmodel_L1241\n"
+            "          .EXPORT     _us_njmodel_L1277\n"
+            "          .IMPORT     _us_njmodel_L7041\n" + base[:end] + body + base[end:])
+
+
+def fix_env_all(label,part):
+    assert label=='L1340'
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';'))) if new else ''
+        if not new:before+='\n'
+        assert part.count(before)==1,old
+        part=part.replace(before,after)
+    # Swap strip and vertex addresses without changing the callee-save order.
+    a=part.index('          STS.L       PR,@-R15')
+    z=part.index('          LDS.L       @R15+,PR',a)
+    part=part[:a]+re.sub(r'\bR1[34]\b',lambda m:'R13' if m[0]=='R14' else 'R14',part[a:z])+part[z:]
+    sub('FMOV.S FR14,@-R15','')
+    sub('FMOV.S @R15+,FR14','')
+    part=part.replace('L7041:',"          .DATA.L     0\nL7041:",1)
+    sub('MOVA L7044+4,R0','')
+    sub('ADD R10,R3;MOV.L R3,@R15;ADD #-1,R10;FMOV.S @R0,FR15',
+        'ADD R10,R3;ADD #-1,R10;MOV.L R3,@R15')
+    sub('FMOV.S FR0,FR14','FMOV.S FR0,FR15')
+    sub('FCMP/GT FR3,FR14','FCMP/GT FR3,FR15')
+    # The engine turns each normal component into a UV via 0.5*n + 0.5.
+    # Native US uses FMAC and loads the scale lazily when emitting the first vertex.
+    uv=r'(?m)^L561[24]:[^\n]*\n[ \t]+MOV[ \t]+R14,R5\n(?:(?!^[ \t]+OCBWB)[^\n]*\n)+'
+    def project(m):
+        prefix=m[0].split(':',1)[0]
+        first=prefix=='L5612'
+        op=['MOV R14,R5']
+        if first:op+=['MOVA NinjaEnvUVHalf,R0']
+        op+=['ADD #48,R5']
+        if first:op+=['FMOV.S @R0,FR15']
+        op+=['FMOV.S @R5+,FR2','MOV R14,R4']
+        op+=(['FMOV.S FR15,FR0','ADD #32,R4','FMOV.S FR15,FR3'] if first else
+             ['FMOV.S FR15,FR3','ADD #32,R4','FMOV.S FR15,FR0'])
+        op+=['FMAC FR0,FR2,FR3','FMOV.S FR15,FR4','FMOV.S FR4,FR0','FMOV.S FR3,@R4','ADD #4,R4',
+             'FMOV.S @R5,FR2','FMOV.S FR4,FR3','FMAC FR0,FR2,FR3','FMOV.S FR3,@R4']
+        return prefix+':\n'+'\n'.join(map(line,op))+'\n'
+    part,n=re.subn(uv,project,part)
+    assert n==2
+    part,n=re.subn(r"(L7044:[^\n]*\n(?:[^\n]*\n){2})          \.DATA\.L     H'3F000000\n",r'\1',part)
+    assert n==1
+    part,n=re.subn(r"          \.DATA\.L     H'F0000000\nL6916:", "NinjaEnvUVHalf:\n          .DATA.L     H'3F000000\nL6916:",part)
+    assert n==1
+    part,n=re.subn(r"          MOV\.L       L7044\+28,R4; H'F0000000\n          MOV\.L       R4,@R14\n",'',part)
+    assert n==1
+    part=part.replace('L6916:',"L6916:\n          MOV.L       _us_njmodel_env_last_command,R4\n          MOV.L       R4,@R14",1)
+    return re.sub(r'\bL7044\+(8|12|16|20|24)\b',lambda m:'L7044+'+str(int(m[1])-4),part)
+
+
+def fix_env_cull(label,part):
+    assert label=='L1369'
+    a,z=part.index('          STS.L       PR,@-R15'),part.index('          LDS.L       @R15+,PR')
+    part=part[:a]+re.sub(r'\bFR1[23]\b',lambda m:'FR12' if m[0]=='FR13' else 'FR13',part[a:z])+part[z:]
+    part,n=re.subn(r"          \.ALIGN +4\n          \.RES\.W +1\nL7046:[^\n]*\n          \.RES\.W +1\n",
+                   'NinjaEnvLastCommand:\n          .DATA.L     H\'F0000000\nL7046:\n',part)
+    assert n==1
+    return re.sub(r'\bL7046\+(2|6|10|14|18|22|26|30)\b',lambda m:'L7046' +
+        ('+'+str(int(m[1])-2) if int(m[1])>2 else ''),part)
+
+
+def extend_smooth_environment_strips(text, base):
+    """Share two native environment strip bodies and their actual command pool."""
+    start = text.index("L1340:")
+    next_strip = text.index("L1369:", start)
+    # V0 already contains the compiler's whole cull body; replace it in
+    # the same contiguous section so its real halfword entry shares alignment.
+    v0 = base.index("          .SECTION    V0,CODE,ALIGN=4\n")
+    v0_body = base.index("L1369:", v0)
+    end = base.index("          .SECTION", v0_body)
+    if base[v0:v0_body] != "          .SECTION    V0,CODE,ALIGN=4\n":
+        raise ValueError("unexpected Ninja environment cull prefix")
+    env_all = fix_env_all("L1340", text[start:next_strip])
+    env_all = re.sub(r"\bL7046\+(2|6|10|14|18|22|26|30)\b", lambda m: "L7046"
+                     + ("+" + str(int(m[1])-2) if int(m[1]) > 2 else ""), env_all)
+    env_all = re.sub(r"\bL1340\b", "_us_njmodel_L1340", env_all)
+    env_all = re.sub(r"\b_us_njmodel_env_last_command\b", "NinjaEnvLastCommand", env_all)
+    env_cull = fix_env_cull("L1369", base[v0_body:end])
+    env_cull = re.sub(r"\bL1369\b", "_us_njmodel_L1369", env_cull)
+    body = env_all + env_cull
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    base = base[:v0] + body + base[end:]
+    for name in ("_us_njmodel_L1340", "_us_njmodel_L7041"):
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+" + name + r"[ \t]*\n", "", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja environment-strip dispatcher: {name}")
+    return ("          .EXPORT     _us_njmodel_L1340\n"
+            "          .EXPORT     _us_njmodel_L1369\n"
+            + re.sub(r"\b_us_njmodel_L7041\b", "L7041", base))
+
+
+def flat_lit_strip_variant(label, text):
+    """Apply the native UV/scheduler variants shared with the smooth strips."""
+    def rename(text, names):
+        return re.sub(r"\b(?:" + "|".join(names) + r")\b", lambda m: names[m[0]], text)
+    if label == "L1526":
+        names = {"L7061": "L7029", "L7065": "L7033", "L6922": "L6913"}
+        text = fix_tex_all("L1241", rename(text, names)).replace("NinjaTexUVScale", "NinjaFlatTexUVScale")
+        return rename(text, {b: a for a, b in names.items()})
+    if label == "L1562":
+        names = {"L7067": "L7035", "L7069": "L7037", "L5667": "L5606", "L5045": "L5042"}
+        text = fix_tex_cull("L1277", rename(text, names)).replace("NinjaFinishUV", "NinjaFlatFinishUV")
+        return rename(text, {b: a for a, b in names.items()})
+    if label == "L1465":
+        setup = "          MOV.L       L7057+10,R9; __njm_col2\n          MOV         R4,R13\n"
+        loader = "          MOV.L       L7057+14,R2; L873\n          MOV         #0,R3\n"
+        if text.count(setup + loader) != 1:
+            raise ValueError("unexpected Ninja flat strip scheduler")
+        return text.replace(setup + loader, loader + setup)
+    if label != "L1432":
+        raise ValueError("unexpected Ninja flat strip variant")
+    return text
+
+
+def extend_flat_lit_strips(text, base):
+    """Keep four flat-lit strips and the pools shared by each adjacent pair."""
+    labels = ("L1432", "L1465", "L1526", "L1562", "L1625")
+    parts = []
+    for name, next_name in zip(labels, labels[1:]):
+        start = text.index(name + ":")
+        end = text.index(next_name + ":", start)
+        body = flat_lit_strip_variant(name, text[start:end])
+        if name == "L1526":
+            # The native texture cull pool drops both compiler pad halfwords.
+            body = re.sub(r"\bL7067\+(2|6|10|14|18|22|26|30|34)\b", lambda m: "L7067" +
+                          ("+" + str(int(m[1])-2) if int(m[1]) > 2 else ""), body)
+        parts.append(body)
+    body = "".join(parts)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    names = labels[:-1] + ("L7052", "L7061")
+    for name in names + ("L7073",):
+        body = re.sub(r"\b" + name + r"\b", "_us_njmodel_" + name, body)
+    v2 = base.index("          .SECTION    V2,CODE,ALIGN=4\n")
+    v2_end = base.index("          .SECTION", v2+1)
+    base = base[:v2] + base[v2_end:]
+    strip = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end = base.index("          .SECTION", strip+1)
+    base = base[:strip_end] + body + base[strip_end:]
+    for name in names:
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_" + name + r"[ \t]*\n", "", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja flat strip entry/pool: {name}")
+    return ("".join("          .EXPORT     _us_njmodel_" + n + "\n" for n in names)
+            + "          .IMPORT     _us_njmodel_L7073\n" + base)
+
+
+def unlit_strip_variant(label, part):
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';'))) if new else ''
+        if not new:before+='\n'
+        if part.count(before)!=count: raise ValueError(f"{label}: unexpected {old}")
+        part=part.replace(before,after)
+    def fragment(start,end,changes):
+        nonlocal part
+        a=part.index(start+':');z=part.index(end+':',a) if end else len(part)
+        p=part[a:z]
+        for old,new in changes:
+            if p.count(old)!=1:raise ValueError(f"{label}: unexpected {old}")
+            p=p.replace(old,new)
+        part=part[:a]+p+part[z:]
+    if label=='L1625':
+        a=part.index('          STS.L       PR,@-R15')
+        z=part.index('          LDS.L       @R15+,PR',a)
+        ren={'R14':'R12','R12':'R14','R13':'R10','R10':'R11','R11':'R13'}
+        part=part[:a]+re.sub(r'\bR1[0-4]\b',lambda m:ren[m[0]],part[a:z])+part[z:]
+        sub('MOV.L @(4,R12),R14;MOV.L @(20,R12),R13','MOV.L @(20,R12),R13;MOV.L @(4,R12),R14')
+        sub('MOVA L7076+2,R0;FMOV.S @R0,FR15','')
+        uv=r'(?m)^          MOV +R13,R4\n          MOV\.L +@R15\+,R3\n(?:(?!^L762[36]:)[^\n]*\n)+'
+        def project(m):
+            common=['MOV R13,R5','MOV.L @R15+,R3']
+            first=m.end()==part.index('L7623:')
+            if not first:common+=['FMOV.S FR15,FR4']
+            common+=['MOV R12,R4']+(['ADD #32,R4','MOV.L R0,@R3','MOVA NinjaUnlitUVScale,R0'] if first else
+                ['MOV.L R0,@R3','ADD #32,R4'])
+            common+=['MOV.W @R5+,R2','ADD #4,R13']
+            if first:common+=['FMOV.S @R0,FR15']
+            common+=['LDS R2,FPUL']
+            if first:common+=['FMOV.S FR15,FR4']
+            common+=['FLOAT FPUL,FR3','FMUL FR4,FR3','FMOV.S FR3,@R4','ADD #4,R4','MOV.W @R5,R3',
+                     'LDS R3,FPUL','FLOAT FPUL,FR3','FMUL FR4,FR3','FMOV.S FR3,@R4','MOV R12,R4','ADD #32,R4']
+            return '\n'.join(map(line,common))+'\n'
+        part,n=re.subn(uv,project,part)
+        assert n==2
+        sub(".DATA.L H'3B800000",'')
+        sub(".DATA.L H'00000014+__nj_light_material_;.DATA.L L992;.DATA.L H'F0000000",".DATA.L H'00000014+__nj_light_material_;.DATA.L L992;NinjaUnlitUVScale:;.DATA.L H'3B800000;.DATA.L H'F0000000")
+        part=part.replace('          NinjaUnlitUVScale:', 'NinjaUnlitUVScale:')
+        return re.sub(r'\bL7076\+(6|10|14|18|22)\b',lambda m:'L7076+'+str(int(m[1])-4),part)
+    assert label=='L1650'
+    fragment('L5677','L7080',[
+        ('@(R0,R9),FR5','@(R0,R9),TMP'),
+        ('@(R0,R9),FR4','@(R0,R9),FR5'),('TMP','FR4'),('FR5,FR3','FR4,FR3'),('FR4,FR2','FR5,FR2')])
+    fragment('L5683','L7083',[('FR13,FR5','FR13,FR4'),('FR14,FR4','FR14,FR5')])
+    fragment('L5681','L7628',[
+       ('MOV         R14,R4','MOV         R14,R5'),('MOV         R10,R5','MOV         R10,R4'),
+       ('ADD         #32,R5','ADD         #32,R4'),('MOV.W       @R4+,R2','MOV.W       @R5+,R2'),
+       ('ADD         #4,R5','ADD         #4,R4'),('MOV.W       @R4,R3','MOV.W       @R5,R3')])
+    a=part.index('L5681:');z=part.index('L7628:',a)
+    p=part[a:z]
+    assert p.count('FMOV.S      FR3,@R5')==2
+    return part[:a]+p.replace('FMOV.S      FR3,@R5','FMOV.S      FR3,@R4')+part[z:]
+
+
+def extend_unlit_strips(text, base):
+    """Place the unlit UV strip pair at the contiguous native entries."""
+    start = text.index("L1625:")
+    middle = text.index("L1650:", start)
+    end = text.index("L1702:", middle)
+    body = (unlit_strip_variant("L1625", text[start:middle])
+            + unlit_strip_variant("L1650", text[middle:end]))
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    names = ("L1625", "L1650")
+    for name in names + ("L7081",):
+        body = re.sub(r"\b" + name + r"\b", "_us_njmodel_" + name, body)
+    v3 = base.index("          .SECTION    V3,CODE,ALIGN=4\n")
+    v3_end = base.index("          .SECTION", v3+1)
+    base = base[:v3] + base[v3_end:]
+    strip = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end = base.index("          .SECTION", strip+1)
+    base = base[:strip_end] + body + base[strip_end:]
+    for name in names + ("L7073",):
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_" + name + r"[ \t]*\n", "", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja unlit strip entry/pool: {name}")
+    base = re.sub(r"\b_us_njmodel_L7073\b", "L7073", base)
+    return ("".join("          .EXPORT     _us_njmodel_" + n + "\n" for n in names)
+            + base)
+
+
+def flat_unlit_env_variant(label, part):
+    """Restore the original environment projection and culling register ordering."""
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';'))) if new else ''
+        if not new:before+='\n'
+        if part.count(before)!=count: raise ValueError(f"{label}: unexpected {old}")
+        part=part.replace(before,after)
+    def regs(ren):
+        nonlocal part
+        a=part.index('          STS.L       PR,@-R15')
+        z=part.index('          LDS.L       @R15+,PR',a)
+        part=part[:a]+re.sub(r'\b(?:'+'|'.join(ren)+r')\b',lambda m:ren[m[0]],part[a:z])+part[z:]
+    if label=='L1702':
+        regs({'R12':'R13','R13':'R12'})
+        sub('FMOV.S FR14,@-R15','')
+        sub('FMOV.S @R15+,FR14','')
+        part=part.replace('L7081:',"          .DATA.L     0\nL7081:",1)
+        sub('MOVA L7085+2,R0;FMOV.S @R0,FR15','')
+        sub('FMOV.S FR0,FR14','FMOV.S FR0,FR15')
+        sub('FCMP/GT FR3,FR14','FCMP/GT FR3,FR15')
+        uv=r'(?m)^L5689:[^\n]*\n[ \t]+MOV[ \t]+R14,R5\n(?:(?!^[ \t]+OCBWB)[^\n]*\n)+|^L5691:[^\n]*\n[ \t]+MOV[ \t]+R14,R5\n(?:(?!^[ \t]+OCBWB)[^\n]*\n)+'
+        def project(m):
+            prefix=m[0].split(':',1)[0]
+            first=prefix=='L5689'
+            op=['MOV R14,R5']
+            if first:op+=['MOVA NinjaFlatEnvHalf,R0']
+            op+=['ADD #48,R5']
+            if first:op+=['FMOV.S @R0,FR15']
+            op+=['FMOV.S @R5+,FR2','MOV R14,R4']
+            op+=(['FMOV.S FR15,FR0','ADD #32,R4','FMOV.S FR15,FR3'] if first else
+                 ['FMOV.S FR15,FR3','ADD #32,R4','FMOV.S FR15,FR0'])
+            op+=['FMAC FR0,FR2,FR3','FMOV.S FR15,FR4','FMOV.S FR4,FR0','FMOV.S FR3,@R4','ADD #4,R4',
+                 'FMOV.S @R5,FR2','FMOV.S FR4,FR3','FMAC FR0,FR2,FR3','FMOV.S FR3,@R4']
+            return prefix+':\n'+'\n'.join(map(line,op))+'\n'
+        part,n=re.subn(uv,project,part)
+        assert n==2
+        sub('MOV.L R4,@R14;MOV R14,R4;BRA L6927','MOV.L R4,@R14;BRA L6927')
+        part=part.replace('L6927:','L6927:\n          MOV         R14,R4',1).replace(
+            'MOV         R14,R4                            ','MOV         R14,R4')
+        part,n=re.subn(r"          \.RES\.W +1\nL7085:[^\n]*\n          \.DATA\.W     H'7FFF\n          \.DATA\.L     H'3F000000\n",
+                       "L7085:\n          .DATA.W     H'7FFF\n          .DATA.W     0\n",part)
+        assert n==1
+        part,n=re.subn(r"          \.DATA\.L     L992\n          \.DATA\.L     H'F0000000\nL6927:",
+                       "          .DATA.L     L992\nNinjaFlatEnvHalf:\n          .DATA.L     H'3F000000\n          .DATA.L     H'F0000000\nL6927:",part)
+        assert n==1
+        return re.sub(r'\bL7085\+(6|10|14|18|22|26)\b',lambda m:'L7085+'+str(int(m[1])+(2 if int(m[1])==26 else -2)),part)
+    if label=='L1733':
+        regs({'FR12':'FR14','FR14':'FR12'})
+        part,n=re.subn(r"          \.ALIGN +4\n          \.RES\.W +1\nL7087:[^\n]*\n          \.RES\.W +1\n",
+                       "\nL7087:\n",part)
+        assert n==1
+        return re.sub(r'\bL7087\+(2|6|10|14|18|22|26|30)\b',lambda m:'L7087'+
+                      ('+'+str(int(m[1])-2) if int(m[1])>2 else ''),part)
+    if label=='L1799':
+        sub('MOVA L7096+22,R0;FMOV.S @R0,FR15;ADD #32,R4;FMOV.S @R5+,FR2;FMOV.S FR15,FR3;FMOV.S FR15,FR0',
+            'MOVA L7096+22,R0;FMOV.S @R0,FR15;ADD #32,R4;FMOV.S @R5+,FR2;FMOV.S FR15,FR0;FMOV.S FR15,FR3')
+        return part
+    assert label=='L1820'
+    regs({'FR12':'FR13','FR13':'FR14','FR14':'FR12'})
+    return part
+
+
+def extend_flat_unlit_env_strips(text, base):
+    """Keep flat-lit and unlit environment strips with their native shared pools."""
+    labels = ("L1702", "L1733", "L1799", "L1820", "L1876")
+    parts = []
+    for name, next_name in zip(labels, labels[1:]):
+        start = text.index(name + ":")
+        end = text.index(next_name + ":", start)
+        body = flat_unlit_env_variant(name, text[start:end])
+        if name == "L1702":
+            # The next strip places the first pool word at its label, not +2.
+            body = re.sub(r"\bL7087\+(2|6|10|14|18|22|26|30)\b", lambda m: "L7087" +
+                          ("+" + str(int(m[1])-2) if int(m[1]) > 2 else ""), body)
+        parts.append(body)
+    body = "".join(parts)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    names = labels[:-1] + ("L7081", "L7093")
+    for name in names + ("L7102",):
+        body = re.sub(r"\b" + name + r"\b", "_us_njmodel_" + name, body)
+    for old in ("V4", "V5", "V6"):
+        lo = base.index(f"          .SECTION    {old},CODE,ALIGN=4\n")
+        hi = base.index("          .SECTION", lo+1)
+        base = base[:lo] + base[hi:]
+    strip = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end = base.index("          .SECTION", strip+1)
+    base = base[:strip_end] + body + base[strip_end:]
+    for name in names:
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_" + name + r"[ \t]*\n", "", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja environment strip entry/pool: {name}")
+    return ("".join("          .EXPORT     _us_njmodel_" + n + "\n" for n in names)
+            + base)
+
+
+def unlit_plain_variant(label, part):
+    """Retain native color packet write order and culling coordinates."""
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';'))) if new else ''
+        if not new:before+='\n'
+        if part.count(before)!=count: raise ValueError(f"{label}: unexpected {old}")
+        part=part.replace(before,after)
+    if label=='L1876':
+        # Keep the strip-count live in R9 instead of spilling it around the loop.
+        a=part.index('          MOV.L       @R15,R3\n')
+        z=part.index('          BRA         L6931',a)
+        part=part[:a]+'\n'.join(map(line,['MOV.L @R15,R9','MOV #0,R10',
+            'MOV.L L7102+26,R3; __nj_vertex_buf_','MOV.L @R15,R13','MOV.W @(2,R9),R0',
+            'MOV.L @R3,R12','MOV.L @(4,R13),R13','EXTU.W R0,R9']))+'\n'+part[z:]
+        part,n=re.subn(r"          \.ALIGN +4\n          \.RES\.W +1\nL7102:[^\n]*\n          \.RES\.W +1\n",
+                       "L7102:\n",part)
+        assert n==1
+        part=re.sub(r'\bL7102\+(2|6|10|14|18|22|26)\b',lambda m:'L7102'+
+                    ('+'+str(int(m[1])-2) if int(m[1])>2 else ''),part)
+        part,n=re.subn(r"          MOV\.L       L7105\+2,R9 ; H'\E0000000\n".replace(r'\E','E'),"",part)
+        assert n==1
+        sub("MOV.L R9,@R14;MOV R9,R4","MOV.L L7105+2,R4;MOV.L R4,@R14")
+        # Move pointer increments ahead of independent material component fetches.
+        def schedule(m):
+            return m[0].split(':',1)[0]+':\n        ADD         #32,R4\n'+m[0].split('\n',1)[1].replace(
+                "        ADD         #32,R4\n","",1).replace(
+                "        FMOV.S      @R5+,FR3\n        ADD         #4,R4\n","        ADD         #4,R4\n        FMOV.S      @R5+,FR3\n",1)
+        color=r'(?m)^L766[25]:[^\n]*\n(?:(?!^[ \t]+OCBWB)[^\n]*\n)+'
+        part,n=re.subn(color,schedule,part)
+        assert n==2
+        sub('MOV.L @R15,R3;ADD #-1,R3;TST R3,R3;BT/S L7106;MOV.L R3,@R15',
+            'DT R9;BT L7106')
+        a=part.index('L7106:');z=part.index('          ADD         #4,R15',a)
+        p=part[a:z]
+        p=re.sub(r'\bR[23]\b',lambda m:'R2' if m[0]=='R3' else 'R3',p)
+        part=part[:a]+p+part[z:]
+        return re.sub(r'\bL7105\+(2|6|10|14|18|22|26)\b',lambda m:'L7105+'+str(int(m[1])+2),part)
+    assert label=='L1895'
+    part,n=re.subn(r"          \.RES\.W +1\nL7105:[^\n]*\n          \.DATA\.W     H'7FFF\n",
+                   "L7105:\n          .DATA.W     H'7FFF\n          .DATA.W     0\n",part)
+    assert n==1
+    part=re.sub(r'\bL7105\+(2|6|10|14|18|22|26)\b',lambda m:'L7105+'+str(int(m[1])+2),part)
+    for name,next_name in (('L5726','L5728'),('L5731','L7109')):
+        a=part.index(name+':');z=part.index(next_name+':',a)
+        p=part[a:z]
+        if name=='L5726':
+            end=p.index('          FMOV.S      FR3,FR4')
+            p=re.sub(r'\bFR(13|14|4|5)\b',lambda m:{'13':'FR14','14':'FR13','4':'FR5','5':'FR4'}[m[1]],p[:end])+p[end:]
+        else:
+            p=re.sub(r'\bFR(13|14|4|5)\b',lambda m:{'13':'FR14','14':'FR13','4':'FR5','5':'FR4'}[m[1]],p)
+        part=part[:a]+p+part[z:]
+    for advance in (32,4):
+        operand = f"        ADD         #{advance},R4\n"
+        fetch = "        FMOV.S      @R5+,FR3\n"
+        if part.count(fetch+operand)!=5:
+            raise ValueError("unexpected Ninja unlit strip material scheduler")
+        part=part.replace(fetch+operand,operand+fetch)
+    return part
+
+
+def extend_plain_unlit_strips(text, base):
+    """Add unlit plain strips and keep the next unit aligned at its literal pool."""
+    labels = ("L1876", "L1895", "L1934")
+    parts = []
+    for name, next_name in zip(labels, labels[1:]):
+        start = text.index(name + ":")
+        end = text.index(next_name + ":", start)
+        parts.append(unlit_plain_variant(name, text[start:end]))
+    body = "".join(parts)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    # V8 already reserves its initial halfword for this transfer. Move the
+    # actual return delay-slot instruction there so both own ranges stay intact.
+    delay = "          MOV.L       @R15+,R14\n"
+    if not body.endswith("          RTS\n" + delay):
+        raise ValueError("unexpected Ninja unlit cull return")
+    body = body[:-len(delay)]
+    old = "          .SECTION    V8,CODE,ALIGN=4\n          .RES.W      1\nL1934:"
+    new = "          .SECTION    V8,CODE,ALIGN=4\n" + delay + "L1934:"
+    if base.count(old) != 1:
+        raise ValueError("unexpected Ninja next strip prefix")
+    base = base.replace(old,new)
+    for name in labels[:-1]:
+        body = re.sub(r"\b" + name + r"\b", "_us_njmodel_" + name, body)
+    # References in the previous strip used a placeholder for a pool whose
+    # discarded pad halfword preceded the first real word by two bytes.
+    base,n=re.subn(r"\b_us_njmodel_L7102\+(2|6|10|14|18|22|26)\b",
+                   lambda m:"L7102" + ("+"+str(int(m[1])-2) if int(m[1])>2 else ""),base)
+    if not n:
+        raise ValueError("missing predecessor Ninja unlit pool references")
+    strip = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end = base.index("          .SECTION", strip+1)
+    base = base[:strip_end] + body + base[strip_end:]
+    for name in labels[:-1]+("L7102",):
+        base,n=re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_" + name + r"[ \t]*\n","",base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja plain strip entry/pool: {name}")
+    return ("".join("          .EXPORT     _us_njmodel_" + n + "\n" for n in labels[:-1]) + base)
+
+
+def near_checked_variants(label,part):
+    """Preserve native near-plane tests, rolling strip coordinates and UV scheduling."""
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';')))
+        if part.count(before)!=count: raise ValueError(f"{label}: unexpected {old} ({part.count(before)})")
+        part=part.replace(before,after)
+    def swap(start,end,one,two):
+        nonlocal part
+        a=part.index(start);z=part.index(end,a)
+        p=re.sub(r'\b(?:'+one+'|'+two+r')\b',lambda m:two if m[0]==one else one,part[a:z])
+        part=part[:a]+p+part[z:]
+    if label=='L1934':
+        start=line('FMOV.S @(R0,R11),FR7')
+        end=line('FMOV.S FR8,FR1')
+        swap(start,end,'FR7','FR8')
+        return part
+    mask={'L2006':'L7119','L2078':'L7126','L2161':'L7134'}
+    m=mask[label]
+    exp=r'(?m)^([ \t]+MOV\.L[ \t]+'+m+r'\+4),R2([^\n]*\n[ \t]+EXTU\.W[ \t]+R3,R3\n[ \t]+TST[ \t]+)R2,R3'
+    part,n=re.subn(exp,r'\1,R4\2R4,R3',part)
+    if n!=1:raise ValueError(f"{label}: unexpected strip winding mask")
+    if label=='L2006':return part
+    if label=='L2078':
+        x=line('FMOV.S @(R0,R12),FR13')
+        z=line('FSUB FR2,FR3')
+        swap(x,z,'FR13','FR14')
+        sub('FMOV.S FR13,FR5;MOV #4,R0;MOV.L @(12,R15),R3;MOV R12,R11;FMOV.S @(R0,R10),FR13;MOV #8,R0;FMOV.S FR14,FR4;ADD #-1,R3;FMOV.S @(R0,R10),FR14',
+            'FMOV.S FR14,FR5;MOV #4,R0;MOV.L @(12,R15),R3;MOV R12,R11;FMOV.S @(R0,R10),FR14;MOV #8,R0;FMOV.S FR13,FR4;ADD #-1,R3;FMOV.S @(R0,R10),FR13')
+        return part
+    x=line('FMOV.S @(R0,R11),FR14')
+    z=line('FSUB FR2,FR3')
+    swap(x,z,'FR13','FR14')
+    sub('FMOV.S FR14,FR6;MOV #4,R0;MOV.L @(8,R15),R3;MOV R11,R9;FMOV.S @(R0,R12),FR14;MOV #8,R0;FMOV.S FR13,FR5;ADD #-1,R3;FMOV.S @(R0,R12),FR13',
+        'FMOV.S FR13,FR6;MOV #4,R0;MOV.L @(8,R15),R3;MOV R11,R9;FMOV.S @(R0,R12),FR13;MOV #8,R0;FMOV.S FR14,FR5;ADD #-1,R3;FMOV.S @(R0,R12),FR14')
+    for tag,vertex,before,cache in (
+        ('L5814','R11','R4','none'),('L5819','R9','R4','early'),
+        ('L5820','R11','R5','none'),('L5823','R12','R5','late')):
+        a=part.index(tag+':');z=part.index('          LDS         R3,FPUL',a)
+        ed=part.index('          FMOV.S      FR3,@R',z)+len('          FMOV.S      FR3,@R5')
+        old=part[a:ed]
+        after='R5' if before=='R4' else 'R4'
+        p=old
+        cache_ops=[f'MOV {vertex},R4','ADD #32,R4']
+        if cache=='early':
+            seq='\n'.join(map(line,cache_ops))+'\n'
+            # Preserve only the pointer reload after emitting both UV floats.
+            pos=p.index(line('MOV.W @R4,R3'))
+            assert p[pos:].count(seq)==1
+            p=p[:pos]+p[pos:].replace(seq,'',1)
+        p=re.sub(r'\b(R4|R5)\b',lambda m:after if m[0]==before else before,p)
+        # Avoid changing FR4 and retain the chosen RX as the store address.
+        if not p.endswith('@'+before):p=p[:-2]+before
+        if cache=='early':p+='\n'+'\n'.join(map(line,cache_ops))
+        tail = part[ed:]
+        if cache=='late':
+            reload = '\n' + '\n'.join(map(line,cache_ops))
+            if not tail.startswith(reload):
+                raise ValueError(f"{label}: missing late vertex cache pointer reload")
+            tail = tail[len(reload):]
+            anchor = '\n'+line('LDS R3,FPUL')
+            assert p.count(anchor)==1
+            p = p.replace(anchor, reload+anchor)
+        part=part[:a]+p+tail
+    return part
+
+
+def extend_near_checked_strips(text, base):
+    """Keep the native near/checked strip pair for each material mode."""
+    labels = ("L1934", "L2006", "L2078", "L2161", "L2237")
+    parts = []
+    for name, next_name in zip(labels, labels[1:]):
+        start = text.index(name + ":")
+        end = text.index(next_name + ":", start)
+        parts.append(near_checked_variants(name, text[start:end]))
+    body = "".join(parts)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    delay = "          MOV.L       @R15+,R14\n"
+    if not body.endswith("          RTS\n" + delay):
+        raise ValueError("unexpected Ninja smooth texture check return")
+    body = body[:-len(delay)]
+    # Reuse the preceding strip's real delay slot from V8, and move the
+    # last slot from this group into the following VC unit's alignment pad.
+    first = "          .SECTION    V8,CODE,ALIGN=4\n" + delay + "L1934:"
+    pad = "          .SECTION    VC,CODE,ALIGN=4\n          .RES.W      1\nL2237:"
+    if base.count(first)!=1 or base.count(pad)!=1:
+        raise ValueError("unexpected Ninja boundary prefixes")
+    base = base.replace(pad, "          .SECTION    VC,CODE,ALIGN=4\n" + delay + "L2237:")
+    names = labels[:-1] + ("L7116", "L7131")
+    for name in names + ("L998",):
+        body = re.sub(r"\b"+name+r"\b", "_us_njmodel_"+name, body)
+    for old in ("V8", "VA"):
+        lo = base.index(f"          .SECTION    {old},CODE,ALIGN=4\n")
+        hi = base.index("          .SECTION", lo+1)
+        base = base[:lo] + base[hi:]
+    strip = base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end = base.index("          .SECTION", strip+1)
+    base = base[:strip_end] + delay + body + base[strip_end:]
+    for name in names:
+        base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_" + name + r"[ \t]*\n", "", base)
+        if n != (0 if name in ("L2078", "L2161") else 1):
+            raise ValueError(f"unexpected Ninja near/checked strip entry/pool: {name}")
+    return ("".join("          .EXPORT     _us_njmodel_" + n + "\n" for n in names) + base)
+
+
+def near_flat_variants(label,part):
+    """Follow the native winding-mask and rolling-coordinate registers."""
+    if label in ('L2237','L2312','L2457'):
+        pool={'L2237':'L7141','L2312':'L7149','L2457':'L7164'}[label]
+        exp=r'(?m)^([ \t]+MOV\.L[ \t]+'+pool+r'\+4),R2([^\n]*\n[ \t]+EXTU\.W[ \t]+R3,R3\n[ \t]+TST[ \t]+)R2,R3'
+        part,n=re.subn(exp,r'\1,R4\2R4,R3',part)
+        if n!=1:raise ValueError(f"{label}: unexpected strip winding mask")
+        return part
+    if label=='L2529':
+        normalized=re.sub(r'\bL7171\b','L7126',part)
+        return re.sub(r'\bL7126\b','L7171',near_checked_variants('L2078',normalized))
+    assert label=='L2383'
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';')))
+        if part.count(before)!=1:raise ValueError(f"{label}: unexpected {old} ({part.count(before)})")
+        part=part.replace(before,after)
+    sub('FMOV.S @(R0,R12),FR13;FMOV.S @(R0,R11),FR5;MOV #8,R0;FMOV.S @(R0,R12),FR14;FMOV.S @(R0,R11),FR6',
+        'FMOV.S @(R0,R12),FR14;FMOV.S @(R0,R11),FR6;MOV #8,R0;FMOV.S @(R0,R12),FR13;FMOV.S @(R0,R11),FR5')
+    x=part.index('L5872:')
+    a=part.index(line('FMOV.S FR13,FR3'),x);z=part.index(line('FSUB FR2,FR3'),a)
+    ren={'FR13':'FR14','FR14':'FR13','FR5':'FR6','FR6':'FR5'}
+    part=part[:a]+re.sub(r'\b(FR13|FR14|FR5|FR6)\b',lambda m:ren[m[1]],part[a:z])+part[z:]
+    sub('FMOV.S FR13,FR5;MOV #4,R0;MOV.L @(8,R15),R3;MOV R12,R11;FMOV.S @(R0,R13),FR13;MOV #8,R0;FMOV.S FR14,FR6;ADD #-1,R3;FMOV.S @(R0,R13),FR14',
+        'FMOV.S FR14,FR6;MOV #4,R0;MOV.L @(8,R15),R3;MOV R12,R11;FMOV.S @(R0,R13),FR14;MOV #8,R0;FMOV.S FR13,FR5;ADD #-1,R3;FMOV.S @(R0,R13),FR13')
+    return part
+
+
+def extend_flat_near_strips(text, base):
+    """Place the native environment and flat near-plane strips with shared pools."""
+    labels = ("L2237","L2312","L2383","L2457","L2529","L2612")
+    parts = []
+    for name, next_name in zip(labels, labels[1:]):
+        start = text.index(name + ":")
+        end = text.index(next_name + ":", start)
+        parts.append(near_flat_variants(name, text[start:end]))
+    body = "".join(parts)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    delay = "          MOV.L       @R15+,R14\n"
+    if not body.endswith("          RTS\n"+delay):
+        raise ValueError("unexpected Ninja flat texture near return")
+    body = body[:-len(delay)]
+    first = "          .SECTION    VC,CODE,ALIGN=4\n"+delay+"L2237:"
+    pad = "          .SECTION    V11,CODE,ALIGN=4\n          .RES.W      1\nL2612:"
+    if base.count(first)!=1 or base.count(pad)!=1:
+        raise ValueError("unexpected Ninja flat near strip prefixes")
+    base = base.replace(pad, "          .SECTION    V11,CODE,ALIGN=4\n"+delay+"L2612:")
+    names = labels[:-1]+("L7145","L7153","L7167")
+    for name in names+("L1026",):
+        body = re.sub(r"\b"+name+r"\b","_us_njmodel_"+name,body)
+    for old in ("VC","VD","VF"):
+        lo=base.index(f"          .SECTION    {old},CODE,ALIGN=4\n")
+        hi=base.index("          .SECTION",lo+1)
+        base=base[:lo]+base[hi:]
+    strip=base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end=base.index("          .SECTION",strip+1)
+    base=base[:strip_end]+delay+body+base[strip_end:]
+    for name in names:
+        base,n=re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_"+name+r"[ \t]*\n","",base)
+        if n != (0 if name in ("L2237","L2312","L2529") else 1):
+            raise ValueError(f"unexpected Ninja flat near strip entry/pool: {name}")
+    return "".join("          .EXPORT     _us_njmodel_"+n+"\n" for n in names)+base
+
+
+def unlit_near_variants(label,part):
+    """Retain the native winding mask, strip coordinate registers and UV writes."""
+    def line(s):
+        op, rest = s.split(' ',1) if ' ' in s else (s,'')
+        return '          ' + op.ljust(12) + rest if rest else '          ' + op
+    def sub(old,new,count=1):
+        nonlocal part
+        before='\n'.join(map(line,old.split(';')))
+        after='\n'.join(map(line,new.split(';')))
+        if part.count(before)!=count:raise ValueError(f"{label}: unexpected {old}: {part.count(before)}")
+        part=part.replace(before,after)
+    def rename(text,d):
+        return re.sub(r'\b(?:'+'|'.join(d)+r')\b',lambda m:d[m[0]],text)
+    def region(a,z,edit):
+        nonlocal part
+        lo=part.index(a);hi=part.index(z,lo) if z else len(part)
+        part=part[:lo]+edit(part[lo:hi])+part[hi:]
+    if label=='L2612':
+        aliases={'L7179':'L7134','L5947':'L5814','L5952':'L5819','L5953':'L5820','L5956':'L5823'}
+        return rename(near_checked_variants('L2161',rename(part,aliases)),{b:a for a,b in aliases.items()})
+    pool={'L2691':'L7186','L2751':'L7190','L2809':'L7196','L2884':'L7204'}[label]
+    plus='2' if label=='L2751' else '4'
+    exp=r'(?m)^([ \t]+MOV\.L[ \t]+'+pool+r'\+'+plus+r'),R2([^\n]*\n[ \t]+EXTU\.W[ \t]+R3,R3\n[ \t]+TST[ \t]+)R2,R3'
+    part,n=re.subn(exp,r'\1,R4\2R4,R3',part)
+    if n!=1:raise ValueError(f"{label}: unexpected strip winding mask")
+    if label in ('L2809','L2884'):return part
+    if label=='L2691':
+        region('L5960:',line('ADD #28,R15'),lambda p:rename(p,{'R10':'R11','R11':'R10'}))
+        sub('FMOV.S @(R0,R11),FR6;FMOV.S @(R0,R12),FR13;MOV #8,R0;FMOV.S @(R0,R11),FR5;MOV R11,R5;FMOV.S @(R0,R12),FR14',
+            'FMOV.S @(R0,R11),FR4;FMOV.S @(R0,R12),FR14;MOV #8,R0;FMOV.S @(R0,R11),FR5;MOV R11,R5;FMOV.S @(R0,R12),FR13')
+        region(line('MOVA L7186+8,R0'),'L5961:',lambda p:rename(p,{'FR4':'FR6'}))
+        sub('FMOV.S FR12,FR4','FMOV.S FR12,FR6',2)
+        sub('FMOV.S FR0,FR4;FMUL FR15,FR4;FLDI0 FR3;FCMP/GT FR3,FR4',
+            'FMOV.S FR0,FR6;FMUL FR15,FR6;FLDI0 FR3;FCMP/GT FR3,FR6')
+        region('L5963:',line('FSUB FR2,FR3'),
+               lambda p:rename(p,{'FR13':'FR14','FR14':'FR13','FR6':'FR4'}))
+        sub('FMOV.S FR3,FR4;FMUL FR15,FR4;FLDI0 FR3;FCMP/GT FR3,FR4',
+            'FMOV.S FR3,FR6;FMUL FR15,FR6;FLDI0 FR3;FCMP/GT FR3,FR6')
+        sub('FLDI1 FR4;FNEG FR4','FLDI1 FR6;FNEG FR6')
+        sub('FCMP/GT FR4,FR3','FCMP/GT FR6,FR3',2)
+        region('L5973:','L7188:',lambda p:rename(p,{'FR13':'FR14','FR14':'FR13','FR6':'FR4'}))
+        return part
+    assert label=='L2751'
+    a=part.index(line('BT/S L5975')); z=part.index(line('BRA L6954'),a)
+    setup=[
+     'BT L5975',"MOV.L L7187+52,R2 ; H'00008000",'BRA L5976','NOP',
+     'L5975:','MOV #0,R2','L5976:','MOV.L R2,@(20,R15)','MOV #0,R1',
+     'MOV.L L7187+56,R2; __nj_vertex_buf_','MOV.W @(2,R12),R0','MOV.L @(4,R12),R13',
+     'MOV.L @(20,R12),R14','EXTU.W R0,R0','MOV.L R0,@(16,R15)','MOV.L @R2,R3',
+     'MOV.L R3,@(4,R15)','MOV.L R1,@(8,R15)']
+    part=part[:a]+'\n'.join(s if s.endswith(':') else line(s) for s in setup)+'\n'+part[z:]
+    part=part.replace('L7187:',"          .DATA.L     0\nL7187:",1)
+    region('L5978:',line('ADD #24,R15'),lambda p:rename(p,
+           {'R9':'R10','R10':'R12','R11':'R9','R12':'R11','FR13':'FR14','FR14':'FR13'}))
+    sub('MOV R14,R4;FMOV.S FR12,FR4;MOV.L @R15+,R1;MOV R11,R5;ADD #32,R5;ADD #4,R14;MOV.L R0,@R1;MOV.W @R4+,R2;LDS R2,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R5;MOV.W @R4,R3;LDS R3,FPUL;BRA L6953;ADD #4,R5',
+        'MOV R14,R5;FMOV.S FR12,FR4;MOV R11,R4;ADD #32,R4;MOV.L @R15+,R1;ADD #4,R14;MOV.L R0,@R1;MOV.W @R5+,R2;LDS R2,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;FMOV.S FR3,@R4;ADD #4,R4;MOV.W @R5,R3;LDS R3,FPUL;FLOAT FPUL,FR3;FMUL FR4,FR3;BRA L6953;FMOV.S FR3,@R4')
+    part,n=re.subn(r"          \.RES\.W +1\nL7190:[^\n]*\n          \.DATA\.W     H'7FFF\n",
+                   "L7190:\n          .DATA.W     H'7FFF\n          .DATA.W     0\n",part)
+    assert n==1
+    part=re.sub(r'\bL7190\+(2|6|10|14|18|22)\b',lambda m:'L7190+'+str(int(m[1])+2),part)
+    # Keep the two late UV paths symmetric and join after completing both coordinates.
+    a=part.index('L7193:');z=part.index('L7734:',a)
+    b=part.index(line('MOV R14,R4'),a)
+    x=part[b:z]
+    post= '\n'.join([line('MOV R9,R4'),line('ADD #32,R4')])+'\n'
+    assert x.count(post)==1
+    x=x.replace(post,'')
+    x=rename(x,{'R4':'R5','R5':'R4'})+post
+    part=part[:b]+x+part[z:]
+    a=part.index('L7736:');z=part.index('L7737:',a)
+    x=part[a:z]
+    old='L6953:'
+    assert x.count(old)==1
+    x=x.replace(old,'L6953Move:')
+    marker=line('MOV.L @(12,R15),R4')
+    x=x.replace(marker,'L6953:\n'+marker)
+    part=part[:a]+x+part[z:]
+    return part
+
+
+def extend_unlit_near_strips(text, base):
+    """Place the five native checked and near strips without separating their pools."""
+    labels=("L2612","L2691","L2751","L2809","L2884","L2955")
+    parts=[]
+    for name,next_name in zip(labels,labels[1:]):
+        start=text.index(name+":")
+        end=text.index(next_name+":",start)
+        parts.append(unlit_near_variants(name,text[start:end]))
+    body=re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$",r"\1.DATA.W     0","".join(parts))
+    delay="          MOV.L       @R15+,R14\n"
+    first="          .SECTION    V11,CODE,ALIGN=4\n"+delay+"L2612:"
+    if base.count(first)!=1:
+        raise ValueError("unexpected Ninja near strip prefix")
+    names=labels[:-1]+("L7183","L7200")
+    for name in names+("L998","L1026","L1053","L7208"):
+        body=re.sub(r"\b"+name+r"\b","_us_njmodel_"+name,body)
+    for old in ("V11","V12","V13"):
+        lo=base.index(f"          .SECTION    {old},CODE,ALIGN=4\n")
+        hi=base.index("          .SECTION",lo+1)
+        base=base[:lo]+base[hi:]
+    strip=base.index("          .SECTION    PSTRIP,CODE,ALIGN=4\n")
+    strip_end=base.index("          .SECTION",strip+1)
+    base=base[:strip_end]+delay+body+base[strip_end:]
+    for name in names:
+        base,n=re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_"+name+r"[ \t]*\n","",base)
+        if n!=(0 if name in ("L2612","L2691","L2751") else 1):
+            raise ValueError(f"unexpected Ninja unlit near entry/pool: {name}")
+    return ("          .IMPORT     _us_njmodel_L1053\n"
+            +"".join("          .EXPORT     _us_njmodel_"+n+"\n" for n in names)+base)
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -980,21 +1813,6 @@ def audio_118(text):
     if len(labels) != 21 or labels[0][1] != "E1201" or labels[-1][1] != "E1220":
         raise ValueError("unexpected renderer message inventory")
     messages = messages[messages.index(labels[0][0]+":"):messages.index("L642:")]
-    # US places the pitch/getter pool after GetFx's first return rather
-    # than GetOutPan's. The next two pools no longer need 16-bit padding.
-    head, tail = before.split('L1399:')
-    pool, getfx = tail.split('_mwRnaGetFx:')
-    ret, body = getfx.split('L1368:')
-    before = head + '_mwRnaGetFx:' + ret + 'L1399:' + pool + 'L1368:' + body
-    for label in ('L1399','L1400'):
-        prefix, tail = before.split(label+':')
-        pad = "          .RES.W      1\n"
-        words, rest = tail.split(pad, 1)
-        if not rest.startswith("          .DATA.L") or not words.strip().startswith(".DATA.W"):
-            raise ValueError("renderer pool alignment changed")
-        before = prefix + label + ':' + words + rest
-        boundary = words.count(".DATA.W") * 2
-        before = re.sub(r'\b'+label+r'\+(\d+)', lambda m: label+'+'+str(int(m[1])-2) if int(m[1])>boundary else m[0], before)
     return before+"          .SECTION    C,DATA,ALIGN=4\n"+messages+"          .SECTION    B,DATA,ALIGN=4\n"+bss
 
 
@@ -1136,6 +1954,24 @@ def build(root, spec, proof=None, unit='smodels'):
                 text = append_ninja_render_units(compiler_text, text, entry["render_units"], entry["imports"])
             if entry.get("smooth_cull_strip", False):
                 text = extend_smooth_cull(compiler_text, text)
+            if entry.get("smooth_texture_strips", False):
+                text = extend_smooth_texture_strips(compiler_text, text)
+            if entry.get("smooth_environment_strips", False):
+                text = extend_smooth_environment_strips(compiler_text, text)
+            if entry.get("flat_lit_strips", False):
+                text = extend_flat_lit_strips(compiler_text, text)
+            if entry.get("unlit_strips", False):
+                text = extend_unlit_strips(compiler_text, text)
+            if entry.get("flat_unlit_env_strips", False):
+                text = extend_flat_unlit_env_strips(compiler_text, text)
+            if entry.get("plain_unlit_strips", False):
+                text = extend_plain_unlit_strips(compiler_text, text)
+            if entry.get("near_checked_strips", False):
+                text = extend_near_checked_strips(compiler_text, text)
+            if entry.get("flat_near_strips", False):
+                text = extend_flat_near_strips(compiler_text, text)
+            if entry.get("unlit_near_strips", False):
+                text = extend_unlit_near_strips(compiler_text, text)
             render = root / "model_sections.src"
             render.write_bytes(text.encode("latin-1"))
             game = assemble_model_render(render)
@@ -2692,5 +3528,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
