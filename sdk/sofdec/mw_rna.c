@@ -238,28 +238,37 @@ void mwRnaInit(void)
 
 void mwRnaFinish(void)
 {
-    Sint32 i;
+    /* @hack registers (found by the permuter): a second index in a register
+     * variable for the destroy and fill loops, the destroy loop as a guarded
+     * do-while with a pointer-arithmetic access, and a dead i = 0 before p is
+     * set. any plainer spelling leaves the count and p swapped (R6/R7) */
+    register Sint32 j;
     Sint32 *p;
+    Sint32 i;
 
     for (i = 0; i < MWRNA_MAX_OBJ; i++) {
         if (mwg_rna_obj[i].used == 1) {
             mwRnaStop(&mwg_rna_obj[i]);
         }
     }
-    for (i = 0; i < MWRNA_MAX_OBJ; i++) {
-        if (mwg_rna_obj[i].used == 1) {
-            mwRnaDestroy(&mwg_rna_obj[i]);
-        }
+    j = 0;
+    if (j < MWRNA_MAX_OBJ) {
+        do {
+            if ((*(mwg_rna_obj + j)).used == 1) {
+                mwRnaDestroy(&(*(mwg_rna_obj + j)));
+            }
+            j += 1;
+        } while (j < MWRNA_MAX_OBJ);
     }
     memset(mwg_rna_obj, 0, sizeof(mwg_rna_obj));
     memset(mwg_rna_zero, 0, sizeof(mwg_rna_zero));
-    /* as in mwRnaInit; here the count and p still swap R6/R7 */
     i = 0;
     p = mwg_rna_zero_adpcm;
+    j = 0;
     if (0) {
         *p = 0x80808080;
     }
-    for (; i < MWRNA_ZERO_NWORD; i = i + 1) {
+    for (; j < MWRNA_ZERO_NWORD; j = 1 + j) {
         *p++ = 0x80808080;
     }
 }
