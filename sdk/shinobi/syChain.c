@@ -68,7 +68,10 @@ void syChainInit(void)
     key = keyTbl;
     do {
         *key = NULL;
-        key++;
+        /* @hack spelling: the step written as an assignment, as the US
+         * library builds it; as key++, the loop differs (found by
+         * tools/us_permute.py) */
+        key = key + 1;
     } while (key < &keyTbl[KEY_MAX]);
     set_imask(mask);
 #else

@@ -33,7 +33,13 @@ Sint32 gdFsWaitCompleteReq(GDFS gdfs)
     Sint32 trnsed;
     Uint32 start;
     Sint32 stat;
+#ifdef SA_US
+    /* @hack register: elapsed declared register, as the US library builds
+     * it (found by tools/us_permute.py) */
+    register Uint32 elapsed;
+#else
     Uint32 elapsed;
+#endif
 
     trnsed = gdfs->trnsed;
     start = syTmrGetCount();
