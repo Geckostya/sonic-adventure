@@ -43,8 +43,12 @@ Sint32 pdVmsLcdWrite(Uint32 port, void *data, Uint32 flag)
     }
     work = pdgVmsWork[pdgLcdNo[port]];
     pdVmsLcdBlt(work, data, flag);
+#ifdef SA_US
+    err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, work, LCD_WORDS);
+#else
     words = LCD_WORDS;
     err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, work, words);
+#endif
     if (err < 0) {
         return PDD_LCDERR_BUSY;
     }
@@ -62,8 +66,12 @@ Sint32 pdVmsLcdWrite1(Uint32 port, void *data)
     if (!pdVmsLcdIsReady(port)) {
         return PDD_LCDERR_NO_LCD;
     }
+#ifdef SA_US
+    err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, data, LCD_WORDS);
+#else
     words = LCD_WORDS;
     err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, data, words);
+#endif
     if (err < 0) {
         return PDD_LCDERR_BUSY;
     }

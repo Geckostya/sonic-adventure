@@ -192,7 +192,11 @@ void syRtcCountToDate(Uint32 count, SYS_RTC_DATE *date)
          * in R5 and the month table's address in R6 (MOV.L @(4,R6),R1 and
          * CMP/HS R1,R5 at 0x8c61c99c, and at 0x8ce09b20 in LOADER.BIN); as
          * -=, the two trade and 23 of 163 words differ */
+#ifdef SA_US
+        days -= rest;
+#else
         days = days - rest;
+#endif
         date->year = years + 1950;
     } else {
         date->year = years + 1949;

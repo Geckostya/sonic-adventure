@@ -287,8 +287,13 @@ static Sint32 load_cache(struct flash_work *work)
     if (result == -1) {
         return FMD_READ_FAILED;
     }
+#ifdef SA_US
+    work->used = remaining =
+        count_used((Sint8 *)(cache + map_offset), work->map_packets);
+#else
     remaining = work->used =
         count_used((Sint8 *)(cache + map_offset), work->map_packets);
+#endif
     scan = address + PACKET_BYTES;
     if (work->type == FMD_WRITABLE) {
         packet = &work->io.packet;

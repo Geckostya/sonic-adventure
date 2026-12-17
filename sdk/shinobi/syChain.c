@@ -54,6 +54,24 @@ void syChainClx1Handler(SY_CHAIN_EVENT event);
 
 void syChainInit(void)
 {
+#ifdef SA_US
+    volatile Uint16 mask = get_imask();
+    SYS_CHAIN_ISR *isr;
+    SYS_CHAIN_ISR **key;
+
+    set_imask(IMASK_ALL);
+    isr = isrPool;
+    do {
+        isr->priority = 0;
+        isr++;
+    } while (isr < &isrPool[ISR_MAX]);
+    key = keyTbl;
+    do {
+        *key = NULL;
+        key++;
+    } while (key < &keyTbl[KEY_MAX]);
+    set_imask(mask);
+#else
     Uint16 mask = get_imask();
     Uint32 i;
 
@@ -65,6 +83,7 @@ void syChainInit(void)
         keyTbl[i] = NULL;
     }
     set_imask(mask);
+#endif
 }
 
 SYCHAIN syChainAddHandler(SY_CHAIN_EVENT event, void (*usrIsr)(void *),
