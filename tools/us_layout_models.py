@@ -1724,6 +1724,718 @@ def extend_unlit_strip_tail(text, base):
     return "".join("          .EXPORT     _us_njmodel_"+n+"\n" for n in names)+base
 
 
+def constant_clip_variant(label,part):
+    """Build native constant clip stack slots used by the two UV components."""
+    if label=='L9000':
+        return part
+    def line(s):
+        op, rest=s.split(' ',1)
+        return '          '+op.ljust(12)+rest
+    def sub(old,new):
+        nonlocal part
+        old='\n'.join(map(line,old.split(';')))
+        new='\n'.join(map(line,new.split(';')))
+        if part.count(old)!=1:
+            raise ValueError(f"{label}: clip variant did not isolate {old!r}")
+        part=part.replace(old,new)
+    sub('ADD #-20,R15','ADD #-28,R15')
+    sub('ADD #20,R15','ADD #28,R15')
+    if label=='L3239':
+        sub('ADD #8,R12','ADD #16,R12')
+        sub('MOV #32,R0;MOV.L @R11,R1;FMOV.S @(R0,R1),FR5',
+            'MOV #32,R0;MOV.L @R11,R1;MOV.L R1,@(12,R15);FMOV.S @(R0,R1),FR5')
+        sub('MOV #16,R0;FMOV.S FR2,@(R0,R4);MOV #36,R0;MOV.L @R11,R1;ADD #1,R6;FMOV.S @(R0,R1),FR5',
+            'MOV #16,R0;ADD #1,R6;FMOV.S FR2,@(R0,R4);MOV #36,R0;MOV.L @R11,R1;MOV.L R1,@(8,R15);FMOV.S @(R0,R1),FR5')
+    else:
+        assert label=='L3257'
+        sub('ADD #8,R13','ADD #16,R13')
+        sub('MOV #32,R0;MOV.L @R14,R1;FMOV.S @(R0,R1),FR5',
+            'MOV #32,R0;MOV.L @R14,R1;MOV.L R1,@(12,R15);FMOV.S @(R0,R1),FR5')
+        sub('FMOV.S @(R0,R1),FR3;MOV #16,R0;FSUB FR5,FR3;FMAC FR0,FR3,FR2;FMOV.S FR2,@(R0,R4);MOV #36,R0;MOV.L @R14,R1;ADD #1,R10;FMOV.S @(R0,R1),FR5',
+            'FMOV.S @(R0,R1),FR3;FSUB FR5,FR3;FMAC FR0,FR3,FR2;MOV #16,R0;FMOV.S FR2,@(R0,R4);MOV #36,R0;MOV.L @R14,R1;ADD #1,R10;MOV.L R1,@(8,R15);FMOV.S @(R0,R1),FR5')
+    return part
+
+
+def extend_constant_clips(text, base):
+    """Place constant UV clippers and the model draw wrapper before polygons."""
+    labels=("L3239","L3257","__njDrawModel","L3278")
+    parts=[]
+    for label,next_label in zip(labels,labels[1:]):
+        start=text.index(label+":")
+        end=text.index(next_label+":",start)
+        part=text[start:end]
+        parts.append(constant_clip_variant(label,part) if label!="__njDrawModel" else part)
+    body=re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$",r"\1.DATA.W     0","".join(parts))
+    delay="          LDS.L       @R15+,PR\n"
+    if not body.endswith("          JMP         @R2\n"+delay):
+        raise ValueError("unexpected Ninja model draw tail transfer")
+    body=body[:-len(delay)]
+    pad="          .SECTION    V81,CODE,ALIGN=4\n          .RES.W      1\nL3278:"
+    if base.count(pad)!=1:
+        raise ValueError("unexpected Ninja polygon renderer prefix")
+    base=base.replace(pad,"          .SECTION    V81,CODE,ALIGN=4\n"+delay+"L3278:")
+    for n in labels[:2]:
+        body=re.sub(r"\b"+n+r"\b","_us_njmodel_"+n,body)
+    section=base.index("          .SECTION    U2,CODE,ALIGN=4\n")
+    end=base.index("          .SECTION",section+1)
+    base=base[:end]+body+base[end:]
+    for name in ("_us_njmodel_L3257","__njDrawModel"):
+        base,n=re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+"+name+r"[ \t]*\n","",base)
+        if n not in ((0,1) if name=="__njDrawModel" else (1,)):
+            raise ValueError(f"unexpected Ninja clip entry: {name}")
+    return ("          .IMPORT     _vtx2\n"
+            "          .EXPORT     _us_njmodel_L3239\n"
+            "          .EXPORT     _us_njmodel_L3257\n"
+            "          .EXPORT     __njDrawModel\n"+base)
+
+
+def smooth_polygon_clip_variant(label, part):
+    if label != "L3363":
+        return part
+
+    def change(old, new, expected=1):
+        nonlocal part
+        if part.count(old) != expected:
+            raise ValueError(f"Ninja smooth polygon compiler changed: {old}")
+        part = part.replace(old, new)
+
+    # Register allocation for color triples in the three polygon paths.
+    for vertex in ("R11", "R10"):
+        change(f"FMOV.S      @(R0,{vertex}),FR7", f"FMOV.S      @(R0,{vertex}),FR8")
+    change("FMOV.S      FR7,FR3", "FMOV.S      FR8,FR3", 3)
+    change("FMOV.S      @(R0,R4),FR8", "FMOV.S      @(R0,R4),FR7", 2)
+    change("FMUL        FR8,FR2", "FMUL        FR7,FR2", 2)
+    change("FMOV.S      @(R0,R6),FR7", "FMOV.S      @(R0,R6),FR6")
+    change("EXTU.W      R7,R7\n          FMOV.S      FR8,FR3",
+           "EXTU.W      R7,R7\n          FMOV.S      FR6,FR3")
+    change("FMOV.S      @(R0,R4),FR6\n          MOV         #20,R0",
+           "FMOV.S      @(R0,R4),FR7\n          MOV         #20,R0")
+    change("FMUL        FR6,FR2", "FMUL        FR7,FR2")
+
+    # Copy the vertex-loop cursor in the branch slot instead of adding to zero.
+    change("MOV         #0,R4\n          MOV.L       @R3,R2\n          MOV         #-1,R11\n"
+           "          EXTU.W      R5,R5\n          MOV         R13,R7",
+           "MOV         R13,R7\n          MOV.L       @R3,R2\n          MOV         #-1,R11\n"
+           "          EXTU.W      R5,R5")
+    change("ADD         R12,R4", "MOV         R12,R4")
+    return part
+
+
+def extend_smooth_polygon_clip(text, base):
+    """Continue V81 through the smooth polygon clip and join its pool in V82."""
+    label, next_label = "L3363", "L3473"
+    start = text.index(label + ":")
+    end = text.index(next_label + ":", start)
+    body = smooth_polygon_clip_variant(label, text[start:end])
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    delay = "          MOV.L       @R15+,R14\n"
+    if not body.endswith("          RTS\n" + delay):
+        raise ValueError("unexpected Ninja smooth polygon clip epilogue")
+    alias = "_us_njmodel_" + label
+    body = body[:-len(delay)].replace(label + ":", alias + ":", 1)
+    prefix = "          .SECTION    V82,CODE,ALIGN=4\n          .RES.W      1\n"
+    if base.count(prefix + next_label + ":") != 1:
+        raise ValueError("unexpected Ninja textured polygons prefix")
+    base = base.replace(prefix, body + "          .SECTION    V82,CODE,ALIGN=4\n" + delay)
+    base, n = re.subn(r"(?m)^([ \t]*)\.IMPORT([ \t]+" + alias + r"[ \t]*)$",
+                      r"\1.EXPORT\2", base)
+    if n != 1:
+        raise ValueError("unexpected Ninja smooth polygon clip entry")
+    return base
+
+
+def textured_polygon_clip_variant(label, part):
+    if label != "L3576":
+        return part
+
+    def change(text, old, new):
+        if text.count(old) != 1:
+            raise ValueError(f"Ninja textured polygon compiler changed: {old}")
+        return text.replace(old, new)
+
+    # Three distinct color products use different temporary FPU registers.
+    for marker, r, candidate, wanted in (
+        ("L6272", "R9", "6", "5"),
+        ("L6287", "R9", "7", "6"),
+        (None, "R3", "7", "5"),
+    ):
+        if marker is None:
+            match = re.search(r"(?m)^          EXTU.W      R1,R1\n          SHLL2       R1\n"
+                              r"          FMOV.S      @\(R0,R3\),FR7\n", part)
+            if match is None:
+                raise ValueError("Ninja textured polygon third color path changed")
+            start = match.start()
+        else:
+            start = part.index(marker + ":")
+        pivot = part.index("          FSUB        FR3,FR0\n", start)
+        end = part.index("          FMUL        FR" + wanted + ",FR2\n", start)
+        end = part.index("\n", end)+1
+        stop = max(pivot, end)
+        a = part[start:stop]
+        for old, new in (
+            (f"FMOV.S      @(R0,{r}),FR{candidate}",f"FMOV.S      @(R0,{r}),FR{wanted}"),
+            (f"FMOV.S      FR{candidate},FR3",f"FMOV.S      FR{wanted},FR3"),
+            (f"FMOV.S      @(R0,{'R7' if marker is None else 'R4'}),FR{wanted}",
+             f"FMOV.S      @(R0,{'R7' if marker is None else 'R4'}),FR{candidate}"),
+            (f"FMUL        FR{wanted},FR2",f"FMUL        FR{candidate},FR2"),
+        ):
+            a = change(a, old, new)
+        part = part[:start] + a + part[stop:]
+
+    part = change(part, "MOV         #0,R4\n          MOV.L       @R3,R2\n          MOV         #-1,R12\n"
+                  "          EXTU.W      R5,R5\n          MOV         R11,R7",
+                  "MOV         R11,R7\n          MOV.L       @R3,R2\n          MOV         #-1,R12\n"
+                  "          EXTU.W      R5,R5")
+    part = change(part, "BF/S        L6303\n          ADD         R10,R4",
+                  "BF/S        L6303\n          MOV         R10,R4")
+    return change(part, "          .ALIGN      4\nL7298:",
+                  "          .ALIGN      4\n          .DATA.W     0,0\nL7298:")
+
+
+def env_polygon_variant(label, part):
+    if label != "L3754":
+        return part
+    key = ("          MOV.L       R4,@(24,R15)\n"
+           "          MOVA        L7305+12,R0\n"
+           "          MOV.W       L7305,R5   ; H'3FFF\n"
+           "          MOV.W       @R4,R4\n")
+    form = ("          MOV         R4,R5\n"
+            "          MOV.L       R4,@(24,R15)\n"
+            "          MOV.W       L7305,R4   ; H'3FFF\n"
+            "          MOVA        L7305+12,R0\n"
+            "          MOV.W       @R5,R5\n")
+    if part.count(key)!=1:
+        raise ValueError("Ninja smooth environment polygon prologue changed")
+    prologue, tail = part.split("L5278:                           ; case label ",1)
+    prologue = prologue.replace(key, form)
+    key="          EXTU.W      R5,R0\n"
+    assert prologue.count(key)==1
+    prologue=prologue.replace(key,"          EXTU.W      R4,R0\n",1)
+    key="          EXTU.W      R4,R0\n          AND"
+    assert prologue.count(key)==1
+    prologue=prologue.replace(key,"          EXTU.W      R5,R0\n          AND",1)
+    key="          AND         R4,R5\n"
+    assert prologue.count(key)==1
+    prologue=prologue.replace(key,"          AND         R5,R4\n",1)
+    key=("          .ALIGN      4\nL7305:                            \n"
+         "          .DATA.W     H'3FFF\n          .DATA.W     H'4000\n")
+    form=("          .ALIGN      4\n          .DATA.W     0\nL7305:                            \n"
+          "          .DATA.W     H'3FFF\n          .DATA.W     H'4000\n          .DATA.W     0\n")
+    if tail.count(key)!=1:
+        raise ValueError("Ninja smooth environment polygon pool changed")
+    prologue,tail=(re.sub(r"\bL7305\+(\d+)",lambda m:f"L7305+{int(m[1])+2}" if int(m[1])>=4 else m[0], text)
+                   for text in (prologue,tail.replace(key,form,1)))
+    return prologue+"L5278:                           ; case label "+tail
+
+
+def extend_textured_polygon_clip(text, base):
+    """Continue V82/V83 through the smooth textured clip and environment paths."""
+    label, next_label = "L3576", "L3754"
+    start = text.index(label + ":")
+    end = text.index(next_label + ":", start)
+    body = textured_polygon_clip_variant(label, text[start:end])
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    alias = "_us_njmodel_" + label
+    body = body.replace(label + ":", alias + ":", 1)
+    for symbol in ("L848", "L850", "L992", "L998", "L2078", "L2161"):
+        body = re.sub(r"\b" + symbol + r"\b", "_us_njmodel_" + symbol, body)
+    prefix = "          .SECTION    V83,CODE,ALIGN=4\n"
+    if base.count(prefix + next_label + ":") != 1:
+        raise ValueError("unexpected Ninja environment polygons prefix")
+    start = base.index(prefix)+len(prefix)
+    end = base.index("          .SECTION",start)
+    env = env_polygon_variant(next_label,base[start:end])
+    env = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", env)
+    base = base[:start-len(prefix)] + body + prefix + env + base[end:]
+    base, n = re.subn(r"(?m)^([ \t]*)\.IMPORT([ \t]+" + alias + r"[ \t]*)$",
+                      r"\1.EXPORT\2", base)
+    if n != 1:
+        raise ValueError("unexpected Ninja textured polygon clip entry")
+    return base
+
+
+def env_polygon_clip_variant(label, part):
+    if label != "L3839":
+        return part
+
+    def change(text, old, new):
+        if text.count(old) != 1:
+            raise ValueError(f"Ninja environment clip compiler changed: {old}")
+        return text.replace(old, new)
+
+    # Retain the generated math, with the three US register allocations.
+    for marker, va, vb, candidate, wanted in (
+        ("L6361", "R10", "R9", "9", "8"),
+        ("L6376", "R10", "R9", "6", "5"),
+        ("L7333", "R6", "R4", "6", "7"),
+    ):
+        start = part.index(marker + ":")
+        end = part.index("          FMUL        FR" + wanted + ",FR2\n", start)
+        end = part.index("\n", end)+1
+        a = part[start:end]
+        for old, new in (
+            (f"FMOV.S      @(R0,{va}),FR{candidate}",f"FMOV.S      @(R0,{va}),FR{wanted}"),
+            (f"FMOV.S      FR{candidate},FR3",f"FMOV.S      FR{wanted},FR3"),
+            (f"FMOV.S      @(R0,{vb}),FR{wanted}",f"FMOV.S      @(R0,{vb}),FR{candidate}"),
+            (f"FMUL        FR{wanted},FR2",f"FMUL        FR{candidate},FR2"),
+        ):
+            a = change(a,old,new)
+        part = part[:start] + a + part[end:]
+
+    part = change(part, "MOV         #0,R4\n          MOV.L       @R3,R2\n          MOV         #-1,R12\n"
+                  "          EXTU.W      R5,R5\n          MOV         R13,R7",
+                  "MOV         R13,R7\n          MOV.L       @R3,R2\n          MOV         #-1,R12\n"
+                  "          EXTU.W      R5,R5")
+    return change(part, "BF/S        L6392\n          ADD         R11,R4",
+                  "BF/S        L6392\n          MOV         R11,R4")
+
+
+def extend_env_polygon_clip(text, base):
+    """Continue V83 from the smooth environment polygons through their clip."""
+    label, next_label = "L3839", "L3948"
+    start = text.index(label + ":")
+    end = text.index(next_label + ":", start)
+    body = env_polygon_clip_variant(label, text[start:end])
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    for symbol in ("L848", "L850", "L992", "L1026", "L1369", "L2237", "L2312",
+                   label, "L7317"):
+        body = re.sub(r"\b" + symbol + r"\b", "_us_njmodel_" + symbol, body)
+    prefix = "          .SECTION    V84,CODE,ALIGN=4\n"
+    if base.count(prefix + "L4088:") != 1:
+        raise ValueError("unexpected Ninja flat polygon section")
+    base = base.replace(prefix, body + prefix, 1)
+    for symbol in (label, "L7317"):
+        base, n = re.subn(r"(?m)^([ \t]*)\.IMPORT([ \t]+_us_njmodel_" + symbol + r"[ \t]*)$",
+                          r"\1.EXPORT\2", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja environment clip symbol: {symbol}")
+    return base
+
+
+def unlit_tex_polygon_clip_variant(label, part):
+    if label != "L4354":
+        return part
+
+    def change(text, old, new):
+        if text.count(old) != 1:
+            raise ValueError(f"Ninja unlit texture clip compiler changed: {old}")
+        return text.replace(old, new)
+
+    for marker, va, vb, candidate, wanted in (
+        ("L7422", "R4", "R9", "8", "7"),
+        ("L6590", "R9", "R4", "8", "7"),
+        ("L6602", "R10", "R7", "6", "7"),
+    ):
+        start = part.index(marker + ":")
+        end = part.index("          FMUL        FR7,FR2\n", start)
+        end = part.index("\n", end)+1
+        a = part[start:end]
+        for old, new in (
+            (f"FMOV.S      @(R0,{va}),FR{candidate}",f"FMOV.S      @(R0,{va}),FR{wanted}"),
+            (f"FMOV.S      FR{candidate},FR3",f"FMOV.S      FR{wanted},FR3"),
+            (f"FMOV.S      @(R0,{vb}),FR{wanted if marker!='L6602' else '7'}",
+             f"FMOV.S      @(R0,{vb}),FR{candidate}"),
+            ("FMUL        FR7,FR2",f"FMUL        FR{candidate},FR2"),
+        ):
+            a = change(a,old,new)
+        part = part[:start] + a + part[end:]
+
+    part = change(part, "MOV         #0,R4\n          MOV.L       @R3,R2\n          MOV         R7,R6\n",
+                  "MOV         R7,R6\n          MOV.L       @R3,R2\n          MOV         #-1,R10\n")
+    part = change(part, "MOV         #-1,R10\n          BF/S        L6600\n          ADD         R11,R4\n",
+                  "BF/S        L6600\n          MOV         R11,R4\n")
+    part = change(part, "          .ALIGN      4\n          .RES.W      1\nL7428:                            \n"
+                  "          .RES.W      1\n",
+                  "          .ALIGN      4\nL7428:                            \n")
+    return re.sub(r"\bL7428\+(2|6|10|14)\b",
+                  lambda m:"L7428" if m[1]=="2" else f"L7428+{int(m[1])-2}",part)
+
+
+def extend_unlit_tex_polygon_clip(text, base):
+    """Place the unlit textured clip after its paired V85 polygon renderer."""
+    label, next_label = "L4354", "L4507"
+    start = text.index(label + ":")
+    end = text.index(next_label + ":", start)
+    body = unlit_tex_polygon_clip_variant(label, text[start:end])
+    for symbol in ("L848", "L850", "L992", "L1053", "L2691", "L2751", label):
+        body = re.sub(r"\b" + symbol + r"\b", "_us_njmodel_" + symbol, body)
+    prefix = "          .SECTION    V85,CODE,ALIGN=4\n"
+    suffix = "          .SECTION    V86,CODE,ALIGN=4\n"
+    if base.count(prefix + "L4273:") != 1 or base.count(suffix + next_label + ":") != 1:
+        raise ValueError("unexpected Ninja unlit textured polygon sections")
+    start = base.index(prefix)
+    end = base.index(suffix,start)
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", base[start:end] + body)
+    base = base[:start] + body + base[end:]
+    base, n = re.subn(r"(?m)^([ \t]*)\.IMPORT([ \t]+_us_njmodel_" + label + r"[ \t]*)$",
+                      r"\1.EXPORT\2", base)
+    if n != 1:
+        raise ValueError("unexpected Ninja unlit textured polygon clip entry")
+    return base
+
+
+def unlit_polygon_clip_variant(label, part):
+    color_paths = {
+        "L4700": (
+            ("L6713", "R11", "R4", "8", "7"),
+            ("L6723", "R10", "R4", "8", "4"),
+            ("L6737", "R4", "R6", "7", "6"),
+        ),
+        "L4837": (
+            ("L6775", "R11", "R4", "6", "4"),
+            ("L6785", "R12", "R4", "5", "6"),
+            ("L6799", "R6", "R7", "7", "6"),
+        ),
+    }
+    if label not in color_paths:
+        return part
+
+    def change(text, old, new):
+        if text.count(old) != 1:
+            raise ValueError(f"Ninja unlit polygon clip compiler changed: {old}")
+        return text.replace(old, new)
+
+    for marker, va, vb, candidate, wanted in color_paths[label]:
+        start = part.index(marker + ":")
+        end = part.index("          FMUL        FR" + wanted + ",FR2\n", start)
+        end = part.index("\n", end)+1
+        a = part[start:end]
+        for old, new in (
+            (f"FMOV.S      @(R0,{va}),FR{candidate}",f"FMOV.S      @(R0,{va}),FR{wanted}"),
+            (f"FMOV.S      FR{candidate},FR3",f"FMOV.S      FR{wanted},FR3"),
+            (f"FMOV.S      @(R0,{vb}),FR{wanted}",f"FMOV.S      @(R0,{vb}),FR{candidate}"),
+            (f"FMUL        FR{wanted},FR2",f"FMUL        FR{candidate},FR2"),
+        ):
+            a = change(a,old,new)
+        part = part[:start] + a + part[end:]
+
+    flags, cursor, skip = ("R11", "R12", "L6733") if label=="L4700" else ("R12", "R13", "L6795")
+    part = change(part, "MOV         #0,R4\n          MOV.L       @R3,R2\n          MOV         R6,R7\n",
+                  "MOV         R6,R7\n          MOV.L       @R3,R2\n"
+                  f"          MOV         #-1,{flags}\n")
+    return change(part, f"MOV         #-1,{flags}\n          BF/S        {skip}\n"
+                  f"          ADD         {cursor},R4\n",
+                  f"BF/S        {skip}\n          MOV         {cursor},R4\n")
+
+
+def extend_unlit_polygon_clips(text, base):
+    """Emit the environment clip and finish the neighboring unlit V87 section."""
+    def section(label, next_label, symbols):
+        start = text.index(label + ":")
+        end = text.index(next_label + ":", start)
+        body = unlit_polygon_clip_variant(label, text[start:end])
+        for symbol in (*symbols, label):
+            body = re.sub(r"\b" + symbol + r"\b", "_us_njmodel_" + symbol, body)
+        return body
+
+    env = section("L4700", "L4784", ("L848", "L850", "L992", "L1071", "L2955", "L3017"))
+    unlit = section("L4837", "__njDrawModelSub", ("L848", "L850", "L3080"))
+    pad = lambda body: re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    prefix = "          .SECTION    V87,CODE,ALIGN=4\n"
+    suffix = "          .SECTION    V88,CODE,ALIGN=4\n"
+    if base.count(prefix + "L4784:") != 1 or base.count(suffix + "__njDrawModelSub:") != 1:
+        raise ValueError("unexpected Ninja unlit polygon sections")
+    start = base.index(prefix)
+    end = base.index(suffix,start)
+    base = (base[:start] + "          .SECTION    Q470,CODE,ALIGN=4\n" + pad(env)
+            + pad(base[start:end] + unlit) + base[end:])
+    for symbol in ("L4700", "L4837"):
+        base, n = re.subn(r"(?m)^([ \t]*)\.IMPORT([ \t]+_us_njmodel_" + symbol + r"[ \t]*)$",
+                          r"\1.EXPORT\2", base)
+        if n != 1:
+            raise ValueError(f"unexpected Ninja unlit polygon clip entry: {symbol}")
+    return base
+
+
+def extend_model_wrappers(text, base):
+    """Join the public Ninja wrappers and their shared native literal pools."""
+    def span(begin, end):
+        start = text.index("\n" + begin + ":") + 1
+        return text[start:text.index("\n" + end + ":", start) + 1]
+
+    v88 = "          .SECTION    V88,CODE,ALIGN=4\n"
+    v8a = "          .SECTION    V8A,CODE,ALIGN=4\n"
+    v8b = "          .SECTION    V8B,CODE,ALIGN=4\n"
+    # Native pool symbols have already been named by the original recipe.
+    a = span("__njDrawObject", "__njDrawObjectSub")
+    a = re.sub(r"\bL7540\b","_us_njmodel_L7540",a)
+    b = span("_njDrawModel", "_njDrawObjectSub")
+    b = re.sub(r"\bL7551\b","_us_njmodel_L7551",b)
+    delay = "          NOP\n"
+    if not b.endswith("          RTS\n" + delay):
+        raise ValueError("unexpected public Ninja model wrapper delay slot")
+    start = base.index(v88)
+    middle = base.index(v8a,start)
+    end = base.index(v8b,middle)
+    if not base[end:].startswith(v8b + "          .RES.W      1\n_njDrawObjectSub:"):
+        raise ValueError("unexpected public Ninja object wrapper entry")
+    first = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", base[start:middle])
+    base = (base[:start] + first + a + base[middle:end] + b[:-len(delay)]
+            + v8b + delay + base[end+len(v8b+"          .RES.W      1\n"):])
+    for name in ("_njCalcModel", "_njDrawModelSub"):
+        base,n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+" + name + r"[ \t]*\n","",base)
+        if n>1:
+            raise ValueError(f"unexpected public Ninja model wrapper symbol: {name}")
+    return ("          .EXPORT     __njDrawObject\n"
+            "          .EXPORT     _njDrawModel\n"
+            "          .EXPORT     _njCalcModel\n"
+            "          .EXPORT     _njDrawModelSub\n"
+            "          .EXPORT     _njDrawObject\n" + base)
+
+
+def print_debug_sections(text):
+    """Historic US layout for the Ninja debug text entry points."""
+    def section(a,b):
+        start=text.index("\n"+a+":")+1
+        end=text.index("\n"+b+":",start)+1 if not b.lstrip().startswith(".") else text.index(b,start)
+        return text[start:end]
+
+    setup=section("_njInitPrint","_njCharacter")
+    init_pool=section("L1017","L984")
+    init_pool,n=re.subn(r"(?m)^          \.RES\.W      1\n","",init_pool)
+    if n!=1:
+        raise ValueError("unexpected Ninja print initialization pool")
+    setup=re.sub(r"\bL1017\+(\d+)",lambda m:f"L1017+{int(m[1])-2}" if int(m[1])>=6 else m[0],setup)
+
+    chars=section("_njPrintC","_njPrintD")
+    key="L1018:                            \n          .DATA.L     H'3D800000\n"
+    if chars.count(key)!=1:
+        raise ValueError("unexpected Ninja print glyph pool")
+    # 1/1024 border, 1/16 cell, and 63/1024 texture span prevent sampling across glyphs.
+    chars=chars.replace(key,"          .DATA.W     0\n          .DATA.L     H'3A800000\n"
+                        +key+"          .DATA.L     H'3D7C0000\n")
+    chars=re.sub(r"\bL1018\+(\d+)",lambda m:f"L1018+{int(m[1])+4}" if int(m[1])>=4 else m[0],chars)
+    floats=section("_njPrintF","_njPrint")
+    floats=floats.replace("\nL1024:","\n          .ALIGN      4\nL1024:",1)
+    data=text.index("          .SECTION    D,DATA,ALIGN=4\n")
+    fmt=section("_njPrint","          .SECTION    D,")
+    code=("          .SECTION    PD0,CODE,ALIGN=4\n"+setup+init_pool+
+          "          .SECTION    PDC,CODE,ALIGN=4\n          .RES.W      1\n"+chars+
+          "          .SECTION    PDF,CODE,ALIGN=4\n"+floats+
+          "          .SECTION    PDP,CODE,ALIGN=4\n"+fmt+
+          "          .DATA.W     0,0\n"+text[data:])
+    used=set(re.findall(r"\b[_A-Za-z]\w*\b",re.sub(r";[^\n]*","",code)))
+    defined=set(re.findall(r"(?m)^(\w+):",code))
+    direct=re.findall(r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*$",text)
+    head="".join(f"          .{op:<10} {name}\n" for op,name in direct
+                 if (op=="IMPORT" and name in used) or (op=="EXPORT" and name in defined))
+    if "_njCharacter" not in used or "_njCharacter" in defined:
+        raise ValueError("unexpected Ninja glyph renderer call placement")
+    return head+"          .IMPORT     _njCharacter\n"+code
+
+
+def print_hex_variant(t):
+    def c(old,new):
+        nonlocal t
+        if t.count(old)!=1:
+            raise ValueError(f'Ninja print hex assembly changed: {old}')
+        t=t.replace(old,new)
+
+    before="""          MOV.L       L1022+60,R12; L867
+          LDS         R10,FPUL
+          EXTS.W      R4,R4
+          MOV         R0,R1
+          ADD         #32,R1
+          MOV.L       R1,@R14
+          MOV         R6,R13
+          FLOAT       FPUL,FR3
+          FMOV.S      @R12,FR2
+          ADD         #-1,R13
+          MOV         R13,R11
+          CMP/PZ      R13
+          SHLL2       R11
+          FMUL        FR2,FR3
+          FTRC        FR3,FPUL
+          FMOV.S      @R12,FR3
+          STS         FPUL,R10
+          LDS         R4,FPUL
+          FLOAT       FPUL,FR2
+          FMUL        FR3,FR2
+          FTRC        FR2,FPUL
+          STS         FPUL,R1
+          MOV.W       R1,@R15
+"""
+    after="""          MOV.L       L1022+60,R11; L867
+          LDS         R10,FPUL
+          MOV         R0,R1
+          ADD         #32,R1
+          MOV         R6,R12
+          MOV.L       R1,@R14
+          EXTS.W      R4,R1
+          FLOAT       FPUL,FR3
+          FMOV.S      @R11,FR2
+          ADD         #-1,R12
+          MOV         R12,R13
+          CMP/PZ      R12
+          SHLL2       R13
+          FMUL        FR2,FR3
+          FTRC        FR3,FPUL
+          STS         FPUL,R10
+          LDS         R1,FPUL
+          FLOAT       FPUL,FR3
+          FMUL        FR2,FR3
+          FTRC        FR3,FPUL
+          STS         FPUL,R0
+          MOV.W       R0,@(4,R15)
+"""
+    c(before,after)
+    c("MOV.L       R5,@(4,R15)", "MOV.L       R5,@R15")
+    c("MOV.L       @(4,R15),R9\n          NEG         R11,R3",
+      "MOV.L       @R15,R9\n          NEG         R13,R3")
+    c("MOV.W       @R15,R5\n          AND         R8,R9",
+      "MOV         R15,R3\n          ADD         #4,R3\n          AND         R8,R9\n"
+      "          MOV.W       @R3,R5")
+    c("FMOV.S      @R12,FR3\n          LDS         R10,FPUL\n          ADD         #-1,R13\n          CMP/PZ      R13",
+      "FMOV.S      @R11,FR3\n          LDS         R10,FPUL\n          ADD         #-1,R12\n          CMP/PZ      R12")
+    c("ADD         #-4,R11", "ADD         #-4,R13")
+    c("L1022:", "          .DATA.W     0\nL1022:")
+    return t
+
+
+def print_debug_extended_source(text):
+    """Match the unsigned glyph and hexadecimal cursor used by the US SDK."""
+    old="""    col = ch % FONT_COLUMNS;
+    row = ch / FONT_COLUMNS;
+    left = col * FONT_CELL;
+    top = row * FONT_CELL;
+    right = left + FONT_CELL;
+    bottom = top + FONT_CELL;"""
+    adjusted="""    col = ch & (FONT_COLUMNS - 1);
+    row = ch >> 4;
+    left = 1.0F / 1024.0F + col * FONT_CELL;
+    top = 1.0F / 1024.0F + row * FONT_CELL;
+    right = left + (FONT_CELL - 1.0F / 1024.0F);
+    bottom = top + (FONT_CELL - 1.0F / 1024.0F);"""
+    if text.count(old)!=1:
+        raise ValueError("unexpected Ninja glyph source")
+    text=text.replace(old,adjusted)
+    start=text.index("void njPrintH(")
+    end=text.index("/* print val",start)
+    body=text[start:end]
+    old="""    Sint16 y;
+    Int d;
+    Int i;"""
+    new="""    volatile Sint16 y;
+    Int d;
+    Int i;
+    Int shift;"""
+    if body.count(old)!=1:
+        raise ValueError("unexpected Ninja hexadecimal cursor variables")
+    body=body.replace(old,new)
+    old="""    for (i = digit - 1; i >= 0; i--) {
+        d = (val >> (i * 4)) & 0xf;"""
+    new="""    i = digit - 1;
+    for (shift = i * 4; i >= 0; i--, shift -= 4) {
+        d = (val >> shift) & 0xf;"""
+    if body.count(old)!=1:
+        raise ValueError("unexpected Ninja hexadecimal cursor loop")
+    return text[:start]+body.replace(old,new)+text[end:]
+
+
+def print_decimal_variant(t):
+    """Use the US decimal cursor registers and pool scheduling."""
+    def change(text, old,new):
+        if text.count(old)!=1:
+            raise ValueError(f'Ninja print decimal assembly changed: {old}')
+        return text.replace(old,new)
+    draw=t.index("          MOV         R4,R9\n")
+    switch=t.index("L987:",draw)
+    emit=t.index("L990:",switch)
+    close=t.index("L988:",emit)
+    # The US cursor occupies R11; R9 caches the 1000 divisor instead of R11 caching 10.
+    xreg=lambda s:re.sub(r"\bR9\b","R11",s)
+    t=t[:draw]+xreg(t[draw:switch])+t[switch:emit]+xreg(t[emit:close])+t[close:]
+    old="""          MOV.L       L1018+64,R8; H'00989680
+          CMP/PL      R10
+          BT/S        L1019
+          MOV         #10,R11
+"""
+    cur="""          MOV.W       L1018,R9   ; 1000
+          CMP/PL      R10
+          MOV.L       L1018+64,R8; H'00989680
+          BT          L1019
+"""
+    t=change(t,old,cur)
+    # Move the first group of long literals above all switch arms. Keep the two
+    # runtime division addresses with the second pool.
+    p=t.index("L1018:")
+    q=t.index("L975:",p)
+    first=t[p:q]
+    first=re.sub(r"(?m)^([ \t]*\.DATA\.L[ \t]+)__(?:mod|div)ls\n","",first)
+    first=first.replace("\n","\n          .DATA.W     H'03E8\n",1)
+    t=t[:p]+t[q:]
+    t=change(t,"\nL972:", "\n"+first+"L972:")
+    t=re.sub(r"\bL1018\+(\d+)",lambda m:
+             {68:"L1020+2",72:"L1020+6"}.get(int(m[1]),f"L1018+{int(m[1])+2}"),t)
+    t=re.sub(r"\bL1018,R([023])\b",r"L1018+2,R\1",t)
+    # Keep the division helpers together after the last return.
+    p=t.index("L1020:")
+    assert t.count("          .DATA.W     H'03E8\n")==2
+    t=t[:p]+change(t[p:],"          .DATA.W     H'03E8\n          .DATA.W     H'2710\n",
+                   "          .DATA.W     H'2710\n          .DATA.L     __modls\n")
+    t=change(t,"          MOV         R11,R0\n          BRA         L990",
+             "          MOV         #10,R0\n          BRA         L990")
+    t=change(t,"          MOV         R11,R0\n          MOV         R0,R2",
+             "          MOV         #10,R0\n          MOV         R0,R2")
+    old="""          MOV.L       L1020+4,R2 ; __divls
+          MOV.W       L1020,R0   ; H'03E8
+          JSR         @R2
+          MOV         R13,R1
+          MOV.W       L1020,R3   ; H'03E8
+          BRA         L1015
+          MOV         R0,R14
+"""
+    new="""          MOV.L       L1020+4,R2 ; __divls
+          MOV         R13,R1
+          JSR         @R2
+          MOV         R9,R0
+          MOV         R0,R14
+          BRA         L1014
+          MUL.L       R9,R14
+"""
+    t=change(t,old,new)
+    t=change(t,"          BRA         L1015\n          NOP\nL978:",
+             "          BRA         L1014\n          MUL.L       R3,R14\nL978:")
+    # Keep the divisor 10000 at pool start. The remaining old pool references
+    # follow the new 32-bit mod helper pointer.
+    t=re.sub(r"\bL1020\+(\d+)",lambda m:
+             ("L1020" if int(m[1])==2 else f"L1020+{int(m[1])+2}") if int(m[1]) not in (6,) else m[0],t)
+    t=change(t,"MOV.L       L1020,R3; __modls","MOV.L       L1020+2,R3; __modls")
+    return t
+
+
+def print_debug_extended_sections(text, *, decimal=False):
+    """Place the shared native glyph, binary and hexadecimal pools."""
+    def section(a,b):
+        start=text.index("\n"+a+":")+1
+        end=text.index("\n"+b+":",start)+1 if not b.lstrip().startswith(".") else text.index(b,start)
+        return text[start:end]
+
+    before=section("_njInitPrint","_njCharacter")
+    glyphs=section("_njCharacter","_njPrintD")
+    if decimal:
+        glyphs+=print_decimal_variant(section("_njPrintD","_njPrintB"))
+    # Explicitly materialize the two-byte compiler pool pad, not the unclaimed decimal function.
+    glyphs=re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$",r"\1.DATA.W     0",glyphs)
+    binary=section("_njPrintB","_njPrintH")
+    hexd=print_hex_variant(section("_njPrintH","_njPrintF"))
+    floats=section("_njPrintF","_njPrint")
+    floats=floats.replace("\nL1023:","\n          .ALIGN      4\nL1023:",1)
+    data=text.index("          .SECTION    D,DATA,ALIGN=4\n")
+    fmt=section("_njPrint","          .SECTION    D,")
+    code=("          .SECTION    PD0,CODE,ALIGN=4\n"+before+glyphs+
+          "          .SECTION    PDB,CODE,ALIGN=4\n"+binary+hexd+
+          "          .SECTION    PDF,CODE,ALIGN=4\n"+floats+
+          "          .SECTION    PDP,CODE,ALIGN=4\n"+fmt+
+          "          .DATA.W     0,0\n"+text[data:])
+    used=set(re.findall(r"\b[_A-Za-z]\w*\b",re.sub(r";[^\n]*","",code)))
+    defined=set(re.findall(r"(?m)^(\w+):",code))
+    direct=re.findall(r"(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*$",text)
+    head="".join(f"          .{op:<10} {name}\n" for op,name in direct
+                 if (op=="IMPORT" and name in used) or (op=="EXPORT" and name in defined))
+    return head+code
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -2061,6 +2773,20 @@ def build(root, spec, proof=None, unit='smodels'):
                 text = extend_unlit_near_strips(compiler_text, text)
             if entry.get("unlit_strip_tail", False):
                 text = extend_unlit_strip_tail(compiler_text, text)
+            if entry.get("constant_clips", False):
+                text = extend_constant_clips(compiler_text, text)
+            if entry.get("smooth_polygon_clip", False):
+                text = extend_smooth_polygon_clip(compiler_text, text)
+            if entry.get("textured_polygon_clip", False):
+                text = extend_textured_polygon_clip(compiler_text, text)
+            if entry.get("env_polygon_clip", False):
+                text = extend_env_polygon_clip(compiler_text, text)
+            if entry.get("unlit_tex_polygon_clip", False):
+                text = extend_unlit_tex_polygon_clip(compiler_text, text)
+            if entry.get("unlit_polygon_clips", False):
+                text = extend_unlit_polygon_clips(compiler_text, text)
+            if entry.get("model_wrappers", False):
+                text = extend_model_wrappers(compiler_text, text)
             render = root / "model_sections.src"
             render.write_bytes(text.encode("latin-1"))
             game = assemble_model_render(render)
@@ -2070,6 +2796,25 @@ def build(root, spec, proof=None, unit='smodels'):
                 patched = root / "point_loops.src"
                 patched.write_bytes(text.encode("latin-1"))
             game = assemble(patched, "-sjis", "-private")
+    elif recipe == "ninja-r03-print-debug":
+        if source != "sdk/ninja/njDebug.c":
+            raise ValueError(f"{source}: expected Ninja debug print source")
+        unit = root / "njDebug.c"
+        if entry.get("extended_print", False):
+            unit.write_bytes(print_debug_extended_source(Path(source).read_text(encoding="ascii")).encode("ascii"))
+        else:
+            unit.write_bytes(Path(source).read_bytes())
+        asm = compile_c(unit, Path("tools/shc-v5.1r03"),
+                        flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        out = root / "print_sections.src"
+        compiler_text = asm.read_text(encoding="latin-1")
+        if entry.get("extended_print", False):
+            sections = print_debug_extended_sections(compiler_text, decimal=entry.get("decimal_print", False))
+        else:
+            sections = print_debug_sections(compiler_text)
+        out.write_bytes(sections.encode("latin-1"))
+        game = assemble_model_render(out)
     elif recipe == "ninja-r03-clip-four":
         if source != "sdk/ninja/njModel.c":
             raise ValueError(f"{source}: expected Ninja main model source")
@@ -3443,7 +4188,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
