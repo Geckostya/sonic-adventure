@@ -209,12 +209,11 @@ static void ring_group_line_pos(NJS_POINT3 *pos, struct task_work *work,
                                 int ring)
 {
     NJS_VECTOR offset = {0.0F, 0.0F, 0.0F};
-    Float number = ring;
 
     if (ring % 2) {
-        offset.z = RING_GROUP_SPACING(work) * ceilf(number * 0.5F);
+        offset.z = RING_GROUP_SPACING(work) * ceilf((Float)ring * 0.5F);
     } else {
-        offset.z = -(RING_GROUP_SPACING(work) * number * 0.5F);
+        offset.z = -(RING_GROUP_SPACING(work) * (Float)ring * 0.5F);
     }
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);

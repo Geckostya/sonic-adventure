@@ -77,8 +77,7 @@ Sint32 pdVibSetStopTime(Uint32 port, Uint8 *unit, Uint8 *time, Uint32 num)
     }
     block[0] = block[1] = block[2] = block[3] = block[4] = 0;
     byte = (Uint8 *)block;
-    units = 0;
-    for (i = 0; i < num; i++) {
+    for (units = 0, i = 0; i < num; i++) {
         units |= 1 << *unit++;
     }
     *byte++ = (Uint16)units >> 8;
