@@ -38,6 +38,10 @@ volatile Sint32 adxpd_internal_error = 0;
 Sint32 adxpd_internal_error = 0;
 #endif
 ADXPD_OBJ adxpd_obj[ADXPD_MAX_OBJ];
+#ifdef SA_US
+Sint32 ADX_DecodeMonoFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf,
+                           Sint16 *delay, Sint16 k0, Sint16 k1);
+#endif
 
 void ADXPD_Init(void)
 {
@@ -159,8 +163,15 @@ void ADXPD_ExecHndl(ADXPD xpd)
     }
     if (xpd->stat == ADXPD_STAT_EXEC) {
         if (xpd->nch == 1) {
+#ifdef SA_US
+            /* the US library decodes mono in floating point */
+            xpd->nblk = ADX_DecodeMonoFloat(xpd->ibuf, xpd->req_nblk,
+                                            xpd->obufl, xpd->delay[0],
+                                            xpd->k[0], xpd->k[1]);
+#else
             xpd->nblk = ADX_DecodeMono2(xpd->ibuf, xpd->req_nblk, xpd->obufl,
                                         xpd->delay[0], xpd->k[0], xpd->k[1]);
+#endif
         } else {
             xpd->nblk = ADX_DecodeSteFloat(xpd->ibuf, xpd->req_nblk, xpd->obufl,
                                            xpd->delay[0], xpd->obufr,

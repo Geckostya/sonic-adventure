@@ -74,12 +74,12 @@ sdk/shinobi/sd_buffer.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_debug_printf.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_drv_get_info.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_drv_init.c shc=5.1r03 flags=-fpu=single
-sdk/shinobi/sd_get_2nd_host_cmd_index.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sd_get_2nd_host_cmd_index.c shc=5.1r03 flags=-fpu=single absent=1
 sdk/shinobi/sd_global_variable.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_lib_init.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_memblk_cpu_transfer.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_memblk_create.c shc=5.1r03 flags=-fpu=single
-sdk/shinobi/sd_memblk_destroy.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sd_memblk_destroy.c shc=5.1r03 flags=-fpu=single at=0x8c6435bc
 sdk/shinobi/sd_memblk_dma_transfer.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_memblk_end_transfer_handller.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_memblk_execute_callback.c shc=5.1r03 flags=-fpu=single
@@ -149,7 +149,7 @@ sdk/shinobi/sd_pstm_stop.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_pstm_stop_all.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_qsnd_set_pos.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_set_host_cmd.c shc=5.1r03 flags=-fpu=single
-sdk/shinobi/sd_set_null_host_cmd.c shc=5.1r03 flags=-fpu=single
+sdk/shinobi/sd_set_null_host_cmd.c shc=5.1r03 flags=-fpu=single absent=1
 sdk/shinobi/sd_snd_mem_allocate_bank.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_snd_mem_clear.c shc=5.1r03 flags=-fpu=single
 sdk/shinobi/sd_snd_mem_get_bank_stat.c shc=5.1r03 flags=-fpu=single
@@ -170,8 +170,8 @@ sdk/shinobi/sd_sys_wrk_init.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/adx_bsc.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/adx_crs.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/adx_dcd.c shc=5.1r03 flags=-fpu=single,-extra=a=0
-sdk/sofdec/adx_dcd2.c shc=5.1r03 flags=-fpu=single,-extra=a=0
-sdk/sofdec/adx_dcda.c shc=5.1r03 flags=-fpu=single,-extra=a=0
+sdk/sofdec/adx_dcd2.c shc=5.1r03 flags=-fpu=single,-extra=a=0 absent=1
+sdk/sofdec/adx_dcda.c shc=5.1r03 flags=-fpu=single,-extra=a=0 at=0x8c65b120
 sdk/sofdec/adx_errs.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/adx_inis.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/adx_qtbl.c shc=5.1r03 flags=-fpu=single,-extra=a=0
@@ -187,7 +187,7 @@ sdk/sofdec/mw_rna.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/mw_rnaer.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/mw_sdbuf.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/mw_sdcs.c shc=5.1r03 flags=-fpu=single,-extra=a=0
-sdk/sofdec/mwsfdini.c shc=5.1r03 flags=-fpu=single
+sdk/sofdec/mwsfdini.c shc=5.1r03 flags=-fpu=single at=0x8c644d84
 sdk/sofdec/sj_mem.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/sj_patch.c shc=5.1r03 flags=-fpu=single at=0x8c668af4
 sdk/sofdec/sj_rbf.c shc=5.1r03 flags=-fpu=single

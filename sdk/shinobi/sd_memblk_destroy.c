@@ -10,6 +10,25 @@ SDE_ERR sdMemBlkDestroy(SDMEMBLK handle)
      * at 0x8c61846a); through handle, 36 of 39 words differ */
     struct sd_memblk *block = (struct sd_memblk *)handle;
 
+#ifdef SA_US
+    if (sdgWrkPtr == NULL) {
+        err = SDE_ERR_NO_INIT;
+        goto error;
+    }
+    if (handle == NULL) {
+        err = SDE_ERR_HANDLE_ILLEGAL_VALUE;
+        goto error;
+    }
+    switch (block->used) {
+    case true:
+        block->used = false;
+        sdgWrkPtr->memblk_num--;
+        break;
+    default:
+        err = SDE_ERR_HANDLE_ILLEGAL_VALUE;
+    }
+error:
+#else
     if (sdgWrkPtr == NULL) {
         err = SDE_ERR_NO_INIT;
     } else if (handle == NULL) {
@@ -27,6 +46,7 @@ SDE_ERR sdMemBlkDestroy(SDMEMBLK handle)
             err = SDE_ERR_HANDLE_ILLEGAL_VALUE;
         }
     }
+#endif
     if (err != SDE_ERR_NOTHING) {
         sdSysErrTrap((void *)sdMemBlkDestroy, err);
     }

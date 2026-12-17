@@ -34,6 +34,13 @@ SDE_ERR sdPstmGetCurAdr(SDPSTM handle, const Sint8 target_ch,
     sdSndMemGetBankStat(SDE_DATA_TYPE_PSTM_RING_BUF, stream->ch[target_ch],
                         &ring_ptr, &ring_size);
     switch (stream->pcm_type) {
+#ifdef SA_US
+    case SDE_PCM_TYPE_16BIT_PCM:
+        cur_adr *= 2;
+        break;
+    case SDE_PCM_TYPE_8BIT_PCM:
+        break;
+#else
     case SDE_PCM_TYPE_8BIT_PCM:
         break;
     case SDE_PCM_TYPE_16BIT_PCM:
@@ -43,6 +50,7 @@ SDE_ERR sdPstmGetCurAdr(SDPSTM handle, const Sint8 target_ch,
          * differ */
         cur_adr = cur_adr + cur_adr;
         break;
+#endif
     case SDE_PCM_TYPE_4BIT_ADPCM:
         cur_adr /= 2;
         break;

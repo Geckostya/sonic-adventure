@@ -13,6 +13,67 @@
 /* a halfword byte swap, for a block's big-endian scale */
 #define BIG_HALF(w) ((((w) >> 8) & 0xff) | (((w) << 8) & ~0xff))
 
+#ifdef SA_US
+Sint32 ADX_DecodeMonoFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf,
+                           Sint16 *delay, Sint16 k0, Sint16 k1);
+
+/* the US library decodes mono in floating point too, as ADX_DecodeSteFloat
+ * does for one channel, where the JP build uses ADX_DecodeMono2 */
+Sint32 ADX_DecodeMonoFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf,
+                           Sint16 *delay, Sint16 k0, Sint16 k1)
+{
+    int blk;
+    Float step;
+    Uint8 *in;
+    Float x;
+    Float c0;
+    Float newer;
+    Float c1;
+    Float gain;
+    Float older;
+    int code;
+    int scale;
+    int i;
+    register int sample;
+
+    in = (Uint8 *)ibuf;
+    newer = (Float)(delay[0] << 16);
+    older = (Float)(delay[1] << 16);
+    c0 = (Float)(k0 << 4) / 65536.0F;
+    c1 = (Float)(k1 << 4) / 65536.0F;
+
+    for (blk = 0; blk < nblk; blk++) {
+        scale = (Sint16)BIG_HALF(*(Sint16 *)in);
+        if (scale & SCALE_END) {
+            return blk;
+        }
+        gain = (Float)((scale & SCALE_MASK) + 1);
+        in += 2;
+        for (i = 0; i < BLOCK_CODES; i += 2) {
+            code = *in++;
+
+            step = AdxQtblFloat0[code];
+            x = (c0 * newer) + (c1 * older) + (gain * step);
+            older = newer;
+            newer = x;
+            sample = (int)x;
+            *obuf++ = sample >> 16;
+
+            step = AdxQtblFloat1[code];
+            x = (c0 * newer) + (c1 * older) + (gain * step);
+            older = newer;
+            newer = x;
+            sample = (int)x;
+            *obuf++ = sample >> 16;
+        }
+    }
+    delay[0] = (int)newer >> 16;
+    delay[1] = (int)older >> 16;
+
+    return nblk;
+}
+#endif
+
 /* decode as ADX_DecodeSte2 does, in single precision, on samples scaled by
  * 65536 and with each step from AdxQtblFloat0 and AdxQtblFloat1. a sample
  * past 16 bits comes out as 32767 or -32768, since FTRC, the conversion to

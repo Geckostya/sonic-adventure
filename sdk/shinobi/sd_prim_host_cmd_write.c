@@ -16,7 +16,10 @@ SDE_ERR sdPrimaryHostCmdWrite(struct sd_host_command_entry *command)
     slot->command = command->command.command;
     memcpy(slot->params, command->command.params, sizeof(slot->params));
     command->pending = false;
+    /* the US library leaves the entry's command in place */
+#ifndef SA_US
     command->command.command = 0;
+#endif
     sdgWrkPtr->host.second_num--;
 
 error:
