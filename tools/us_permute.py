@@ -115,9 +115,9 @@ def find_function(text, name):
         while depth and i < len(text):
             depth += {'(': 1, ')': -1}.get(text[i], 0)
             i += 1
-        j = i
-        while j < len(text) and text[j] in ' \t\r\n':
-            j += 1
+        # spaces and comments between the parameters and the body (from
+        # Dot's scratch patch)
+        j = i + re.match(r'(?:\s+|/\*.*?\*/|//[^\n]*(?:\n|$))*', text[i:], re.S).end()
         if j < len(text) and text[j] == '{':
             k = end_of_block(text, j)
             return m.start(), j, k
@@ -1135,13 +1135,15 @@ class Target:
             obj, log = um.compile_us(self.source, self.command())
         finally:
             os.environ['US_FLAGS'] = saved
-        if obj is None or not obj.exists() or not listing.exists():
+        # an asmcode source leaves asmsh's listing beside the object instead
+        assembled = obj.with_suffix('.lis') if obj is not None else None
+        if obj is None or not obj.exists() or not (listing.exists() or assembled.exists()):
             return None     # SHC gave up without an error line
         key = object_key(obj)
         if key not in self.linked:
-            listed = uf.listed_functions(listing)
-            if not listed and obj.with_suffix('.lis').exists():
-                listed = uf.assembled_functions(obj.with_suffix('.lis'))
+            listed = uf.listed_functions(listing) if listing.exists() else []
+            if not listed and assembled.exists():
+                listed = uf.assembled_functions(assembled)
             try:
                 self.linked[key] = (listed, um.link_code(self.config, self.source, obj))
             except SystemExit:
@@ -1195,7 +1197,7 @@ def out_dir(source, name):
     return ROOT / (source[:-2].replace('/', '_') + '__' + name)
 
 
-def permute(image, source, name, minutes, seed, out, start_text=None):
+def permute(image, source, name, minutes, seed, out, start_text=None, plateau=0):
     out.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault('US_OUT', str(out / 'scratch'))
     os.environ['US_SCRATCH'] = os.environ['US_OUT']
@@ -1231,11 +1233,17 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
     seen = {hashlib.sha1(join(base_toks).encode('latin-1')).digest()}
     limit = len(base_toks) * 11 // 10 + 8
     deadline = time.time() + 60 * minutes
-    tries = compiled = since = 0
+    tries = compiled = since = last_gain = 0
     scores = {}
     print(f'{source} {name}: start {first}', file=log, flush=True)
     status = 'MATCH' if first == 0 else None
     while status is None and time.time() < deadline:
+        # with --plateau N, once the attempt has gained, give the slot up
+        # after N compiles without another gain (from Dot's scratch patch);
+        # the elite keeps what was found and the next attempt goes on there
+        if plateau > 0 and last_gain and compiled - last_gain >= max(plateau, 16):
+            print(f'plateau: {compiled - last_gain} compiles since the last gain', file=log, flush=True)
+            break
         tries += 1
         # mostly from where the walk stands, now and then from the best
         toks, steps = (cur_toks, list(cur_steps)) if rng.random() < 0.7 else (best_toks, list(best_steps))
@@ -1259,6 +1267,7 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
         if s < best:
             best, best_toks, best_steps = s, toks, steps
             since = 0
+            last_gain = compiled
             print(f'{time.strftime("%H:%M:%S")} try {tries} score {s}: ' + '; '.join(steps[-8:])
                   + (f' (and {len(steps) - 8} before)' if len(steps) > 8 else ''), file=log, flush=True)
             write_best(out, orig, join(best_toks), best_steps)
@@ -1399,7 +1408,8 @@ def one(args):
     out = out_dir(args.source, args.function)
     start = Path(args.start).read_text(encoding='latin-1') if args.start else None
     try:
-        status, first, best, n = permute('1st_read', args.source, args.function, args.minutes, args.seed, out, start)
+        status, first, best, n = permute('1st_read', args.source, args.function, args.minutes, args.seed, out, start,
+                                         args.plateau)
     except SystemExit as e:
         # recorded, so that run does not hand the same broken entry out
         # again until its source changes
@@ -1468,6 +1478,7 @@ def run(args):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         raise SystemExit(f'another run is using {ROOT}; stop it first')
+    deferred = {}
     while True:
         counts, matched = tried()
         rows = [(s, f) for s, f in wanted(args.list) if Path(s).exists() and (s, f) not in matched]
@@ -1479,6 +1490,11 @@ def run(args):
                            if counts.get((s, f, source_hash(s)), 0) <
                            (3 * args.tries if gaining.get((s, f)) else args.tries))
             todo += [(s, f) for _, _, s, f in again if (s, f) not in todo]
+        # a worker that died without writing a result waits ten minutes
+        # (from Dot's scratch patch)
+        now = time.monotonic()
+        deferred = {k: t for k, t in deferred.items() if t > now}
+        todo = [(s, f) for s, f in todo if (s, f, source_hash(s)) not in deferred]
         busy = bool(todo)
         if busy:
             print(f'{time.strftime("%H:%M")}: {len(todo)} to try', flush=True)
@@ -1486,14 +1502,21 @@ def run(args):
         while todo or live:
             while todo and len(live) < args.jobs:
                 s, f = todo.pop(0)
-                slot = next(k for k in range(args.jobs) if k not in [w for w, _ in live])
+                slot = next(k for k in range(args.jobs) if k not in [w for w, _, _ in live])
                 env = dict(os.environ, US_OUT=str(ROOT / f'w{slot}'), US_SCRATCH=str(ROOT / f'w{slot}'),
                            PYTHONUNBUFFERED='1')
-                p = subprocess.Popen([sys.executable, __file__, 'one', s, f, '--minutes', str(args.minutes)],
-                                     env=env)
-                live.append((slot, p))
+                p = subprocess.Popen([sys.executable, __file__, 'one', s, f, '--minutes', str(args.minutes),
+                                      '--plateau', str(args.plateau)], env=env)
+                live.append((slot, p, (s, f, source_hash(s))))
             time.sleep(2)
-            live = [(w, p) for w, p in live if p.poll() is None]
+            running = []
+            for w, p, key in live:
+                code = p.poll()
+                if code is None:
+                    running.append((w, p, key))
+                elif code:
+                    deferred[key] = time.monotonic() + 600
+            live = running
         if not args.forever:
             return
         if not busy:
@@ -1518,6 +1541,9 @@ def main():
                    help='take the listed misses again too, up to --tries attempts each')
     b.add_argument('--tries', type=int, default=4,
                    help='with --forever, how often to try an unchanged miss again (default 4)')
+    for parser in (a, b):
+        parser.add_argument('--plateau', type=int, default=0,
+                            help='end an attempt after N compiles without a gain (0: run the full time)')
     args = ap.parse_args()
     (one if args.what == 'one' else run)(args)
 
