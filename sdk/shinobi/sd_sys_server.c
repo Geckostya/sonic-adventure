@@ -15,7 +15,13 @@ SDE_ERR sdSysServer(void)
         if (sdgWrkPtr->dma != NULL) {
             syG2DmaGetTriggerCounter(SYE_G2_DMA_TYPE_AICA, &sdgG2DmaTriggerNum);
             syG2DmaGetEndCounter(SYE_G2_DMA_TYPE_AICA, &sdgG2DmaEndNum);
+#ifdef SA_US
+            /* the US release traps when fewer transfers have ended than
+             * were started, where JP traps when more have ended */
+            if (sdgG2DmaEndNum < sdgG2DmaTriggerNum) {
+#else
             if (sdgG2DmaTriggerNum < sdgG2DmaEndNum) {
+#endif
                 sdSysErrTrap((void *)sdSysServer, SDE_ERR_UNKNOW_NUM);
             }
         }

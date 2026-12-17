@@ -33,6 +33,23 @@ Sint32 gdFsGetGlobalErr(void)
     return 0;
 }
 
+#ifdef SA_US
+/* gdFs 1.07 (the US release) links the library in: the interface is
+ * gdg_fs_lif_tbl itself, and Init takes it as a fifth argument */
+extern const struct gdfs_lif gdg_fs_lif_tbl;
+
+Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                   void *dirbuf)
+{
+    Sint32 err;
+
+    gdfs_i = &gdg_fs_lif_tbl;
+    err = ((Sint32(*)(Sint32, void *, Sint32, void *,
+                      const struct gdfs_lif *))gdfs_i->Init)(
+        max_open, gdfs_work, max_dirent, dirbuf, gdfs_i);
+    return err;
+}
+#else
 Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
                    void *dirbuf)
 {
@@ -54,6 +71,7 @@ Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
     err = gdfs_i->Init(max_open, gdfs_work, max_dirent, dirbuf);
     return err;
 }
+#endif
 
 Sint32 gdFsReinit(void)
 {
@@ -65,12 +83,19 @@ Sint32 gdFsReinit(void)
 
 void gdFsFinish(void)
 {
+#ifdef SA_US
+    if (gdfs_i != NULL) {
+        gdfs_i->Finish();
+        gdfs_i = NULL;
+    }
+#else
     if (gdfs_ovl != NULL) {
         gdfs_i->Finish();
         ovLibClose((UUID *)&gdfs_lid);
         gdfs_ovl = NULL;
         gdfs_i = NULL;
     }
+#endif
 }
 
 GDFS gdFsCreateHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)

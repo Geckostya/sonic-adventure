@@ -2,7 +2,17 @@
  * the transfers that fill the rings */
 #include <mw_rna.h>
 #include <mw_sdbuf.h>
+#ifdef SA_US
+/* the US release's mwSndPlay takes freq, and mwSndSetFx ch and lev, as
+ * Sint32 */
+#define mwSndPlay mwSndPlay_Uint16
+#define mwSndSetFx mwSndSetFx_Sint8
+#endif
 #include <mw_snd.h>
+#ifdef SA_US
+#undef mwSndPlay
+#undef mwSndSetFx
+#endif
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <string.h>
@@ -27,6 +37,30 @@
  * sets the CPU transfer mode for every memory block, and reports an error */
 #define MWSND_TRNS_MIN 32
 
+#ifdef SA_US
+/* the US release's mwSnd: each channel has a second memory block for the
+ * 32-byte copies of mwSndTrnsEx, the driver calls take a channel, and the
+ * effect input is sent only when it changes */
+/* the bytes of one block of a ring, and the blocks in a ring */
+#define MWSND_BLK_SIZE 0x100
+#define MWSND_NBLK 64
+
+struct MwSnd {
+    Sint32 used;
+    Sint32 nch; /* the channels opened, 1 or 2 */
+    Sint32 usech; /* the channels played, as mwSndSetUseCh last set */
+    Sint32 bps; /* bits per sample */
+    void *buf[2];
+    SDMEMBLK mblk[2];
+    SDMEMBLK mblkex[2]; /* the memory blocks of mwSndTrnsEx */
+    SDPSTM port;
+    Sint32 trnsmode;
+    Sint32 bufptr[2]; /* each ring's sound memory offset, by mwSndGetBufInfo */
+    Sint32 bufsize; /* each ring's size, by mwSndGetBufInfo */
+    Sint32 rest; /* the bytes of the last ring block written */
+    Sint32 fxch; /* the effect input last sent, or -1 */
+};
+#else
 struct MwSnd {
     Sint32 used;
     Sint32 nch; /* the channels opened, 1 or 2 */
@@ -38,6 +72,7 @@ struct MwSnd {
     /* never read or written: mwSndSetTrnsMode ignores its mode */
     Sint32 trnsmode;
 };
+#endif
 
 static MwSnd mwg_snd_obj[MWSND_MAX_OBJ];
 static Uint32 mwg_snd_tcnt[3];
@@ -70,6 +105,735 @@ static Uint32 mwg_snd_tcnt[3];
 #define TEXT_26_LENGTH 54
 #define TEXT_27_LENGTH 57
 #include "sofdec/mw_sdcs/text.inc"
+
+#ifdef SA_US
+#define US_TEXT_E1228                                                          \
+    "E1228:sdPstmSetBasePrmMw return error in mwSndOpenPort"
+#define US_TEXT_E1249 "E1249:sdPstmSetFxCh return error in mwSndSetFx"
+#define US_TEXT_E1250 "E1250:sdPstmSetFxLev return error in mwSndSetFx"
+
+/* the US release's driver calls, which take a channel; the names are
+ * placeholders */
+SDE_ERR us_sdPstmResetPrm(SDPSTM handle, Sint32 ch);
+SDE_ERR us_sdPstmSetBasePrmMw(SDPSTM handle, Sint32 ch, Sint32 vol, Sint32 pan,
+                              Sint32 fxch, Sint32 fxlev, Sint32 drct);
+SDE_ERR us_sdPstmSetDrctLev(SDPSTM handle, Sint32 ch, Sint8 lev);
+SDE_ERR us_sdPstmSetFxCh(SDPSTM handle, Sint32 ch, Sint32 fxch, Sint32 lev);
+SDE_ERR us_sdPstmSetFxLev(SDPSTM handle, Sint32 ch, Sint32 lev);
+SDE_ERR us_sdPstmSetPitch(SDPSTM handle, Sint32 ch, Sint32 pitch,
+                          Sint32 fade_time);
+/* new US driver calls: read the memory block transfer mode, and copy size
+ * bytes from src to sound memory offset dst */
+SDE_ERR us_sdMemBlkGetTransferMode(Sint32 *mode);
+SDE_ERR us_sdSndMemCopy(Sint32 dst, void *src, Sint32 size);
+
+void mwSndInit(void)
+{
+    memset(mwg_snd_obj, 0, sizeof(mwg_snd_obj));
+    mwSndBufInit();
+}
+
+static MwSnd *mwlSndAlloc(void)
+{
+    MwSnd *snd;
+    int i;
+
+    snd = 0;
+    for (i = 0; i < MWSND_MAX_OBJ; i++) {
+        if (mwg_snd_obj[i].used == 0) {
+            snd = &mwg_snd_obj[i];
+            break;
+        }
+    }
+    return snd;
+}
+
+MwSnd *mwSndOpenPort(int nch)
+{
+    SDPSTM port;
+    SDMEMBLK mblk;
+    int bufno[2];
+    MwSnd *snd;
+    int err;
+    int i;
+    int j;
+    Sint8 usech;
+    int adr;
+    int no;
+    int *p;
+
+    if (nch < 1 || nch > 2) {
+        mwRnaErrCallFunc(TEXT_1);
+        return 0;
+    }
+    snd = mwlSndAlloc();
+    if (snd == 0) {
+        mwRnaErrCallFunc(TEXT_2);
+        return 0;
+    }
+    for (i = 0; i < nch; i++) {
+        snd->buf[i] = mwSndBufCreate();
+        if (snd->buf[i] == 0) {
+            mwRnaErrCallFunc(TEXT_3);
+            for (j = 0; j < i; j++) {
+                mwSndBufDestroy(snd->buf[j]);
+            }
+            return 0;
+        }
+        bufno[i] = mwSndBufGetNo(snd->buf[i]);
+    }
+    for (i = 0, p = &bufno[0]; i < nch; i++) {
+        adr = MWSND_SND_MEM_SIZE -
+              ((MWSND_NBANK - (no = *p++)) * MWSND_BANK_SIZE);
+        err = sdSndMemAllocateBank(SDE_DATA_TYPE_PSTM_RING_BUF, no, adr,
+                                   MWSND_RING_SIZE);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_4);
+        }
+    }
+    for (i = 0; i < nch; i++) {
+        err = sdMemBlkCreate(&mblk);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_5);
+            for (j = 0; j < i; j++) {
+                sdMemBlkDestroy(snd->mblk[j]);
+                if (err != 0) {
+                    mwRnaErrCallFunc(TEXT_6);
+                }
+            }
+            for (j = 0; j < nch; j++) {
+                mwSndBufDestroy(snd->buf[j]);
+            }
+            return 0;
+        }
+        snd->mblk[i] = mblk;
+    }
+    for (i = 0; i < nch; i++) {
+        err = sdMemBlkCreate(&mblk);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_5);
+            for (j = 0; j < i; j++) {
+                sdMemBlkDestroy(snd->mblkex[j]);
+                if (err != 0) {
+                    mwRnaErrCallFunc(TEXT_6);
+                }
+            }
+            for (j = 0; j < nch; j++) {
+                sdMemBlkDestroy(snd->mblk[j]);
+                if (err != 0) {
+                    mwRnaErrCallFunc(TEXT_6);
+                }
+            }
+            for (j = 0; j < nch; j++) {
+                mwSndBufDestroy(snd->buf[j]);
+            }
+            return 0;
+        }
+        snd->mblkex[i] = mblk;
+    }
+    if (usech = nch, nch == 1) {
+        err = sdPstmOpenPort(&port, usech, (Sint8)bufno[0]);
+    } else {
+        err = sdPstmOpenPort(&port, usech, (Sint8)bufno[0], (Sint8)bufno[1]);
+    }
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_7);
+        for (j = 0; j < nch; j++) {
+            sdMemBlkDestroy(snd->mblk[j]);
+            if (err != 0) {
+                mwRnaErrCallFunc(TEXT_6);
+            }
+            mwSndBufDestroy(snd->buf[i]);
+        }
+        return 0;
+    }
+    snd->port = port;
+    snd->nch = snd->usech = nch;
+    for (i = 0; i < snd->nch; i++) {
+        err = us_sdPstmResetPrm(snd->port, i);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_8);
+        }
+    }
+    for (i = 0; i < snd->nch; i++) {
+        err = us_sdPstmSetBasePrmMw(snd->port, i, 127, 0, 0, 0, 127);
+        if (err != 0) {
+            mwRnaErrCallFunc(US_TEXT_E1228);
+        }
+    }
+    snd->fxch = -1;
+    snd->rest = 0;
+    snd->used = 1;
+    return snd;
+}
+
+int mwSndClosePort(MwSnd *snd)
+{
+    int err;
+    int i;
+
+    if (snd == 0) {
+        return SDE_ERR_HANDLE_ILLEGAL_VALUE;
+    }
+    for (i = 0; i < snd->nch; i++) {
+        mwSndBufDestroy(snd->buf[i]);
+        err = sdMemBlkDestroy(snd->mblk[i]);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_10);
+        }
+    }
+    for (i = 0; i < snd->nch; i++) {
+        err = sdMemBlkDestroy(snd->mblkex[i]);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_10);
+        }
+    }
+    for (i = 0; i < snd->nch; i++) {
+        err = us_sdPstmResetPrm(snd->port, i);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_11);
+        }
+    }
+    err = sdPstmClosePort(snd->port);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_12);
+    }
+    snd->nch = 0;
+    snd->usech = 0;
+    memset(snd, 0, sizeof(*snd));
+    snd->used = 0;
+    return 0;
+}
+
+int mwSndSetHdInfo(MwSnd *snd)
+{
+    return 0;
+}
+
+int mwSndPlay(MwSnd *snd, int bps, Sint32 freq)
+{
+    int type;
+    int err;
+
+    /* NOLINTBEGIN(clang-diagnostic-sometimes-uninitialized) */
+    if (bps == 16) {
+        type = SDE_PCM_TYPE_16BIT_PCM;
+    } else if (bps == 8) {
+        type = SDE_PCM_TYPE_8BIT_PCM;
+    } else if (bps == 4) {
+        type = SDE_PCM_TYPE_4BIT_ADPCM;
+    }
+    /* NOLINTEND(clang-diagnostic-sometimes-uninitialized) */
+    snd->bps = bps;
+    err = sdPstmPlayMw(snd->port, type, freq, 0);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_13);
+    }
+    return err;
+}
+
+int mwSndStop(MwSnd *snd)
+{
+    int err;
+
+    err = sdPstmStop(snd->port);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_14);
+    }
+    return err;
+}
+
+int mwSndStopAll(void)
+{
+    int err;
+
+    err = sdPstmStopAll();
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_15);
+    }
+    return err;
+}
+
+int mwSndGetSfreq(MwSnd *snd, int *sfreq)
+{
+    *sfreq = 0;
+    return 0;
+}
+
+int mwSndGetBitPerSmpl(MwSnd *snd, int *bps)
+{
+    *bps = 0;
+    return 0;
+}
+
+int mwSndGetVol(MwSnd *snd, int *vol)
+{
+    SDS_PSTM_STAT stat;
+    int err;
+
+    err = sdPstmGetStat(snd->port, 0, &stat);
+    *vol = stat.m_Vol * 2;
+    return err;
+}
+
+int mwSndGetPan(MwSnd *snd, Sint8 ch, int *pan)
+{
+    SDS_PSTM_STAT stat;
+    int err;
+
+    err = sdPstmGetStat(snd->port, ch, &stat);
+    *pan = stat.m_Pan * 15 / 127;
+    return err;
+}
+
+int mwSndGetPlayPos(MwSnd *snd, Sint8 ch, int *pos)
+{
+    Uint32 flag = 1;
+    Sint32 adr;
+    int err;
+
+    sdPstmGetFlg(snd->port, 0, &flag);
+    if (flag & 1) {
+        err = sdPstmGetCurAdr(snd->port, ch, &adr);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_16);
+        }
+        *pos = adr / snd->bps * 8;
+    } else {
+        *pos = 0;
+        err = 0;
+    }
+    return err;
+}
+
+/* the US release takes vol in tenths of a decibel, -999 to 0 */
+int mwSndSetVol(MwSnd *snd, int vol)
+{
+    int v;
+    int att;
+    int err;
+    int i;
+
+    if (vol <= -999) {
+        att = -127;
+    } else if (vol >= 0) {
+        att = 127;
+    } else {
+        v = (128 - vol * 255) / -999;
+        att = v * 10 / 18;
+        if (att < -127) {
+            att = -127;
+        }
+    }
+    for (i = 0; i < snd->usech; i++) {
+        err = sdPstmSetVol(snd->port, i, att, 0);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_17);
+            break;
+        }
+    }
+    return err;
+}
+
+int mwSndSetDrctLev(MwSnd *snd, Sint8 lev)
+{
+    int err;
+    int i;
+
+    for (i = 0; i < snd->usech; i++) {
+        err = us_sdPstmSetDrctLev(snd->port, i, lev);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_18);
+        }
+    }
+    return err;
+}
+
+int mwSndSetFx(MwSnd *snd, Sint32 ch, Sint32 lev)
+{
+    Sint32 level;
+    int err = 0;
+    int i;
+
+    if (lev < -42) {
+        level = -127;
+    } else if (lev >= 0) {
+        level = 127;
+    } else {
+        level = lev * 2 + lev / 2;
+    }
+    if (snd->fxch != ch) {
+        for (i = 0; i < snd->usech; i++) {
+            err = us_sdPstmSetFxCh(snd->port, i, ch, 127);
+            if (err != 0) {
+                mwRnaErrCallFunc(US_TEXT_E1249);
+            }
+        }
+        snd->fxch = ch;
+    }
+    for (i = 0; i < snd->usech; i++) {
+        err = us_sdPstmSetFxLev(snd->port, i, level);
+        if (err != 0) {
+            mwRnaErrCallFunc(US_TEXT_E1250);
+        }
+    }
+    return err;
+}
+
+int mwSndSetPan(MwSnd *snd, Sint8 ch, int pan)
+{
+    Sint8 p;
+    int err;
+
+    p = pan * 127 / 15;
+    err = sdPstmSetPan(snd->port, ch, p, 0);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_19);
+    }
+    return err;
+}
+
+int mwSndSetPitch(MwSnd *snd, Sint16 semi, Sint16 fine)
+{
+    Sint32 s;
+    Sint32 pitch;
+    Sint32 cents;
+    int err;
+    int i;
+
+    s = semi;
+    if (s <= -100) {
+        s = -100;
+    } else if (s >= 100) {
+        s = 100;
+    }
+    s *= 256;
+    if (fine <= -100) {
+        cents = -256;
+    } else if (fine >= 100) {
+        cents = 256;
+    } else {
+        cents = fine * 256 / 100;
+    }
+    pitch = s + cents;
+    for (i = 0; i < snd->usech; i++) {
+        err = us_sdPstmSetPitch(snd->port, i, pitch, 0);
+        if (err != 0) {
+            mwRnaErrCallFunc(TEXT_20);
+        }
+    }
+    return err;
+}
+
+int mwSndSetUseCh(MwSnd *snd, Sint8 usech)
+{
+    int err;
+
+    snd->usech = usech; /* NOLINT(bugprone-signed-char-misuse) */
+    err = sdPstmSetUseCh(snd->port, usech);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_21);
+    }
+    return err;
+}
+
+int mwSndSetFilter(MwSnd *snd, Sint16 coff, Sint16 q)
+{
+    return 0;
+}
+
+int mwSndFlushCmd(MwSnd *snd, Sint32 sw)
+{
+    int err;
+
+    err = sdSysFlushHostCmd();
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_22);
+    }
+    return err;
+}
+
+void mwSndSetupDsound(void *dsound)
+{
+}
+
+int mwSndSetTrnsMode(MwSnd *snd, Sint32 mode)
+{
+    return 0;
+}
+
+int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
+{
+    int err;
+
+    mwg_snd_tcnt[0] = syTmrGetCount();
+    err = sdMemBlkSetPrm(snd->mblk[ch], src, size, SDD_MEMBLK_NO_FUNC, 0);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_24);
+        return err;
+    }
+    mwg_snd_tcnt[1] = syTmrGetCount();
+    err = sdMemBlkTransfer(snd->mblk[ch], dst);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_25);
+    }
+    mwg_snd_tcnt[2] = syTmrGetCount();
+    return err;
+}
+
+/* copy the 32 bytes at src to sound memory offset dst by channel ch's second
+ * memory block */
+int mwSndTrnsEx(MwSnd *snd, Sint8 ch, int dst, void *src)
+{
+    int err;
+
+    err = sdMemBlkSetPrm(snd->mblkex[ch], src, 32, SDD_MEMBLK_NO_FUNC, 0);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_24);
+        return err;
+    }
+    err = sdMemBlkTransfer(snd->mblkex[ch], dst);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_25);
+    }
+    return err;
+}
+
+int mwSndGetMblkStat(MwSnd *snd, Sint8 ch, SDE_MEMBLK_STAT *stat)
+{
+    SDE_MEMBLK_STAT mstat;
+    int err;
+
+    err = sdMemBlkGetStat(snd->mblk[ch], &mstat);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_26);
+    }
+    *stat = mstat;
+    return err;
+}
+
+int mwSndGetMblkStatEx(MwSnd *snd, Sint8 ch, SDE_MEMBLK_STAT *stat)
+{
+    SDE_MEMBLK_STAT mstat;
+    int err;
+
+    err = sdMemBlkGetStat(snd->mblkex[ch], &mstat);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_26);
+    }
+    *stat = mstat;
+    return err;
+}
+
+int mwSndGetBufInfo(MwSnd *snd, Sint8 ch, Sint32 *ptr, Sint32 *size)
+{
+    int no;
+    int err;
+
+    no = mwSndBufGetNo(snd->buf[ch]);
+    err = sdSndMemGetBankStat(SDE_DATA_TYPE_PSTM_RING_BUF, no, ptr, size);
+    snd->bufptr[ch] = *ptr;
+    snd->bufsize = *size;
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_27);
+    }
+    return err;
+}
+
+int mwSndGetFx(MwSnd *snd, int *ch, int *lev)
+{
+    *ch = 0;
+    *lev = 0;
+    return 0;
+}
+
+int mwSndGetFilter(MwSnd *snd, int *coff, int *q)
+{
+    *coff = 0;
+    *q = 0;
+    return 0;
+}
+
+int mwSndGetInitPrm(void)
+{
+    return 0;
+}
+
+int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2)
+{
+    return 0;
+}
+
+/* the rest is new in the US release, and its names are placeholders. nothing
+ * calls us_mwsnd_8c668708, us_mwsnd_8c6689b6, us_mwsnd_8c668a6a and
+ * us_mwsnd_8c668ad0 */
+
+/* copy a part block of nbyte % MWSND_BLK_SIZE bytes from buf to the start of
+ * channel ch's ring, then the ring's blocks after it from the block after
+ * buf */
+void us_mwsnd_8c668708(MwSnd *snd, Sint32 ch, Sint32 nbyte, Sint8 *buf)
+{
+    Sint8 *p[2];
+    Sint32 rest;
+    Sint32 last;
+    Sint32 dst;
+    Sint32 adr;
+    Sint32 n;
+    Sint32 i;
+
+    rest = nbyte % MWSND_BLK_SIZE;
+    if (rest > 0) {
+        p[0] = buf;
+        dst = snd->bufptr[ch];
+        adr = dst;
+        us_sdSndMemCopy(dst, p[0], rest);
+        p[1] = buf + MWSND_BLK_SIZE;
+        last = MWSND_BLK_SIZE - rest;
+        adr += rest;
+        for (i = 0; i < MWSND_NBLK; i++) {
+            if (i == MWSND_NBLK - 1) {
+                n = last;
+            } else {
+                n = MWSND_BLK_SIZE;
+            }
+            us_sdSndMemCopy(adr, p[1], n);
+            mwSndTrns(snd, ch, dst, p[1], n);
+            adr += n;
+            dst += n;
+        }
+        mwSndTrns(snd, ch, dst, p[0], rest);
+    }
+}
+
+/* the largest power of two, up to 128, that divides n, or 0 for an n of 0 */
+static void mwlSndGetDiv(Sint32 pos, Sint32 n, Sint32 *div)
+{
+    Sint32 k;
+
+    if (n == 0) {
+        *div = 0;
+        return;
+    }
+    *div = 1;
+    for (k = 2; *div <= 64; k += k) {
+        if (n % k != 0) {
+            return;
+        }
+        *div <<= 1;
+    }
+}
+
+/* for each of ndiv passes, copy a ring block from buf, then move it round
+ * the ring by start blocks at a time, copying each step by mwSndTrns */
+static void mwlSndRotate(MwSnd *snd, Sint32 ch, Sint32 start, Sint32 ndiv,
+                         Sint8 *buf)
+{
+    Sint8 *tmp;
+    Sint32 dst;
+    Sint32 cur;
+    Sint32 m;
+    Sint32 j;
+    Sint32 i;
+    Sint32 blk[2];
+    Sint8 *p[2];
+
+    p[0] = buf;
+    p[1] = buf + MWSND_BLK_SIZE;
+    m = MWSND_NBLK / ndiv;
+    for (i = 0, cur = start; i < ndiv; i++, cur++) {
+        blk[0] = cur % MWSND_NBLK;
+        us_sdSndMemCopy(snd->bufptr[ch] + (blk[0] << 8), p[0], MWSND_BLK_SIZE);
+        for (j = 0; j < m; j++) {
+            blk[1] = (blk[0] - start + MWSND_NBLK) % MWSND_NBLK;
+            dst = snd->bufptr[ch] + (blk[1] << 8);
+            us_sdSndMemCopy(dst, p[1], MWSND_BLK_SIZE);
+            mwSndTrns(snd, ch, dst, p[0], MWSND_BLK_SIZE);
+            blk[0] = blk[1];
+            tmp = p[0];
+            p[0] = p[1];
+            p[1] = tmp;
+        }
+    }
+}
+
+void us_mwsnd_8c668916(MwSnd *snd, Sint32 pos, Sint8 *buf, Sint32 nbyte)
+{
+    Sint32 mode;
+    Sint32 ndiv;
+    Sint32 nblk;
+    Sint32 q;
+    Sint32 rest;
+    Sint32 i;
+
+    us_sdMemBlkGetTransferMode(&mode);
+    sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE_CPU);
+    i = 0;
+    q = pos / MWSND_BLK_SIZE;
+    rest = MWSND_BLK_SIZE - pos % MWSND_BLK_SIZE;
+    for (; i < snd->usech; i++) {
+        nblk = q;
+        snd->rest = rest;
+        if (snd->rest < MWSND_BLK_SIZE) {
+            nblk++;
+        }
+        mwlSndGetDiv(pos, nblk, &ndiv);
+        mwlSndRotate(snd, i, nblk, ndiv, buf);
+    }
+    sdMemBlkSetTransferMode(mode);
+}
+
+Sint32 us_mwsnd_8c6689b6(MwSnd *snd, Sint32 nbyte, Sint8 *buf)
+{
+    Sint32 mode;
+    Sint32 ndiv;
+    Sint32 nblk;
+    Sint32 i;
+    Sint32 ret;
+
+    nblk = nbyte / MWSND_BLK_SIZE;
+    if (nblk <= 0) {
+        return 0;
+    }
+    snd->rest = MWSND_BLK_SIZE - nbyte % MWSND_BLK_SIZE;
+    mwlSndGetDiv(nbyte, nblk, &ndiv);
+    us_sdMemBlkGetTransferMode(&mode);
+    sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE_CPU);
+    for (i = 0; i < snd->usech; i++) {
+        mwlSndRotate(snd, i, nblk, ndiv, buf);
+    }
+    sdMemBlkSetTransferMode(mode);
+    ret = nblk << 8;
+    return ret;
+}
+
+void us_mwsnd_8c668a32(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata)
+{
+    if (snd->rest < MWSND_BLK_SIZE) {
+        *ndata -= snd->rest / snd->bps * 8;
+    }
+    *wrpos = *ndata % (snd->bufsize / snd->bps * 8);
+    *rdpos = 0;
+}
+
+void us_mwsnd_8c668a6a(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata)
+{
+    if (snd->rest < MWSND_BLK_SIZE) {
+        *ndata += snd->rest / snd->bps * 8;
+    }
+    *wrpos = *ndata % (snd->bufsize / snd->bps * 8);
+    *rdpos = 0;
+}
+
+void us_mwsnd_8c668ab4(MwSnd *snd, Sint32 nflsh, Sint32 ndata, Sint32 *flshpos)
+{
+    *flshpos = (nflsh + ndata) % (snd->bufsize / snd->bps * 8);
+}
+
+void us_mwsnd_8c668ad0(MwSnd *snd, Sint32 nflsh, Sint32 ndata, Sint32 *flshpos)
+{
+    *flshpos = (nflsh + ndata) % (snd->bufsize / snd->bps * 8);
+}
+#else
 
 #ifdef NONMATCHING
 /* SEGA's CPU transfer copies a word at a time through syG2Write, with every
@@ -814,3 +1578,4 @@ int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2)
 {
     return 0;
 }
+#endif

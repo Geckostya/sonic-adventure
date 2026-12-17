@@ -28,6 +28,7 @@ src/system/history.c absent=1
 src/player/e102_bonus.c parts=2 at2=0x8c0d54a0
 sdk/shinobi/kdapi.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/shinobi/mpdrv.c shc=5.1r03 flags=-fpu=single,-extra=a=0
+sdk/shinobi/gdfshn.c at=0x8c600cf0
 sdk/shinobi/mpapi.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/shinobi/pdvib.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/shinobi/pdvibmx.c shc=5.1r03 flags=-fpu=single
@@ -185,8 +186,9 @@ sdk/sofdec/adx_xpnd.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/mw_rna.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/mw_rnaer.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/mw_sdbuf.c shc=5.1r03 flags=-fpu=single
+sdk/sofdec/mw_sdcs.c shc=5.1r03 flags=-fpu=single,-extra=a=0
 sdk/sofdec/mwsfdini.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/sj_mem.c shc=5.1r03 flags=-fpu=single
-sdk/sofdec/sj_patch.c shc=5.1r03 flags=-fpu=single
+sdk/sofdec/sj_patch.c shc=5.1r03 flags=-fpu=single at=0x8c668af4
 sdk/sofdec/sj_rbf.c shc=5.1r03 flags=-fpu=single
 sdk/sofdec/sj_utl.c shc=5.1r03 flags=-fpu=single

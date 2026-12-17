@@ -21,6 +21,51 @@
 
 static Sint32 request_cpu_read(GDFS gdfs, Sint32 nsct, void *buf);
 
+#ifdef SA_US
+/* gdFs 1.07 (the US release) times the wait by the CPU timer, for 20 seconds
+ * from the request's last sector, reaches the server through the interface
+ * table, and has the fatal state at 64 */
+#define US_WAIT_TOUT 15625000
+#define US_GDD_STAT_FATAL 64
+
+Sint32 gdFsWaitCompleteReq(GDFS gdfs)
+{
+    Sint32 trnsed;
+    Uint32 start;
+    Sint32 stat;
+    Uint32 elapsed;
+
+    trnsed = gdfs->trnsed;
+    start = syTmrGetCount();
+    for (;;) {
+        gdfs->wk->lif->ExecServer();
+        stat = gdFsGetStat(gdfs);
+        switch (stat) {
+        case GDD_STAT_IDLE:
+            return GDD_ERR_ILLREQ;
+        case GDD_STAT_COMPLETE:
+            return GDD_ERR_OK;
+        case GDD_STAT_READ:
+        case GDD_STAT_SEEK:
+        case GDD_STAT_BUSY:
+            if (trnsed != gdfs->trnsed) {
+                start = syTmrGetCount();
+                trnsed = gdfs->trnsed;
+            }
+            break;
+        case GDD_STAT_ERR:
+        case US_GDD_STAT_FATAL:
+            return gdfs->err;
+        default:
+            return GDD_ERR_FATAL;
+        }
+        elapsed = syTmrDiffCount(start, syTmrGetCount());
+        if (elapsed > US_WAIT_TOUT) {
+            return GDD_ERR_TOUT;
+        }
+    }
+}
+#else
 Sint32 gdFsWaitCompleteReq(GDFS gdfs)
 {
     Uint32 start = gdg_fs_vcnt;
@@ -67,6 +112,7 @@ Sint32 gdFsWaitCompleteReq(GDFS gdfs)
         }
     }
 }
+#endif
 
 GDFS gdFsReopenHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
 {
@@ -79,7 +125,12 @@ GDFS gdFsReopenHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
     gdfs->fid = fid;
     gdfs->fad = fad;
     gdfs->fsize = fsize;
+#ifdef SA_US
+    /* gdFs 1.07 shifts the size down, so a negative fsize rounds down */
+    gdfs->fsctsize = (gdfs->fsize + GDD_FS_SCTSIZE - 1) >> 11;
+#else
     gdfs->fsctsize = (gdfs->fsize + GDD_FS_SCTSIZE - 1) / GDD_FS_SCTSIZE;
+#endif
     gdfs->ofs = 0;
     gdfs->trnsed = 0;
     gdfs->rsize = 0;
@@ -589,10 +640,21 @@ Sint32 gdFsStopRd(GDFS gdfs)
     }
     start = syTmrGetCount();
     while (gdfs->gdchn_wait != 1) {
+#ifdef SA_US
+        /* gdFs 1.07 runs the server while it waits, and stops waiting when
+         * the request has ended */
+        if (gdfs->stat != GDD_STAT_READ && gdfs->stat != GDD_STAT_BUSY) {
+            gdfs->stat = GDD_STAT_IDLE;
+            return GDD_ERR_OK;
+        }
+#endif
         elapsed = syTmrDiffCount(start, syTmrGetCount());
         if (elapsed > STOP_TOUT) {
             return GDD_ERR_TOUT;
         }
+#ifdef SA_US
+        gdfs->wk->lif->ExecServer();
+#endif
     }
     start = syTmrGetCount();
     do {
