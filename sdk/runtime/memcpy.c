@@ -13,15 +13,14 @@
 
 #ifdef SA_US
 /* the US release's memcpy copies by words or halfwords when the two
- * addresses and the size allow, still backward when s1 is above s2 */
+ * addresses and the size allow, still backward when s1 is above s2. the
+ * backward copies start from s1 + n and s2 + n in each branch, which keeps
+ * the end of s2 in R13 apart from s2, as the US build has it */
 void *memcpy(void *s1, const void *s2, size_t n)
 {
-    size_t i;
     size_t align;
     size_t nh;
     size_t nw;
-    char *to;
-    const char *from;
 
     if (s1 != s2 && n > 0) {
         align = (size_t)s1 | (size_t)s2 | n;
@@ -32,52 +31,48 @@ void *memcpy(void *s1, const void *s2, size_t n)
                 if ((align & 3) == 0) {
                     unsigned long *t = s1;
                     const unsigned long *f = s2;
-                    i = nw;
+                    n = nw;
                     do {
                         *t++ = *f++;
-                    } while (--i != 0);
+                    } while (--n != 0);
                 } else {
                     unsigned short *t = s1;
                     const unsigned short *f = s2;
-                    i = nh;
+                    n = nh;
                     do {
                         *t++ = *f++;
-                    } while (--i != 0);
+                    } while (--n != 0);
                 }
             } else {
                 unsigned char *t = s1;
                 const unsigned char *f = s2;
-                i = n;
                 do {
                     *t++ = *f++;
-                } while (--i != 0);
+                } while (--n != 0);
             }
         } else {
-            to = (char *)s1 + n;
-            from = (const char *)s2 + n;
             if ((align & 1) == 0) {
                 if ((align & 3) == 0) {
-                    unsigned long *t = (unsigned long *)to;
-                    const unsigned long *f = (const unsigned long *)from;
-                    i = nw;
+                    unsigned long *t = (unsigned long *)((char *)s1 + n);
+                    const unsigned long *f = (const unsigned long *)((const char *)s2 + n);
+                    n = nw;
                     do {
                         *--t = *--f;
-                    } while (--i != 0);
+                    } while (--n != 0);
                 } else {
-                    unsigned short *t = (unsigned short *)to;
-                    const unsigned short *f = (const unsigned short *)from;
-                    i = nh;
+                    unsigned short *t = (unsigned short *)((char *)s1 + n);
+                    const unsigned short *f = (const unsigned short *)((const char *)s2 + n);
+                    n = nh;
                     do {
                         *--t = *--f;
-                    } while (--i != 0);
+                    } while (--n != 0);
                 }
             } else {
-                unsigned char *t = (unsigned char *)to;
-                const unsigned char *f = (const unsigned char *)from;
-                i = n;
+                unsigned char *t = (unsigned char *)s1 + n;
+                const unsigned char *f = (const unsigned char *)s2 + n;
                 do {
                     *--t = *--f;
-                } while (--i != 0);
+                } while (--n != 0);
             }
         }
     }

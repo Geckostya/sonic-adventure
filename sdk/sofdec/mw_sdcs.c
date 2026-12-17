@@ -751,6 +751,13 @@ static void mwlSndRotate(MwSnd *snd, Sint32 ch, Sint32 start, Sint32 ndiv,
     p[0] = buf;
     p[1] = buf + MWSND_BLK_SIZE;
     m = MWSND_NBLK / ndiv;
+    /* @hack spelling: m's address taken in dead code makes the j loop jump
+     * to its test at the bottom rather than test m > 0 first, so the
+     * function is 290 bytes as in the US library and us_mwsnd_8c668916
+     * after it lines up (without it 292, 0.502 of the words match, here
+     * 0.497). US keeps m in R8, tests m > 0 first and reloads 0x100 for
+     * each call where ours keeps it in R14 */
+    if (0) (void)&m;
     for (i = 0, cur = start; i < ndiv; i++, cur++) {
         blk[0] = cur % MWSND_NBLK;
         us_sdSndMemCopy(snd->bufptr[ch] + (blk[0] << 8), p[0], MWSND_BLK_SIZE);

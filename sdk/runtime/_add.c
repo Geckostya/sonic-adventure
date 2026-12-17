@@ -2,18 +2,20 @@
 
 #ifdef SA_US
 /* the US release's _add walks a pointer down to the first byte, where the
- * JP one counts n down */
+ * JP one counts n down. it steps a copy of from, f, so from keeps R5 for
+ * the pointer into to and f takes R6, as the US build has them */
 void _add(unsigned char *to, unsigned char *from, int n)
 {
     int sum;
     int carry = 0;
     unsigned char *p;
+    unsigned char *f;
 
     sum = n - 1;
-    from += sum;
+    f = from + sum;
     p = to + sum;
-    for (; p >= to; --p, --from) {
-        *p = sum = *p + *from + carry;
+    for (; p >= to; --p, --f) {
+        *p = sum = *p + *f + carry;
         carry = sum / 256;
     }
 }

@@ -576,26 +576,32 @@ Sint32 ADX_DecodeInfoSpsd(Sint8 *hdr, Sint32 size, Sint16 *dtofs, Sint8 *enc,
                           Sint8 *bps, Sint8 *blklen, Sint8 *nch, Sint32 *sfreq,
                           Sint32 *total, Sint32 *blksmpl, Sint16 *pcmtype)
 {
-    Sint32 *dtlen = (Sint32 *)(hdr + 12);
+    /* @hack spelling: bytes 7 and 9 read through p, a copy of hdr that the
+     * switch steps to the data length at 12, and the length after the switch
+     * read from hdr + 12 again. that keeps hdr live, so the constants 1 and 2
+     * take R6 and R9 as in the US library and the function is 200 bytes
+     * (with the length through one pointer, 196 bytes and 0.687 of the words
+     * match, here 0.990; US reads the last length through R5) */
+    Sint8 *p = hdr;
     Uint8 fmt;
 
-    *dtofs = ((Uint8 *)hdr)[7] * 16;
-    *nch = hdr[9] + 1;
+    *dtofs = ((Uint8 *)p)[7] * 16;
+    *nch = p[9] + 1;
     *sfreq = ((Uint16 *)hdr)[21];
     fmt = hdr[8];
-    switch (fmt) {
+    switch (p += 12, fmt) {
     case 0:
         *bps = 16;
         *blklen = *nch * 2;
         *blksmpl = 1;
-        *total = *dtlen / 2;
+        *total = *(Sint32 *)p / 2;
         *pcmtype = ADXB_PCM_16;
         break;
     case 1:
         *bps = 8;
         *blklen = *nch;
         *blksmpl = 1;
-        *total = *dtlen;
+        *total = *(Sint32 *)p;
         *pcmtype = ADXB_PCM_8;
         break;
     case 2:
@@ -603,13 +609,13 @@ Sint32 ADX_DecodeInfoSpsd(Sint8 *hdr, Sint32 size, Sint16 *dtofs, Sint8 *enc,
         *bps = 4;
         *blklen = *nch;
         *blksmpl = 2;
-        *total = *dtlen * 2;
+        *total = *(Sint32 *)p * 2;
         *pcmtype = ADXB_PCM_4;
         break;
     }
     *blklen = 2;
     *blksmpl = 1;
-    *total = *dtlen / 2;
+    *total = *(Sint32 *)(hdr + 12) / 2;
     *bps = 16;
     *enc = -1;
     return 0;
