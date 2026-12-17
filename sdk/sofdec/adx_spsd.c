@@ -124,7 +124,8 @@ Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
         x = ADXB_LE32(p);
         len = ADXB_SWAP32((Sint32)x);
         p += 4;
-        if (id == AIFF_COMM) {
+        switch (id) {
+        case AIFF_COMM:
             if (comm) {
                 continue;
             }
@@ -148,7 +149,8 @@ Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
             *sfreq = w >> (AIFF_EXP_BIAS - exp);
             p += 8;
             comm = 1;
-        } else if (id == AIFF_SSND) {
+            break;
+        case AIFF_SSND:
             if (ssnd) {
                 continue;
             }
@@ -157,7 +159,8 @@ Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
             p += 4;
             data = p + ofst;
             ssnd = 1;
-        } else {
+            break;
+        default:
             p += (len + 1) & ~1;
             continue;
         }

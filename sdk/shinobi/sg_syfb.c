@@ -33,6 +33,37 @@ Sint32 syFbrInit(struct sy_fiber *table, Sint32 count)
     return 0;
 }
 
+#ifdef SA_US
+/* syhw.c's interrupt mode and stack, which syHwInit passes to syIntInit */
+extern Uint32 sygIntMode;
+extern void *sygIntStack;
+
+/* new in the US library, which mwPlyPreInitSofdec calls: given a stack and
+ * its size in words, set the interrupt stack mode, and the stack's top as
+ * both syHwInit's interrupt stack and the fibers' ISR stack. returns -1 for a
+ * NULL stack */
+Sint32 us_sy_set_int_stack_8c5fbb60(Uint32 *stack, Sint32 words)
+{
+    /* @hack type: volatile on top, which keeps it at @R15 across the store
+     * to sygIntStack and reloads it for the call, as in the US image */
+    Uint32 *volatile top;
+
+    if (!stack) {
+        return -1;
+    }
+    sygIntMode = SYD_INT_MODE_INTSTACK;
+    sygIntStack = top = stack + words;
+    syFbrSetIntStack(top);
+    return 0;
+}
+
+/* new in the US library, which nothing calls */
+Sint32 us_syfb_8c5fbb8e(void)
+{
+    return 0;
+}
+#endif
+
 struct sy_fiber *syFbrCreateFiber(void *stack, Uint32 size,
                                   void (*func)(void *), void *data)
 {
