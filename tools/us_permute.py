@@ -1181,12 +1181,20 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
     t = Target(image, source, name)
     start, brace, end = find_function(text, name)
     head, func, tail = text[:start], text[start:end], text[end:]
+    # the best spelling an earlier run found is kept in elite.c, with the
+    # function it came from in elite_base.c: a retry goes on from it, as
+    # long as that function has not changed since
+    elite, elite_base, elite_score = out / 'elite.c', out / 'elite_base.c', out / 'elite_score'
+    if start_text is None and elite.exists() and elite_base.exists() and \
+            elite_base.read_text(encoding='latin-1').rstrip('\n') == func:
+        start_text = elite.read_text(encoding='latin-1')
+    orig = func
     if start_text is not None:
         # begin from another spelling of the function, as --start gives it
         func = start_text.rstrip('\n')
         text = head + func + tail
     base_toks = tokens(func)
-    (out / 'base.c').write_text(func + '\n', newline='\n', encoding='latin-1')
+    (out / 'base.c').write_text(orig + '\n', newline='\n', encoding='latin-1')
     log = open(out / 'log.txt', 'w')
     first, built = t.score(text)
     if first is None:
@@ -1227,7 +1235,7 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
             since = 0
             print(f'{time.strftime("%H:%M:%S")} try {tries} score {s}: ' + '; '.join(steps[-8:])
                   + (f' (and {len(steps) - 8} before)' if len(steps) > 8 else ''), file=log, flush=True)
-            write_best(out, func, join(best_toks), best_steps)
+            write_best(out, orig, join(best_toks), best_steps)
             if s == 0:
                 status = t.confirm(built)
                 if status != 'MATCH':
@@ -1239,9 +1247,16 @@ def permute(image, source, name, minutes, seed, out, start_text=None):
             if since % 60 == 0:
                 cur, cur_toks, cur_steps = best, best_toks, list(best_steps)
     best_text = join(best_toks)
-    if best < first:
-        best_text = simplify(t, head, func, best_text, tail, best)
-    write_best(out, func, best_text, best_steps)
+    if best < first or func != orig:
+        # shrunk against the function as written, not the elite it began at
+        best_text = simplify(t, head, orig, best_text, tail, best)
+    write_best(out, orig, best_text, best_steps)
+    kept = int(elite_score.read_text()) if elite_score.exists() and elite_base.exists() and \
+        elite_base.read_text(encoding='latin-1').rstrip('\n') == orig else None
+    if kept is None or best < kept:
+        elite.write_text(best_text + '\n', newline='\n', encoding='latin-1')
+        elite_base.write_text(orig + '\n', newline='\n', encoding='latin-1')
+        elite_score.write_text(str(best))
     print(f'end: {compiled} compiled of {tries} tries, best {best} of {first}; scores '
           + ' '.join(f'{k}:{v}' for k, v in sorted(scores.items(), key=lambda kv: (kv[0] is None, kv[0] or 0))),
           file=log, flush=True)
@@ -1383,10 +1398,17 @@ def wanted(listfile):
     return rows
 
 
+# (source, function): whether its last attempt lowered the difference; a
+# function still gaining stays in the round past --tries, up to three times
+# as many attempts, each going on from its elite.c
+gaining = {}
+
+
 def tried():
     """attempts so far by (source, function, source hash), and the matched
     (source, function) pairs."""
     counts, matched = {}, set()
+    gaining.clear()
     path = ROOT / 'results.tsv'
     if path.exists():
         for line in open(path):
@@ -1403,6 +1425,10 @@ def tried():
                 counts[key] = counts.get(key, 0) + 1
                 if t[4] == 'MATCH':
                     matched.add((t[1], t[2]))
+                m = re.fullmatch(r'best=(\d+) start=(\d+)', t[4])
+                if m:
+                    # the last attempt still got the difference down
+                    gaining[(t[1], t[2])] = int(m.group(1)) < int(m.group(2))
     return counts, matched
 
 
@@ -1424,7 +1450,8 @@ def run(args):
             # nothing new: try the misses again, the least tried first, each
             # a few times at most, with other seeds
             again = sorted((counts.get((s, f, source_hash(s)), 0), k, s, f) for k, (s, f) in enumerate(rows)
-                           if counts.get((s, f, source_hash(s)), 0) < args.tries)
+                           if counts.get((s, f, source_hash(s)), 0) <
+                           (3 * args.tries if gaining.get((s, f)) else args.tries))
             todo += [(s, f) for _, _, s, f in again if (s, f) not in todo]
         busy = bool(todo)
         if busy:
