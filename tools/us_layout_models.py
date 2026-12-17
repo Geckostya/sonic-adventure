@@ -2921,6 +2921,50 @@ def kamui_driver_helpers_sections(text):
                    if (op=="IMPORT" and name in used) or (op=="EXPORT" and name in defined))+code
 
 
+def kamui_texture_direct_variant(body):
+    """Match the US direct render path using native helper calls and pools."""
+    def c(old,new):
+        nonlocal body
+        if body.count(old)!=1:
+            raise ValueError(f'Kamui direct render compiler changed: {old}')
+        body=body.replace(old,new)
+    pad=lambda count:"          .DATA.W     "+",".join(["H'0900"]*count)+"\n"
+    c("          MOV.L       L915+52,R3 ; L486\n          JSR         @R3\n","          BSR         L486\n")
+    c("          MOV.L       L915+60,R2 ; _kmiFlipVertexBuffer\n"
+      "          MOV.L       L915+56,R3 ; L408\n",
+      "          MOV.L       L915+52,R2 ; _kmiFlipVertexBuffer\n"
+      "          MOV.L       L915+48,R3 ; L408\n")
+    c("L915:",""+pad(2)+"L915:")
+    c("          .DATA.L     _kmiReadRegister\n          .DATA.L     L409\n",
+      "          .DATA.L     L409\n")
+    c("          .DATA.L     L486\n","")
+    c("          .DATA.L     _kmiFlipVertexBuffer\nL833:",
+      "          .DATA.L     _kmiFlipVertexBuffer\n"+pad(4)+"L833:")
+    c("          MOV.L       L916+60,R3 ; _kmiStartRenderTextureEntry\n"
+      "          MOV.L       L916,R4    ; _kmiTextureRenderParam\n"
+      "          JSR         @R3\n",
+      "          MOV.L       L916,R4    ; _kmiTextureRenderParam\n"
+      "          BSR         _kmiStartRenderTextureEntry\n")
+    c("          .ALIGN      32\nL916:",pad(7)+"L916:")
+    c("          .DATA.L     _kmiStartRenderTextureEntry\n",pad(2))
+    c("          .ALIGN      32\nL918:",pad(1)+"L918:")
+    c("          .ALIGN      32\n",pad(6))
+    return body
+
+def kamui_render_direct_sections(text):
+    """Emit the two US direct rendering entries in independent native sections."""
+    def span(a,b):
+        start=text.index("\n"+a+":")+1
+        return text[start:text.index("\n"+b+":",start)+1]
+    direct=span("_kmRenderDirect","_kmRenderTexture").replace("L905","_us_kamuisurf_direct_pool")
+    textured=kamui_texture_direct_variant(span("_kmRenderTextureDirect","_kmSetFramebufferTexture"))
+    aliases={"L408":"SurfVertexBank","L409":"SurfRenderDirect"}
+    textured=re.sub(r"\b(?:L408|L409)\b",lambda m:aliases[m[0]],textured)
+    textured=re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$",r"\1.DATA.W     0",textured)
+    return ["          .SECTION    SDIR,CODE,ALIGN=4\n"+direct,
+            "          .SECTION    STDIR,CODE,ALIGN=4\n          .RES.W      1\n"+textured]
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -4085,6 +4129,8 @@ def build(root, spec, proof=None, unit='smodels'):
             new.extend(["          .SECTION    SF1,CODE,ALIGN=4\n" + first,
                         "          .SECTION    SF2,CODE,ALIGN=4\n" + second,
                         "          .SECTION    SFPOOL,DATA,ALIGN=4\nSurfFormatPool:\n" + "".join(words)])
+        if lib == "kmsurfac" and entry.get("direct_render", False):
+            new.extend(kamui_render_direct_sections(text))
         if lib == "kmvtxbuf":
             start = text.index("_kmiAllocSysConfig:")
             stop = text.index("          .SECTION    D,DATA,ALIGN=8", start)
