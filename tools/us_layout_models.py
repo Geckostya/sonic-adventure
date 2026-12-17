@@ -6003,9 +6003,39 @@ def build(root, spec, proof=None, unit='smodels'):
             raise ValueError(f"{source}: expected Ninja rendering or geometry source")
         copy = root / sdk_source.name
         copy.write_bytes(sdk_source.read_bytes())
-        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=False,
+        native_fog = entry.get("native_fog_registers", False)
+        game = compile_c(copy, Path("tools/shc-v5.1r03"), asm=native_fog,
                          flags=("-double=float", "-size", "-macsave=0", "-extra=a=0" if recipe.endswith("-0") else "-extra=a=400"),
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        if native_fog:
+            if sdk_source.name != "njGenerateFogTable3.c" or recipe != "ninja-r03-native-0":
+                raise ValueError("unexpected Ninja fog profile")
+            text = game.read_text(encoding="latin-1")
+            # SHC gives frexp a full word at SP. The other local is at SP+4,
+            # and the exponent adjustments are deliberately byte accesses.
+            # The US profile permutes the integer 1 and nibble-mask registers
+            # throughout the reciprocal and interpolation loops.
+            stack = r"(?m)^[ \t]+ADD[ \t]+#-8,R15[ \t]*$"
+            exponent = (r"(?m)^[ \t]+MOV[ \t]+R15,R4\n"
+                        r"[ \t]+JSR[ \t]+@R3\n"
+                        r"[ \t]+FMOV\.S[ \t]+FR15,FR4")
+            if not re.search(stack, text) or not re.search(exponent, text):
+                raise ValueError("unexpected Ninja fog exponent stack layout")
+            rewrites = (
+                (r"^([ \t]+MOV[ \t]+)#1,R5[ \t]*$", r"\g<1>#15,R5", 1),
+                (r"^([ \t]+MOV[ \t]+)#15,R4[ \t]*$", r"\g<1>#1,R4", 1),
+                (r"^([ \t]+MOV[ \t]+)R5,R1[ \t]*$", r"\g<1>R4,R1", 4),
+                (r"^([ \t]+AND[ \t]+)R4,R3[ \t]*$", r"\g<1>R5,R3", 4),
+                # Materialize the two compiler-reserved pool alignment words.
+                (r"^[ \t]+\.RES\.W[ \t]+1[ \t]*$", "          .DATA.W     H'0000", 2),
+            )
+            for pattern, replacement, n in rewrites:
+                text, count = re.subn(pattern, replacement, text, flags=re.M)
+                if count != n:
+                    raise ValueError("unexpected Ninja fog arithmetic scheduling")
+            fog = root / "fog_native.src"
+            fog.write_bytes(text.encode("latin-1"))
+            game = assemble_model_render(fog)
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe,
                                entry.get("native_header_emitters", False),
