@@ -1,0 +1,347 @@
+; Resolve file texture residency by global index and palette bank,
+; including deriving index and image type from the file when neither
+; was supplied. The three load-case bodies begin at their native PCs.
+        .IMPORT     __nj_texmemsize
+        .IMPORT     __nj_texmemlist
+        .IMPORT     _njSearchTexList
+        .IMPORT     _njSearchTexList3
+        .IMPORT     _njTexFopen
+        .IMPORT     __nj_tex_err_surface
+        .IMPORT     _njLoadListErrorInfoUS
+        .IMPORT     _njMemCopy
+        .IMPORT     _njEntryTexMemList
+        .IMPORT     _njGetFileGlobalIndex
+        .IMPORT     _njGetFileTexType
+        .IMPORT     _njCheckPaletteType
+        .IMPORT     __nj_texerr_
+        .IMPORT     _njTexFclose
+        .SECTION    PFBANK,CODE,ALIGN=4
+
+FindPaletteBank:
+        MOV.L       SizePtr,R3
+        MOV.L       TexList,R2
+        MOV.L       FindWithBank,R1
+        MOV.L       @R3,R5
+        MOV.L       @(20,R15),R6
+        MOV.L       @(16,R15),R7
+        JSR         @R1
+        MOV.L       @R2,R4
+        CMP/PZ      R0
+        BT/S        BankListed
+        MOV.L       R0,@(28,R15)
+        MOV         #0,R2
+StoreListing:
+        BRA         OpenBanked
+        MOV.L       R2,@(12,R15)
+BankListed:
+        MOV         #1,R1
+        MOV.L       R1,@(12,R15)
+OpenBanked:
+        MOV         #1,R3
+        MOV         R15,R4
+        MOV.L       R3,@(24,R15)
+        MOV.L       OpenFile,R3
+        JSR         @R3
+        ADD         #36,R4
+        MOV.W       StatusOffset,R1
+        CMP/PZ      R0
+        ADD         R15,R1
+        BF/S        OpenBankFailed
+        MOV.L       R0,@R1
+        BRA         DispatchCases
+        NOP
+OpenBankFailed:
+        MOV.L       CopyInfo,R2
+        MOV.L       LocalSurface,R4
+        MOV.L       ErrorSurface,R5
+        JSR         @R2
+        MOV         #40,R6
+        MOV.L       @(16,R15),R3
+        MOV         #0,R7
+        MOV.W       IndexOffset,R0
+        MOV.L       R3,@-R15
+        MOV.L       EnterList,R3
+        MOV.L       ErrorInfo,R5
+        MOV.L       @(24,R15),R6
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.W       HandleOffset,R0
+        MOV.L       @(R0,R15),R2
+        MOV.W       StatusOffset,R0
+        MOV.L       @R2,R3
+        MOV.W       @(R0,R15),R1
+        MOV         #66,R0
+        NEG         R1,R1
+        MOV.W       R1,@(R0,R3)
+        MOV         #0,R1
+        MOV.W       HandleOffset,R0
+        MOV.L       @(R0,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.W       R1,@(R0,R2)
+        BRA         Failed
+        NOP
+OpenUnnamed:
+        MOV.L       OpenFile,R3
+        MOV         R15,R4
+        JSR         @R3
+        ADD         #36,R4
+        MOV.W       StatusOffset,R1
+        CMP/PZ      R0
+        ADD         R15,R1
+        BT/S        ReadHeader
+        MOV.L       R0,@R1
+        MOV.L       CopyInfo,R2
+        MOV.L       LocalSurface,R4
+        MOV.L       ErrorSurface,R5
+        JSR         @R2
+        MOV         #40,R6
+        MOV         #-1,R3
+        MOV.W       IndexOffset,R0
+        MOV.L       R3,@-R15
+        MOV         #0,R7
+        MOV.L       EnterList,R2
+        MOV.L       ErrorInfo,R5
+        MOV.L       @(24,R15),R6
+        JSR         @R2
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.W       HandleOffset,R0
+        MOV.L       @(R0,R15),R3
+        MOV.W       StatusOffset,R0
+        MOV.L       @R3,R2
+        MOV.W       @(R0,R15),R1
+        MOV         #66,R0
+        NEG         R1,R1
+        MOV.W       R1,@(R0,R2)
+        MOV         #0,R1
+        MOV.W       HandleOffset,R0
+        MOV.L       @(R0,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.W       R1,@(R0,R2)
+        BRA         Failed
+        NOP
+ReadHeader:
+        MOV.L       ReadGlobalIndex,R3
+        MOV.W       NameOffset,R0
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        MOV.L       ReadTexType,R3
+        JSR         @R3
+        MOV.L       R0,@(20,R15)
+        CMP/EQ      #-1,R0
+        BF/S        CheckPalette
+        MOV.L       R0,@(8,R15)
+        MOV.L       CopyInfo,R2
+        MOV.L       LocalSurface,R4
+        MOV.L       ErrorSurface,R5
+        JSR         @R2
+        MOV         #40,R6
+        MOV         #-1,R3
+        MOV.W       IndexOffset,R0
+        MOV.L       R3,@-R15
+        MOV         #0,R7
+        MOV.L       EnterList,R2
+        MOV.L       ErrorInfo,R5
+        MOV.L       @(24,R15),R6
+        JSR         @R2
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       CloseFile,R1
+        MOV         #1,R3
+        MOV.L       ErrorCode,R2
+        JSR         @R1
+        MOV.L       R3,@R2
+        BRA         Failed
+        NOP
+
+StatusOffset:
+        .DATA.W     H'0124
+IndexOffset:
+        .DATA.W     H'0140
+HandleOffset:
+        .DATA.W     H'013C
+NameOffset:
+        .DATA.W     H'0130
+SizePtr:
+        .DATA.L     __nj_texmemsize
+TexList:
+        .DATA.L     __nj_texmemlist
+FindWithBank:
+        .DATA.L     _njSearchTexList3
+OpenFile:
+        .DATA.L     _njTexFopen
+ErrorSurface:
+        .DATA.L     __nj_tex_err_surface
+LocalSurface:
+        .DATA.L     _njLoadListErrorInfoUS+4
+CopyInfo:
+        .DATA.L     _njMemCopy
+ErrorInfo:
+        .DATA.L     _njLoadListErrorInfoUS
+EnterList:
+        .DATA.L     _njEntryTexMemList
+ReadGlobalIndex:
+        .DATA.L     _njGetFileGlobalIndex
+ReadTexType:
+        .DATA.L     _njGetFileTexType
+ErrorCode:
+        .DATA.L     __nj_texerr_+8
+CloseFile:
+        .DATA.L     _njTexFclose
+
+CheckPalette:
+        MOV.L       PaletteClass,R2
+        MOV.L       @(8,R15),R4
+        MOV.L       LayoutMask,R3
+        JSR         @R2
+        AND         R3,R4
+        CMP/EQ      #1,R0
+        BF/S        UnbankedFile
+        MOV.L       R0,@(24,R15)
+        MOV.W       NameOffset2,R0
+        MOV.L       BankMask,R3
+        MOV.L       @(R0,R15),R2
+        MOV.L       @(8,R2),R1
+        MOV.L       SizePtr2,R2
+        AND         R3,R1
+        MOV.L       TexList2,R3
+        SHLR16      R1
+        SHLR8       R1
+        SHLR2       R1
+        MOV.L       R1,@(16,R15)
+        MOV.L       FindIndex2,R1
+        MOV.L       @(20,R15),R6
+        MOV.L       @R2,R5
+        JSR         @R1
+        MOV.L       @R3,R4
+        CMP/PZ      R0
+        BT/S        FindNamedBank
+        MOV.L       R0,@(32,R15)
+        BRA         WriteListing
+        MOV         #2,R2
+FindNamedBank:
+        MOV.L       SizePtr2,R3
+        MOV.L       TexList2,R2
+        MOV.L       FindBank2,R1
+        MOV.L       @R3,R5
+        MOV.L       @(20,R15),R6
+        MOV.L       @(16,R15),R7
+        JSR         @R1
+        MOV.L       @R2,R4
+        CMP/PZ      R0
+        BT/S        SlotListed
+        MOV.L       R0,@(28,R15)
+        MOV         #0,R2
+        BRA         WriteListing
+        NOP
+SlotListed:
+        MOV         #1,R1
+        BRA         DispatchCases
+        MOV.L       R1,@(12,R15)
+UnbankedFile:
+        MOV.L       @(20,R15),R0
+        CMP/EQ      #-1,R0
+        BF          FindWithoutBank
+        MOV         #-1,R2
+        MOV.W       IndexOffset2,R0
+        MOV.L       R2,@-R15
+        MOV         #0,R7
+        MOV.L       EnterList2,R3
+        MOV.L       ErrorInfo2,R5
+        MOV.L       @(24,R15),R6
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.W       HandleOffset2,R0
+        MOV         #9,R1
+        MOV.L       @(R0,R15),R2
+        MOV         #66,R0
+        MOV.L       @R2,R3
+        MOV.W       R1,@(R0,R3)
+        MOV         #0,R1
+        MOV.W       HandleOffset2,R0
+        MOV.L       @(R0,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.L       Close2,R3
+        JSR         @R3
+        MOV.W       R1,@(R0,R2)
+        MOV.L       ErrorCode2,R3
+        MOV         #9,R2
+        BRA         Failed
+        MOV.L       R2,@R3
+FindWithoutBank:
+        MOV.L       SizePtr2,R3
+        MOV.L       TexList2,R2
+        MOV.L       FindIndex2,R1
+        MOV.L       @(20,R15),R6
+        MOV.L       @R3,R5
+        JSR         @R1
+        MOV.L       @R2,R4
+        CMP/PZ      R0
+        BT/S        UnbankedListed
+        MOV.L       R0,@(32,R15)
+        MOV         #2,R2
+WriteListing:
+        BRA         DispatchCases
+        MOV.L       R2,@(12,R15)
+UnbankedListed:
+        MOV         #1,R1
+        MOV.L       R1,@(12,R15)
+
+DispatchCases:
+        MOV.L       @(12,R15),R0
+        CMP/EQ      #0,R0
+        BT          OtherBank
+        CMP/EQ      #1,R0
+        BF          CheckUnlisted
+        BRA         Listed
+        NOP
+CheckUnlisted:
+        CMP/EQ      #2,R0
+        BF          UnknownCase
+        BRA         Unlisted
+        NOP
+UnknownCase:
+        BRA         Complete
+        NOP
+
+NameOffset2:
+        .DATA.W     H'0130
+IndexOffset2:
+        .DATA.W     H'0140
+HandleOffset2:
+        .DATA.W     H'013C
+LayoutMask:
+        .DATA.L     H'0000FF00
+PaletteClass:
+        .DATA.L     _njCheckPaletteType
+BankMask:
+        .DATA.L     H'FC000000
+SizePtr2:
+        .DATA.L     __nj_texmemsize
+TexList2:
+        .DATA.L     __nj_texmemlist
+FindIndex2:
+        .DATA.L     _njSearchTexList
+FindBank2:
+        .DATA.L     _njSearchTexList3
+ErrorInfo2:
+        .DATA.L     _njLoadListErrorInfoUS
+EnterList2:
+        .DATA.L     _njEntryTexMemList
+Close2:
+        .DATA.L     _njTexFclose
+ErrorCode2:
+        .DATA.L     __nj_texerr_+8
+
+OtherBank      .EQU FindPaletteBank+584
+Listed         .EQU FindPaletteBank+1462
+Unlisted       .EQU FindPaletteBank+2196
+Failed         .EQU FindPaletteBank+2936
+Complete       .EQU FindPaletteBank+2946
+        .END
+

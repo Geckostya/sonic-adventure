@@ -1,0 +1,137 @@
+; US Ninja copy routines. R4 is destination, R5 source, R6 count in
+; elements of the indicated size, not bytes. Each loop runs once even
+; for an invalid zero count. FSCHG brackets paired moves (SZ=0 on entry).
+; The four wide entry-point names are descriptive.
+        .EXPORT     _njMemCopy32SQ
+        .EXPORT     _njMemCopy32
+        .EXPORT     _njMemCopy16
+        .EXPORT     _njMemCopy8
+        .EXPORT     _njMemCopy4
+        .EXPORT     _njMemCopy2
+        .EXPORT     _njMemCopy
+        .SECTION    P,CODE,ALIGN=4
+
+; Map the destination's upper three physical address bits to both store
+; queues. The low 26 bits select the offset and alternating queue.
+_njMemCopy32SQ:
+        PREF        @R5
+        MOV         R4,R0
+        SHLR16      R0
+        MOV.L       qacr0,R1
+        SHLR8       R0
+        AND         #28,R0
+        MOV.L       R0,@R1
+        ADD         #4,R1
+        MOV.L       R0,@R1
+        MOV         R4,R2
+        MOV         R6,R3
+        MOV.L       sqoffset,R1
+        AND         R1,R4
+        MOV.L       sqbase,R1
+        OR          R1,R4
+        FSCHG
+sqline:
+        FMOV        @R5+,DR0
+        FMOV        @R5+,DR2
+        ADD         #32,R4
+        FMOV        @R5+,DR4
+        FMOV        @R5+,DR6
+        PREF        @R5
+        FMOV        DR6,@-R4
+        FMOV        DR4,@-R4
+        DT          R6
+        FMOV        DR2,@-R4
+        FMOV        DR0,@-R4
+        PREF        @R4
+        BF/S        sqline
+        ADD         #32,R4
+        RTS
+        FSCHG
+qacr0:
+        .DATA.L     H'FF000038
+sqoffset:
+        .DATA.L     H'03FFFFFF
+sqbase:
+        .DATA.L     H'E0000000
+
+; Allocate one destination cache line without fetching its old contents.
+_njMemCopy32:
+        PREF        @R5
+        FSCHG
+cacheline:
+        FMOV        @R5+,DR0
+        FMOV        @R5+,DR2
+        FMOV        @R5+,DR4
+        FMOV        @R5+,DR6
+        MOVCA.L     R0,@R4
+        ADD         #32,R4
+        FMOV        DR6,@-R4
+        FMOV        DR4,@-R4
+        FMOV        DR2,@-R4
+        FMOV        DR0,@-R4
+        PREF        @R5
+        DT          R6
+        BF/S        cacheline
+        ADD         #32,R4
+        RTS
+        FSCHG
+
+_njMemCopy16:
+        FSCHG
+        NOP
+halfline:
+        FMOV        @R5+,DR0
+        ADD         #16,R4
+        FMOV        @R5+,DR2
+        DT          R6
+        FMOV        DR2,@-R4
+        FMOV        DR0,@-R4
+        BF/S        halfline
+        ADD         #16,R4
+        RTS
+        FSCHG
+
+_njMemCopy8:
+        FSCHG
+        NOP
+pairs:
+        FMOV        @R5+,DR0
+        DT          R6
+        FMOV        DR0,@R4
+        BF/S        pairs
+        ADD         #8,R4
+        RTS
+        FSCHG
+        NOP
+
+; Same bodies as njMem.c, with four-byte-aligned US entry points.
+_njMemCopy4:
+        MOV.L       @R5+,R0
+        DT          R6
+        MOV.L       R0,@R4
+        BF/S        _njMemCopy4
+        ADD         #4,R4
+        RTS
+        NOP
+        NOP
+
+_njMemCopy2:
+        MOV.W       @R5+,R0
+        DT          R6
+        MOV.W       R0,@R4
+        BF/S        _njMemCopy2
+        ADD         #2,R4
+        RTS
+        NOP
+        NOP
+
+_njMemCopy:
+        MOV.B       @R5+,R0
+        DT          R6
+        MOV.B       R0,@R4
+        BF/S        _njMemCopy
+        ADD         #1,R4
+        RTS
+        NOP
+        .END
+

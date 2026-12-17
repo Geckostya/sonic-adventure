@@ -1,0 +1,782 @@
+; US Ninja motion drawing entry points.
+; The setup stores unsigned frame bounds and track masks, selects key/object
+; callbacks, preserves the current Kamui parameters, and walks each tree
+; with the correct renderer (simple or easy, modern or shortest arc).
+        .IMPORT     __nj_motion_callback_
+        .IMPORT     __nj_motion_data_func_
+        .IMPORT     __nj_motion_data_info_
+        .IMPORT     __nj_motion_int_a_func_
+        .IMPORT     __nj_motion_int_a_func_table_
+        .IMPORT     __nj_motion_int_f_func_
+        .IMPORT     __nj_motion_rotate_
+        .IMPORT     __nj_motion_scale_
+        .IMPORT     __nj_motion_translate_
+        .IMPORT     __nj_shape_data_func_
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     _njEasyDrawModel
+        .IMPORT     _njGetkmPointer
+        .IMPORT     _njPopMatrix
+        .IMPORT     _njPushMatrix
+        .IMPORT     _njRotateXYZ
+        .IMPORT     _njRotateZXY
+        .IMPORT     _njScale
+        .IMPORT     _njSetkmPointer
+        .IMPORT     _njTranslate
+        .IMPORT     _us_nj_easy_keys_RotateXYZ
+        .IMPORT     _us_nj_easy_keys_RotateZXY
+        .IMPORT     _us_nj_easy_keys_Scale
+        .IMPORT     _us_nj_easy_keys_Translate
+        .IMPORT     _us_nj_easy_motion_factor_count
+        .IMPORT     _us_nj_easy_motion_steps
+        .IMPORT     _us_nj_easy_motion_track_mask
+        .IMPORT     _us_nj_easy_obj_RotateXYZ
+        .IMPORT     _us_nj_easy_obj_RotateZXY
+        .IMPORT     _us_nj_easy_obj_Scale
+        .IMPORT     _us_nj_easy_obj_Translate
+        .IMPORT     _us_nj_easy_shape_channel_mask
+        .IMPORT     _us_nj_easy_shape_steps
+        .IMPORT     _us_nj_easy_shape_track_mask
+        .EXPORT     _njEasyAction
+        .EXPORT     _njEasyDrawMotion
+        .EXPORT     _njEasyDrawShapeMotion
+        .SECTION    PTE,CODE,ALIGN=4
+; Walk children recursively and siblings iteratively, keeping
+; exactly one matrix on the stack for each active recursion level.
+LEasyMotionTree:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+LEasyMotionSibling:
+        MOV.L       LEPush,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          LEasyMotionObject
+        MOV.L       LEMotion,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LEasyMotionCallback
+        NOP
+LEasyMotionObject:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #8,R13
+        MOV.L       LETranslate,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT          LEasyMotionXYZ
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       LEZXY,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+        BRA         LEasyMotionScale
+        NOP
+LEasyMotionXYZ:
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       LEXYZ,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+LEasyMotionScale:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #32,R13
+        MOV.L       LEScale,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+LEasyMotionCallback:
+        MOV.L       LECallback,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          LEasyMotionDraw
+        JSR         @R13
+        MOV         R14,R4
+LEasyMotionDraw:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          LEasyMotionChildren
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LEasyMotionChildren
+        MOV.L       LEEasyDraw,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+LEasyMotionChildren:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          LEasyMotionPop
+        BSR         LEasyMotionTree
+        MOV.L       @(44,R14),R4
+LEasyMotionPop:
+        MOV.L       LEPop,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          LEasyMotionReturn
+        BRA         LEasyMotionSibling
+        MOV.L       @(48,R14),R14
+LEasyMotionReturn:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Walk children recursively and siblings iteratively, keeping
+; exactly one matrix on the stack for each active recursion level.
+LEasyShapeTree:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+LEasyShapeSibling:
+        MOV.L       LEPush,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          LEasyShapeObject
+        MOV.L       LEMotion,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LEasyShapeCallback
+        NOP
+LEasyShapeObject:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #8,R13
+        MOV.L       LETranslate,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT          LEasyShapeXYZ
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       LEZXY,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+        BRA         LEasyShapeScale
+        NOP
+LEasyShapeXYZ:
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       LEXYZ,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+LEasyShapeScale:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #32,R13
+        MOV.L       LEScale,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+LEasyShapeCallback:
+        MOV.L       LECallback,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          LEasyShapeDraw
+        JSR         @R13
+        MOV         R14,R4
+LEasyShapeDraw:
+        MOV.L       @R14,R0
+        TST         #128,R0
+        BF          LEasyShapeDefault
+        MOV.L       LEShape,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LEasyShapeChildren
+        NOP
+LEasyShapeDefault:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          LEasyShapeChildren
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LEasyShapeChildren
+        MOV.L       LEEasyDraw,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+LEasyShapeChildren:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          LEasyShapePop
+        BSR         LEasyShapeTree
+        MOV.L       @(44,R14),R4
+LEasyShapePop:
+        MOV.L       LEPop,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          LEasyShapeReturn
+        BRA         LEasyShapeSibling
+        MOV.L       @(48,R14),R14
+LEasyShapeReturn:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njEasyAction:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R14
+        MOV.L       @(4,R4),R5
+        MOV.L       LEAEMType,R4
+        MOV.L       LEAMotionInfo,R6
+        TST         R5,R5
+        MOV.L       LEAEMCount,R13
+        BT/S        LEAMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LEAMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LEABias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LEAMCompare:
+        FCMP/GT     FR4,FR3
+        BF          LEAExit
+        MOV.W       @(10,R5),R0
+        MOV.L       LEAMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LEAMReady
+        MOV.L       R1,@(16,R6)
+LEAMNull:
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LEAMReady:
+        MOV         #12,R0
+        MOV.L       LEMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LEAEMTable,R0
+        MOV.L       LEAPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R13,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LEAObjectPos
+        MOV         #32,R6
+        MOV.L       LEAKeyTranslate,R1
+        BRA         LEAAngle
+        MOV.L       R1,@R5
+LEAObjectPos:
+        MOV.L       LEAObjTranslate,R0
+        MOV.L       R0,@R5
+LEAAngle:
+        MOV.W       @R4,R0
+        MOV.L       LEARotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LEAAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LEAAngleXYZ
+        MOV.L       LEAKeyRotateZXY,R1
+        BRA         LEAScale
+        MOV.L       R1,@R5
+LEAAngleXYZ:
+        MOV.L       LEAKeyRotateXYZ,R2
+        BRA         LEAScale
+        MOV.L       R2,@R5
+LEPush:
+        .DATA.L     _njPushMatrix
+LEMotion:
+        .DATA.L     __nj_motion_data_func_
+LETranslate:
+        .DATA.L     _njTranslate
+LEZXY:
+        .DATA.L     _njRotateZXY
+LEXYZ:
+        .DATA.L     _njRotateXYZ
+LEScale:
+        .DATA.L     _njScale
+LECallback:
+        .DATA.L     __nj_motion_callback_
+LEEasyDraw:
+        .DATA.L     _njEasyDrawModel
+LEPop:
+        .DATA.L     _njPopMatrix
+LEShape:
+        .DATA.L     __nj_shape_data_func_
+LEAEMCount:
+        .DATA.L     _us_nj_easy_motion_factor_count
+LEAMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LEAEMType:
+        .DATA.L     _us_nj_easy_motion_track_mask
+LEABias:
+        .DATA.L     H'4f800000
+LEAMask:
+        .DATA.L     H'0000ff3f
+LEAEMTable:
+        .DATA.L     _us_nj_easy_motion_steps
+LEAPosVar:
+        .DATA.L     __nj_motion_translate_
+LEAKeyTranslate:
+        .DATA.L     _us_nj_easy_keys_Translate
+LEAObjTranslate:
+        .DATA.L     _us_nj_easy_obj_Translate
+LEARotVar:
+        .DATA.L     __nj_motion_rotate_
+LEAKeyRotateZXY:
+        .DATA.L     _us_nj_easy_keys_RotateZXY
+LEAKeyRotateXYZ:
+        .DATA.L     _us_nj_easy_keys_RotateXYZ
+LEAAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LEAAngleObjXYZ
+        MOV.L       LEGObjRotateZXY,R2
+        BRA         LEAScale
+        MOV.L       R2,@R5
+LEAAngleObjXYZ:
+        MOV.L       LEGObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LEAScale:
+        MOV.W       @R4,R0
+        MOV.L       LEGSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LEAScaleObj
+        MOV.L       LEGKeyScale,R2
+        BRA         LEADraw
+        MOV.L       R2,@R5
+LEAScaleObj:
+        MOV.L       LEGObjScale,R1
+        MOV.L       R1,@R5
+LEADraw:
+        MOV.L       LEGGetkm,R3
+        JSR         @R3
+        NOP
+        BSR         LEasyMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LEGSetkm,R3
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LEAExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njEasyDrawMotion:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        TST         R5,R5
+        STS.L       PR,@-R15
+        MOV.L       LEBEMType,R4
+        MOV.L       LEBMotionInfo,R6
+        MOV.L       LEBEMCount,R13
+        BT/S        LEBMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LEBMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LEBBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LEBMCompare:
+        FCMP/GT     FR4,FR3
+        BF          LEBExit
+        MOV.W       @(10,R5),R0
+        MOV.L       LEBMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LEBMReady
+        MOV.L       R1,@(16,R6)
+LEBMNull:
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LEBMReady:
+        MOV         #12,R0
+        MOV.L       LEBMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LEBEMTable,R0
+        MOV.L       LEBPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R13,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LEBObjectPos
+        MOV         #32,R6
+        MOV.L       LEBKeyTranslate,R1
+        BRA         LEBAngle
+        MOV.L       R1,@R5
+LEBObjectPos:
+        MOV.L       LEBObjTranslate,R0
+        MOV.L       R0,@R5
+LEBAngle:
+        MOV.W       @R4,R0
+        MOV.L       LEBRotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LEBAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LEBAngleXYZ
+        MOV.L       LEBKeyRotateZXY,R1
+        BRA         LEBScale
+        MOV.L       R1,@R5
+LEBAngleXYZ:
+        MOV.L       LEBKeyRotateXYZ,R2
+        BRA         LEBScale
+        MOV.L       R2,@R5
+LEBAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LEBAngleObjXYZ
+        MOV.L       LEGObjRotateZXY,R2
+        BRA         LEBScale
+        MOV.L       R2,@R5
+LEBAngleObjXYZ:
+        MOV.L       LEGObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LEBScale:
+        MOV.W       @R4,R0
+        MOV.L       LEGSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LEBScaleObj
+        MOV.L       LEGKeyScale,R2
+        BRA         LEBDraw
+        MOV.L       R2,@R5
+LEBScaleObj:
+        MOV.L       LEGObjScale,R1
+        MOV.L       R1,@R5
+LEBDraw:
+        MOV.L       LEGGetkm,R3
+        JSR         @R3
+        NOP
+        BSR         LEasyMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LEGSetkm,R3
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LEBExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njEasyDrawShapeMotion:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       LEBMotionInfo,R14
+        MOV.L       LEBEMType,R7
+        MOV.L       LEBEMCount,R12
+        BT/S        LEGMNull
+        MOV         #0,R4
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LEGMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LEBBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LEGMCompare:
+        FCMP/GT     FR4,FR3
+        BT          LEGMValid
+        BRA         LEGExit
+        NOP
+LEGMValid:
+        MOV.W       @(10,R5),R0
+        MOV.L       LEBMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R7
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV.L       @(4,R5),R1
+        BRA         LEGMReady
+        MOV.L       R1,@(16,R14)
+LEGMNull:
+        MOV.W       R4,@R12
+        MOV.W       R4,@R7
+LEGMReady:
+        MOV         #12,R0
+        MOV.L       LEGShapeInfo,R5
+        FMOV.S      FR4,@(R0,R14)
+        TST         R6,R6
+        MOV.L       R4,@(20,R14)
+        MOV.L       R4,@(24,R14)
+        MOV.L       LEGESType,R14
+        BT          LEGSNull
+        MOV.L       @(4,R6),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LEGSCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LEBBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LEGSCompare:
+        FCMP/GT     FR4,FR3
+        BT          LEGSValid
+        BRA         LEGExit
+        NOP
+LEGSValid:
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R14
+        MOV.L       @R6,R3
+        MOV.L       R3,@R5
+        MOV.L       @(4,R6),R2
+        BRA         LEGSReady
+        MOV.L       R2,@(16,R5)
+LEGSNull:
+        MOV.W       R4,@R14
+LEGSReady:
+        MOV         #12,R0
+        FMOV.S      FR4,@(R0,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       LEGESCount,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        LEGNorm
+        MOV         #32,R6
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+LEGNorm:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          LEGSDispatch
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+LEGSDispatch:
+        MOV.W       @R5,R3
+        MOV.L       LEGESTable,R0
+        EXTU.W      R3,R3
+        MOV.L       LEGShape,R1
+        SHLL2       R3
+        MOV.L       LEBPosVar,R4
+        MOV.L       @(R0,R3),R2
+        MOV.L       LEBEMTable,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV.L       LEBMotion,R3
+        MOV.L       R1,@R3
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          LEGObjectPos
+        MOV.L       LEBKeyTranslate,R2
+        BRA         LEGAngle
+        MOV.L       R2,@R4
+        .DATA.W     0 ; pool alignment
+LEGObjRotateZXY:
+        .DATA.L     _us_nj_easy_obj_RotateZXY
+LEGObjRotateXYZ:
+        .DATA.L     _us_nj_easy_obj_RotateXYZ
+LEGSclVar:
+        .DATA.L     __nj_motion_scale_
+LEGKeyScale:
+        .DATA.L     _us_nj_easy_keys_Scale
+LEGObjScale:
+        .DATA.L     _us_nj_easy_obj_Scale
+LEGGetkm:
+        .DATA.L     _njGetkmPointer
+LEGSetkm:
+        .DATA.L     _njSetkmPointer
+LEBEMCount:
+        .DATA.L     _us_nj_easy_motion_factor_count
+LEBMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LEBEMType:
+        .DATA.L     _us_nj_easy_motion_track_mask
+LEBBias:
+        .DATA.L     H'4f800000
+LEBMask:
+        .DATA.L     H'0000ff3f
+LEBEMTable:
+        .DATA.L     _us_nj_easy_motion_steps
+LEBMotion:
+        .DATA.L     __nj_motion_data_func_
+LEBPosVar:
+        .DATA.L     __nj_motion_translate_
+LEBKeyTranslate:
+        .DATA.L     _us_nj_easy_keys_Translate
+LEBObjTranslate:
+        .DATA.L     _us_nj_easy_obj_Translate
+LEBRotVar:
+        .DATA.L     __nj_motion_rotate_
+LEBKeyRotateZXY:
+        .DATA.L     _us_nj_easy_keys_RotateZXY
+LEBKeyRotateXYZ:
+        .DATA.L     _us_nj_easy_keys_RotateXYZ
+LEGESType:
+        .DATA.L     _us_nj_easy_shape_track_mask
+LEGShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LEGESCount:
+        .DATA.L     _us_nj_easy_shape_channel_mask
+LEGESTable:
+        .DATA.L     _us_nj_easy_shape_steps
+LEGShape:
+        .DATA.L     __nj_shape_data_func_
+LEGObjectPos:
+        MOV.L       LEGObjTranslate,R0
+        MOV.L       R0,@R4
+LEGAngle:
+        MOV.W       @R7,R0
+        MOV.L       LEGRotVar,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LEGAngleObj
+        MOV.L       @R13,R2
+        TST         R2,R6
+        BT          LEGAngleXYZ
+        MOV.L       LEGKeyRotateZXY,R1
+        BRA         LEGScale
+        MOV.L       R1,@R4
+LEGAngleXYZ:
+        MOV.L       LEGKeyRotateXYZ,R2
+        BRA         LEGScale
+        MOV.L       R2,@R4
+LEGAngleObj:
+        MOV.L       @R13,R1
+        TST         R1,R6
+        BT          LEGAngleObjXYZ
+        MOV.L       LEGObjRotateZXY2,R2
+        BRA         LEGScale
+        MOV.L       R2,@R4
+LEGAngleObjXYZ:
+        MOV.L       LEGObjRotateXYZ2,R1
+        MOV.L       R1,@R4
+LEGScale:
+        MOV.W       @R7,R0
+        MOV.L       LEGSclVar2,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LEGScaleObj
+        MOV.L       LEGKeyScale2,R2
+        BRA         LEGDraw
+        MOV.L       R2,@R4
+LEGScaleObj:
+        MOV.L       LEGObjScale2,R1
+        MOV.L       R1,@R4
+LEGDraw:
+        MOV.L       LEGGetkm2,R3
+        JSR         @R3
+        NOP
+        BSR         LEasyShapeTree
+        MOV         R13,R4
+        LDS.L       @R15+,PR
+        MOV.L       LEGSetkm2,R3
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LEGExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+LEGObjTranslate:
+        .DATA.L     _us_nj_easy_obj_Translate
+LEGRotVar:
+        .DATA.L     __nj_motion_rotate_
+LEGKeyRotateZXY:
+        .DATA.L     _us_nj_easy_keys_RotateZXY
+LEGKeyRotateXYZ:
+        .DATA.L     _us_nj_easy_keys_RotateXYZ
+LEGObjRotateZXY2:
+        .DATA.L     _us_nj_easy_obj_RotateZXY
+LEGObjRotateXYZ2:
+        .DATA.L     _us_nj_easy_obj_RotateXYZ
+LEGSclVar2:
+        .DATA.L     __nj_motion_scale_
+LEGKeyScale2:
+        .DATA.L     _us_nj_easy_keys_Scale
+LEGObjScale2:
+        .DATA.L     _us_nj_easy_obj_Scale
+LEGGetkm2:
+        .DATA.L     _njGetkmPointer
+LEGSetkm2:
+        .DATA.L     _njSetkmPointer
+        .END

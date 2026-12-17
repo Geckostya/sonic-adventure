@@ -1,0 +1,894 @@
+; US Ninja object and node motion, corresponding to njMotSrc.c and njMotionE.c.
+; R4 is the current NJS_OBJECT. The easy variant uses the current matrix
+; (NULL) instead of the explicit motion matrix, and direct draw calls.
+; Motion info: mdata +0, p +4, nb +8, factor +20, matrix +24.
+; For n factors the count array follows n key pointers, and the next
+; record begins 8*n bytes after this one. Reload each callback at dispatch.
+        .IMPORT     _njTranslate
+        .IMPORT     _njRotateXYZ
+        .IMPORT     _njRotateZXY
+        .IMPORT     _njScale
+        .IMPORT     __nj_motion_data_info_
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     __nj_motion_translate_
+        .IMPORT     __nj_motion_rotate_
+        .IMPORT     __nj_motion_scale_
+        .IMPORT     __nj_shape_buf_
+        .IMPORT     __nj_motion_callback_
+        .IMPORT     __nj_draw_model_sub_
+        .IMPORT     __nj_motion_shape_
+        .IMPORT     _njEasyDrawModel
+        .IMPORT     __quick_evn_mvn
+        .IMPORT     __modlu
+        .IMPORT     _us_nj_easy_draw_morphed_model
+        .EXPORT     _us_nj_linear_angles_short
+        .EXPORT     _njInitShape
+        .EXPORT     _njSetMotionCallback
+        .EXPORT     __nj_motion_data_func_table_
+        .EXPORT     __nj_shape_data_func_table_
+        .EXPORT     _us_nj_easy_motion_steps
+        .EXPORT     _us_nj_easy_shape_steps
+        .EXPORT     _njMotionObjTranslate
+        .EXPORT     _njMotionObjRotateXYZ
+        .EXPORT     _njMotionObjRotateZXY
+        .EXPORT     _njMotionObjScale
+        .SECTION    PSTD,CODE,ALIGN=4
+; No key track: use the object field instead.
+_njMotionObjTranslate:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV         #8,R0
+        MOV.L       LStdMatrix,R3
+        ADD         #8,R14
+        MOV.L       R4,@-R15
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        MOV.L       @R3,R4
+        FMOV.S      @(R0,R14),FR5
+        FMOV.S      @R14,FR4
+        ADD         #4,R15
+        MOV.L       LStdTranslate,R2
+        JMP         @R2
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_njMotionObjRotateXYZ:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       LStdMatrix,R3
+        ADD         #20,R14
+        MOV.L       R4,@-R15
+        MOV.L       @R3,R4
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        ADD         #4,R15
+        MOV.L       LStdRotateXYZ,R2
+        JMP         @R2
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_njMotionObjRotateZXY:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       LStdMatrix,R3
+        ADD         #20,R14
+        MOV.L       R4,@-R15
+        MOV.L       @R3,R4
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        ADD         #4,R15
+        MOV.L       LStdRotateZXY,R2
+        JMP         @R2
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_njMotionObjScale:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV         #8,R0
+        MOV.L       LStdMatrix,R3
+        ADD         #32,R14
+        MOV.L       R4,@-R15
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        MOV.L       @R3,R4
+        FMOV.S      @(R0,R14),FR5
+        FMOV.S      @R14,FR4
+        ADD         #4,R15
+        MOV.L       LStdScale,R2
+        JMP         @R2
+        MOV.L       @R15+,R14
+; No factors: third callback is a tail call, no record to advance.
+LStdMotion0:
+        MOV.L       LStdPos,R2
+        MOV.L       R14,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R4,R14
+        MOV.L       LStdRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        MOV.L       LStdScl,R2
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       @R2,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; NJS_MDATA1: cache record in R14 and object in R12.
+LStdMotion1:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdInfo,R13
+        MOV.L       LStdPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #4,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LStdRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LStdScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #8,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; NJS_MDATA2: cache record in R14 and object in R12.
+LStdMotion2:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdInfo,R13
+        MOV.L       LStdPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #8,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LStdRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LStdScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #16,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; NJS_MDATA3: cache record in R14 and object in R12.
+LStdMotion3:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdInfo,R13
+        MOV.L       LStdPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #12,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LStdRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LStdScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #24,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Pool also used by the end of draw_linear_shape.
+LStdBuffer:
+        .DATA.L     __nj_shape_buf_
+LStdDraw:
+        .DATA.L     __nj_draw_model_sub_
+LStdMatrix:
+        .DATA.L     __nj_motion_data_info_+24
+LStdTranslate:
+        .DATA.L     _njTranslate
+LStdRotateXYZ:
+        .DATA.L     _njRotateXYZ
+LStdRotateZXY:
+        .DATA.L     _njRotateZXY
+LStdScale:
+        .DATA.L     _njScale
+LStdPos:
+        .DATA.L     __nj_motion_translate_
+LStdRot:
+        .DATA.L     __nj_motion_rotate_
+LStdScl:
+        .DATA.L     __nj_motion_scale_
+LStdInfo:
+        .DATA.L     __nj_motion_data_info_
+; NJS_MDATA4: cache record in R14 and object in R12.
+LStdMotion4:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdInfo4,R13
+        MOV.L       LStdPos4,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #16,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LStdRot4,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LStdScl4,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #32,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; No shape factors: skip null and NJD_EVAL_HIDE models.
+LStdShape0:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       @(4,R14),R3
+        TST         R3,R3
+        BT          LStdHidden
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LStdHidden
+        MOV.L       LStdDraw4,R3
+        MOV.L       @(4,R14),R4
+        MOV.L       @R3,R2
+        JMP         @R2
+        MOV.L       @R15+,R14
+LStdHidden:
+        RTS
+        MOV.L       @R15+,R14
+; Morph one channel (points or normals) or both.
+LStdShape1:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdShapeInfo,R13
+        MOV.L       LStdMorph,R1
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #4,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        NOP
+        ADD         #8,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Morph one channel (points or normals) or both.
+LStdShape2:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LStdShapeInfo,R13
+        MOV.L       LStdMorph,R1
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #8,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        NOP
+        ADD         #16,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njInitShape:
+        MOV.L       LStdShapeBuffer,R3
+        RTS
+        MOV.L       R4,@R3
+_njSetMotionCallback:
+        MOV.L       LStdCallback,R2
+        RTS
+        MOV.L       R4,@R2
+; The pool sits behind the first conditional of linear_angles_short.
+; Legacy shortest-arc key interpolation. Initialize span[2] to {1,1},
+; then fill span[1] with the unsigned frame delta (possibly zero).
+_us_nj_linear_angles_short:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV.L       LSpanInit,R2
+        MOV         R15,R1
+        MOV.L       LCopySpan,R3
+        MOV         R15,R13
+        ADD         #4,R13
+        ADD         #4,R1
+        JSR         @R3
+        MOV         #8,R0
+; NJS_MKEY_A stride is 16. Next key wraps modulo count.
+        MOV         R5,R14
+        SHLL2       R14
+        MOV         R5,R1
+        MOV.L       LModulo,R3
+        SHLL2       R14
+        ADD         #1,R1
+        ADD         R4,R14
+        JSR         @R3
+        MOV         R6,R0
+        SHLL2       R0
+        MOV.L       @R14,R3
+        SHLL2       R0
+        FLDI0       FR2
+        MOV         R0,R5
+        ADD         R4,R5
+        MOV.L       @R5,R1
+        SUB         R3,R1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR3
+        FCMP/GT     FR3,FR2
+        BF/S        LSpanPositive
+        FMOV.S      FR3,FR4
+        MOVA        LTwo32,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR1
+        BRA         LHaveSpan
+        FADD        FR1,FR3
+LStdInfo4:
+        .DATA.L     __nj_motion_data_info_
+LStdPos4:
+        .DATA.L     __nj_motion_translate_
+LStdRot4:
+        .DATA.L     __nj_motion_rotate_
+LStdScl4:
+        .DATA.L     __nj_motion_scale_
+LStdDraw4:
+        .DATA.L     __nj_draw_model_sub_
+LStdShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LStdMorph:
+        .DATA.L     __nj_motion_shape_
+LStdShapeBuffer:
+        .DATA.L     __nj_shape_buf_
+LStdCallback:
+        .DATA.L     __nj_motion_callback_
+LSpanInit:
+        .DATA.L     LSpanDefault
+LCopySpan:
+        .DATA.L     __quick_evn_mvn
+LModulo:
+        .DATA.L     __modlu
+LTwo32:
+        .DATA.L     H'4f800000
+LSpanPositive:
+        FMOV.S      FR4,FR3
+LHaveSpan:
+        MOV         #4,R0
+        FMOV.S      FR3,@(R0,R13)
+        MOV.L       @R14,R4
+        LDS         R4,FPUL
+        CMP/PZ      R4
+        BT/S        LFrameReady
+        FLOAT       FPUL,FR3
+        MOV.L       LUnsignedBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+; t = (frame - keyframe) / span[signed_delta > 0].
+LFrameReady:
+        MOV.L       LMotionFrame,R2
+        MOV.L       @R5,R0
+        FMOV.S      @R2,FR1
+        SUB         R4,R0
+        MOV.L       @(4,R5),R6
+        CMP/PL      R0
+        FSUB        FR3,FR1
+        MOVT        R0
+        MOV.L       @(4,R14),R3
+        SHLL2       R0
+        MOV.L       LHalfTurn,R12
+        FMOV.S      @(R0,R13),FR3
+        SUB         R3,R6
+        FMOV.S      FR1,FR4
+        CMP/GT      R12,R6
+        FDIV        FR3,FR4
+        MOV.L       LFullTurn,R13
+        MOV.W       LNegHalfTurn,R11
+        FLDI1       FR5
+; Adjust each delta into [-32768,32768]. Do not alter the tie.
+        BF/S        LXBelow
+        FSUB        FR4,FR5
+        BRA         LXReady
+        SUB         R13,R6
+LXBelow:
+        CMP/GE      R11,R6
+        BT          LXReady
+        ADD         R13,R6
+LXReady:
+        MOV         R14,R4
+        ADD         #4,R4
+        MOV.L       @R4,R3
+        ADD         R3,R6
+        MOV.L       @(4,R4),R3
+        MOV.L       @(8,R5),R4
+        SUB         R3,R4
+        CMP/GT      R12,R4
+        BF          LYBelow
+        BRA         LYReady
+        SUB         R13,R4
+LYBelow:
+        CMP/GE      R11,R4
+        BT          LYReady
+        ADD         R13,R4
+LYReady:
+        MOV         R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R15
+        MOV.L       @(4,R3),R2
+        MOV.L       @(12,R5),R5
+        ADD         R2,R4
+        MOV.L       @(8,R3),R2
+        SUB         R2,R5
+        CMP/GT      R12,R5
+        BF          LZBelow
+        BRA         LZReady
+        SUB         R13,R5
+LZBelow:
+        CMP/GE      R11,R5
+        BT          LZReady
+        ADD         R13,R5
+LZReady:
+        MOV         R14,R3
+        ADD         #4,R3
+        FMOV.S      FR5,FR0
+        MOV.L       R3,@R15
+        MOV.L       @(8,R3),R2
+        ADD         R2,R5
+; Truncate current*(1-t) + adjusted*t for X, Y and Z.
+        MOV.L       @R3,R2
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R6,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R2
+        MOV.L       R2,@R7
+        MOV.L       @(8,R14),R3
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R4,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(4,R7)
+        MOV.L       @(12,R14),R2
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R5,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(8,R7)
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+LNegHalfTurn:
+        .DATA.W     -32768
+        .DATA.W     0 ; align the literal pool on a longword boundary
+LUnsignedBias:
+        .DATA.L     H'4f800000
+LMotionFrame:
+        .DATA.L     __nj_motion_data_info_+12
+LHalfTurn:
+        .DATA.L     32768
+LFullTurn:
+        .DATA.L     65536
+        .SECTION    CSPAN,DATA,ALIGN=4
+LSpanDefault:
+        .DATA.L     H'3f800000,H'3f800000
+        .SECTION    DSTD,DATA,ALIGN=4
+__nj_motion_data_func_table_:
+        .DATA.L     LStdMotion0
+        .DATA.L     LStdMotion1
+        .DATA.L     LStdMotion2
+        .DATA.L     LStdMotion3
+        .DATA.L     LStdMotion4
+__nj_shape_data_func_table_:
+        .DATA.L     LStdShape0
+        .DATA.L     LStdShape1
+        .DATA.L     LStdShape1
+        .DATA.L     LStdShape2
+        .EXPORT     _us_nj_easy_obj_Translate
+        .EXPORT     _us_nj_easy_obj_RotateXYZ
+        .EXPORT     _us_nj_easy_obj_RotateZXY
+        .EXPORT     _us_nj_easy_obj_Scale
+; Epilogue shared with the easy morph renderer. Restores nonvolatile
+; floating point and integer registers after releasing its scratch.
+        .SECTION    PEASY,CODE,ALIGN=4
+LreturnMorph:
+        ADD         #40,R15
+        LDS.L       @R15+,PR
+        FMOV.S      @R15+,FR13
+        FMOV.S      @R15+,FR14
+        FMOV.S      @R15+,FR15
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_us_nj_easy_obj_Translate:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV         #8,R0
+        MOV.L       R4,@-R15
+        ADD         #8,R14
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        FMOV.S      @R14,FR4
+        MOV         #0,R4
+        FMOV.S      @(R0,R14),FR5
+        ADD         #4,R15
+        MOV.L       LEasyTranslate,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_us_nj_easy_obj_RotateXYZ:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        ADD         #20,R14
+        MOV.L       R4,@-R15
+        MOV.L       @(4,R14),R6
+        MOV         #0,R4
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        ADD         #4,R15
+        MOV.L       LEasyRotateXYZ,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_us_nj_easy_obj_RotateZXY:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        ADD         #20,R14
+        MOV.L       R4,@-R15
+        MOV.L       @(4,R14),R6
+        MOV         #0,R4
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        ADD         #4,R15
+        MOV.L       LEasyRotateZXY,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; No key track: use the object field instead.
+_us_nj_easy_obj_Scale:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV         #8,R0
+        MOV.L       R4,@-R15
+        ADD         #32,R14
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        FMOV.S      @R14,FR4
+        MOV         #0,R4
+        FMOV.S      @(R0,R14),FR5
+        ADD         #4,R15
+        MOV.L       LEasyScale,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; No factors: third callback is a tail call, no record to advance.
+LEasyMotion0:
+        MOV.L       LEasyPos,R2
+        MOV.L       R14,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R4,R14
+        MOV.L       LEasyRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        MOV.L       LEasyScl,R2
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       @R2,R3
+        JMP         @R3
+        MOV.L       @R15+,R14
+; NJS_MDATA1: cache record in R14 and object in R12.
+LEasyMotion1:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyInfo,R13
+        MOV.L       LEasyPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #4,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LEasyRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LEasyScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #8,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; NJS_MDATA2: cache record in R14 and object in R12.
+LEasyMotion2:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyInfo,R13
+        MOV.L       LEasyPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #8,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LEasyRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LEasyScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #16,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; NJS_MDATA3: cache record in R14 and object in R12.
+LEasyMotion3:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyInfo,R13
+        MOV.L       LEasyPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #12,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LEasyRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LEasyScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #24,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; NJS_MDATA4: cache record in R14 and object in R12.
+LEasyMotion4:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyInfo,R13
+        MOV.L       LEasyPos,R1
+        MOV.L       R12,@-R15
+        MOV         R4,R12
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #16,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        MOV.L       R3,@(20,R13)
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       LEasyRot,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       LEasyScl,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R12,R4
+        ADD         #32,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; No shape factors: skip null and NJD_EVAL_HIDE models.
+LEasyShape0:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       @(4,R14),R3
+        TST         R3,R3
+        BT          LEasyHidden
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LEasyHidden
+        MOV.L       LEasyDraw,R2
+        MOV.L       @(4,R14),R4
+        JMP         @R2
+        MOV.L       @R15+,R14
+LEasyHidden:
+        RTS
+        MOV.L       @R15+,R14
+; Morph one channel (points or normals) or both.
+LEasyShape1:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyShapeInfo,R13
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #4,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        BSR         _us_nj_easy_draw_morphed_model
+        MOV.L       R3,@(20,R13)
+        ADD         #8,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Morph one channel (points or normals) or both.
+LEasyShape2:
+        MOV.L       R14,@-R15
+        MOV         #0,R3
+        MOV.L       R13,@-R15
+        MOV.L       LEasyShapeInfo,R13
+        STS.L       PR,@-R15
+        MOV.L       @R13,R14
+        MOV         R14,R2
+        ADD         #8,R2
+        MOV.L       R14,@(4,R13)
+        MOV.L       R2,@(8,R13)
+        BSR         _us_nj_easy_draw_morphed_model
+        MOV.L       R3,@(20,R13)
+        ADD         #16,R14
+        MOV.L       R14,@R13
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     0 ; align the literal pool on a longword boundary
+LEasyDraw:
+        .DATA.L     _njEasyDrawModel
+LEasyTranslate:
+        .DATA.L     _njTranslate
+LEasyRotateXYZ:
+        .DATA.L     _njRotateXYZ
+LEasyRotateZXY:
+        .DATA.L     _njRotateZXY
+LEasyScale:
+        .DATA.L     _njScale
+LEasyPos:
+        .DATA.L     __nj_motion_translate_
+LEasyRot:
+        .DATA.L     __nj_motion_rotate_
+LEasyScl:
+        .DATA.L     __nj_motion_scale_
+LEasyInfo:
+        .DATA.L     __nj_motion_data_info_
+LEasyShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+        .SECTION    DEASY,DATA,ALIGN=4
+_us_nj_easy_motion_steps:
+        .DATA.L     LEasyMotion0
+        .DATA.L     LEasyMotion1
+        .DATA.L     LEasyMotion2
+        .DATA.L     LEasyMotion3
+        .DATA.L     LEasyMotion4
+_us_nj_easy_shape_steps:
+        .DATA.L     LEasyShape0
+        .DATA.L     LEasyShape1
+        .DATA.L     LEasyShape1
+        .DATA.L     LEasyShape2
+        .END

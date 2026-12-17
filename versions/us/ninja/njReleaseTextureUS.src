@@ -1,0 +1,177 @@
+; US Ninja texture release. Records occupy 68 bytes; flags, reference
+; count and the surface pointer are at offsets 16, 64 and 52.
+        .IMPORT     __nj_texmemlist
+        .IMPORT     __nj_texmemsize
+        .IMPORT     __nj_current_texture
+        .IMPORT     __nj_texerr_
+        .IMPORT     _kmFreeTexture
+        .IMPORT     _njFreeTexMemList
+        .IMPORT     _njReleaseTextureLN
+        .EXPORT     _njReleaseTextureAll
+        .EXPORT     _njReleaseTexture
+        .SECTION    PTEX,CODE,ALIGN=4
+
+_njReleaseTextureAll:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV         #0,R12
+        MOV.L       R11,@-R15
+        MOV         R12,R11
+        MOV.L       R10,@-R15
+        MOV         R12,R10
+        MOV.L       R9,@-R15
+        MOV         R12,R9
+        MOV.L       R8,@-R15
+        STS.L       PR,@-R15
+        MOV.L       TexList,R14
+        BRA         RecordCheck
+        MOV         R12,R8
+
+Record:
+        MOV         R11,R13
+        SHLL2       R13
+        SHLL2       R13
+        MOV         R11,R3
+        MOV.L       @R14,R0
+        ADD         R3,R13
+        SHLL2       R13
+        ADD         R13,R0
+        MOV.L       @(16,R0),R0
+        CMP/EQ      #2,R0
+        BF          CheckFlag4
+        MOV.L       @R14,R4
+        MOV.L       FreeSurface,R3
+        ADD         R13,R4
+        JSR         @R3
+        ADD         #24,R4
+        MOV.L       @R14,R3
+        MOV         #-3,R4
+        ADD         R13,R3
+        MOV.L       @(16,R3),R2
+        AND         R4,R2
+        MOV.L       R2,@(16,R3)
+        MOV.L       @R14,R3
+        ADD         R13,R3
+        MOV.L       @(16,R3),R2
+        TST         R2,R2
+        BT          FreeRecord
+
+; If another residency flag remains, retain the record without its surface.
+        MOV.L       @R14,R2
+        MOV         #64,R0
+        ADD         R13,R2
+        MOV.W       R12,@(R0,R2)
+        MOV.L       @R14,R3
+        ADD         R13,R3
+        BRA         CheckUnoccupied
+        MOV.L       R12,@(52,R3)
+CheckFlag4:
+        CMP/EQ      #4,R0
+        BF          CheckUnoccupied
+FreeRecord:
+        MOV.L       ReleaseRecord,R2
+        MOV.L       @R14,R4
+        JSR         @R2
+        ADD         R13,R4
+CheckUnoccupied:
+        MOV.L       @R14,R0
+        MOV.L       @(R0,R8),R0
+        CMP/EQ      #-1,R0
+        BT          NextRecord
+        MOV.L       @R14,R2
+        ADD         R9,R2
+        MOV.L       @(16,R2),R3
+        TST         R3,R3
+        BF          NextRecord
+        MOV.L       ReleaseRecord,R3
+        MOV.L       @R14,R4
+        JSR         @R3
+        ADD         R10,R4
+
+NextRecord:
+        ADD         #68,R9
+        ADD         #68,R8
+        ADD         #1,R11
+        ADD         #68,R10
+RecordCheck:
+        MOV.L       ListSize,R4
+        MOV.L       @R4,R2
+        CMP/HS      R2,R11
+        BF          Record
+        MOV.L       CurrentTex,R3
+        MOV         #-1,R1
+        MOV.L       R1,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     H'0000
+TexList:
+        .DATA.L     __nj_texmemlist
+FreeSurface:
+        .DATA.L     _kmFreeTexture
+ReleaseRecord:
+        .DATA.L     _njFreeTexMemList
+ListSize:
+        .DATA.L     __nj_texmemsize
+CurrentTex:
+        .DATA.L     __nj_current_texture
+
+; Release each texture in the list; preserve -1 and the last failing index
+; if any entry failed, otherwise return 1.
+_njReleaseTexture:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        MOV         #1,R12
+        MOV.L       R11,@-R15
+        MOV         #-1,R11
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        STS.L       PR,@-R15
+        MOV.L       ReleaseOne,R10
+        MOV.L       ErrState,R9
+        BRA         ListCheck
+        MOV         #0,R14
+ListEntry:
+        MOV         R14,R4
+        SHLL        R4
+        MOV         R14,R3
+        MOV.L       @R13,R2
+        ADD         R3,R4
+        SHLL2       R4
+        ADD         R2,R4
+        JSR         @R10
+        MOV.L       @(8,R4),R4
+        CMP/PZ      R0
+        BT          NextEntry
+        MOV         R11,R12
+        MOV.L       R14,@R9
+NextEntry:
+        ADD         #1,R14
+ListCheck:
+        MOV.L       @(4,R13),R2
+        CMP/HS      R2,R14
+        BF          ListEntry
+        LDS.L       @R15+,PR
+        MOV         R12,R0
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+ErrState:
+        .DATA.L     __nj_texerr_
+ReleaseOne:
+        .DATA.L     _njReleaseTextureLN
+        .END
+

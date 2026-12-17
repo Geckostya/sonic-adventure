@@ -1,0 +1,1526 @@
+; US Ninja motion drawing entry points.
+; The setup stores unsigned frame bounds and track masks, selects key/object
+; callbacks, preserves the current Kamui parameters, and walks each tree
+; with the correct renderer (simple or easy, modern or shortest arc).
+        .IMPORT     __nj_draw_model_sub_
+        .IMPORT     __nj_mot_data_cnt_
+        .IMPORT     __nj_mot_data_type_
+        .IMPORT     __nj_mot_shape_data_cnt_
+        .IMPORT     __nj_mot_shape_data_type_
+        .IMPORT     __nj_mot_shape_spline_cnt_
+        .IMPORT     __nj_mot_spline_cnt_
+        .IMPORT     __nj_motion_callback_
+        .IMPORT     __nj_motion_data_func_
+        .IMPORT     __nj_motion_data_func_table_
+        .IMPORT     __nj_motion_data_info_
+        .IMPORT     __nj_motion_int_a_func_
+        .IMPORT     __nj_motion_int_a_func_table_
+        .IMPORT     __nj_motion_int_a_func_table_old_
+        .IMPORT     __nj_motion_int_f_func_
+        .IMPORT     __nj_motion_int_f_func_table_
+        .IMPORT     __nj_motion_rotate_
+        .IMPORT     __nj_motion_scale_
+        .IMPORT     __nj_motion_shape_
+        .IMPORT     __nj_motion_translate_
+        .IMPORT     __nj_shape_data_func_
+        .IMPORT     __nj_shape_data_func_table_
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     __nj_shape_int_func_table_
+        .IMPORT     _njGetkmPointer
+        .IMPORT     _njMotionIntRotateXYZ
+        .IMPORT     _njMotionIntRotateZXY
+        .IMPORT     _njMotionIntScale
+        .IMPORT     _njMotionIntTranslate
+        .IMPORT     _njMotionObjRotateXYZ
+        .IMPORT     _njMotionObjRotateZXY
+        .IMPORT     _njMotionObjScale
+        .IMPORT     _njMotionObjTranslate
+        .IMPORT     _njPopMatrix
+        .IMPORT     _njPushMatrix
+        .IMPORT     _njRotateXYZ
+        .IMPORT     _njRotateZXY
+        .IMPORT     _njScale
+        .IMPORT     _njSetkmPointer
+        .IMPORT     _njSimpleDrawModel
+        .IMPORT     _njTranslate
+        .EXPORT     _njSimpleAction
+        .EXPORT     _njSimpleDrawMotion
+        .EXPORT     _njSimpleDrawShapeMotion
+        .EXPORT     _njSimpleActionOld
+        .EXPORT     _njSimpleDrawMotionOld
+        .EXPORT     _njSimpleDrawShapeMotionOld
+        .SECTION    PTS,CODE,ALIGN=4
+; Walk children recursively and siblings iteratively, keeping
+; exactly one matrix on the stack for each active recursion level.
+LSimpleMotionTree:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+LSimpleMotionSibling:
+        MOV.L       LSPush,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          LSimpleMotionObject
+        MOV.L       LSMotion,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LSimpleMotionCallback
+        NOP
+LSimpleMotionObject:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #8,R12
+        MOV.L       LSTranslate,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        MOV.L       LSMotionInfo,R13
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT/S        LSimpleMotionXYZ
+        MOV.L       @(24,R13),R4
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       LSZXY,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+        BRA         LSimpleMotionScale
+        NOP
+LSimpleMotionXYZ:
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       LSXYZ,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+LSimpleMotionScale:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #32,R12
+        MOV.L       LSScale,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+LSimpleMotionCallback:
+        MOV.L       LSCallback,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          LSimpleMotionDraw
+        JSR         @R13
+        MOV         R14,R4
+LSimpleMotionDraw:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          LSimpleMotionChildren
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LSimpleMotionChildren
+        MOV.L       LSSimpleDraw,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+LSimpleMotionChildren:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          LSimpleMotionPop
+        BSR         LSimpleMotionTree
+        MOV.L       @(44,R14),R4
+LSimpleMotionPop:
+        MOV.L       LSPop,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          LSimpleMotionReturn
+        BRA         LSimpleMotionSibling
+        MOV.L       @(48,R14),R14
+LSimpleMotionReturn:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Walk children recursively and siblings iteratively, keeping
+; exactly one matrix on the stack for each active recursion level.
+LSimpleShapeTree:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+LSimpleShapeSibling:
+        MOV.L       LSPush,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          LSimpleShapeObject
+        MOV.L       LSMotion,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LSimpleShapeCallback
+        NOP
+LSimpleShapeObject:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #8,R12
+        MOV.L       LSTranslate,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        MOV.L       LSMotionInfo,R13
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT/S        LSimpleShapeXYZ
+        MOV.L       @(24,R13),R4
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       LSZXY,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+        BRA         LSimpleShapeScale
+        NOP
+LSimpleShapeXYZ:
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       LSXYZ,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+LSimpleShapeScale:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #32,R12
+        MOV.L       LSScale,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+LSimpleShapeCallback:
+        MOV.L       LSCallback,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          LSimpleShapeDraw
+        JSR         @R13
+        MOV         R14,R4
+LSimpleShapeDraw:
+        MOV.L       @R14,R0
+        TST         #128,R0
+        BF          LSimpleShapeDefault
+        MOV.L       LSShape,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LSimpleShapeChildren
+        NOP
+LSimpleShapeDefault:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          LSimpleShapeChildren
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          LSimpleShapeChildren
+        MOV.L       LSSimpleDraw,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+LSimpleShapeChildren:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          LSimpleShapePop
+        BSR         LSimpleShapeTree
+        MOV.L       @(44,R14),R4
+LSimpleShapePop:
+        MOV.L       LSPop,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          LSimpleShapeReturn
+        BRA         LSimpleShapeSibling
+        MOV.L       @(48,R14),R14
+LSimpleShapeReturn:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleAction:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R14
+        MOV.L       @(4,R4),R5
+        MOV.L       LSMotionInfo,R6
+        MOV.L       LSAMType,R4
+        TST         R5,R5
+        MOV.L       LSAMCount,R12
+        MOV.L       LSAMSpline,R13
+        BT/S        LSAMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSAMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSABias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSAMCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSAMValid
+        BRA         LSAExit
+        NOP
+LSAMValid:
+        MOV.W       @(10,R5),R0
+        MOV.L       LSAMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LSAMReady
+        MOV.L       R1,@(16,R6)
+LSAMNull:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LSAMReady:
+        MOV         #12,R0
+        MOV.L       LSMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LSAMTable,R0
+        MOV.L       LSAPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LSAObjectPos
+        MOV         #32,R6
+        MOV.L       LSAKeyTranslate,R1
+        BRA         LSAAngle
+        MOV.L       R1,@R5
+        .DATA.W     0 ; literal pool alignment
+LSPush:
+        .DATA.L     _njPushMatrix
+LSMotion:
+        .DATA.L     __nj_motion_data_func_
+LSMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LSTranslate:
+        .DATA.L     _njTranslate
+LSZXY:
+        .DATA.L     _njRotateZXY
+LSXYZ:
+        .DATA.L     _njRotateXYZ
+LSScale:
+        .DATA.L     _njScale
+LSCallback:
+        .DATA.L     __nj_motion_callback_
+LSSimpleDraw:
+        .DATA.L     _njSimpleDrawModel
+LSPop:
+        .DATA.L     _njPopMatrix
+LSShape:
+        .DATA.L     __nj_shape_data_func_
+LSAMCount:
+        .DATA.L     __nj_mot_data_cnt_
+LSAMSpline:
+        .DATA.L     __nj_mot_spline_cnt_
+LSAMType:
+        .DATA.L     __nj_mot_data_type_
+LSABias:
+        .DATA.L     H'4f800000
+LSAMask:
+        .DATA.L     H'0000ff3f
+LSAMTable:
+        .DATA.L     __nj_motion_data_func_table_
+LSAPosVar:
+        .DATA.L     __nj_motion_translate_
+LSAKeyTranslate:
+        .DATA.L     _njMotionIntTranslate
+LSAObjectPos:
+        MOV.L       LSBObjTranslate,R0
+        MOV.L       R0,@R5
+LSAAngle:
+        MOV.W       @R4,R0
+        MOV.L       LSBRotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSAAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LSAAngleXYZ
+        MOV.L       LSBKeyRotateZXY,R1
+        BRA         LSAScale
+        MOV.L       R1,@R5
+LSAAngleXYZ:
+        MOV.L       LSBKeyRotateXYZ,R2
+        BRA         LSAScale
+        MOV.L       R2,@R5
+LSAAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LSAAngleObjXYZ
+        MOV.L       LSBObjRotateZXY,R2
+        BRA         LSAScale
+        MOV.L       R2,@R5
+LSAAngleObjXYZ:
+        MOV.L       LSBObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LSAScale:
+        MOV.W       @R4,R0
+        MOV.L       LSBSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSAScaleObj
+        MOV.L       LSBKeyScale,R2
+        BRA         LSADraw
+        MOV.L       R2,@R5
+LSAScaleObj:
+        MOV.L       LSBObjScale,R1
+        MOV.L       R1,@R5
+LSADraw:
+        MOV.W       @R13,R4
+        MOV.L       LSBFArr,R0
+        EXTU.W      R4,R4
+        MOV.L       LSBFInt,R2
+        SHLL2       R4
+        MOV.L       LSBAInt,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSBAArr,R0
+        MOV.L       R3,@R2
+        MOV.L       LSBGetkm,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         LSimpleMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSBSetkm,R3
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LSAExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleDrawMotion:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        TST         R5,R5
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       LSBMotionInfo,R6
+        MOV.L       LSBMType,R4
+        MOV.L       LSBMCount,R12
+        MOV.L       LSBMSpline,R13
+        BT/S        LSBMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSBMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSBBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSBMCompare:
+        FCMP/GT     FR4,FR3
+        BF          LSBExit
+        MOV.W       @(10,R5),R0
+        MOV.L       LSBMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LSBMReady
+        MOV.L       R1,@(16,R6)
+LSBMNull:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LSBMReady:
+        MOV         #12,R0
+        MOV.L       LSBMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LSBMTable,R0
+        MOV.L       LSBPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LSBObjectPos
+        MOV         #32,R6
+        MOV.L       LSBKeyTranslate,R1
+        BRA         LSBAngle
+        MOV.L       R1,@R5
+LSBObjectPos:
+        MOV.L       LSBObjTranslate,R0
+        MOV.L       R0,@R5
+LSBAngle:
+        MOV.W       @R4,R0
+        MOV.L       LSBRotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSBAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LSBAngleXYZ
+        MOV.L       LSBKeyRotateZXY,R1
+        BRA         LSBScale
+        MOV.L       R1,@R5
+LSBAngleXYZ:
+        MOV.L       LSBKeyRotateXYZ,R2
+        BRA         LSBScale
+        MOV.L       R2,@R5
+LSBAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LSBAngleObjXYZ
+        MOV.L       LSBObjRotateZXY,R2
+        BRA         LSBScale
+        MOV.L       R2,@R5
+LSBAngleObjXYZ:
+        MOV.L       LSBObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LSBScale:
+        MOV.W       @R4,R0
+        MOV.L       LSBSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSBScaleObj
+        MOV.L       LSBKeyScale,R2
+        BRA         LSBDraw
+        MOV.L       R2,@R5
+LSBScaleObj:
+        MOV.L       LSBObjScale,R1
+        MOV.L       R1,@R5
+LSBDraw:
+        MOV.W       @R13,R4
+        MOV.L       LSBFArr,R0
+        EXTU.W      R4,R4
+        MOV.L       LSBFInt,R2
+        SHLL2       R4
+        MOV.L       LSBAInt,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSBAArr,R0
+        MOV.L       R3,@R2
+        MOV.L       LSBGetkm,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         LSimpleMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSBSetkm,R3
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LSBExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleDrawShapeMotion:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        STS.L       PR,@-R15
+        MOV.L       LSBMotionInfo,R14
+        MOV.L       LSBMType,R7
+        MOV.L       LSBMSpline,R11
+        MOV.L       LSBMCount,R10
+        BT/S        LSGMNull
+        MOV         #0,R4
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSGMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSBBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSGMCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSGMValid
+        BRA         LSGExit
+        NOP
+LSGMValid:
+        MOV.W       @(10,R5),R0
+        MOV.L       LSBMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R10
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R11
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R7
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV.L       @(4,R5),R1
+        BRA         LSGMReady
+        MOV.L       R1,@(16,R14)
+        .DATA.W     0 ; keep pointer pool long aligned
+LSBObjTranslate:
+        .DATA.L     _njMotionObjTranslate
+LSBRotVar:
+        .DATA.L     __nj_motion_rotate_
+LSBKeyRotateZXY:
+        .DATA.L     _njMotionIntRotateZXY
+LSBKeyRotateXYZ:
+        .DATA.L     _njMotionIntRotateXYZ
+LSBObjRotateZXY:
+        .DATA.L     _njMotionObjRotateZXY
+LSBObjRotateXYZ:
+        .DATA.L     _njMotionObjRotateXYZ
+LSBSclVar:
+        .DATA.L     __nj_motion_scale_
+LSBKeyScale:
+        .DATA.L     _njMotionIntScale
+LSBObjScale:
+        .DATA.L     _njMotionObjScale
+LSBFArr:
+        .DATA.L     __nj_motion_int_f_func_table_
+LSBFInt:
+        .DATA.L     __nj_motion_int_f_func_
+LSBAArr:
+        .DATA.L     __nj_motion_int_a_func_table_
+LSBAInt:
+        .DATA.L     __nj_motion_int_a_func_
+LSBGetkm:
+        .DATA.L     _njGetkmPointer
+LSBSetkm:
+        .DATA.L     _njSetkmPointer
+LSBMCount:
+        .DATA.L     __nj_mot_data_cnt_
+LSBMSpline:
+        .DATA.L     __nj_mot_spline_cnt_
+LSBMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LSBMType:
+        .DATA.L     __nj_mot_data_type_
+LSBBias:
+        .DATA.L     H'4f800000
+LSBMask:
+        .DATA.L     H'0000ff3f
+LSBMTable:
+        .DATA.L     __nj_motion_data_func_table_
+LSBMotion:
+        .DATA.L     __nj_motion_data_func_
+LSBPosVar:
+        .DATA.L     __nj_motion_translate_
+LSBKeyTranslate:
+        .DATA.L     _njMotionIntTranslate
+LSGMNull:
+        MOV.W       R4,@R10
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+LSGMReady:
+        MOV         #12,R0
+        MOV.L       LSGShapeInfo,R5
+        FMOV.S      FR4,@(R0,R14)
+        TST         R6,R6
+        MOV.L       R4,@(20,R14)
+        MOV.L       R4,@(24,R14)
+        MOV.L       LSGSType,R14
+        MOV.L       LSGSSpline,R12
+        BT          LSGSNull
+        MOV.L       @(4,R6),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSGSCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSGBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSGSCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSGSValid
+        BRA         LSGExit
+        NOP
+LSGSValid:
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R14
+        MOV.W       @(10,R6),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R12
+        MOV.L       @R6,R3
+        MOV.L       R3,@R5
+        MOV.L       @(4,R6),R2
+        BRA         LSGSReady
+        MOV.L       R2,@(16,R5)
+LSGSNull:
+        MOV.W       R4,@R14
+        MOV.W       R4,@R12
+LSGSReady:
+        MOV         #12,R0
+        FMOV.S      FR4,@(R0,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       LSGSCount,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        LSGNorm
+        MOV         #32,R6
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+LSGNorm:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          LSGSDispatch
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+LSGSDispatch:
+        MOV.W       @R5,R3
+        MOV.L       LSGSTable,R0
+        EXTU.W      R3,R3
+        MOV.L       LSGShape,R1
+        SHLL2       R3
+        MOV.L       LSGPosVar,R4
+        MOV.L       @(R0,R3),R2
+        MOV.L       LSGSIntTable,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV.L       LSGSInt,R3
+        MOV.L       LSGMTable,R0
+        MOV.L       R1,@R3
+        MOV.W       @R10,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       LSGMotion,R2
+        MOV.L       R3,@R2
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          LSGObjectPos
+        MOV.L       LSGKeyTranslate,R1
+        BRA         LSGAngle
+        MOV.L       R1,@R4
+LSGObjectPos:
+        MOV.L       LSGObjTranslate,R2
+        MOV.L       R2,@R4
+LSGAngle:
+        MOV.W       @R7,R0
+        MOV.L       LSGRotVar,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSGAngleObj
+        MOV.L       @R13,R2
+        TST         R2,R6
+        BT          LSGAngleXYZ
+        MOV.L       LSGKeyRotateZXY,R1
+        BRA         LSGScale
+        MOV.L       R1,@R4
+LSGAngleXYZ:
+        MOV.L       LSGKeyRotateXYZ,R2
+        BRA         LSGScale
+        MOV.L       R2,@R4
+LSGAngleObj:
+        MOV.L       @R13,R1
+        TST         R1,R6
+        BT          LSGAngleObjXYZ
+        MOV.L       LSGObjRotateZXY,R2
+        BRA         LSGScale
+        MOV.L       R2,@R4
+LSGAngleObjXYZ:
+        MOV.L       LSGObjRotateXYZ,R1
+        MOV.L       R1,@R4
+LSGScale:
+        MOV.W       @R7,R0
+        MOV.L       LSGSclVar,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSGScaleObj
+        MOV.L       LSGKeyScale,R2
+        BRA         LSGDraw
+        MOV.L       R2,@R4
+LSGScaleObj:
+        MOV.L       LSGObjScale,R1
+        MOV.L       R1,@R4
+LSGDraw:
+        MOV.W       @R11,R4
+        MOV.L       LSGFArr,R0
+        EXTU.W      R4,R4
+        MOV.L       LSGFInt,R2
+        SHLL2       R4
+        MOV.L       LSGAInt,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSGAArr,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       LSGDrawHook,R0
+        MOV.L       R2,@R1
+        MOV.L       LSGGetkm,R2
+        MOV.L       LSGSimpleDraw,R3
+        JSR         @R2
+        MOV.L       R3,@R0
+        BSR         LSimpleShapeTree
+        MOV         R13,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSGSetkm,R2
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R2
+        MOV.L       @R15+,R14
+LSGExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleActionOld:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R14
+        MOV.L       @(4,R4),R5
+        MOV.L       LSNMotionInfo,R6
+        MOV.L       LSNMType,R4
+        TST         R5,R5
+        MOV.L       LSNMCount,R12
+        MOV.L       LSNMSpline,R13
+        BT/S        LSNMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSNMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSGBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSNMCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSNMValid
+        BRA         LSNExit
+        NOP
+LSNMValid:
+        MOV.W       @(10,R5),R0
+        MOV.L       LSNMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LSNMReady
+        MOV.L       R1,@(16,R6)
+LSNMNull:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LSNMReady:
+        MOV         #12,R0
+        MOV.L       LSGMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LSGMTable,R0
+        MOV.L       LSGPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LSNObjectPos
+        MOV         #32,R6
+        MOV.L       LSGKeyTranslate,R1
+        BRA         LSNAngle
+        MOV.L       R1,@R5
+LSNObjectPos:
+        MOV.L       LSGObjTranslate,R0
+        MOV.L       R0,@R5
+LSNAngle:
+        MOV.W       @R4,R0
+        MOV.L       LSGRotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSNAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LSNAngleXYZ
+        MOV.L       LSGKeyRotateZXY,R1
+        BRA         LSNScale
+        MOV.L       R1,@R5
+LSNAngleXYZ:
+        MOV.L       LSGKeyRotateXYZ,R2
+        BRA         LSNScale
+        MOV.L       R2,@R5
+LSNAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LSNAngleObjXYZ
+        MOV.L       LSGObjRotateZXY,R2
+        BRA         LSNScale
+        MOV.L       R2,@R5
+        .DATA.W     0 ; pool alignment
+LSGSSpline:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+LSGSType:
+        .DATA.L     __nj_mot_shape_data_type_
+LSGShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LSGBias:
+        .DATA.L     H'4f800000
+LSGSCount:
+        .DATA.L     __nj_mot_shape_data_cnt_
+LSGSTable:
+        .DATA.L     __nj_shape_data_func_table_
+LSGShape:
+        .DATA.L     __nj_shape_data_func_
+LSGSIntTable:
+        .DATA.L     __nj_shape_int_func_table_
+LSGSInt:
+        .DATA.L     __nj_motion_shape_
+LSGMTable:
+        .DATA.L     __nj_motion_data_func_table_
+LSGMotion:
+        .DATA.L     __nj_motion_data_func_
+LSGPosVar:
+        .DATA.L     __nj_motion_translate_
+LSGKeyTranslate:
+        .DATA.L     _njMotionIntTranslate
+LSGObjTranslate:
+        .DATA.L     _njMotionObjTranslate
+LSGRotVar:
+        .DATA.L     __nj_motion_rotate_
+LSGKeyRotateZXY:
+        .DATA.L     _njMotionIntRotateZXY
+LSGKeyRotateXYZ:
+        .DATA.L     _njMotionIntRotateXYZ
+LSGObjRotateZXY:
+        .DATA.L     _njMotionObjRotateZXY
+LSGObjRotateXYZ:
+        .DATA.L     _njMotionObjRotateXYZ
+LSGSclVar:
+        .DATA.L     __nj_motion_scale_
+LSGKeyScale:
+        .DATA.L     _njMotionIntScale
+LSGObjScale:
+        .DATA.L     _njMotionObjScale
+LSGFArr:
+        .DATA.L     __nj_motion_int_f_func_table_
+LSGFInt:
+        .DATA.L     __nj_motion_int_f_func_
+LSGAArr:
+        .DATA.L     __nj_motion_int_a_func_table_
+LSGAInt:
+        .DATA.L     __nj_motion_int_a_func_
+LSGSimpleDraw:
+        .DATA.L     _njSimpleDrawModel
+LSGDrawHook:
+        .DATA.L     __nj_draw_model_sub_
+LSGGetkm:
+        .DATA.L     _njGetkmPointer
+LSGSetkm:
+        .DATA.L     _njSetkmPointer
+LSNMCount:
+        .DATA.L     __nj_mot_data_cnt_
+LSNMSpline:
+        .DATA.L     __nj_mot_spline_cnt_
+LSNMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LSNMType:
+        .DATA.L     __nj_mot_data_type_
+LSNMask:
+        .DATA.L     H'0000ff3f
+LSNAngleObjXYZ:
+        MOV.L       LSZObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LSNScale:
+        MOV.W       @R4,R0
+        MOV.L       LSZSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSNScaleObj
+        MOV.L       LSZKeyScale,R2
+        BRA         LSNDraw
+        MOV.L       R2,@R5
+LSNScaleObj:
+        MOV.L       LSZObjScale,R1
+        MOV.L       R1,@R5
+LSNDraw:
+        MOV.W       @R13,R4
+        MOV.L       LSZFArr,R0
+        EXTU.W      R4,R4
+        MOV.L       LSZFInt,R2
+        SHLL2       R4
+        MOV.L       LSZAInt,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSZAArrOld,R0
+        MOV.L       R3,@R2
+        MOV.L       LSZGetkm,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         LSimpleMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSZSetkm,R3
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LSNExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleDrawMotionOld:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        TST         R5,R5
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       LSOMotionInfo,R6
+        MOV.L       LSOMType,R4
+        MOV.L       LSOMCount,R12
+        MOV.L       LSOMSpline,R13
+        BT/S        LSOMNull
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSOMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSOBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSOMCompare:
+        FCMP/GT     FR4,FR3
+        BF          LSOExit
+        MOV.W       @(10,R5),R0
+        MOV.L       LSOMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         LSOMReady
+        MOV.L       R1,@(16,R6)
+LSOMNull:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+LSOMReady:
+        MOV         #12,R0
+        MOV.L       LSOMotion,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       LSOMTable,R0
+        MOV.L       LSOPosVar,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        LSOObjectPos
+        MOV         #32,R6
+        MOV.L       LSOKeyTranslate,R1
+        BRA         LSOAngle
+        MOV.L       R1,@R5
+LSOObjectPos:
+        MOV.L       LSOObjTranslate,R0
+        MOV.L       R0,@R5
+LSOAngle:
+        MOV.W       @R4,R0
+        MOV.L       LSORotVar,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSOAngleObj
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          LSOAngleXYZ
+        MOV.L       LSOKeyRotateZXY,R1
+        BRA         LSOScale
+        MOV.L       R1,@R5
+LSOAngleXYZ:
+        MOV.L       LSOKeyRotateXYZ,R2
+        BRA         LSOScale
+        MOV.L       R2,@R5
+LSOAngleObj:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          LSOAngleObjXYZ
+        MOV.L       LSOObjRotateZXY,R2
+        BRA         LSOScale
+        MOV.L       R2,@R5
+LSOAngleObjXYZ:
+        MOV.L       LSZObjRotateXYZ,R1
+        MOV.L       R1,@R5
+LSOScale:
+        MOV.W       @R4,R0
+        MOV.L       LSZSclVar,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSOScaleObj
+        MOV.L       LSZKeyScale,R2
+        BRA         LSODraw
+        MOV.L       R2,@R5
+LSOScaleObj:
+        MOV.L       LSZObjScale,R1
+        MOV.L       R1,@R5
+LSODraw:
+        MOV.W       @R13,R4
+        MOV.L       LSZFArr,R0
+        EXTU.W      R4,R4
+        MOV.L       LSZFInt,R2
+        SHLL2       R4
+        MOV.L       LSZAInt,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSZAArrOld,R0
+        MOV.L       R3,@R2
+        MOV.L       LSZGetkm,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         LSimpleMotionTree
+        MOV         R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSZSetkm,R3
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LSOExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_njSimpleDrawShapeMotionOld:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        STS.L       PR,@-R15
+        MOV.L       LSOMotionInfo,R14
+        MOV.L       LSOMType,R7
+        MOV.L       LSOMSpline,R11
+        MOV.L       LSOMCount,R10
+        BT/S        LSZMNull
+        MOV         #0,R4
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSZMCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSOBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSZMCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSZMValid
+        BRA         LSZExit
+        NOP
+LSZMValid:
+        MOV.W       @(10,R5),R0
+        MOV.L       LSOMask,R3
+        AND         R3,R0
+        MOV.W       R0,@R10
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R11
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R7
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV.L       @(4,R5),R1
+        BRA         LSZMReady
+        MOV.L       R1,@(16,R14)
+LSZMNull:
+        MOV.W       R4,@R10
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+LSZMReady:
+        MOV         #12,R0
+        MOV.L       LSZShapeInfo,R5
+        FMOV.S      FR4,@(R0,R14)
+        TST         R6,R6
+        MOV.L       R4,@(20,R14)
+        MOV.L       R4,@(24,R14)
+        MOV.L       LSZSType,R14
+        MOV.L       LSZSSpline,R12
+        BT          LSZSNull
+        MOV.L       @(4,R6),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        LSZSCompare
+        FLOAT       FPUL,FR3
+        MOV.L       LSOBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LSZSCompare:
+        FCMP/GT     FR4,FR3
+        BT          LSZSValid
+        BRA         LSZExit
+        NOP
+LSZSValid:
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R14
+        MOV.W       @(10,R6),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R12
+        MOV.L       @R6,R3
+        MOV.L       R3,@R5
+        MOV.L       @(4,R6),R2
+        BRA         LSZSReady
+        MOV.L       R2,@(16,R5)
+        .DATA.W     0 ; keep pointer pool long aligned
+LSZObjRotateXYZ:
+        .DATA.L     _njMotionObjRotateXYZ
+LSZSclVar:
+        .DATA.L     __nj_motion_scale_
+LSZKeyScale:
+        .DATA.L     _njMotionIntScale
+LSZObjScale:
+        .DATA.L     _njMotionObjScale
+LSZFArr:
+        .DATA.L     __nj_motion_int_f_func_table_
+LSZFInt:
+        .DATA.L     __nj_motion_int_f_func_
+LSZAArrOld:
+        .DATA.L     __nj_motion_int_a_func_table_old_
+LSZAInt:
+        .DATA.L     __nj_motion_int_a_func_
+LSZGetkm:
+        .DATA.L     _njGetkmPointer
+LSZSetkm:
+        .DATA.L     _njSetkmPointer
+LSOMCount:
+        .DATA.L     __nj_mot_data_cnt_
+LSOMSpline:
+        .DATA.L     __nj_mot_spline_cnt_
+LSOMotionInfo:
+        .DATA.L     __nj_motion_data_info_
+LSOMType:
+        .DATA.L     __nj_mot_data_type_
+LSOBias:
+        .DATA.L     H'4f800000
+LSOMask:
+        .DATA.L     H'0000ff3f
+LSOMTable:
+        .DATA.L     __nj_motion_data_func_table_
+LSOMotion:
+        .DATA.L     __nj_motion_data_func_
+LSOPosVar:
+        .DATA.L     __nj_motion_translate_
+LSOKeyTranslate:
+        .DATA.L     _njMotionIntTranslate
+LSOObjTranslate:
+        .DATA.L     _njMotionObjTranslate
+LSORotVar:
+        .DATA.L     __nj_motion_rotate_
+LSOKeyRotateZXY:
+        .DATA.L     _njMotionIntRotateZXY
+LSOKeyRotateXYZ:
+        .DATA.L     _njMotionIntRotateXYZ
+LSOObjRotateZXY:
+        .DATA.L     _njMotionObjRotateZXY
+LSZSSpline:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+LSZSType:
+        .DATA.L     __nj_mot_shape_data_type_
+LSZShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LSZSNull:
+        MOV.W       R4,@R14
+        MOV.W       R4,@R12
+LSZSReady:
+        MOV         #12,R0
+        FMOV.S      FR4,@(R0,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       LSZSCount,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        LSZNorm
+        MOV         #32,R6
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+LSZNorm:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          LSZSDispatch
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+LSZSDispatch:
+        MOV.W       @R5,R3
+        MOV.L       LSZSTable,R0
+        EXTU.W      R3,R3
+        MOV.L       LSZShape,R1
+        SHLL2       R3
+        MOV.L       LSZPosVar,R4
+        MOV.L       @(R0,R3),R2
+        MOV.L       LSZSIntTable,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV.L       LSZSInt,R3
+        MOV.L       LSZMTable,R0
+        MOV.L       R1,@R3
+        MOV.W       @R10,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       LSZMotion,R2
+        MOV.L       R3,@R2
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          LSZObjectPos
+        MOV.L       LSZKeyTranslate,R1
+        BRA         LSZAngle
+        MOV.L       R1,@R4
+LSZObjectPos:
+        MOV.L       LSZObjTranslate,R2
+        MOV.L       R2,@R4
+LSZAngle:
+        MOV.W       @R7,R0
+        MOV.L       LSZRotVar,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          LSZAngleObj
+        MOV.L       @R13,R2
+        TST         R2,R6
+        BT          LSZAngleXYZ
+        MOV.L       LSZKeyRotateZXY,R1
+        BRA         LSZScale
+        MOV.L       R1,@R4
+LSZAngleXYZ:
+        MOV.L       LSZKeyRotateXYZ,R2
+        BRA         LSZScale
+        MOV.L       R2,@R4
+LSZAngleObj:
+        MOV.L       @R13,R1
+        TST         R1,R6
+        BT          LSZAngleObjXYZ
+        MOV.L       LSZObjRotateZXY2,R2
+        BRA         LSZScale
+        MOV.L       R2,@R4
+LSZAngleObjXYZ:
+        MOV.L       LSZObjRotateXYZ2,R1
+        MOV.L       R1,@R4
+LSZScale:
+        MOV.W       @R7,R0
+        MOV.L       LSZSclVar2,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LSZScaleObj
+        MOV.L       LSZKeyScale2,R2
+        BRA         LSZDraw
+        MOV.L       R2,@R4
+LSZScaleObj:
+        MOV.L       LSZObjScale2,R1
+        MOV.L       R1,@R4
+LSZDraw:
+        MOV.W       @R11,R4
+        MOV.L       LSZFArr2,R0
+        EXTU.W      R4,R4
+        MOV.L       LSZFInt2,R2
+        SHLL2       R4
+        MOV.L       LSZAInt2,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       LSZAArrOld2,R0
+        MOV.L       R3,@R2
+        MOV.L       LSZGetkm2,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         LSimpleShapeTree
+        MOV         R13,R4
+        LDS.L       @R15+,PR
+        MOV.L       LSZSetkm2,R3
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+LSZExit:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+LSZSCount:
+        .DATA.L     __nj_mot_shape_data_cnt_
+LSZSTable:
+        .DATA.L     __nj_shape_data_func_table_
+LSZShape:
+        .DATA.L     __nj_shape_data_func_
+LSZSIntTable:
+        .DATA.L     __nj_shape_int_func_table_
+LSZSInt:
+        .DATA.L     __nj_motion_shape_
+LSZMTable:
+        .DATA.L     __nj_motion_data_func_table_
+LSZMotion:
+        .DATA.L     __nj_motion_data_func_
+LSZPosVar:
+        .DATA.L     __nj_motion_translate_
+LSZKeyTranslate:
+        .DATA.L     _njMotionIntTranslate
+LSZObjTranslate:
+        .DATA.L     _njMotionObjTranslate
+LSZRotVar:
+        .DATA.L     __nj_motion_rotate_
+LSZKeyRotateZXY:
+        .DATA.L     _njMotionIntRotateZXY
+LSZKeyRotateXYZ:
+        .DATA.L     _njMotionIntRotateXYZ
+LSZObjRotateZXY2:
+        .DATA.L     _njMotionObjRotateZXY
+LSZObjRotateXYZ2:
+        .DATA.L     _njMotionObjRotateXYZ
+LSZSclVar2:
+        .DATA.L     __nj_motion_scale_
+LSZKeyScale2:
+        .DATA.L     _njMotionIntScale
+LSZObjScale2:
+        .DATA.L     _njMotionObjScale
+LSZFArr2:
+        .DATA.L     __nj_motion_int_f_func_table_
+LSZFInt2:
+        .DATA.L     __nj_motion_int_f_func_
+LSZAArrOld2:
+        .DATA.L     __nj_motion_int_a_func_table_old_
+LSZAInt2:
+        .DATA.L     __nj_motion_int_a_func_
+LSZGetkm2:
+        .DATA.L     _njGetkmPointer
+LSZSetkm2:
+        .DATA.L     _njSetkmPointer
+        .END

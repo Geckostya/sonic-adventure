@@ -1,0 +1,120 @@
+; Memory-archive entry path for the US Ninja PVM loader.
+; R4: archive pointer; R5: texture list. The later texture loop and error
+; epilogue are dispatched at their native destinations, outside this slice.
+        .IMPORT     __nj_texmemlist
+        .IMPORT     _njInitTextureErrStat
+        .IMPORT     __nj_texerr_
+        .EXPORT     _njLoadTexturePvmMemory
+        .SECTION    PPVM,CODE,ALIGN=4
+
+_njLoadTexturePvmMemory:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        STS.L       PR,@-R15
+        ADD         #-88,R15
+        MOV.L       TexmemListPC,R12
+        MOV         #1,R10
+        MOV.L       InitErrPC,R3
+        MOV         #0,R13
+        MOV.L       R4,@R15
+        MOV.L       R5,@(12,R15)
+        JSR         @R3
+        MOV         #-1,R8
+
+        MOV.L       MemOpenPC,R3
+        JSR         @R3
+        MOV.L       @R15,R4
+        MOV.L       MemRead,R2
+        MOV         R15,R4
+        MOV         #4,R5
+        JSR         @R2
+        ADD         #20,R4
+        MOV.L       @(20,R15),R2
+        MOV.L       TagPVMHPC,R3
+        CMP/EQ      R3,R2
+        BF          BadHeader
+
+        MOV.L       MemRead,R2
+        MOV         R15,R4
+        MOV         #8,R5
+        JSR         @R2
+        ADD         #80,R4
+        MOV         #84,R0
+        MOV.W       @(R0,R15),R4
+        MOV         #86,R0
+        MOV.W       @(R0,R15),R0
+        MOV.W       R0,@(24,R15)
+        MOV.W       @(24,R15),R0
+        MOV.L       @(12,R15),R3
+        MOV.L       R0,@R15
+        MOV.L       R0,@(4,R3)
+        MOV.L       EntrySizePC,R3
+        JSR         @R3
+        NOP
+        MOV         R15,R6
+        ADD         #80,R6
+        MOV         R0,R5
+        BSR         ReadEntries
+        MOV.L       @(12,R15),R4
+
+        MOV.L       MemSeek,R2
+        MOV         #0,R5
+        JSR         @R2
+        MOV         R5,R4
+        MOV         #80,R0
+        MOV.L       MemSeek,R3
+        MOV.L       @(R0,R15),R4
+        MOV         #1,R5
+        JSR         @R3
+        ADD         #8,R4
+        BSR         FindPixels
+        NOP
+        MOV.L       @R15,R3
+        MOV.L       @(12,R15),R2
+        MOV.L       R3,@(4,R2)
+        BRA         ProcessTextures
+        MOV.L       R13,@(16,R15)
+
+BadHeader:
+        MOV.L       TexErrCodePC,R2
+        MOV         #4,R1
+        BRA         ReadFailed
+        MOV.L       R1,@R2
+
+; Near call targets and continuation blocks in the same native PVM unit.
+ReadEntries     .EQU _njLoadTexturePvmMemory-632
+FindPixels      .EQU _njLoadTexturePvmMemory-420
+ProcessTextures .EQU _njLoadTexturePvmMemory+1658
+ReadFailed      .EQU _njLoadTexturePvmMemory+1606
+MemRead         .EQU _njLoadTexturePvmMemory+148
+MemSeek         .EQU _njLoadTexturePvmMemory+152
+
+TexmemListPC    .EQU _njLoadTexturePvmMemory+164
+InitErrPC       .EQU _njLoadTexturePvmMemory+168
+MemOpenPC       .EQU _njLoadTexturePvmMemory+172
+TagPVMHPC       .EQU _njLoadTexturePvmMemory+176
+EntrySizePC     .EQU _njLoadTexturePvmMemory+180
+TexErrCodePC    .EQU _njLoadTexturePvmMemory+184
+
+        .SECTION    KPVM,DATA,ALIGN=4
+TexmemList:
+        .DATA.L     __nj_texmemlist
+InitErr:
+        .DATA.L     _njInitTextureErrStat
+MemOpen:
+        .DATA.L     _njMemOpen
+TagPVMH:
+        .DATA.L     H'484D5650
+EntrySize:
+        .DATA.L     _njCalcPvmStatusSize
+TexErrCode:
+        .DATA.L     __nj_texerr_+8
+        .IMPORT     _njMemOpen
+        .IMPORT     _njCalcPvmStatusSize
+        .END
+

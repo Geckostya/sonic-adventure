@@ -1,0 +1,443 @@
+; Shinobi 1.52 cache-control prefix. The public index and range routines
+; enter with cached code, except *_P2_ which already run uncached.
+        .IMPORT     _syCachePurgeAll
+        .EXPORT     _syCachePREF_s
+        .EXPORT     _syCacheInit_P2_
+        .EXPORT     _syCacheICI_P2_
+        .EXPORT     _syCacheOCI_P2_
+        .EXPORT     _syCacheOCBI
+        .EXPORT     _sygCacheBuild
+        .EXPORT     _sygCacheVer
+        .SECTION    SCACHEP,CODE,ALIGN=4
+_syCachePREF_s:
+        ADD         #31,R5
+        SHLR2       R5
+        SHLR2       R5
+        SHLR        R5
+LPrefetch:
+        PREF        @R4
+        DT          R5
+        BF/S        LPrefetch
+        ADD         #32,R4
+        RTS
+        NOP
+
+_syCacheInit_P2_:
+; Save the SR interrupt mask and make the cache reconfiguration atomic.
+        STS.L       PR,@-R15
+        ADD         #-8,R15
+        STC         SR,R0
+        MOV.W       LSRMask,R3
+        MOV.L       R4,@R15
+        SHLR2       R0
+        SHLR2       R0
+        AND         #15,R0
+        MOV.W       R0,@(4,R15)
+        STC         SR,R0
+        AND         R3,R0
+        OR          #240,R0
+        LDC         R0,SR
+        MOV.L       LPurge,R2
+        JSR         @R2
+        NOP
+; Store requested mode before invalidating instruction then operand cache.
+        MOV.L       @R15,R3
+        MOV.L       LCCR,R4
+        MOV.W       LICBit,R1
+        MOV.L       R3,@R4
+        MOV.L       @R4,R2
+        MOV.W       LClearICI,R3
+        AND         R3,R2
+        OR          R1,R2
+        MOV.W       LSRMask,R1
+        MOV.L       R2,@R4
+        MOV         #-9,R2
+        MOV.L       @R4,R0
+        STC         SR,R3
+        AND         R2,R0
+        OR          #8,R0
+        MOV.L       R0,@R4
+        AND         R1,R3
+        MOV.W       @(4,R15),R0
+        AND         #15,R0
+        SHLL2       R0
+        SHLL2       R0
+        OR          R3,R0
+        LDC         R0,SR
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+_syCacheICI_P2_:
+        MOV.L       LCCR,R3
+        MOV.W       LICBit,R2
+        MOV.L       @R3,R0
+        OR          R2,R0
+        RTS
+        MOV.L       R0,@R3
+_syCacheOCI_P2_:
+        MOV.L       LCCR,R3
+        MOV.L       @R3,R0
+        OR          #8,R0
+        RTS
+        MOV.L       R0,@R3
+
+_syCacheOCBI:
+; Zero-length ranges go straight to return. Long ranges scan cache tags;
+; short ranges invalidate direct physical lines starting at the first line.
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        ADD         #-8,R15
+        MOV         R5,R13
+        TST         R13,R13
+        BF/S        LNonempty
+        MOV         R4,R12
+        MOV.L       LEpilogue,R3
+        JMP         @R3
+        NOP
+LNonempty:
+        MOV.L       LWalkLimit,R2
+        MOV.L       LLineMask,R14
+        CMP/HS      R2,R13
+        BF/S        LRange
+        AND         R12,R14
+        MOV.L       LWalk,R3
+        JMP         @R3
+        NOP
+LRange:
+        MOV         #31,R5
+        MOV         R14,R4
+        AND         R12,R5
+        ADD         R13,R5
+        BRA         LRangeBody
+        NOP
+LSRMask:
+        .DATA.W     H'FF0F
+LClearICI:
+        .DATA.W     H'F7FF
+LICBit:
+        .DATA.W     H'0800
+LPurge:
+        .DATA.L     _syCachePurgeAll
+LCCR:
+        .DATA.L     H'FF00001C
+LEpilogue:
+        .DATA.L     LReturn
+LLineMask:
+        .DATA.L     H'9FFFFFE0
+LWalkLimit:
+        .DATA.L     H'00030000
+LWalk:
+        .DATA.L     LLongRange
+LRangeBody:
+; Small range: operate directly on its cache lines.
+        ADD         #31,R5
+        SHLR2       R5
+        SHLR2       R5
+        SHLR        R5
+LRangeLoop:
+        OCBI        @R4
+        DT          R5
+        BF/S        LRangeLoop
+        ADD         #32,R4
+        MOV.L       LShortReturn,R2
+        JMP         @R2
+        NOP
+; Tag walks must mask interrupts and switch to P2 before reading CCR.
+LLongRange:
+        STC         SR,R0
+        MOV.W       LWalkSRMask,R3
+        SHLR2       R0
+        SHLR2       R0
+        AND         #15,R0
+        MOV.W       R0,@R15
+        STC         SR,R0
+        AND         R3,R0
+        OR          #240,R0
+        LDC         R0,SR
+        BRA         LEnterP2
+        NOP
+LWalkSRMask:
+        .DATA.W     H'ff0f
+LShortReturn:
+        .DATA.L     LReturn
+LEnterP2:
+        MOVA        LP2Entry,R0
+        MOV.L       LP2Region,R1
+        OR          R0,R1
+        JMP         @R1
+        NOP
+        NOP
+LP2Region:
+        .DATA.L     H'a0000000
+LP2Entry:
+        MOV.L       LWalkCCR,R2
+        ADD         R13,R12
+        MOV         #-7,R1
+        MOV.L       LPhysicalLine,R3
+        MOV.L       @R2,R4
+        MOV         #1,R5
+        ADD         #-1,R12
+        MOV         R4,R13
+        SHLR2       R13
+        SHLD        R1,R4
+        SHLR2       R13
+        AND         R5,R4
+        SHLR        R13
+        MOV.L       R4,@(4,R15)
+        AND         R3,R12
+        MOV         R14,R4
+        AND         R5,R13
+        MOV         R12,R5
+        MOV         R13,R6
+        BRA         LLowStart
+        NOP
+        .DATA.W     0
+LPhysicalLine:
+        .DATA.L     H'1fffffe0
+LWalkCCR:
+        .DATA.L     H'ff00001c
+LLowStart:
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       LLowFirst,R0
+        MOV.L       LLowTagTable,R8
+        MOV.L       LLowTagAddr,R9
+        MOV.L       LLowIndex,R10
+        MOV.L       LLowLast,R2
+        MOV.L       LLowRAM,R3
+        MOV.L       LLowP1,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         LLowTest
+        NOP
+LLowFirst:
+        .DATA.L     H'00000000
+LLowTagTable:
+        .DATA.L     H'f4000000
+LLowTagAddr:
+        .DATA.L     H'1ffffc00
+LLowIndex:
+        .DATA.L     H'00001fff
+LLowLast:
+        .DATA.L     H'00002000
+LLowRAM:
+        .DATA.L     H'00000fe0
+LLowP1:
+        .DATA.L     H'80000000
+; Recover the tag's address and invalidate only matching line tags.
+LLowLoop:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          LLowNext
+        CMP/HI      R5,R1
+        BT          LLowNext
+        OR          R7,R1
+        OCBI        @R1
+LLowNext:
+        TST         R6,R6
+        BT          LLowStep
+        CMP/EQ      R0,R3
+        BT          LLowDone
+LLowStep:
+        ADD         #32,R0
+LLowTest:
+        CMP/HI      R0,R2
+        BT          LLowLoop
+LLowDone:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        NOP
+        MOV.L       @(4,R15),R3
+        TST         R3,R3
+        BF          LIndex
+        MOV.L       LNoIndexStart,R3
+        JMP         @R3
+        NOP
+LIndex:
+        MOV         R14,R4
+        MOV         R12,R5
+        MOV         R13,R6
+        BRA         LHighIndexStart
+        NOP
+        .DATA.W     0
+LNoIndexStart:
+        .DATA.L     LNormalHigh
+LHighIndexStart:
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       LHighIndexFirst,R0
+        MOV.L       LHighIndexTagTable,R8
+        MOV.L       LHighIndexTagAddr,R9
+        MOV.L       LHighIndexIndex,R10
+        MOV.L       LHighIndexLast,R2
+        MOV.L       LHighIndexRAM,R3
+        MOV.L       LHighIndexP1,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         LHighIndexTest
+        NOP
+        .DATA.W     0 ; literal alignment
+LHighIndexFirst:
+        .DATA.L     H'00002000
+LHighIndexTagTable:
+        .DATA.L     H'f4000000
+LHighIndexTagAddr:
+        .DATA.L     H'1ffffc00
+LHighIndexIndex:
+        .DATA.L     H'00001fff
+LHighIndexLast:
+        .DATA.L     H'00004000
+LHighIndexRAM:
+        .DATA.L     H'00002fe0
+LHighIndexP1:
+        .DATA.L     H'80000000
+; Recover the tag's address and invalidate only matching line tags.
+LHighIndexLoop:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        MOV         R0,R11
+        AND         R10,R11
+        OR          R11,R1
+        OR          R12,R1
+        CMP/HI      R1,R4
+        BT          LHighIndexNext
+        CMP/HI      R5,R1
+        BT          LHighIndexNext
+        OR          R7,R1
+        OCBI        @R1
+LHighIndexNext:
+        TST         R6,R6
+        BT          LHighIndexStep
+        CMP/EQ      R0,R3
+        BT          LHighIndexDone
+LHighIndexStep:
+        ADD         #32,R0
+LHighIndexTest:
+        CMP/HI      R0,R2
+        BT          LHighIndexLoop
+LHighIndexDone:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       LSkipOther,R2
+        JMP         @R2
+        NOP
+LNormalHigh:
+        MOV         R14,R4
+        MOV         R12,R5
+        MOV         R13,R6
+        BRA         LHighStart
+        NOP
+LSkipOther:
+        .DATA.L     LSetInterrupts
+LHighStart:
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        MOV.L       LHighFirst,R0
+        MOV.L       LHighTagTable,R8
+        MOV.L       LHighTagAddr,R9
+        MOV.L       LHighIndex,R10
+        MOV.L       LHighLast,R2
+        MOV.L       LHighRAM,R3
+        MOV.L       LHighP1,R7
+        AND         R4,R7
+        NOT         R7,R7
+        AND         R7,R4
+        NOT         R7,R7
+        BRA         LHighTest
+        NOP
+        .DATA.W     0 ; literal alignment
+LHighFirst:
+        .DATA.L     H'00002000
+LHighTagTable:
+        .DATA.L     H'f4000000
+LHighTagAddr:
+        .DATA.L     H'1ffffc00
+LHighIndex:
+        .DATA.L     H'00001fff
+LHighLast:
+        .DATA.L     H'00004000
+LHighRAM:
+        .DATA.L     H'00002fe0
+LHighP1:
+        .DATA.L     H'80000000
+; Recover the tag's address and invalidate only matching line tags.
+LHighLoop:
+        MOV         R0,R1
+        OR          R8,R1
+        MOV.L       @R1,R1
+        AND         R9,R1
+        OR          R0,R1
+        CMP/HI      R1,R4
+        BT          LHighNext
+        CMP/HI      R5,R1
+        BT          LHighNext
+        OR          R7,R1
+        OCBI        @R1
+LHighNext:
+        TST         R6,R6
+        BT          LHighStep
+        CMP/EQ      R0,R3
+        BT          LHighDone
+LHighStep:
+        ADD         #32,R0
+LHighTest:
+        CMP/HI      R0,R2
+        BT          LHighLoop
+LHighDone:
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+LSetInterrupts:
+        MOV.W       @R15,R0
+        STC         SR,R3
+        EXTU.W      R0,R0
+        MOV.W       @(70,PC),R2 ; shared next routine's ff0f mask
+        AND         #15,R0
+        SHLL2       R0
+        AND         R2,R3
+        SHLL2       R0
+        OR          R3,R0
+        LDC         R0,SR
+LReturn:
+        ADD         #8,R15
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .SECTION    SCAMASK,DATA,ALIGN=4
+        .DATA.W     H'ff0f
+        .SECTION    SCACHEC,DATA,ALIGN=4
+_sygCacheBuild:
+        .DATA.L     LVersionText
+_sygCacheVer:
+        .DATA.L     H'00020501
+LVersionText:
+        .DATA.B     H'0A
+        .SDATA      "syCache Ver 1.52 Build:Jul 22 1999 18:55:18"
+        .DATA.B     H'0A,H'00
+        .DATA.B     H'00,H'00 ; final constant section alignment
+        .END
+
+

@@ -1,0 +1,807 @@
+; US regular motion. See njMotSrc.c: cubic angles, disconnected
+; position/scale/angle tracks, cubic and linear shape sampling.
+; Track selection is indirect here (direct in the easy renderer).
+        .IMPORT     __nj_motion_int_f_func_
+        .IMPORT     __nj_motion_int_a_func_
+        .IMPORT     __nj_motion_data_info_
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     __modlu
+        .IMPORT     __quick_evn_mvn
+        .IMPORT     _njTranslate
+        .IMPORT     _njScale
+        .IMPORT     _njRotateXYZ
+        .IMPORT     _njRotateZXY
+        .EXPORT     _us_nj_cubic_angles
+        .EXPORT     _njMotionIntTranslate
+        .EXPORT     _njMotionIntScale
+        .EXPORT     _njMotionIntRotateXYZ
+        .EXPORT     _njMotionIntRotateZXY
+        .EXPORT     _us_nj_sample_shape_cubic
+        .EXPORT     _us_nj_sample_shape_linear
+        .SECTION    PCUBIC,CODE,ALIGN=4
+; As with cubic vectors, form t, t^2 and t^3 using circular neighbors.
+_us_nj_cubic_angles:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        FMOV.S      FR12,@-R15
+        STS.L       PR,@-R15
+        ADD         #-8,R15
+        MOV.L       LStdCubicSpan,R2
+        MOV         R15,R11
+        MOV.L       LStdCopy,R3
+        MOV         R15,R1
+        JSR         @R3
+        MOV         #8,R0
+        MOV         R5,R1
+        MOV.L       LStdMod,R3
+        ADD         R6,R1
+        ADD         #-1,R1
+        JSR         @R3
+        MOV         R6,R0
+        MOV         R5,R13
+        MOV         R0,R12
+        SHLL2       R13
+        MOV         R5,R1
+        SHLL2       R12
+        MOV.L       LStdMod,R3
+        SHLL2       R13
+        SHLL2       R12
+        ADD         R4,R12
+        ADD         #1,R1
+        ADD         R4,R13
+        JSR         @R3
+        MOV         R6,R0
+        MOV         R0,R14
+        SHLL2       R14
+        MOV         R5,R1
+        MOV.L       LStdMod,R3
+        SHLL2       R14
+        ADD         #2,R1
+        ADD         R4,R14
+        JSR         @R3
+        MOV         R6,R0
+        MOV.L       @R13,R3
+        SHLL2       R0
+        MOV.L       @R14,R1
+        SHLL2       R0
+        FLDI0       FR2
+        ADD         R0,R4
+        SUB         R3,R1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR3
+        FCMP/GT     FR3,FR2
+        BF/S        LCubicSpanPositive
+        FMOV.S      FR3,FR4
+        MOVA        LStdBias,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR1
+        BRA         LCubicSpanReady
+        FADD        FR1,FR3
+LCubicSpanPositive:
+        FMOV.S      FR4,FR3
+LCubicSpanReady:
+        MOV         #4,R0
+        FMOV.S      FR3,@(R0,R11)
+        MOV.L       @R13,R5
+        LDS         R5,FPUL
+        CMP/PZ      R5
+        BT/S        LCubicFrameReady
+        FLOAT       FPUL,FR3
+        MOV.L       LStdBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LCubicFrameReady:
+        MOV.L       LStdFrame,R2
+        MOV.L       @R14,R0
+        FMOV.S      @R2,FR1
+        SUB         R5,R0
+        CMP/PL      R0
+        FSUB        FR3,FR1
+        MOVT        R0
+        SHLL2       R0
+        FMOV.S      @(R0,R11),FR3
+        MOVA        LHalf,R0
+        FMOV.S      FR1,FR4
+        FDIV        FR3,FR4
+; Form t^2, t^3 and the four weights in the US evaluation order.
+        FLDI1       FR3
+        FADD        FR3,FR3
+        FMOV.S      @R0,FR10
+        MOVA        LOneHalf,R0
+        FMOV.S      FR4,FR5
+        FMUL        FR4,FR5
+        FMOV.S      FR4,FR7
+        FMOV.S      FR5,FR8
+        FMUL        FR3,FR8
+        FMUL        FR5,FR7
+        FMOV.S      FR8,FR2
+        FSUB        FR4,FR2
+        FMOV.S      FR7,FR11
+        FSUB        FR7,FR2
+        FMOV.S      FR2,FR9
+        FMUL        FR10,FR9
+        FMOV.S      @R0,FR2
+        MOVA        LTwoHalf,R0
+        FMOV.S      @R0,FR1
+        FMUL        FR2,FR11
+        FMOV.S      FR5,FR0
+        FMUL        FR1,FR0
+        FMUL        FR10,FR4
+        FMOV.S      FR11,FR3
+; Weights for the four samples are shared across X, Y and Z.
+        MOV.L       @(4,R4),R3
+        FSUB        FR5,FR7
+        MOV.L       @(4,R14),R1
+        FSUB        FR0,FR3
+        LDS         R3,FPUL
+        FSUB        FR11,FR4
+        MOV.L       @(4,R12),R3
+        FLDI1       FR0
+        FMOV.S      FR3,FR6
+        FADD        FR0,FR6
+        FMOV.S      FR8,FR3
+        FMOV.S      FR4,FR8
+        FADD        FR3,FR8
+        FLOAT       FPUL,FR3
+        LDS         R1,FPUL
+        MOV.L       @(4,R13),R1
+        FMOV.S      FR6,FR12
+        FLOAT       FPUL,FR2
+        LDS         R3,FPUL
+        FMOV.S      FR7,FR4
+        FMUL        FR10,FR4
+        FLOAT       FPUL,FR1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR0
+        FMUL        FR0,FR12
+        FMOV.S      FR9,FR0
+        FMAC        FR0,FR1,FR12
+        FMOV.S      FR8,FR0
+        FMAC        FR0,FR2,FR12
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR3,FR12
+        FTRC        FR12,FPUL
+        FMOV.S      FR6,FR12
+        STS         FPUL,R3
+        MOV.L       R3,@R7
+        MOV.L       @(8,R4),R1
+        MOV.L       @(8,R14),R3
+        LDS         R1,FPUL
+        MOV.L       @(8,R12),R1
+        FLOAT       FPUL,FR3
+        LDS         R3,FPUL
+        MOV.L       @(8,R13),R3
+        FLOAT       FPUL,FR2
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR1
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR0
+        FMUL        FR0,FR12
+        FMOV.S      FR9,FR0
+        FMAC        FR0,FR1,FR12
+        FMOV.S      FR8,FR0
+        FMAC        FR0,FR2,FR12
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR3,FR12
+        FTRC        FR12,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(4,R7)
+        MOV.L       @(12,R4),R1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR3
+        MOV.L       @(12,R14),R3
+        MOV.L       @(12,R12),R1
+        LDS         R3,FPUL
+        MOV.L       @(12,R13),R3
+        FMOV.S      FR3,FR12
+        FLOAT       FPUL,FR2
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR1
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR0
+        FMUL        FR0,FR6
+        FMOV.S      FR9,FR0
+        FMAC        FR0,FR1,FR6
+        FMOV.S      FR8,FR0
+        FMOV.S      FR6,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR12,FR3
+        FTRC        FR3,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(8,R7)
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        FMOV.S      @R15+,FR12
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Search frame without the easy variant's modulo reduction.
+_njMotionIntTranslate:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-16,R15
+        MOV.L       LVectorInfo,R13
+        MOV.L       R4,@R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LTranslateFallback
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        LVectorLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        LTranslateSigned
+        MOV         R6,R14
+        MOVA        LVectorAdjust,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LTranslateConvert
+        FADD        FR2,FR3
+LTranslateSigned:
+        FMOV.S      FR4,FR3
+LTranslateConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA                 LTranslateTest
+        MOV         #1,R0
+LTranslateSearch:
+        MOV         R5,R7
+        ADD         R14,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LTranslateEarlier
+        BRA         LTranslateTest
+        MOV         R7,R5
+LTranslateEarlier:
+        MOV         R7,R14
+LTranslateTest:
+        MOV         R14,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          LTranslateSearch
+        MOV.L       LPosSampler,R3
+        MOV         R15,R14
+        ADD         #4,R14
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R7
+        BRA         LTranslateApply
+        NOP
+LTranslateFallback:
+        MOV.L       @R15,R14
+        ADD         #8,R14
+LTranslateApply:
+        MOV         #8,R0
+        MOV.L       LTranslateFn,R3
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        FMOV.S      @R14,FR4
+        FMOV.S      @(R0,R14),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #16,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Search frame without the easy variant's modulo reduction.
+_njMotionIntScale:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-16,R15
+        MOV.L       LVectorInfo,R13
+        MOV.L       R4,@R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LScaleFallback
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        LVectorLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        LScaleSigned
+        MOV         R6,R14
+        MOVA        LVectorAdjust,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LScaleConvert
+        FADD        FR2,FR3
+LScaleSigned:
+        FMOV.S      FR4,FR3
+LScaleConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA                 LScaleTest
+        MOV         #1,R0
+LScaleSearch:
+        MOV         R5,R7
+        ADD         R14,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LScaleEarlier
+        BRA         LScaleTest
+        MOV         R7,R5
+LScaleEarlier:
+        MOV         R7,R14
+LScaleTest:
+        MOV         R14,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          LScaleSearch
+        MOV.L       LPosSampler,R3
+        MOV         R15,R14
+        ADD         #4,R14
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R7
+        BRA         LScaleApply
+        NOP
+LScaleFallback:
+        MOV.L       @R15,R14
+        ADD         #32,R14
+LScaleApply:
+        MOV         #8,R0
+        MOV.L       LScaleFn,R3
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        FMOV.S      @R14,FR4
+        FMOV.S      @(R0,R14),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #16,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     0 ; pool alignment
+LStdCubicSpan:
+        .DATA.L     LCubicUnit
+LStdCopy:
+        .DATA.L     __quick_evn_mvn
+LStdMod:
+        .DATA.L     __modlu
+LStdBias:
+        .DATA.L     H'4f800000 ; 2^32
+LStdFrame:
+        .DATA.L     __nj_motion_data_info_+12
+LHalf:
+        .DATA.L     H'3f000000 ; 0.5
+LOneHalf:
+        .DATA.L     H'3fc00000 ; 1.5
+LTwoHalf:
+        .DATA.L     H'40200000 ; 2.5
+LVectorInfo:
+        .DATA.L     __nj_motion_data_info_
+LVectorLimit:
+        .DATA.L     H'4f000000 ; 2^31
+LVectorAdjust:
+        .DATA.L     H'cf800000 ; -2^32
+LPosSampler:
+        .DATA.L     __nj_motion_int_f_func_
+LTranslateFn:
+        .DATA.L     _njTranslate
+LScaleFn:
+        .DATA.L     _njScale
+; Search frame without the easy variant's modulo reduction.
+_njMotionIntRotateXYZ:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-16,R15
+        MOV.L       LRotationInfo,R13
+        MOV.L       R4,@R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LRotateXYZFallback
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        LRotationLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        LRotateXYZSigned
+        MOV         R6,R14
+        MOVA        LRotationAdjust,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LRotateXYZConvert
+        FADD        FR2,FR3
+LRotateXYZSigned:
+        FMOV.S      FR4,FR3
+LRotateXYZConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA                 LRotateXYZTest
+        MOV         #1,R0
+LRotateXYZSearch:
+        MOV         R5,R7
+        ADD         R14,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LRotateXYZEarlier
+        BRA         LRotateXYZTest
+        MOV         R7,R5
+LRotateXYZEarlier:
+        MOV         R7,R14
+LRotateXYZTest:
+        MOV         R14,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          LRotateXYZSearch
+        MOV.L       LAngSampler,R3
+        MOV         R15,R14
+        ADD         #4,R14
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R7
+        MOV.L       @R14,R5
+        MOV.L       LRotateXYZFn,R2
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        JSR         @R2
+        MOV.L       @(24,R13),R4
+        BRA         LRotateXYZDone
+        NOP
+LRotateXYZFallback:
+        MOV.L       @R15,R14
+        MOV.L       LRotateXYZFn,R3
+        ADD         #20,R14
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+LRotateXYZDone:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #16,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Search frame without the easy variant's modulo reduction.
+_njMotionIntRotateZXY:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-16,R15
+        MOV.L       LRotationInfo,R13
+        MOV.L       R4,@R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LRotateZXYFallback
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        LRotationLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        LRotateZXYSigned
+        MOV         R6,R14
+        MOVA        LRotationAdjust,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LRotateZXYConvert
+        FADD        FR2,FR3
+LRotateZXYSigned:
+        FMOV.S      FR4,FR3
+LRotateZXYConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA                 LRotateZXYTest
+        MOV         #1,R0
+LRotateZXYSearch:
+        MOV         R5,R7
+        ADD         R14,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LRotateZXYEarlier
+        BRA         LRotateZXYTest
+        MOV         R7,R5
+LRotateZXYEarlier:
+        MOV         R7,R14
+LRotateZXYTest:
+        MOV         R14,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          LRotateZXYSearch
+        MOV.L       LAngSampler,R3
+        MOV         R15,R14
+        ADD         #4,R14
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R7
+        MOV.L       @R14,R5
+        MOV.L       LRotateZXYFn,R2
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        JSR         @R2
+        MOV.L       @(24,R13),R4
+        BRA         LRotateZXYDone
+        NOP
+LRotateZXYFallback:
+        MOV.L       @R15,R14
+        MOV.L       LRotateZXYFn,R3
+        ADD         #20,R14
+        MOV.L       @R14,R5
+        MOV.L       @(8,R14),R7
+        MOV.L       @(4,R14),R6
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+LRotateZXYDone:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #16,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Shape keys have stride 8, not 16. Save previous key at SP+0.
+_us_nj_sample_shape_cubic:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV.L       LCubicShapeSpan,R2
+        MOV         R15,R1
+        MOV.L       LShapeCopy,R3
+        MOV         R15,R12
+        ADD         #4,R12
+        ADD         #4,R1
+        JSR         @R3
+        MOV         #8,R0
+        MOV         R5,R1
+        MOV.L       LShapeMod,R3
+        ADD         R6,R1
+        ADD         #-1,R1
+        JSR         @R3
+        MOV         R6,R0
+        MOV         R5,R13
+        SHLL2       R0
+        SHLL2       R13
+        MOV         R5,R1
+        SHLL        R0
+        MOV.L       LShapeMod,R3
+        SHLL        R13
+        ADD         R4,R0
+        MOV.L       R0,@R15
+        ADD         #1,R1
+        ADD         R4,R13
+        JSR         @R3
+        MOV         R6,R0
+        MOV         R0,R14
+        SHLL2       R14
+        MOV         R5,R1
+        MOV.L       LShapeMod,R3
+        SHLL        R14
+        ADD         #2,R1
+        ADD         R4,R14
+        JSR         @R3
+        MOV         R6,R0
+        MOV.L       @R13,R3
+        SHLL2       R0
+        MOV.L       @R14,R1
+        SHLL        R0
+        FLDI0       FR2
+        MOV         R0,R5
+        SUB         R3,R1
+        LDS         R1,FPUL
+        ADD         R4,R5
+        FLOAT       FPUL,FR3
+        FCMP/GT     FR3,FR2
+        BF/S        LShapePositive
+        FMOV.S      FR3,FR4
+        MOVA        LShapeBias,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR1
+        BRA         LShapeSpanReady
+        FADD        FR1,FR3
+LShapePositive:
+        FMOV.S      FR4,FR3
+LShapeSpanReady:
+        MOV         #4,R0
+        FMOV.S      FR3,@(R0,R12)
+        MOV.L       @R13,R4
+        LDS         R4,FPUL
+        CMP/PZ      R4
+        BT/S        LShapeFrameReady
+        FLOAT       FPUL,FR3
+        MOV.L       LShapeBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LShapeFrameReady:
+        MOV.L       LShapeFrame,R2
+        MOV.L       @R14,R0
+        FMOV.S      @R2,FR1
+        SUB         R4,R0
+        MOV.L       @R15,R3
+        CMP/PL      R0
+        FSUB        FR3,FR1
+        MOVT        R0
+        MOV.L       @(4,R3),R1
+        SHLL2       R0
+        FMOV.S      @(R0,R12),FR3
+        FMOV.S      FR1,FR4
+        FDIV        FR3,FR4
+; Return four point arrays in chronological order and t in FR0.
+        MOV.L       R1,@R7
+        MOV.L       @(4,R13),R3
+        MOV.L       R3,@(4,R7)
+        MOV.L       @(4,R14),R1
+        MOV.L       R1,@(8,R7)
+        MOV.L       @(4,R5),R3
+        MOV.L       R3,@(12,R7)
+        FMOV.S      FR4,FR0
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_us_nj_sample_shape_linear:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-8,R15
+        MOV.L       LShapeShapeSpan,R2
+        MOV         R15,R13
+        MOV.L       LShapeCopy,R3
+        MOV         R15,R1
+        JSR         @R3
+        MOV         #8,R0
+        MOV         R5,R14
+        SHLL2       R14
+        MOV         R5,R1
+        MOV.L       LShapeMod,R3
+        SHLL        R14
+        ADD         #1,R1
+        ADD         R4,R14
+        JSR         @R3
+        MOV         R6,R0
+        SHLL2       R0
+        MOV.L       @R14,R3
+        SHLL        R0
+        FLDI0       FR2
+        ADD         R0,R4
+        MOV.L       @R4,R1
+        SUB         R3,R1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR3
+        FCMP/GT     FR3,FR2
+        BF/S        LShapeShapeSpanPositive
+        FMOV.S      FR3,FR4
+        MOVA        LShapeBias,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR1
+        BRA         LShapeShapeSpanReady
+        FADD        FR1,FR3
+LShapeShapeSpanPositive:
+        FMOV.S      FR4,FR3
+LShapeShapeSpanReady:
+        MOV         #4,R0
+        FMOV.S      FR3,@(R0,R13)
+        MOV.L       @R14,R5
+        LDS         R5,FPUL
+        CMP/PZ      R5
+        BT/S        LShapeShapeFrameReady
+        FLOAT       FPUL,FR3
+        MOV.L       LShapeBias,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LShapeShapeFrameReady:
+        MOV.L       LShapeFrame,R2
+        MOV.L       @R4,R0
+        FMOV.S      @R2,FR1
+        SUB         R5,R0
+        MOV.L       @(4,R14),R3
+        CMP/PL      R0
+        FSUB        FR3,FR1
+        MOVT        R0
+; Keep the two shape pointers; return t in FR0.
+        SHLL2       R0
+        FMOV.S      @(R0,R13),FR3
+        FMOV.S      FR1,FR4
+        FDIV        FR3,FR4
+        MOV.L       R3,@R7
+        MOV.L       @(4,R4),R1
+        MOV.L       R1,@(4,R7)
+        FMOV.S      FR4,FR0
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     0 ; pool alignment
+LRotationInfo:
+        .DATA.L     __nj_motion_data_info_
+LRotationLimit:
+        .DATA.L     H'4f000000 ; 2^31
+LRotationAdjust:
+        .DATA.L     H'cf800000 ; -2^32
+LAngSampler:
+        .DATA.L     __nj_motion_int_a_func_
+LRotateXYZFn:
+        .DATA.L     _njRotateXYZ
+LRotateZXYFn:
+        .DATA.L     _njRotateZXY
+LCubicShapeSpan:
+        .DATA.L     LCubicShapeUnit
+LShapeCopy:
+        .DATA.L     __quick_evn_mvn
+LShapeMod:
+        .DATA.L     __modlu
+LShapeBias:
+        .DATA.L     H'4f800000 ; 2^32
+LShapeFrame:
+        .DATA.L     __nj_shape_data_info_+12
+LShapeShapeSpan:
+        .DATA.L     LShapeUnit
+        .SECTION    CCUBIC,DATA,ALIGN=4
+LCubicUnit:
+        .DATA.L     H'3f800000,H'3f800000
+LCubicShapeUnit:
+        .DATA.L     H'3f800000,H'3f800000
+LShapeUnit:
+        .DATA.L     H'3f800000,H'3f800000
+        .END

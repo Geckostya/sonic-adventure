@@ -1,0 +1,104 @@
+; Finish the US PVM file reader: close on error after saving the failing
+; index, or finish the cached-and-loaded record before advancing the loop.
+        .IMPORT     _njEntryTexMemList
+        .IMPORT     _njTexDownloadCache
+        .IMPORT     _njSetTextureParam
+        .IMPORT     _njSetPaletteBankLN
+        .IMPORT     _njTexFclose
+        .IMPORT     __nj_texerr_
+        .IMPORT     _njPvmLoadInfoUS
+        .SECTION    PFTAIL,CODE,ALIGN=4
+
+RecordError:
+        MOV.L       CloseFile,R2
+        JSR         @R2
+        NOP
+        MOV.L       TextureError,R2
+        MOV.L       @(24,R15),R3
+        MOV.L       R3,@R2
+        MOV.L       IndexError,R3
+        MOV.L       @(36,R15),R1
+        MOV.L       R1,@R3
+ReturnError:
+        MOV.W       FrameBytes,R1
+        ADD         R1,R15
+        LDS.L       @R15+,PR
+        RTS
+        MOV         #-1,R0
+
+FinalRecord:
+        MOV.L       @(12,R15),R2
+        MOV         #3,R7
+        MOV.L       InfoSlot,R3
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @R3,R5
+        MOV.L       EnterList,R2
+        MOV.L       @(40,R15),R6
+        JSR         @R2
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R3
+        MOV         #66,R0
+        MOV         #0,R1
+        MOV.L       @R3,R2
+        MOV.W       R1,@(R0,R2)
+        MOV         #1,R1
+        MOV.L       @(60,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.L       SetTexture,R3
+        MOV.W       R1,@(R0,R2)
+        MOV.L       @(60,R15),R4
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.L       @(8,R15),R2
+        TST         R2,R2
+        BT          Advance
+        MOV.L       SetBank,R3
+        MOV.L       @(60,R15),R4
+        MOV.L       @(12,R15),R5
+        JSR         @R3
+        MOV.L       @R4,R4
+Advance:
+        MOV.L       @(28,R15),R2
+        ADD         #1,R2
+CheckCount:
+        MOV         #74,R0
+        MOV.L       R2,@(28,R15)
+        MOV.W       @(R0,R15),R3
+        CMP/GE      R3,R2
+        BT          Complete
+        BRA         LoopEntry
+        NOP
+Complete:
+        MOV.L       CloseFile,R1
+        JSR         @R1
+        NOP
+        MOV         #1,R0
+        MOV.W       FrameBytes,R1
+        ADD         R1,R15
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+
+LoopEntry .EQU RecordError-2672
+FrameBytes:
+        .DATA.W     H'0158
+InfoSlot:
+        .DATA.L     _njPvmLoadInfoUS
+        .DATA.L     _njTexDownloadCache
+EnterList:
+        .DATA.L     _njEntryTexMemList
+SetTexture:
+        .DATA.L     _njSetTextureParam
+SetBank:
+        .DATA.L     _njSetPaletteBankLN
+CloseFile:
+        .DATA.L     _njTexFclose
+TextureError:
+        .DATA.L     __nj_texerr_
+IndexError:
+        .DATA.L     __nj_texerr_+4
+        .END
+

@@ -370,6 +370,9 @@ Sint32 njLoadTexturePvmFile(const char *filename, NJS_TEXLIST *texlist)
         njTexFclose();
         return -1;
     }
+#ifdef SA_US
+    texlist->nbTexture = count;
+#endif
     for (i = 0; i < count; i++) {
         n = njSearchEntryCount(texlist, i);
         texname = &texlist->textures[n];

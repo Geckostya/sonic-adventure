@@ -1,0 +1,1533 @@
+; Camera channel extraction: consume one factor index even when the key
+; array is absent. The midpoint search selects the final key at or
+; before the unsigned frame; vector and angle keys have different strides.
+        .IMPORT     _njPointCameraInterest
+        .IMPORT     _njRollCameraInterest
+        .IMPORT     _njSetCameraAngle
+        .EXPORT     _us_nj_camera_position
+        .EXPORT     _us_nj_camera_direction
+        .EXPORT     _us_nj_camera_interest
+        .EXPORT     _us_nj_camera_roll
+        .EXPORT     _us_nj_camera_view
+        .IMPORT     _njSetCamera
+        .IMPORT     __quick_evn_mvn
+        .IMPORT     _us_nj_camera_linear_vector
+        .IMPORT     _us_nj_camera_cubic_vector
+        .EXPORT     _njCameraAction
+        .EXPORT     _njCameraMotion
+        .EXPORT     _njCameraActionOld
+        .EXPORT     _njCameraMotionOld
+        .EXPORT     _us_nj_camera_working
+        .EXPORT     _us_nj_camera_playback
+        .EXPORT     _us_nj_camera_sampler
+        .EXPORT     _us_nj_camera_position_table
+        .SECTION    PCH0,CODE,ALIGN=4
+_us_nj_camera_position:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV.L       PlaybackP,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysPPC
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedP,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameP
+        MOV         R6,R7
+        MOVA        UnsignedP,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyP
+        FADD        FR2,FR3
+SignedFrameP:
+        FMOV        FR4,FR3
+FrameReadyP:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA         StartPositionSearch
+        MOV         #1,R0
+        .DATA.W     H'0000
+PlaybackP .EQU _us_nj_camera_position+104
+SignedP .EQU _us_nj_camera_position+108
+UnsignedP .EQU _us_nj_camera_position+112
+StartPositionSearch .EQU _us_nj_camera_position+142
+NoKeysPPC .EQU _us_nj_camera_position+178
+
+        .SECTION    PCH1,CODE,ALIGN=4
+ChannelPool:
+        .DATA.L     _us_nj_camera_playback
+        .DATA.L     H'4F000000
+        .DATA.L     H'CF800000
+SearchP:
+        MOV         R5,R14
+        ADD         R7,R14
+        SHLR        R14
+        MOV         R14,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          ReduceHighP
+        BRA         CheckP
+        MOV         R14,R5
+ReduceHighP:
+        MOV         R14,R7
+CheckP:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          SearchP
+        MOV.L       PositionSampler,R3
+        MOV         R15,R14
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R7
+        MOV         #4,R0
+        MOV.L       WorkingCamera,R4
+        FMOV.S      @R14,FR3
+        FMOV.S      FR3,@R4
+        FMOV.S      @(R0,R14),FR2
+        FMOV.S      FR2,@(R0,R4)
+        MOV         #8,R0
+        FMOV.S      @(R0,R14),FR3
+        FMOV.S      FR3,@(R0,R4)
+NoKeysP:
+        MOV.L       @(20,R13),R3
+        ADD         #1,R3
+        MOV.L       R3,@(20,R13)
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_us_nj_camera_direction:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-24,R15
+        MOV.L       Playback,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysD
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameD
+        MOV         R6,R7
+        MOVA        UnsignedWrap,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyD
+        FADD        FR2,FR3
+SignedFrameD:
+        FMOV        FR4,FR3
+FrameReadyD:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA         CheckD
+        MOV         #1,R0
+SearchD:
+        MOV         R5,R14
+        ADD         R7,R14
+        SHLR        R14
+        MOV         R14,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          ReduceHighD
+        BRA         CheckD
+        MOV         R14,R5
+ReduceHighD:
+        MOV         R14,R7
+CheckD:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          SearchD
+        MOV         R15,R14
+        ADD         #12,R14
+        BSR         LinearVector
+        MOV         R14,R7
+        MOV.L       WorkingCamera,R4
+        MOV         R14,R3
+        MOV.L       R3,@R15
+        MOV         #4,R0
+        FMOV.S      @R4,FR3
+        ADD         #8,R14
+        FMOV.S      @R3,FR2
+        FADD        FR3,FR2
+        FMOV.S      FR2,@R3
+        ADD         #4,R3
+        MOV.L       R3,@(4,R15)
+        FMOV.S      @R3,FR2
+        FMOV.S      @(R0,R4),FR3
+        MOV         #8,R0
+        FADD        FR3,FR2
+        FMOV.S      FR2,@R3
+        MOV.L       R14,@(8,R15)
+        FMOV.S      @R14,FR2
+        FMOV.S      @(R0,R4),FR3
+        FADD        FR3,FR2
+        FMOV.S      FR2,@R14
+        MOV.L       @(8,R15),R3
+        MOV.L       @(4,R15),R2
+        FMOV.S      @R3,FR6
+        MOV.L       @R15,R3
+        FMOV.S      @R3,FR4
+        MOV.L       PointCamera,R3
+        JSR         @R3
+        FMOV.S      @R2,FR5
+NoKeysD:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #24,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_us_nj_camera_interest:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV.L       Playback,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysI
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameI
+        MOV         R6,R7
+        MOVA        UnsignedWrap,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyI
+        FADD        FR2,FR3
+SignedFrameI:
+        FMOV        FR4,FR3
+FrameReadyI:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA         CheckI
+        MOV         #1,R0
+SearchI:
+        MOV         R5,R14
+        ADD         R7,R14
+        SHLR        R14
+        MOV         R14,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          ReduceHighI
+        BRA         CheckI
+        MOV         R14,R5
+ReduceHighI:
+        MOV         R14,R7
+CheckI:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          SearchI
+        MOV         R15,R14
+        BSR         LinearVector
+        MOV         R14,R7
+        MOV         #8,R0
+        MOV.L       PointCamera,R3
+        FMOV.S      @(R0,R14),FR6
+        MOV         #4,R0
+        MOV.L       WorkingCamera,R4
+        FMOV.S      @(R0,R14),FR5
+        JSR         @R3
+        FMOV.S      @R14,FR4
+NoKeysI:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_us_nj_camera_roll:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        MOV.L       Playback,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysR
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameR
+        MOV         R6,R14
+        MOVA        UnsignedWrap,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyR
+        FADD        FR2,FR3
+SignedFrameR:
+        FMOV        FR4,FR3
+FrameReadyR:
+        FTRC        FR3,FPUL
+        STS         FPUL,R1
+        BRA         CheckR
+        MOV         #1,R0
+SearchR:
+        MOV         R5,R7
+        ADD         R14,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          ReduceHighR
+        BRA         CheckR
+        MOV         R7,R5
+ReduceHighR:
+        MOV         R7,R14
+CheckR:
+        MOV         R14,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          SearchR
+        BSR         LinearAngle
+        MOV         R15,R7
+        MOV.L       WorkingRoll,R2
+        MOV         #0,R3
+        MOV.L       WorkingCamera,R4
+        MOV.L       R3,@R2
+        MOV.L       RollCamera,R3
+        JSR         @R3
+        MOV.L       @R15,R5
+NoKeysR:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_us_nj_camera_view:
+        MOV.L       R13,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        MOV.L       Playback,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysV
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedLimit,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameV
+        MOV         R6,R7
+        MOVA        UnsignedWrap,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyV
+        FADD        FR2,FR3
+SignedFrameV:
+        FMOV        FR4,FR3
+FrameReadyV:
+        FTRC        FR3,FPUL
+        STS         FPUL,R11
+        BRA         CheckV
+        MOV         #1,R1
+        .DATA.W     H'0000
+
+PositionSampler:
+        .DATA.L     _us_nj_camera_sampler
+WorkingCamera:
+        .DATA.L     _us_nj_camera_working
+Playback:
+        .DATA.L     _us_nj_camera_playback
+SignedLimit:
+        .DATA.L     H'4F000000
+UnsignedWrap:
+        .DATA.L     H'CF800000
+PointCamera:
+        .DATA.L     _njPointCameraInterest
+WorkingRoll:
+        .DATA.L     _us_nj_camera_working+24
+RollCamera:
+        .DATA.L     _njRollCameraInterest
+
+SearchV:
+        MOV         R5,R0
+        ADD         R7,R0
+        SHLR        R0
+        MOV         R0,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R11
+        BF          ReduceHighV
+        BRA         CheckV
+        MOV         R0,R5
+ReduceHighV:
+        MOV         R0,R7
+CheckV:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R1,R2
+        BT          SearchV
+        BSR         LinearAngle
+        MOV         R15,R7
+        MOV.L       AngleHelper,R3
+        MOV.L       DstCameraAct,R4
+        JSR         @R3
+        MOV.L       @R15,R5
+NoKeysV:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        RTS
+        MOV.L       @R15+,R13
+
+LinearAngle .EQU ChannelPool-768
+LinearVector .EQU ChannelPool-612
+
+
+_njCameraAction:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R5
+        MOV.L       @(4,R4),R4
+        TST         R4,R4
+        BF          CheckFramesAct
+        BRA         ReturnAct
+        NOP
+CheckFramesAct:
+        MOV.L       @(4,R4),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        CheckFrameAct
+        FLOAT       FPUL,FR3
+        MOV.L       UnsignedFloatAct,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+CheckFrameAct:
+        FCMP/GT     FR4,FR3
+        BT          SetupAct
+        BRA         ReturnAct
+        NOP
+SetupAct:
+        MOV.W       @(8,R4),R0
+        MOV.L       TypePtrAct,R13
+        MOV.L       CountMaskAct,R3
+        MOV.W       R0,@R13
+        MOV.W       @(10,R4),R0
+        MOV.L       CountPtrAct,R7
+        AND         R3,R0
+        MOV.L       PlaybackPtrAct,R14
+        MOV.W       R0,@R7
+        MOV.W       @(10,R4),R0
+        MOV.L       SplinePtrAct,R6
+        EXTU.W      R0,R0
+        MOV.L       CopyCameraAct,R3
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R6
+        MOV         #12,R0
+        MOV.L       @R4,R2
+        MOV.L       R2,@R14
+        MOV         #0,R2
+        MOV.L       @(4,R4),R1
+        MOV.L       R1,@(16,R14)
+        MOV         R2,R1
+        MOV.L       DstCameraAct,R1
+        FMOV.S      FR4,@(R0,R14)
+        MOV.L       R2,@(20,R14)
+        MOV.L       R2,@(24,R14)
+        MOV         R5,R2
+        JSR         @R3
+        MOV         #64,R0
+        MOV.W       @R6,R2
+        MOV.L       SamplerTableAct,R0
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       SamplerPtrAct,R2
+        MOV.L       R3,@R2
+
+; One node record has the N factors' key pointers followed by N counts.
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        CMP/EQ      #1,R0
+        BT/S        OneAct
+        MOV.L       @R14,R12
+        CMP/EQ      #2,R0
+        BT          Count2Act
+        CMP/EQ      #3,R0
+        BT          Count3Act
+        CMP/EQ      #4,R0
+        BT          Count4Act
+        CMP/EQ      #5,R0
+        BT          Count5Act
+        BRA         ReturnAct
+        NOP
+OneAct:
+        MOV         R12,R2
+        ADD         #4,R2
+        MOV.L       R12,@(4,R14)
+        BRA         PositionAct
+        MOV.L       R2,@(8,R14)
+Count2Act:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsAct
+        ADD         #8,R3
+Count3Act:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsAct
+        ADD         #12,R3
+Count4Act:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsAct
+        ADD         #16,R3
+Count5Act:
+        MOV         R12,R1
+        MOV         R1,R3
+        ADD         #20,R3
+        MOV.L       R12,@(4,R14)
+StoreCountsAct:
+        MOV.L       R3,@(8,R14)
+PositionAct:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          AfterPosAct
+        BSR         PositionStep
+        NOP
+AfterPosAct:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          AfterAnglesAct
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+AfterAnglesAct:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LookAct
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+LookAct:
+        MOV.W       @R13,R4
+        MOV         #64,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BT          LookAlongAct
+        BSR         _us_nj_camera_interest
+        NOP
+        BRA         RollAct
+        NOP
+        .DATA.W     H'0000
+DstCameraAct:
+        .DATA.L     _us_nj_camera_working
+AngleHelper:
+        .DATA.L     _njSetCameraAngle
+UnsignedFloatAct:
+        .DATA.L     H'4F800000
+TypePtrAct:
+        .DATA.L     _us_nj_camera_type
+CountPtrAct:
+        .DATA.L     _us_nj_camera_count
+CountMaskAct:
+        .DATA.L     H'0000FF3F
+SplinePtrAct:
+        .DATA.L     _us_nj_camera_interp
+PlaybackPtrAct:
+        .DATA.L     _us_nj_camera_playback
+CopyCameraAct:
+        .DATA.L     __quick_evn_mvn
+SamplerTableAct:
+        .DATA.L     _us_nj_camera_position_table
+SamplerPtrAct:
+        .DATA.L     _us_nj_camera_sampler
+
+LookAlongAct:
+        MOV         #8,R1
+        TST         R1,R4
+        BT          RollAct
+        BSR         _us_nj_camera_direction
+        NOP
+RollAct:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #128,R0
+        BT          FovAct
+        BSR         _us_nj_camera_roll
+        NOP
+FovAct:
+        MOV.W       @R13,R3
+        MOV.W       FovFlagAct,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraOneAct
+        BSR         _us_nj_camera_view
+        NOP
+ExtraOneAct:
+        MOV.W       @R13,R1
+        MOV.W       Flag200Act,R3
+        EXTU.W      R1,R1
+        TST         R3,R1
+        BT          ExtraTwoAct
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraTwoAct:
+        MOV.W       @R13,R3
+        MOV.W       Flag400Act,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraThreeAct
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraThreeAct:
+        MOV.W       @R13,R4
+        MOV.W       Flag800Act,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BF          ConsumeAct
+        MOV.W       Flag1000Act,R1
+        TST         R1,R4
+        BT          ApplyAct
+ConsumeAct:
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+ApplyAct:
+        LDS.L       @R15+,PR
+        MOV.L       SetCameraAct,R3
+        MOV.L       ResultCameraAct,R4
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+ReturnAct:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+FovFlagAct:
+        .DATA.W     H'0100
+Flag200Act:
+        .DATA.W     H'0200
+Flag400Act:
+        .DATA.W     H'0400
+Flag800Act:
+        .DATA.W     H'0800
+Flag1000Act:
+        .DATA.W     H'1000
+ResultCameraAct:
+        .DATA.L     _us_nj_camera_working
+SetCameraAct:
+        .DATA.L     _njSetCamera
+
+_njCameraMotion:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        BF          CheckFramesMot
+        BRA         ReturnMot
+        NOP
+CheckFramesMot:
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        CheckFrameMot
+        FLOAT       FPUL,FR3
+        MOV.L       UnsignedFloatMot,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+CheckFrameMot:
+        FCMP/GT     FR4,FR3
+        BT          SetupMot
+        BRA         ReturnMot
+        NOP
+SetupMot:
+        MOV.W       @(8,R5),R0
+        MOV.L       TypePtrMot,R13
+        MOV.L       CountMaskMot,R3
+        MOV.W       R0,@R13
+        MOV.W       @(10,R5),R0
+        MOV.L       CountPtrMot,R7
+        AND         R3,R0
+        MOV.L       PlaybackPtrMot,R14
+        MOV.W       R0,@R7
+        MOV.W       @(10,R5),R0
+        MOV.L       SplinePtrMot,R6
+        EXTU.W      R0,R0
+        MOV.L       CopyCameraMot,R3
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R6
+        MOV         #12,R0
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV         #0,R2
+        MOV.L       @(4,R5),R1
+        MOV.L       R1,@(16,R14)
+        MOV         R2,R1
+        MOV.L       DstCameraMot,R1
+        FMOV.S      FR4,@(R0,R14)
+        MOV.L       R2,@(20,R14)
+        MOV.L       R2,@(24,R14)
+        MOV         R4,R2
+        JSR         @R3
+        MOV         #64,R0
+        MOV.W       @R6,R2
+        MOV.L       SamplerTableMot,R0
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       SamplerPtrMot,R2
+        MOV.L       R3,@R2
+
+; One node record has the N factors' key pointers followed by N counts.
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        CMP/EQ      #1,R0
+        BT/S        OneMot
+        MOV.L       @R14,R12
+        CMP/EQ      #2,R0
+        BT          Count2Mot
+        CMP/EQ      #3,R0
+        BT          Count3Mot
+        CMP/EQ      #4,R0
+        BT          Count4Mot
+        BRA         ReturnMot
+        NOP
+OneMot:
+        MOV         R12,R2
+        ADD         #4,R2
+        MOV.L       R12,@(4,R14)
+        BRA         PositionMot
+        MOV.L       R2,@(8,R14)
+Count2Mot:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsMot
+        ADD         #8,R3
+Count3Mot:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsMot
+        ADD         #12,R3
+Count4Mot:
+        MOV         R12,R1
+        MOV         R1,R3
+        ADD         #16,R3
+        MOV.L       R12,@(4,R14)
+StoreCountsMot:
+        MOV.L       R3,@(8,R14)
+PositionMot:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          AfterPosMot
+        BSR         PositionStep
+        NOP
+AfterPosMot:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          AfterAnglesMot
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+AfterAnglesMot:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LookMot
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+LookMot:
+        MOV.W       @R13,R4
+        MOV         #64,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BT          LookAlongMot
+        BSR         _us_nj_camera_interest
+        NOP
+        BRA         RollMot
+        NOP
+        .DATA.W     H'0000
+UnsignedFloatMot:
+        .DATA.L     H'4F800000
+TypePtrMot:
+        .DATA.L     _us_nj_camera_type
+CountPtrMot:
+        .DATA.L     _us_nj_camera_count
+CountMaskMot:
+        .DATA.L     H'0000FF3F
+SplinePtrMot:
+        .DATA.L     _us_nj_camera_interp
+PlaybackPtrMot:
+        .DATA.L     _us_nj_camera_playback
+DstCameraMot:
+        .DATA.L     _us_nj_camera_working
+CopyCameraMot:
+        .DATA.L     __quick_evn_mvn
+SamplerTableMot:
+        .DATA.L     _us_nj_camera_position_table
+SamplerPtrMot:
+        .DATA.L     _us_nj_camera_sampler
+
+LookAlongMot:
+        MOV         #8,R1
+        TST         R1,R4
+        BT          RollMot
+        BSR         _us_nj_camera_direction
+        NOP
+RollMot:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #128,R0
+        BT          FovMot
+        BSR         _us_nj_camera_roll
+        NOP
+FovMot:
+        MOV.W       @R13,R3
+        MOV.W       FovFlagMot,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraOneMot
+        BSR         _us_nj_camera_view
+        NOP
+ExtraOneMot:
+        MOV.W       @R13,R1
+        MOV.W       Flag200Mot,R3
+        EXTU.W      R1,R1
+        TST         R3,R1
+        BT          ExtraTwoMot
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraTwoMot:
+        MOV.W       @R13,R3
+        MOV.W       Flag400Mot,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraThreeMot
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraThreeMot:
+        MOV.W       @R13,R4
+        MOV.W       Flag800Mot,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BF          ConsumeMot
+        MOV.W       Flag1000Mot,R1
+        TST         R1,R4
+        BT          ApplyMot
+ConsumeMot:
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+ApplyMot:
+        LDS.L       @R15+,PR
+        MOV.L       SetCameraMot,R3
+        MOV.L       ResultCameraMot,R4
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+ReturnMot:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+OldRoll:
+        MOV.L       R13,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        MOV.L       PlaybackOld,R13
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          NoKeysOld
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        SignedOld,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        SignedFrameOld
+        MOV         R6,R7
+        MOVA        UnsignedOld,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         FrameReadyOld
+        FADD        FR2,FR3
+SignedFrameOld:
+        FMOV        FR4,FR3
+FrameReadyOld:
+        FTRC        FR3,FPUL
+        STS         FPUL,R11
+        BRA         CheckOld
+        MOV         #1,R1
+SearchOld:
+        MOV         R5,R0
+        ADD         R7,R0
+        SHLR        R0
+        MOV         R0,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R11
+        BF          ReduceHighOld
+        BRA         CheckOld
+        MOV         R0,R5
+ReduceHighOld:
+        MOV         R0,R7
+CheckOld:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R1,R2
+        BT          SearchOld
+        BSR         LinearAngle
+        MOV         R15,R7
+        MOV.L       RollOld,R3
+        MOV.L       ResultCameraMot,R4
+        JSR         @R3
+        MOV.L       @R15,R5
+NoKeysOld:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        RTS
+        MOV.L       @R15+,R13
+
+
+FovFlagMot:
+        .DATA.W     H'0100
+Flag200Mot:
+        .DATA.W     H'0200
+Flag400Mot:
+        .DATA.W     H'0400
+Flag800Mot:
+        .DATA.W     H'0800
+Flag1000Mot:
+        .DATA.W     H'1000
+ResultCameraMot:
+        .DATA.L     _us_nj_camera_working
+SetCameraMot:
+        .DATA.L     _njSetCamera
+PlaybackOld:
+        .DATA.L     _us_nj_camera_playback
+SignedOld:
+        .DATA.L     H'4F000000
+UnsignedOld:
+        .DATA.L     H'CF800000
+RollOld:
+        .DATA.L     _njRollCameraInterest
+
+_njCameraActionOld:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R5
+        MOV.L       @(4,R4),R4
+        TST         R4,R4
+        BF          CheckFramesActOld
+        BRA         ReturnActOld
+        NOP
+CheckFramesActOld:
+        MOV.L       @(4,R4),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        CheckFrameActOld
+        FLOAT       FPUL,FR3
+        MOV.L       UnsignedFloatActOld,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+CheckFrameActOld:
+        FCMP/GT     FR4,FR3
+        BT          SetupActOld
+        BRA         ReturnActOld
+        NOP
+SetupActOld:
+        MOV.W       @(8,R4),R0
+        MOV.L       TypePtrActOld,R13
+        MOV.L       CountMaskActOld,R3
+        MOV.W       R0,@R13
+        MOV.W       @(10,R4),R0
+        MOV.L       CountPtrActOld,R7
+        AND         R3,R0
+        MOV.L       PlaybackPtrActOld,R14
+        MOV.W       R0,@R7
+        MOV.W       @(10,R4),R0
+        MOV.L       SplinePtrActOld,R6
+        EXTU.W      R0,R0
+        MOV.L       CopyCameraActOld,R3
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R6
+        MOV         #12,R0
+        MOV.L       @R4,R2
+        MOV.L       R2,@R14
+        MOV         #0,R2
+        MOV.L       @(4,R4),R1
+        MOV.L       R1,@(16,R14)
+        MOV         R2,R1
+        MOV.L       DstCameraActOld,R1
+        FMOV.S      FR4,@(R0,R14)
+        MOV.L       R2,@(20,R14)
+        MOV.L       R2,@(24,R14)
+        MOV         R5,R2
+        JSR         @R3
+        MOV         #64,R0
+        MOV.W       @R6,R2
+        MOV.L       SamplerTableActOld,R0
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       SamplerPtrActOld,R2
+        MOV.L       R3,@R2
+
+; One node record has the N factors' key pointers followed by N counts.
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        CMP/EQ      #1,R0
+        BT/S        OneActOld
+        MOV.L       @R14,R12
+        CMP/EQ      #2,R0
+        BT          Count2ActOld
+        CMP/EQ      #3,R0
+        BT          Count3ActOld
+        CMP/EQ      #4,R0
+        BT          Count4ActOld
+        CMP/EQ      #5,R0
+        BT          Count5ActOld
+        BRA         ReturnActOld
+        NOP
+OneActOld:
+        MOV         R12,R2
+        ADD         #4,R2
+        MOV.L       R12,@(4,R14)
+        BRA         PositionActOld
+        MOV.L       R2,@(8,R14)
+Count2ActOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsActOld
+        ADD         #8,R3
+Count3ActOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsActOld
+        ADD         #12,R3
+Count4ActOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsActOld
+        ADD         #16,R3
+Count5ActOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        ADD         #20,R3
+        MOV.L       R12,@(4,R14)
+StoreCountsActOld:
+        MOV.L       R3,@(8,R14)
+PositionActOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          AfterPosActOld
+        BSR         PositionStep
+        NOP
+AfterPosActOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          AfterAnglesActOld
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+AfterAnglesActOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LookActOld
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+LookActOld:
+        MOV.W       @R13,R4
+        MOV         #64,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BT          LookAlongActOld
+        BSR         _us_nj_camera_interest
+        NOP
+        BRA         RollActOld
+        NOP
+UnsignedFloatActOld:
+        .DATA.L     H'4F800000
+TypePtrActOld:
+        .DATA.L     _us_nj_camera_type
+CountPtrActOld:
+        .DATA.L     _us_nj_camera_count
+CountMaskActOld:
+        .DATA.L     H'0000FF3F
+SplinePtrActOld:
+        .DATA.L     _us_nj_camera_interp
+PlaybackPtrActOld:
+        .DATA.L     _us_nj_camera_playback
+DstCameraActOld:
+        .DATA.L     _us_nj_camera_working
+CopyCameraActOld:
+        .DATA.L     __quick_evn_mvn
+SamplerTableActOld:
+        .DATA.L     _us_nj_camera_position_table
+SamplerPtrActOld:
+        .DATA.L     _us_nj_camera_sampler
+
+LookAlongActOld:
+        MOV         #8,R1
+        TST         R1,R4
+        BT          RollActOld
+        BSR         _us_nj_camera_direction
+        NOP
+RollActOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #128,R0
+        BT          FovActOld
+        BSR         OldRoll
+        NOP
+FovActOld:
+        MOV.W       @R13,R3
+        MOV.W       FovFlagActOld,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraOneActOld
+        BSR         _us_nj_camera_view
+        NOP
+ExtraOneActOld:
+        MOV.W       @R13,R1
+        MOV.W       Flag200ActOld,R3
+        EXTU.W      R1,R1
+        TST         R3,R1
+        BT          ExtraTwoActOld
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraTwoActOld:
+        MOV.W       @R13,R3
+        MOV.W       Flag400ActOld,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraThreeActOld
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraThreeActOld:
+        MOV.W       @R13,R4
+        MOV.W       Flag800ActOld,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BF          ConsumeActOld
+        MOV.W       Flag1000ActOld,R1
+        TST         R1,R4
+        BT          ApplyActOld
+ConsumeActOld:
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+ApplyActOld:
+        LDS.L       @R15+,PR
+        MOV.L       SetCameraActOld,R3
+        MOV.L       ResultCameraActOld,R4
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+ReturnActOld:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+FovFlagActOld:
+        .DATA.W     H'0100
+Flag200ActOld:
+        .DATA.W     H'0200
+Flag400ActOld:
+        .DATA.W     H'0400
+Flag800ActOld:
+        .DATA.W     H'0800
+Flag1000ActOld:
+        .DATA.W     H'1000
+ResultCameraActOld:
+        .DATA.L     _us_nj_camera_working
+SetCameraActOld:
+        .DATA.L     _njSetCamera
+
+_njCameraMotionOld:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        BF          CheckFramesMotOld
+        BRA         ReturnMotOld
+        NOP
+CheckFramesMotOld:
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        CheckFrameMotOld
+        FLOAT       FPUL,FR3
+        MOV.L       UnsignedFloatMotOld,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+CheckFrameMotOld:
+        FCMP/GT     FR4,FR3
+        BT          SetupMotOld
+        BRA         ReturnMotOld
+        NOP
+SetupMotOld:
+        MOV.W       @(8,R5),R0
+        MOV.L       TypePtrMotOld,R13
+        MOV.L       CountMaskMotOld,R3
+        MOV.W       R0,@R13
+        MOV.W       @(10,R5),R0
+        MOV.L       CountPtrMotOld,R7
+        AND         R3,R0
+        MOV.L       PlaybackPtrMotOld,R14
+        MOV.W       R0,@R7
+        MOV.W       @(10,R5),R0
+        MOV.L       SplinePtrMotOld,R6
+        EXTU.W      R0,R0
+        MOV.L       CopyCameraMotOld,R3
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R6
+        MOV         #12,R0
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV         #0,R2
+        MOV.L       @(4,R5),R1
+        MOV.L       R1,@(16,R14)
+        MOV         R2,R1
+        MOV.L       DstCameraMotOld,R1
+        FMOV.S      FR4,@(R0,R14)
+        MOV.L       R2,@(20,R14)
+        MOV.L       R2,@(24,R14)
+        MOV         R4,R2
+        JSR         @R3
+        MOV         #64,R0
+        MOV.W       @R6,R2
+        MOV.L       SamplerTableMotOld,R0
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       SamplerPtrMotOld,R2
+        MOV.L       R3,@R2
+
+; One node record has the N factors' key pointers followed by N counts.
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        CMP/EQ      #1,R0
+        BT/S        OneMotOld
+        MOV.L       @R14,R12
+        CMP/EQ      #2,R0
+        BT          Count2MotOld
+        CMP/EQ      #3,R0
+        BT          Count3MotOld
+        CMP/EQ      #4,R0
+        BT          Count4MotOld
+        BRA         ReturnMotOld
+        NOP
+OneMotOld:
+        MOV         R12,R2
+        ADD         #4,R2
+        MOV.L       R12,@(4,R14)
+        BRA         PositionMotOld
+        MOV.L       R2,@(8,R14)
+Count2MotOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsMotOld
+        ADD         #8,R3
+Count3MotOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        MOV.L       R12,@(4,R14)
+        BRA         StoreCountsMotOld
+        ADD         #12,R3
+Count4MotOld:
+        MOV         R12,R1
+        MOV         R1,R3
+        ADD         #16,R3
+        MOV.L       R12,@(4,R14)
+StoreCountsMotOld:
+        MOV.L       R3,@(8,R14)
+PositionMotOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          AfterPosMotOld
+        BSR         PositionStep
+        NOP
+AfterPosMotOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          AfterAnglesMotOld
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+AfterAnglesMotOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          LookMotOld
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+LookMotOld:
+        MOV.W       @R13,R4
+        MOV         #64,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BT          LookAlongMotOld
+        BSR         _us_nj_camera_interest
+        NOP
+        BRA         RollMotOld
+        NOP
+        .DATA.W     H'0000
+UnsignedFloatMotOld:
+        .DATA.L     H'4F800000
+TypePtrMotOld:
+        .DATA.L     _us_nj_camera_type
+CountPtrMotOld:
+        .DATA.L     _us_nj_camera_count
+CountMaskMotOld:
+        .DATA.L     H'0000FF3F
+SplinePtrMotOld:
+        .DATA.L     _us_nj_camera_interp
+PlaybackPtrMotOld:
+        .DATA.L     _us_nj_camera_playback
+DstCameraMotOld:
+        .DATA.L     _us_nj_camera_working
+CopyCameraMotOld:
+        .DATA.L     __quick_evn_mvn
+SamplerTableMotOld:
+        .DATA.L     _us_nj_camera_position_table
+SamplerPtrMotOld:
+        .DATA.L     _us_nj_camera_sampler
+
+LookAlongMotOld:
+        MOV         #8,R1
+        TST         R1,R4
+        BT          RollMotOld
+        BSR         _us_nj_camera_direction
+        NOP
+RollMotOld:
+        MOV.W       @R13,R0
+        EXTU.W      R0,R0
+        TST         #128,R0
+        BT          FovMotOld
+        BSR         OldRoll
+        NOP
+FovMotOld:
+        MOV.W       @R13,R3
+        MOV.W       FovFlagMotOld,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraOneMotOld
+        BSR         _us_nj_camera_view
+        NOP
+ExtraOneMotOld:
+        MOV.W       @R13,R1
+        MOV.W       Flag200MotOld,R3
+        EXTU.W      R1,R1
+        TST         R3,R1
+        BT          ExtraTwoMotOld
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraTwoMotOld:
+        MOV.W       @R13,R3
+        MOV.W       Flag400MotOld,R2
+        EXTU.W      R3,R3
+        TST         R2,R3
+        BT          ExtraThreeMotOld
+        MOV.L       @(20,R14),R0
+        ADD         #1,R0
+        MOV.L       R0,@(20,R14)
+ExtraThreeMotOld:
+        MOV.W       @R13,R4
+        MOV.W       Flag800MotOld,R3
+        EXTU.W      R4,R4
+        TST         R4,R3
+        BF          ConsumeMotOld
+        MOV.W       Flag1000MotOld,R1
+        TST         R1,R4
+        BT          ApplyMotOld
+ConsumeMotOld:
+        MOV.L       @(20,R14),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R14)
+ApplyMotOld:
+        LDS.L       @R15+,PR
+        MOV.L       SetCameraMotOld,R3
+        MOV.L       ResultCameraMotOld,R4
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+ReturnMotOld:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+FovFlagMotOld:
+        .DATA.W     H'0100
+Flag200MotOld:
+        .DATA.W     H'0200
+Flag400MotOld:
+        .DATA.W     H'0400
+Flag800MotOld:
+        .DATA.W     H'0800
+Flag1000MotOld:
+        .DATA.W     H'1000
+ResultCameraMotOld:
+        .DATA.L     _us_nj_camera_working
+SetCameraMotOld:
+        .DATA.L     _njSetCamera
+
+
+PositionStep .EQU ChannelPool-104
+
+        .SECTION    DCAM,DATA,ALIGN=4
+_us_nj_camera_position_table:
+        .DATA.L     _us_nj_camera_linear_vector
+        .DATA.L     _us_nj_camera_cubic_vector
+
+        .SECTION    BCAM,DATA,ALIGN=4
+_us_nj_camera_working:
+        .RES.L      16
+_us_nj_camera_playback:
+        .RES.L      7
+_us_nj_camera_count:
+        .RES.W      1
+_us_nj_camera_interp:
+        .RES.W      1
+_us_nj_camera_type:
+        .RES.W      1
+        .RES.W      1
+_us_nj_camera_sampler:
+        .RES.L      1
+        .END
+

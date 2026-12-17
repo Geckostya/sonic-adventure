@@ -1,0 +1,400 @@
+; US texture configuration and error-state functions.
+; The initializer additionally sets two US texture mode words.
+        .IMPORT     __nj_user_globalIndex
+        .IMPORT     __nj_texture_buffer_st
+        .IMPORT     __nj_texture_buffer_max_size
+        .IMPORT     _njInitTexMemList
+        .IMPORT     __nj_current_texture_path
+        .IMPORT     __nj_us_texture_init_mode
+        .IMPORT     __nj_us_texture_init_aux
+        .IMPORT     __nj_tex_err_surface
+        .IMPORT     _njReleaseTextureAll
+        .IMPORT     _njReleaseCacheTextureAll
+        .IMPORT     __nj_texerr_
+        .IMPORT     _njLoadTextureLN
+        .IMPORT     __nj_current_texlist
+        .IMPORT     __nj_current_texture
+        .IMPORT     __nj_current_texture_bank
+        .IMPORT     __nj_current_ctx_
+        .IMPORT     _kmSetVertexRenderState
+        .IMPORT     __nj_tex_max_free_size
+        .IMPORT     _kmGetFreeTextureMem
+        .IMPORT     __slow_strcpy
+        .IMPORT     _kmGarbageCollectTexture
+        .IMPORT     _njSetTextureParam
+
+        .EXPORT     _njInitTextureGlobalIndex
+        .EXPORT     _njInitTextureBuffer
+        .EXPORT     _njInitTexture
+        .EXPORT     _njExitTexture
+        .EXPORT     _njLoadTexture
+        .EXPORT     _njSetTexture
+        .EXPORT     _njSetTextureNum
+        .EXPORT     _njCalcTexture
+        .EXPORT     _njSetTexturePath
+        .EXPORT     _njGarbageTexture
+        .EXPORT     _njGetTextureErrStat
+        .EXPORT     _njInitTextureErrStat
+        .SECTION    PCFG,CODE,ALIGN=4
+
+_njInitTextureGlobalIndex:
+        MOV         #-16,R3
+        MOV.L       UserGlobalIndex,R5
+        CMP/HS      R3,R4
+        BF          StoreIndex
+        MOV         #-17,R1
+        BRA         DoneIndex
+        MOV.L       R1,@R5
+StoreIndex:
+        MOV.L       R4,@R5
+DoneIndex:
+        RTS
+        NOP
+
+_njInitTextureBuffer:
+        SHLR8       R5
+        MOV.L       BufferStart,R3
+        SHLR2       R5
+        MOV.L       BufferSize,R1
+        SHLR        R5
+        MOV.L       R4,@R3
+        SHLL8       R5
+        SHLL2       R5
+        SHLL        R5
+        RTS
+        MOV.L       R5,@R1
+
+_njInitTexture:
+        STS.L       PR,@-R15
+        MOV.L       InitList,R3
+        JSR         @R3
+        NOP
+        MOV.L       InitMode,R1
+        MOV         #2,R3
+        MOV.L       CurrentPath,R2
+        MOV         #0,R5
+        MOV.L       ErrorSurface,R4
+        MOV.L       InitAux,R0
+        MOV.B       R5,@R2
+        MOV.L       R3,@R1
+        MOV         R5,R3
+        MOV         R3,R2
+        MOV.L       R5,@R0
+        MOV.L       R5,@R4
+        MOV.L       R3,@(4,R4)
+        MOV.L       R2,@(8,R4)
+        MOV.L       R2,@(12,R4)
+        MOV.L       R2,@(16,R4)
+        MOV.L       R2,@(20,R4)
+        MOV.L       R2,@(24,R4)
+        LDS.L       @R15+,PR
+        RTS
+        MOV.L       R2,@(28,R4)
+
+_njExitTexture:
+        STS.L       PR,@-R15
+        MOV.L       ReleaseAll,R3
+        JSR         @R3
+        NOP
+        MOV.L       ReleaseCache,R2
+        JSR         @R2
+        NOP
+        MOV.L       ErrorSurface,R5
+        MOV         #0,R4
+        MOV.L       R4,@R5
+        MOV.L       R4,@(4,R5)
+        MOV.L       R4,@(8,R5)
+        MOV.L       R4,@(12,R5)
+        MOV.L       R4,@(16,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        LDS.L       @R15+,PR
+        RTS
+        MOV.L       R4,@(28,R5)
+
+_njLoadTexture:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        BSR         _njInitTextureErrStat
+        MOV         R4,R13
+        MOV.L       @(4,R13),R3
+        MOV         #0,R2
+        MOV.L       ErrorState1,R12
+        CMP/HI      R2,R3
+        BT          NonemptyList
+        MOV         #1,R0
+        BRA         FailedLoad
+        MOV.L       R0,@(8,R12)
+NonemptyList:
+        BRA         CheckIndex
+        MOV         #0,R14
+LoadNext:
+        MOV.L       LoadOne,R11
+        MOV         R14,R5
+        JSR         @R11
+        MOV         R13,R4
+        CMP/PZ      R0
+        BT          AdvanceIndex
+        MOV.L       R14,@R12
+FailedLoad:
+        BRA         RestoreLoad
+        MOV         #-1,R0
+AdvanceIndex:
+        ADD         #1,R14
+CheckIndex:
+        MOV.L       @(4,R13),R2
+        CMP/HS      R2,R14
+        BF          LoadNext
+        MOV         #1,R0
+RestoreLoad:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_njSetTexture:
+        TST         R4,R4
+        BF          NonNullList
+        RTS
+        MOV         #-1,R0
+NonNullList:
+        MOV.L       CurrentList1,R2
+        MOV         #1,R0
+        MOV.L       R4,@R2
+        RTS
+        NOP
+        .DATA.W     H'0000
+
+UserGlobalIndex:
+        .DATA.L     __nj_user_globalIndex
+BufferStart:
+        .DATA.L     __nj_texture_buffer_st
+BufferSize:
+        .DATA.L     __nj_texture_buffer_max_size
+InitList:
+        .DATA.L     _njInitTexMemList
+CurrentPath:
+        .DATA.L     __nj_current_texture_path
+InitMode:
+        .DATA.L     __nj_us_texture_init_mode
+InitAux:
+        .DATA.L     __nj_us_texture_init_aux
+ErrorSurface:
+        .DATA.L     __nj_tex_err_surface
+ReleaseAll:
+        .DATA.L     _njReleaseTextureAll
+ReleaseCache:
+        .DATA.L     _njReleaseCacheTextureAll
+ErrorState1:
+        .DATA.L     __nj_texerr_
+LoadOne:
+        .DATA.L     _njLoadTextureLN
+CurrentList1:
+        .DATA.L     __nj_current_texlist
+
+; Only update Kamui's texture header when index or palette bank changes.
+_njSetTextureNum:
+        MOV.L       CurrentList2,R2
+        MOV         R4,R1
+        SHLL        R4
+        MOV.L       CurrentIndex,R5
+        ADD         R1,R4
+        MOV.L       R14,@-R15
+        SHLL2       R4
+        STS.L       PR,@-R15
+        MOV.L       @R2,R3
+        MOV.L       @R5,R1
+        MOV.L       @R3,R3
+        ADD         R3,R4
+        MOV.L       @(8,R4),R4
+        MOV.L       @R4,R3
+        CMP/EQ      R1,R3
+        BF          NewIndex
+        MOV.L       CurrentBank,R1
+        MOV.L       @(4,R4),R3
+        MOV.L       @R1,R0
+        CMP/EQ      R3,R0
+        BT          Applied
+NewIndex:
+        MOV.L       @R4,R2
+        MOV.L       CurrentContext,R14
+        MOV.L       R2,@R5
+        MOV.W       TspOffset,R0
+        MOV.L       @(4,R4),R3
+        MOV.L       CurrentBank,R1
+        MOV.L       R3,@R1
+        MOV         #-64,R3
+        MOV.L       @R14,R5
+        MOV.L       @R14,R2
+        MOV.L       @(R0,R5),R5
+        MOV.L       @(8,R4),R0
+        AND         R3,R5
+        MOV.L       TexAddressMax,R3
+        AND         #63,R0
+        OR          R0,R5
+        MOV.W       TspOffset,R0
+        MOV.L       R5,@(R0,R2)
+        MOV.L       TexAddressMask,R2
+        MOV.L       @(12,R4),R4
+        AND         R4,R2
+        CMP/HI      R3,R2
+        BF          ApplyTexture
+        LDS.L       @R15+,PR
+        MOV         #-1,R0
+        RTS
+        MOV.L       @R15+,R14
+ApplyTexture:
+        MOV.W       TexOffset,R0
+        MOV.L       @R14,R3
+        MOV.L       R4,@(R0,R3)
+        MOV.L       ApplyContext,R3
+        JSR         @R3
+        MOV.L       @R14,R4
+Applied:
+        MOV         #1,R0
+        LDS.L       @R15+,PR
+        RTS
+        MOV.L       @R15+,R14
+
+_njCalcTexture:
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV         R4,R0
+        CMP/EQ      #2,R0
+        MOV.L       R4,@(8,R15)
+        BF          QueryFree
+        MOV.L       MaxFreeTexture,R2
+        MOV.L       @R2,R0
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+QueryFree:
+        MOV.L       FreeTexture,R2
+        MOV         R15,R5
+        ADD         #4,R5
+        JSR         @R2
+        MOV         R15,R4
+        MOV.L       @(8,R15),R3
+        TST         R3,R3
+        BF          ReturnBlock
+        MOV.L       @R15,R0
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+ReturnBlock:
+        MOV.L       @(4,R15),R0
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+
+_njSetTexturePath:
+        STS.L       PR,@-R15
+        MOV.L       CopyPath,R3
+        MOV.L       PathBuffer,R0
+        JSR         @R3
+        MOV         R4,R1
+        LDS.L       @R15+,PR
+        RTS
+        NOP
+
+_njGarbageTexture:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        MOV.L       Collect,R3
+        MOV.L       R4,@R15
+        JSR         @R3
+        MOV         R5,R11
+        MOV.L       @R15,R4
+        MOV         #0,R12
+        MOV.L       RecomputeParam,R10
+        MOV         R12,R3
+        CMP/HS      R11,R3
+        MOV         R4,R14
+        BT/S        CollectDone
+        MOV         R4,R13
+CollectRecord:
+        MOV.L       @R13,R0
+        CMP/EQ      #-1,R0
+        BT          AdvanceRecord
+        JSR         @R10
+        MOV         R14,R4
+AdvanceRecord:
+        ADD         #1,R12
+        CMP/HS      R11,R12
+        ADD         #68,R14
+        BF/S        CollectRecord
+        ADD         #68,R13
+CollectDone:
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+_njGetTextureErrStat:
+        MOV.L       ErrorState2,R0
+        RTS
+        NOP
+
+_njInitTextureErrStat:
+        MOV.L       ErrorState2,R4
+        MOV         #-1,R5
+        MOV.L       R5,@R4
+        MOV.L       R5,@(4,R4)
+        MOV         #0,R5
+        MOV.L       R5,@(8,R4)
+        MOV.L       R5,@(12,R4)
+        RTS
+        MOV.L       R5,@(16,R4)
+
+TspOffset:
+        .DATA.W     H'0098
+TexOffset:
+        .DATA.W     H'009C
+        .DATA.W     H'0000
+CurrentList2:
+        .DATA.L     __nj_current_texlist
+CurrentIndex:
+        .DATA.L     __nj_current_texture
+CurrentBank:
+        .DATA.L     __nj_current_texture_bank
+CurrentContext:
+        .DATA.L     __nj_current_ctx_
+TexAddressMask:
+        .DATA.L     H'001FFFFF
+TexAddressMax:
+        .DATA.L     H'00100000
+ApplyContext:
+        .DATA.L     _kmSetVertexRenderState
+MaxFreeTexture:
+        .DATA.L     __nj_tex_max_free_size
+FreeTexture:
+        .DATA.L     _kmGetFreeTextureMem
+PathBuffer:
+        .DATA.L     __nj_current_texture_path
+CopyPath:
+        .DATA.L     __slow_strcpy
+Collect:
+        .DATA.L     _kmGarbageCollectTexture
+RecomputeParam:
+        .DATA.L     _njSetTextureParam
+ErrorState2:
+        .DATA.L     __nj_texerr_
+        .END
+

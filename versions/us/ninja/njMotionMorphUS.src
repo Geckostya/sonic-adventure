@@ -1,0 +1,421 @@
+; The easy shape renderer morphs points and/or normals into the shared
+; allocation, draws the updated model, and restores its original pointers.
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     _us_nj_easy_shape_channel_mask
+        .IMPORT     __nj_shape_buf_
+        .IMPORT     _us_nj_easy_sample_shape
+        .IMPORT     _us_nj_easy_blend_point
+        .IMPORT     _us_nj_easy_blend_normal
+        .EXPORT     _us_nj_easy_draw_morphed_model
+        .SECTION    PMORPHE,CODE,ALIGN=4
+_us_nj_easy_draw_morphed_model:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        FMOV.S      FR15,@-R15
+        FMOV.S      FR14,@-R15
+        FMOV.S      FR13,@-R15
+        STS.L       PR,@-R15
+        ADD         #-40,R15
+        MOV         R4,R10
+        MOV.L       @(4,R10),R3
+        MOV         #0,R11
+        TST         R3,R3
+        BF/S        LHaveModel
+        MOV         R11,R8
+        BRA         LEpilogue
+        NOP
+LHaveModel:
+        MOV.L       @R10,R0
+        TST         #8,R0
+        BT          LRead
+        BRA         LEpilogue
+        NOP
+LRead:
+        MOV.L       @(4,R10),R4
+        MOVA        LUintLimit,R0
+        MOV.L       LShapeInfo,R13
+        MOV         #1,R14
+        MOV.L       @R4,R2
+        MOV.L       R2,@(20,R15)
+        MOV.L       @(4,R4),R3
+        MOV.L       R3,@(16,R15)
+        FMOV.S      @R0,FR13
+        MOV         #12,R0
+        MOV.L       LShapeMask,R3
+        FMOV.S      @(R0,R13),FR15
+        MOV.W       @R3,R0
+        MOV.L       @(8,R4),R12
+        EXTU.W      R0,R0
+        MOV.L       @(20,R13),R5
+        CMP/EQ      #1,R0
+        BT/S        LPOnly
+        SHLL2       R5
+        CMP/EQ      #2,R0
+        BT          LNOnly
+        CMP/EQ      #3,R0
+        BT          LBoth
+        BRA         LDo
+        NOP
+LPOnly:
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BF          LPOnlyHave
+        BRA         LDo
+        NOP
+LPOnlyHave:
+        FCMP/GT     FR13,FR15
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         R11,R5
+        BF/S        LPOnlySigned
+        MOV         R6,R13
+        MOVA        LUintAdjust,R0
+        FMOV.S      FR15,FR2
+        FMOV.S      @R0,FR3
+        FADD        FR3,FR2
+        BRA         LPOnlyConvert
+        FMOV.S      FR2,FR3
+LPOnlySigned:
+        FMOV.S      FR15,FR3
+LPOnlyConvert:
+        FTRC        FR3,FPUL
+        BRA         LPOnlyTest
+        STS         FPUL,R9
+LPOnlyFind:
+        MOV         R5,R7
+        ADD         R13,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R9
+        BF          LPOnlyEarlier
+        BRA         LPOnlyTest
+        MOV         R7,R5
+LPOnlyEarlier:
+        MOV         R7,R13
+LPOnlyTest:
+        MOV         R13,R2
+        SUB         R5,R2
+        CMP/HI      R14,R2
+        BT          LPOnlyFind
+        MOV         R15,R7
+        BSR         _us_nj_easy_sample_shape
+        ADD         #32,R7
+        FMOV.S      FR0,FR14
+        BRA         LDo
+        MOV         R14,R8
+LNOnly:
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BF          LNOnlyHave
+        BRA         LDo
+        NOP
+LNOnlyHave:
+        FCMP/GT     FR13,FR15
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         R11,R5
+        BF/S        LNOnlySigned
+        MOV         R6,R13
+        MOVA        LUintAdjust,R0
+        FMOV.S      FR15,FR2
+        FMOV.S      @R0,FR3
+        FADD        FR3,FR2
+        BRA         LNOnlyConvert
+        FMOV.S      FR2,FR3
+LNOnlySigned:
+        FMOV.S      FR15,FR3
+LNOnlyConvert:
+        FTRC        FR3,FPUL
+        BRA         LNOnlyTest
+        STS         FPUL,R9
+LNOnlyFind:
+        MOV         R5,R7
+        ADD         R13,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R9
+        BF          LNOnlyEarlier
+        BRA         LNOnlyTest
+        MOV         R7,R5
+LNOnlyEarlier:
+        MOV         R7,R13
+LNOnlyTest:
+        MOV         R13,R2
+        SUB         R5,R2
+        CMP/HI      R14,R2
+        BT          LNOnlyFind
+        MOV         R15,R7
+        BSR         _us_nj_easy_sample_shape
+        ADD         #24,R7
+        FMOV.S      FR0,FR15
+        BRA         LDo
+        MOV         #2,R8
+LBoth:
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LNextChannel
+        FCMP/GT     FR13,FR15
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         R11,R5
+        BF/S        LBothSigned
+        MOV         R6,R9
+        MOVA        LUintAdjust,R0
+        FMOV.S      FR15,FR2
+        FMOV.S      @R0,FR3
+        FADD        FR3,FR2
+        BRA         LBothConvert
+        FMOV.S      FR2,FR3
+LBothSigned:
+        FMOV.S      FR15,FR3
+LBothConvert:
+        FTRC        FR3,FPUL
+        BRA         LBothTest
+        STS         FPUL,R8
+LBothFind:
+        MOV         R5,R7
+        ADD         R9,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R8
+        BF          LBothEarlier
+        BRA         LBothTest
+        MOV         R7,R5
+LBothEarlier:
+        MOV         R7,R9
+LBothTest:
+        MOV         R9,R2
+        SUB         R5,R2
+        CMP/HI      R14,R2
+        BT          LBothFind
+        MOV         R15,R7
+        BSR         _us_nj_easy_sample_shape
+        ADD         #32,R7
+        MOV         R14,R8
+        FMOV.S      FR0,FR14
+LNextChannel:
+        MOV.L       @(20,R13),R3
+        ADD         #1,R3
+        MOV         R3,R4
+        SHLL2       R4
+        MOV.L       R3,@(20,R13)
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R4),R4
+        TST         R4,R4
+        BT          LDo
+        MOV.L       @(20,R13),R6
+        MOV         R11,R5
+        MOV.L       @(8,R13),R0
+        SHLL2       R6
+        MOV.L       @(R0,R6),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        FCMP/GT     FR13,FR4
+        BF/S        LNormSigned
+        MOV         R6,R9
+        MOVA        LUintAdjust,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LNormConvert
+        FADD        FR2,FR3
+LNormSigned:
+        FMOV.S      FR4,FR3
+LNormConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R2
+        BRA         LNormTest
+        MOV.L       R2,@R15
+LNormFind:
+        MOV         R5,R7
+        ADD         R9,R7
+        SHLR        R7
+        MOV.L       @R15,R1
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LNormEarlier
+        BRA         LNormTest
+        MOV         R7,R5
+LNormEarlier:
+        MOV         R7,R9
+LNormTest:
+        MOV         R9,R2
+        SUB         R5,R2
+        CMP/HI      R14,R2
+        BT          LNormFind
+        MOV         R15,R7
+        BSR         _us_nj_easy_sample_shape
+        ADD         #24,R7
+        ADD         #2,R8
+        FMOV.S      FR0,FR15
+LDo:
+        MOV.L       LShapeBuffer,R2
+        MOV         R15,R4
+        MOV         R8,R0
+        MOV         R15,R6
+        MOV.L       @R2,R13
+        MOV         R15,R5
+        MOV         R15,R7
+        CMP/EQ      #1,R0
+        ADD         #32,R5
+        ADD         #36,R4
+        ADD         #24,R6
+        BT/S        LPoints
+        ADD         #28,R7
+        CMP/EQ      #2,R0
+        BT          LNormals
+        CMP/EQ      #3,R0
+        BT          LPointsNormals
+        BRA         LDraw
+        NOP
+        .DATA.W     0 ; literal pool alignment
+LUintLimit:
+        .DATA.L     H'4f000000 ; 2^31
+LShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LShapeMask:
+        .DATA.L     _us_nj_easy_shape_channel_mask
+LUintAdjust:
+        .DATA.L     H'cf800000 ; -2^32
+LShapeBuffer:
+        .DATA.L     __nj_shape_buf_
+; Single-channel loops pack one array of twelve-byte vectors.
+LPoints:
+        MOV.L       @R4,R3
+        CMP/PL      R12
+        MOV.L       @R5,R8
+        MOV         R11,R9
+        MOV.L       R3,@R15
+        BF/S        LPointsDone
+        MOV         R11,R14
+LPointLoop:
+        MOV.L       @R15,R5
+        MOV         R14,R6
+        MOV         R14,R4
+        FMOV.S      FR14,FR4
+        ADD         R14,R5
+        MOV         R14,R0
+        ADD         R13,R6
+        BSR         _us_nj_easy_blend_point
+        ADD         R8,R4
+        ADD         #1,R9
+        CMP/GE      R12,R9
+        BF/S        LPointLoop
+        ADD         #12,R14
+LPointsDone:
+        MOV.L       @(4,R10),R3
+        BRA         LDraw
+        MOV.L       R13,@R3
+LNormals:
+        MOV.L       @R6,R3
+        MOV         R13,R9
+        CMP/PL      R12
+        MOV         R11,R13
+        MOV.L       R3,@R15
+        MOV.L       @R7,R8
+        BF/S        LNormalsDone
+        MOV         R11,R14
+LNormalLoop:
+        MOV         R14,R5
+        MOV         R14,R6
+        MOV.L       @R15,R4
+        ADD         R8,R5
+        FMOV.S      FR15,FR4
+        ADD         R9,R6
+        MOV         R14,R0
+        BSR         _us_nj_easy_blend_normal
+        ADD         R14,R4
+        ADD         #1,R13
+        CMP/GE      R12,R13
+        BF/S        LNormalLoop
+        ADD         #12,R14
+        BRA         LNormalsDone
+        NOP
+; Two channels: points at buffer, normals at buffer + 12 * pointCount.
+LPointsNormals:
+        MOV         R12,R0
+        SHLL        R0
+        MOV         R12,R3
+        ADD         R3,R0
+        MOV.L       @R5,R1
+        SHLL2       R0
+        MOV         R0,R9
+        CMP/PL      R12
+        MOV.L       R1,@(12,R15)
+        MOV         R11,R8
+        MOV.L       @R4,R3
+        ADD         R13,R9
+        MOV.L       R3,@R15
+        MOV.L       @R6,R1
+        MOV.L       R1,@(4,R15)
+        MOV.L       @R7,R3
+        MOV.L       R3,@(8,R15)
+        BF/S        LBothDone
+        MOV         R11,R14
+LBothLoop:
+        MOV.L       @R15,R5
+        MOV         R14,R6
+        MOV.L       @(12,R15),R4
+        MOV         R14,R0
+        ADD         R14,R5
+        FMOV.S      FR14,FR4
+        ADD         R13,R6
+        BSR         _us_nj_easy_blend_point
+        ADD         R14,R4
+        MOV.L       @(8,R15),R5
+        MOV         R14,R6
+        MOV.L       @(4,R15),R4
+        MOV         R14,R0
+        ADD         R14,R5
+        FMOV.S      FR15,FR4
+        ADD         R9,R6
+        BSR         _us_nj_easy_blend_normal
+        ADD         R14,R4
+        ADD         #1,R8
+        CMP/GE      R12,R8
+        BF/S        LBothLoop
+        ADD         #12,R14
+LBothDone:
+        MOV.L       @(4,R10),R3
+        MOV.L       R13,@R3
+LNormalsDone:
+        MOV.L       @(4,R10),R2
+        MOV.L       R9,@(4,R2)
+LDraw:
+; Shared njEasyDrawModel literal in njMotionStepsUS's PEASY section.
+; Compute PC base from this instruction, and use the externally placed pool.
+        MOV.L       @(536,PC),R2
+        JSR         @R2
+        MOV.L       @(4,R10),R4
+        MOV.L       @(20,R15),R2
+        MOV.L       @(4,R10),R3
+        MOV.L       R2,@R3
+        MOV.L       @(16,R15),R2
+        MOV.L       @(4,R10),R3
+        MOV.L       R2,@(4,R3)
+; Falls through to PEASY's matching register restoration.
+LEpilogue:
+        .END

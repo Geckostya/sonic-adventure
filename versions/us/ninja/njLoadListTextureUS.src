@@ -1,0 +1,216 @@
+; Ninja texture-list entry dispatcher and the file loader's
+; TEXCONTINUE fast path. A continuation shares the previous record and
+; updates the alias header and palette bank; other entries use the
+; ordinary file path at its native continuation PC.
+        .IMPORT     _njLoadMemoryTexture
+        .IMPORT     __nj_texmemsize
+        .IMPORT     __nj_texmemlist
+        .IMPORT     _njSearchTexList
+        .IMPORT     _njEntryTexMemList
+        .IMPORT     _njSetTextureParam
+        .IMPORT     _njSetPaletteBankLN
+        .EXPORT     _njLoadTextureLN
+        .EXPORT     _njLoadFileTexture
+        .EXPORT     __njloadtexture
+        .SECTION    PLOAD,CODE,ALIGN=4
+
+_njLoadTextureLN:
+        MOV         R5,R3
+        SHLL        R3
+        MOV         R5,R2
+        ADD         R2,R3
+        SHLL2       R3
+        MOV.L       MemoryFlag,R2
+        MOV.L       R14,@-R15
+        MOV.L       @R4,R1
+        ADD         R1,R3
+        MOV.L       @(4,R3),R0
+        TST         R2,R0
+        BT/S        Dispatch
+        MOV         #0,R14
+        MOV         #1,R14
+Dispatch:
+        MOV.L       DispatchTable,R1
+        MOV         R14,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R0
+        JMP         @R0
+        MOV.L       @R15+,R14
+
+_njLoadFileTexture:
+        STS.L       PR,@-R15
+        MOV.W       FrameNeg,R0
+        ADD         R0,R15
+        MOV.W       ListOffset,R3
+        MOV.W       NumberOffset,R2
+        ADD         R15,R3
+        MOV.W       ListOffset,R0
+        MOV.L       R4,@R3
+        MOV         #0,R3
+        ADD         R15,R2
+        MOV.L       R5,@R2
+        MOV         #-1,R2
+        MOV.L       R3,@(24,R15)
+        MOV.L       R2,@(16,R15)
+        MOV.L       @(R0,R15),R3
+        MOV.W       NumberOffset,R0
+        MOV.L       @R3,R3
+        MOV.L       @(R0,R15),R2
+        MOV.W       NameOffset,R0
+        MOV         R2,R1
+        SHLL        R2
+        ADD         R1,R2
+        SHLL2       R2
+        ADD         R3,R2
+        MOV.L       R2,@(R0,R15)
+        MOV         R2,R3
+        MOV.W       HandleOffset,R0
+        ADD         #8,R3
+        MOV.L       R3,@(R0,R15)
+        MOV.W       NameOffset,R0
+        MOV.L       ContinueFlag,R3
+        MOV.L       @(R0,R15),R2
+        MOV.L       @(4,R2),R1
+        TST         R3,R1
+        BT          OpenFile
+        MOV.W       NumberOffset,R2
+        MOV         #0,R0
+        ADD         R15,R2
+        MOV.L       @R2,R2
+        CMP/HI      R0,R2
+        BF          OpenFile
+
+        MOV.W       ListOffset,R0
+        MOV.L       SizePtr,R3
+        MOV.L       @(R0,R15),R2
+        MOV.W       NumberOffset,R0
+        MOV.L       @R2,R2
+        MOV.L       @(R0,R15),R1
+        ADD         #-1,R1
+        MOV         R1,R0
+        SHLL        R1
+        ADD         R0,R1
+        MOV.W       PrevNameOffset,R0
+        SHLL2       R1
+        ADD         R2,R1
+        MOV.L       R1,@(R0,R15)
+        MOV         R1,R2
+        MOV.W       PrevHandleOffset,R0
+        ADD         #8,R2
+        MOV.L       R2,@(R0,R15)
+        MOV.W       NameOffset,R0
+        MOV.L       BankMask,R2
+        MOV.L       @(R0,R15),R1
+        MOV.L       @(8,R1),R1
+        AND         R2,R1
+        MOV.L       TexListPtr,R2
+        SHLR16      R1
+        SHLR8       R1
+        SHLR2       R1
+        MOV.L       R1,@(16,R15)
+        MOV.L       SearchIndex,R1
+        MOV.L       @(20,R15),R6
+        MOV.L       @R3,R5
+        JSR         @R1
+        MOV.L       @R2,R4
+        MOV         R0,R3
+        MOV.L       R0,@(32,R15)
+        MOV.L       TexListPtr,R1
+        SHLL2       R0
+        SHLL2       R0
+        MOV.L       @R1,R2
+        ADD         R3,R0
+        SHLL2       R0
+        ADD         R2,R0
+        MOV.L       @(16,R0),R0
+        TST         #1,R0
+        BT          ContinueLoaded
+        MOV.L       @(16,R15),R2
+        MOV.L       R2,@-R15
+        BRA         AddContinuation
+        MOV         #3,R7
+ContinueLoaded:
+        MOV.L       @(16,R15),R3
+        MOV         #2,R7
+        MOV.L       R3,@-R15
+AddContinuation:
+        MOV.W       HandleOffset,R0
+        MOV.L       EnterList,R3
+        MOV.L       @(R0,R15),R5
+        MOV.W       NumberOffset,R0
+        MOV.L       @R5,R5
+        MOV.L       @(24,R15),R6
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.W       HandleOffset,R0
+        MOV         #0,R1
+        MOV.L       @(R0,R15),R2
+        MOV         #66,R0
+        MOV.L       @R2,R3
+        MOV.W       R1,@(R0,R3)
+        MOV.W       HandleOffset,R0
+        MOV.L       SetTexture,R3
+        MOV.L       @(R0,R15),R4
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.W       HandleOffset,R0
+        MOV.L       SetBank,R3
+        MOV.L       @(R0,R15),R4
+        MOV.L       @(16,R15),R5
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.W       FrameSize,R1
+        MOV         #1,R2
+        MOV.L       R2,@(24,R15)
+        ADD         R1,R15
+        LDS.L       @R15+,PR
+        RTS
+        MOV         R2,R0
+
+FrameNeg:
+        .DATA.W     H'FEB8
+ListOffset:
+        .DATA.W     H'0144
+NumberOffset:
+        .DATA.W     H'0140
+NameOffset:
+        .DATA.W     H'0130
+HandleOffset:
+        .DATA.W     H'013C
+PrevNameOffset:
+        .DATA.W     H'012C
+PrevHandleOffset:
+        .DATA.W     H'0138
+FrameSize:
+        .DATA.W     H'0148
+        .DATA.W     H'0000
+MemoryFlag:
+        .DATA.L     H'40000000
+DispatchTable:
+        .DATA.L     __njloadtexture
+ContinueFlag:
+        .DATA.L     H'00010000
+BankMask:
+        .DATA.L     H'FC000000
+SizePtr:
+        .DATA.L     __nj_texmemsize
+TexListPtr:
+        .DATA.L     __nj_texmemlist
+SearchIndex:
+        .DATA.L     _njSearchTexList
+EnterList:
+        .DATA.L     _njEntryTexMemList
+SetTexture:
+        .DATA.L     _njSetTextureParam
+SetBank:
+        .DATA.L     _njSetPaletteBankLN
+OpenFile:
+
+        .SECTION    DLOAD,DATA,ALIGN=4
+__njloadtexture:
+        .DATA.L     _njLoadFileTexture
+        .DATA.L     _njLoadMemoryTexture
+        .END
+

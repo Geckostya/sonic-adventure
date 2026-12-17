@@ -96,6 +96,7 @@ Uint32 **_nj_listtype_;
 extern Sint32 _nj_texglobal_color_;
 
 #ifdef SA_US
+#define ISP_MODIFIER_ALTERNATE 0x40000000
 /* The US renderer switches the translucent and punch-through queues
  * when the US-specific 0x4000 control bit is set. */
 void njGetkmPointer(void)
@@ -564,6 +565,76 @@ void *njStartVertexTexTransIntensH(Uint32 *color, Uint32 *offset)
     return sq;
 }
 
+#ifdef SA_US
+#define GLOBAL_SPRITE 0xa0800000
+#define GLOBAL_SPRITE_TEXTURE_16 0x00000009
+#define GLOBAL_SPRITE_KEEP (GLOBAL_USER_CLIP | GLOBAL_SHADOW)
+
+void *njStartOpaqueSpriteUS(Uint32 color)
+{
+    Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area = SQ_AREA((Uint32)sq);
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    --sq;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER & GLOBAL_SPRITE_KEEP) | GLOBAL_SPRITE;
+    prefetch(sq);
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    sq += 8;
+    return sq;
+}
+
+void *njStartOpaqueTextureSpriteUS(Uint32 color)
+{
+    Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER & GLOBAL_SPRITE_KEEP) |
+            GLOBAL_SPRITE | GLOBAL_SPRITE_TEXTURE_16;
+    prefetch(sq);
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    sq += 8;
+    return sq;
+}
+
+void *njStartTransTextureSpriteUS(Uint32 color)
+{
+    Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER | TSP_ALPHA;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER & GLOBAL_SPRITE_KEEP) |
+            GLOBAL_SPRITE | GLOBAL_TRANSLUCENT | GLOBAL_SPRITE_TEXTURE_16;
+    prefetch(sq);
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    sq += 8;
+    return sq;
+}
+#endif
+
 void *njStartModifier(void)
 {
     Uint32 *sq = _nj_parameterkm_.opaque_modifier;
@@ -617,6 +688,20 @@ void *njEndModifier(Uint32 *sq)
     return sq;
 }
 
+#ifdef SA_US
+/* The alternate close uses the second volume instruction in the ISP word. */
+void *njEndModifierAlternateUS(Uint32 *sq)
+{
+    sq += 2;
+    *--sq = ISP_MODIFIER_ALTERNATE;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER & GLOBAL_USER_CLIP) |
+            GLOBAL_MODIFIER_LAST;
+    prefetch(sq);
+    sq += 8;
+    return sq;
+}
+#endif
+
 /* vertex is the store queue address past the vertices written from an njStart
  * function's result */
 /* NOLINTNEXTLINE(readability-non-const-parameter) */
@@ -666,6 +751,24 @@ void njSetkmColorMode(Uint32 mode)
     _nj_parameterkm_.TSPPARAMBUFFER = tsp;
     *_nj_color_mode_ = mode;
 }
+
+#ifdef SA_US
+/* This US color path forces both the shadow bit and the adjacent control bit. */
+void njSetkmColorModeForcedShadowUS(Uint32 mode)
+{
+    register Uint32 global = _nj_parameterkm_.GLOBALPARAMBUFFER & ~MODE_GLOBAL;
+    register Uint32 tsp = _nj_parameterkm_.TSPPARAMBUFFER & ~MODE_TSP;
+    register Uint32 isp;
+    global |= mode & MODE_GLOBAL;
+    tsp |= mode & MODE_TSP;
+    isp = _nj_parameterkm_.ISPPARAMBUFFER;
+    global |= GLOBAL_SHADOW | 0x40;
+    _nj_parameterkm_.GLOBALPARAMBUFFER = global;
+    _nj_parameterkm_.ISPPARAMBUFFER = isp;
+    _nj_parameterkm_.TSPPARAMBUFFER = tsp;
+    *_nj_color_mode_ = mode;
+}
+#endif
 
 Sint32 njSetkmTextureNum(Uint32 n)
 {
@@ -1156,8 +1259,15 @@ Sint32 njSetkmCnkTextureNum(Uint32 attr, Uint32 n)
     register Uint32 tsp;
     Uint32 format;
 
+#ifdef SA_US
+    if (tex->globalIndex != _nj_current_texture ||
+        _nj_current_texture_bank != tex->bank) {
+        _nj_current_texture = tex->globalIndex;
+        _nj_current_texture_bank = tex->bank;
+#else
     if (tex->globalIndex != _nj_current_texture) {
         _nj_current_texture = tex->globalIndex;
+#endif
         tsp = _nj_parameterkm_.TSPPARAMBUFFER;
         tsp &= ~TSP_UV_SIZE;
         tsp |= tex->tspparambuffer & TSP_UV_SIZE;
@@ -1185,10 +1295,26 @@ Sint32 njSetkmCnkTextureNum(Uint32 attr, Uint32 n)
 }
 
 /* set the blend factors for a chunk model from attr's bits 8 to 13 */
+#ifdef SA_US
+#define CNK_BLEND_OVERRIDE_FLAG 0x00008000
+Uint32 nj_us_chunk_blend_override;
+#endif
+
 void njSetkmCnkBlendMode(Uint32 attr)
 {
     Uint32 tsp = _nj_parameterkm_.TSPPARAMBUFFER & ~TSP_FACTORS;
 
+#ifdef SA_US
+    if (_nj_control_3d_flag_ & CNK_BLEND_OVERRIDE_FLAG)
+        attr = nj_us_chunk_blend_override;
+#endif
     tsp |= (attr << 18) & TSP_FACTORS;
     _nj_parameterkm_.TSPPARAMBUFFER = tsp;
 }
+
+#ifdef SA_US
+void njSetCnkBlendOverrideUS(Uint32 attr)
+{
+    nj_us_chunk_blend_override = attr;
+}
+#endif

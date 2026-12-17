@@ -1,0 +1,594 @@
+; File-backed texture resident under a different palette bank.
+; Stack words: selected texname at 52, old-record handle at 56, new
+; handle at 60, selected bank at 12, global index at 36.
+        .IMPORT     __nj_texmemlist
+        .IMPORT     __nj_texmemsize
+        .IMPORT     _njTexFseek
+        .IMPORT     _njTexFread
+        .IMPORT     _njEntryTexMemList
+        .IMPORT     __nj_texerr_
+        .IMPORT     _njTexFclose
+        .IMPORT     _njSetTextureParam
+        .IMPORT     _njSetPaletteBankLN
+        .IMPORT     _njLoadCacheFromFile
+        .IMPORT     _njLoadTexMemFromCache
+        .IMPORT     _njSetFlagAddrAllTexture
+        .SECTION    POTHER,CODE,ALIGN=4
+OtherBank:
+        MOV.L       @(44,R15),R2
+        MOV         #1,R5
+        MOV.L       TexList,R0
+        MOV         R2,R1
+        SHLL2       R2
+        SHLL2       R2
+        MOV.L       @(56,R15),R3
+        ADD         R1,R2
+        MOV.L       @R0,R1
+        SHLL2       R2
+        ADD         R1,R2
+        MOV.L       R2,@R3
+        MOV.L       @(56,R15),R3
+        MOV.L       @R3,R2
+        MOV.L       SeekFile,R3
+        MOV.L       @(16,R2),R1
+        MOV.L       R1,@R15
+        JSR         @R3
+        MOV         #4,R4
+        MOV.L       ReadFile,R2
+        MOV         R15,R4
+        MOV         #4,R5
+        JSR         @R2
+        ADD         #16,R4
+        CMP/PZ      R0
+        BT          SeekPixels
+        MOV.L       @(12,R15),R2
+        MOV         #0,R7
+        MOV.L       TexList,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       ErrorState,R3
+        MOV.L       @(24,R15),R2
+        MOV.L       R2,@R3
+        MOV.L       ErrorIndex,R2
+        MOV.L       @(36,R15),R1
+        MOV.L       R1,@R2
+        MOV.L       CloseFile,R1
+        JSR         @R1
+        NOP
+        BRA         ReturnError
+        NOP
+SeekPixels:
+        MOV.L       SeekFile,R3
+        MOV         #1,R5
+        JSR         @R3
+        MOV.L       @(16,R15),R4
+        MOV.L       @R15,R0
+        TST         #2,R0
+        BF          LoadedOther
+        BRA         CacheOnly
+        NOP
+LoadedOther:
+        MOV.L       @(52,R15),R0
+        MOV.L       ReadAreaMask,R3
+        MOV.L       @(4,R0),R0
+        AND         R3,R0
+        CMP/EQ      #0,R0
+        BT          ShareLoaded
+        MOV.L       AreaCache,R1
+        CMP/EQ      R1,R0
+        BT          NeedCache
+        MOV.L       AreaBoth,R1
+        CMP/EQ      R1,R0
+        BT          NeedCache
+        BRA         NextTexture
+        NOP
+ShareLoaded:
+        MOV.L       @(12,R15),R2
+        MOV         #64,R0
+        MOV.L       EnterList,R3
+        MOV         #2,R7
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @(40,R15),R6
+        MOV         R5,R2
+        SHLL2       R5
+        SHLL2       R5
+        ADD         R2,R5
+        MOV.L       TexList,R2
+        SHLL2       R5
+        MOV.L       @R2,R1
+        ADD         R1,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV         #0,R1
+        MOV.L       @R2,R3
+        MOV.W       R1,@(R0,R3)
+        MOV         #1,R1
+        MOV.L       @(60,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.L       SetParam,R3
+        MOV.W       R1,@(R0,R2)
+        MOV.L       @(60,R15),R4
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.L       SetBank,R3
+        MOV.L       @(60,R15),R4
+        MOV.L       @(12,R15),R5
+        JSR         @R3
+        MOV.L       @R4,R4
+        BRA         NextTexture
+        NOP
+NeedCache:
+        MOV.L       @(56,R15),R0
+        MOV.L       @R0,R0
+        MOV.L       @(16,R0),R0
+        TST         #1,R0
+        BT          LoadCache
+        BRA         ShareBoth
+        NOP
+LoadCache:
+        MOV.L       @(60,R15),R5
+        MOV.L       ReadCache,R2
+        MOV.L       @R5,R5
+        ADD         #20,R5
+        JSR         @R2
+        MOV.L       @(52,R15),R4
+        CMP/PZ      R0
+        BT/S        CacheReady
+        MOV.L       R0,@(32,R15)
+        MOV.L       @(12,R15),R2
+        MOV         #0,R7
+        MOV.L       TexList,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV.L       @(32,R15),R1
+        MOV.L       @R2,R3
+        NEG         R1,R1
+        MOV.L       ErrorState,R2
+        MOV.W       R1,@(R0,R3)
+        MOV.L       @(24,R15),R3
+        MOV.L       R3,@R2
+        MOV.L       ErrorIndex,R3
+        MOV.L       @(36,R15),R1
+        MOV.L       R1,@R3
+        MOV.L       CloseFile,R1
+        JSR         @R1
+        NOP
+        BRA         ReturnError
+        NOP
+CacheReady:
+        MOV.L       @(12,R15),R2
+        MOV         #2,R7
+        MOV.L       TexList,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV         #0,R1
+        MOV.L       @R2,R3
+        MOV.W       R1,@(R0,R3)
+        MOV         #1,R1
+        MOV.L       @(60,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.L       SetParam,R3
+        MOV.W       R1,@(R0,R2)
+        MOV.L       @(60,R15),R4
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.L       SetBank,R3
+        MOV.L       @(60,R15),R4
+        MOV.L       @(12,R15),R5
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV         #0,R2
+        BRA         AliasCheck
+        MOV.L       R2,@(28,R15)
+
+; Copy cached location into aliases of the same global index.
+Alias:
+        MOV.L       @(28,R15),R1
+        MOV.L       @(36,R15),R0
+        MOV         R1,R3
+        SHLL2       R1
+        SHLL2       R1
+        ADD         R3,R1
+        MOV.L       TexList,R3
+        SHLL2       R1
+        MOV.L       @R3,R2
+        ADD         R2,R1
+        MOV.L       @R1,R2
+        CMP/EQ      R0,R2
+        BF          NextAlias
+        MOV.L       @(28,R15),R2
+        MOV.L       @R3,R1
+        MOV         R2,R0
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R0,R2
+        SHLL2       R2
+        ADD         R1,R2
+        MOV.L       @(16,R2),R0
+        OR          #1,R0
+        MOV.L       R0,@(16,R2)
+        MOV.L       @(28,R15),R2
+        MOV.L       @(60,R15),R0
+        MOV         R2,R1
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R1,R2
+        MOV.L       @R3,R1
+        SHLL2       R2
+        ADD         R1,R2
+        MOV.L       @R0,R1
+        MOV.L       @(20,R1),R1
+        MOV.L       R1,@(20,R2)
+NextAlias:
+        MOV.L       @(28,R15),R3
+        ADD         #1,R3
+        MOV.L       R3,@(28,R15)
+AliasCheck:
+        MOV.L       ListSize,R3
+        MOV.L       @(28,R15),R1
+        MOV.L       @R3,R2
+        CMP/HS      R2,R1
+        BF          Alias
+        BRA         NextTexture
+        NOP
+ShareBoth:
+        MOV.L       @(12,R15),R2
+        MOV         #64,R0
+        MOV.L       EnterList,R3
+        MOV         #3,R7
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @(40,R15),R6
+        MOV         R5,R2
+        SHLL2       R5
+        SHLL2       R5
+        ADD         R2,R5
+        MOV.L       TexList,R2
+        SHLL2       R5
+        MOV.L       @R2,R1
+        ADD         R1,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV         #0,R1
+        MOV.L       @R2,R3
+        MOV.W       R1,@(R0,R3)
+        MOV         #1,R1
+        MOV.L       @(60,R15),R3
+        MOV         #64,R0
+        MOV.L       @R3,R2
+        MOV.L       SetParam,R3
+        MOV.W       R1,@(R0,R2)
+        MOV.L       @(60,R15),R4
+        JSR         @R3
+        MOV.L       @R4,R4
+        MOV.L       SetBank,R3
+        MOV.L       @(60,R15),R4
+        MOV.L       @(12,R15),R5
+        JSR         @R3
+        MOV.L       @R4,R4
+        BRA         NextTexture
+        NOP
+CacheOnly:
+        MOV.L       @(52,R15),R0
+        MOV.L       ReadAreaMask,R3
+        MOV.L       @(4,R0),R0
+        AND         R3,R0
+        CMP/EQ      #0,R0
+        BT          LoadCached
+        MOV.L       AreaCache,R1
+        CMP/EQ      R1,R0
+        BF          CheckBoth
+        BRA         RetainCached
+        NOP
+CheckBoth:
+        MOV.L       AreaBoth,R1
+        CMP/EQ      R1,R0
+        BF          NotNeeded
+        BRA         LoadCachedBoth
+        NOP
+NotNeeded:
+        BRA         NextTexture
+        NOP
+
+TexList:
+        .DATA.L     __nj_texmemlist
+SeekFile:
+        .DATA.L     _njTexFseek
+ReadFile:
+        .DATA.L     _njTexFread
+EnterList:
+        .DATA.L     _njEntryTexMemList
+ErrorState:
+        .DATA.L     __nj_texerr_
+ErrorIndex:
+        .DATA.L     __nj_texerr_+4
+CloseFile:
+        .DATA.L     _njTexFclose
+ReadAreaMask:
+        .DATA.L     H'A0000000
+AreaCache:
+        .DATA.L     H'80000000
+AreaBoth:
+        .DATA.L     H'20000000
+SetParam:
+        .DATA.L     _njSetTextureParam
+SetBank:
+        .DATA.L     _njSetPaletteBankLN
+ReadCache:
+        .DATA.L     _njLoadCacheFromFile
+ListSize:
+        .DATA.L     __nj_texmemsize
+
+LoadCached:
+        MOV.L       @(44,R15),R5
+        MOV.L       LoadFromCache2,R3
+        MOV         R5,R2
+        SHLL2       R5
+        SHLL2       R5
+        ADD         R2,R5
+        MOV.L       TexList2,R2
+        SHLL2       R5
+        MOV.L       @R2,R1
+        ADD         R1,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(52,R15),R4
+        CMP/PZ      R0
+        BT/S        LoadedCached
+        MOV.L       R0,@(32,R15)
+        MOV.L       @(12,R15),R2
+        MOV         #1,R7
+        MOV.L       TexList2,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList2,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV.L       @(32,R15),R1
+        MOV.L       @R2,R3
+        NEG         R1,R1
+        MOV.L       ErrorState2,R2
+        MOV.W       R1,@(R0,R3)
+        MOV.L       @(24,R15),R3
+        MOV.L       R3,@R2
+        MOV.L       ErrorIndex2,R3
+        MOV.L       @(36,R15),R1
+        MOV.L       R1,@R3
+        MOV.L       CloseFile2,R1
+        JSR         @R1
+        NOP
+        BRA         ReturnError
+        NOP
+LoadedCached:
+        MOV.L       @(12,R15),R2
+        MOV         #1,R7
+        MOV.L       TexList2,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList2,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #0,R1
+        MOV         #66,R0
+        MOV.L       @R2,R3
+        MOV         #2,R5
+        MOV.W       R1,@(R0,R3)
+        MOV.L       @(60,R15),R6
+        MOV.L       FlagAll2,R3
+        MOV.L       @R6,R6
+        MOV.L       @(20,R6),R6
+        JSR         @R3
+        MOV.L       @(36,R15),R4
+        BRA         NextTexture
+        NOP
+RetainCached:
+        MOV.L       @(12,R15),R1
+        MOV         #64,R0
+        MOV.L       EnterList2,R3
+        MOV         #1,R7
+        MOV.L       R1,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @(40,R15),R6
+        MOV         R5,R2
+        SHLL2       R5
+        SHLL2       R5
+        ADD         R2,R5
+        MOV.L       TexList2,R2
+        SHLL2       R5
+        MOV.L       @R2,R1
+        ADD         R1,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        BRA         NextTexture
+        ADD         #4,R15
+LoadCachedBoth:
+        MOV.L       @(44,R15),R5
+        MOV.L       LoadFromCache2,R3
+        MOV         R5,R2
+        SHLL2       R5
+        SHLL2       R5
+        ADD         R2,R5
+        MOV.L       TexList2,R2
+        SHLL2       R5
+        MOV.L       @R2,R1
+        ADD         R1,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(52,R15),R4
+        CMP/PZ      R0
+        BT/S        LoadedCachedBoth
+        MOV.L       R0,@(32,R15)
+        MOV.L       @(12,R15),R2
+        MOV         #1,R7
+        MOV.L       TexList2,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList2,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #66,R0
+        MOV.L       @(32,R15),R1
+        MOV.L       @R2,R3
+        NEG         R1,R1
+        MOV.L       ErrorState2,R2
+        MOV.W       R1,@(R0,R3)
+        MOV.L       @(24,R15),R3
+        MOV.L       R3,@R2
+        MOV.L       ErrorIndex2,R3
+        MOV.L       @(36,R15),R1
+        MOV.L       R1,@R3
+        MOV.L       CloseFile2,R1
+        JSR         @R1
+        NOP
+        BRA         ReturnError
+        NOP
+LoadedCachedBoth:
+        MOV.L       @(12,R15),R2
+        MOV         #1,R7
+        MOV.L       TexList2,R1
+        MOV         #64,R0
+        MOV.L       R2,@-R15
+        MOV.L       @(48,R15),R5
+        MOV.L       @R1,R2
+        MOV         R5,R3
+        SHLL2       R5
+        SHLL2       R5
+        MOV.L       @(40,R15),R6
+        ADD         R3,R5
+        MOV.L       EnterList2,R3
+        SHLL2       R5
+        ADD         R2,R5
+        ADD         #20,R5
+        JSR         @R3
+        MOV.L       @(R0,R15),R4
+        ADD         #4,R15
+        MOV.L       @(60,R15),R2
+        MOV         #0,R1
+        MOV         #66,R0
+        MOV.L       @R2,R3
+        MOV         #2,R5
+        MOV.W       R1,@(R0,R3)
+        MOV.L       @(60,R15),R6
+        MOV.L       FlagAll2,R3
+        MOV.L       @R6,R6
+        MOV.L       @(20,R6),R6
+        JSR         @R3
+        MOV.L       @(36,R15),R4
+        BRA         NextTexture
+        NOP
+
+TexList2       .EQU OtherBank+1332
+LoadFromCache2 .EQU OtherBank+1336
+EnterList2     .EQU OtherBank+1340
+ErrorState2    .EQU OtherBank+1344
+ErrorIndex2    .EQU OtherBank+1348
+CloseFile2     .EQU OtherBank+1352
+FlagAll2       .EQU OtherBank+1356
+NextTexture    .EQU OtherBank+2502
+ReturnError    .EQU OtherBank+2426
+
+        .SECTION    KOTHER,DATA,ALIGN=4
+        .DATA.L     __nj_texmemlist
+        .DATA.L     _njLoadTexMemFromCache
+        .DATA.L     _njEntryTexMemList
+        .DATA.L     __nj_texerr_
+        .DATA.L     __nj_texerr_+4
+        .DATA.L     _njTexFclose
+        .DATA.L     _njSetFlagAddrAllTexture
+        .END
+

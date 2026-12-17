@@ -1,0 +1,235 @@
+; PVR payload length by dimensions and storage layout. R4,R5 = width,
+; height; R6 = PVR type word. Unknown widths/storage return zero.
+        .EXPORT     _njPvrPayloadSizeUS
+        .SECTION    PSIZE,CODE,ALIGN=4
+_njPvrPayloadSizeUS:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        ADD         #-4,R15
+        MOV         R4,R0
+        CMP/EQ      #8,R0
+        BT          W8
+        CMP/EQ      #16,R0
+        BT          W16
+        CMP/EQ      #32,R0
+        BT          W32
+        CMP/EQ      #64,R0
+        BT          W64
+        MOV.W       Width128,R1
+        CMP/EQ      R1,R0
+        BT          W128
+        MOV.W       Width256,R1
+        CMP/EQ      R1,R0
+        BT          W256
+        MOV.W       Width512,R1
+        CMP/EQ      R1,R0
+        BT          W512
+        MOV.W       Width1024,R1
+        CMP/EQ      R1,R0
+        BT          W1024
+        BRA         UnknownFormat
+        NOP
+W8:
+        BRA         KnownDimensions
+        MOV         #7,R7
+W16:
+        BRA         KnownDimensions
+        MOV         #6,R7
+W32:
+        BRA         KnownDimensions
+        MOV         #5,R7
+W64:
+        BRA         KnownDimensions
+        MOV         #4,R7
+W128:
+        BRA         KnownDimensions
+        MOV         #3,R7
+W256:
+        BRA         KnownDimensions
+        MOV         #2,R7
+W512:
+        BRA         KnownDimensions
+        MOV         #1,R7
+
+Width128:
+        .DATA.W     128
+Width256:
+        .DATA.W     256
+Width512:
+        .DATA.W     512
+Width1024:
+        .DATA.W     1024
+W1024:
+        MOV         #0,R7
+KnownDimensions:
+        MUL.L       R5,R4
+        MOV.L       LayoutMask,R3
+        MOV         R7,R14
+        MOV.W       Twiddled,R1
+        AND         R3,R6
+        MOV.L       MipmapTable,R13
+        MOV.L       R6,@R15
+        MOV.L       @R15,R0
+        STS         MACL,R6
+        CMP/EQ      R1,R0
+        BT/S        TwoBytesPerPixel
+        SHLL2       R14
+        MOV.W       Stride,R1
+        CMP/EQ      R1,R0
+        BT          TwoBytesPerPixel
+        MOV.W       Rectangle,R1
+        CMP/EQ      R1,R0
+        BT          TwoBytesPerPixel
+        MOV.W       StrideAlt,R1
+        CMP/EQ      R1,R0
+        BT          TwoBytesPerPixel
+        MOV.W       TwiddledMipmap,R1
+        CMP/EQ      R1,R0
+        BT          FullMipmap
+        MOV.W       Vq,R1
+        CMP/EQ      R1,R0
+        BT          LargeVq
+        MOV.W       SmallVq,R1
+        CMP/EQ      R1,R0
+        BT          SmallVqPayload
+        MOV.W       VqMipmap,R1
+        CMP/EQ      R1,R0
+        BT          LargeVqMipPayload
+        MOV.W       SmallVqMipmap,R1
+        CMP/EQ      R1,R0
+        BT          SmallVqMipPayload
+        MOV.W       Indexed4,R1
+        CMP/EQ      R1,R0
+        BT          HalfBytePerPixel
+        MOV.W       Indexed4Mipmap,R1
+        CMP/EQ      R1,R0
+        BT          Indexed4Mip
+        MOV.W       Indexed8,R1
+        CMP/EQ      R1,R0
+        BT          OneBytePerPixel
+        MOV.W       Indexed8Mipmap,R1
+        CMP/EQ      R1,R0
+        BT          Indexed8Mip
+        BRA         UnknownFormat
+        NOP
+
+TwoBytesPerPixel:
+        MOV         R6,R0
+        BRA         ReturnSize
+        SHLL        R0
+FullMipmap:
+        MOV         R14,R0
+        BRA         ReturnSize
+        MOV.L       @(R0,R13),R0
+LargeVq:
+        MOV.W       Indexed8Mipmap,R0
+        SHLR2       R6
+        BRA         ReturnSize
+        ADD         R6,R0
+SmallVqPayload:
+        MOV.L       SmallVqTable,R0
+        SHLR2       R6
+        MOV.L       @(R0,R14),R2
+        BRA         CopySize
+        ADD         R6,R2
+LargeVqMipPayload:
+        MOV         R14,R0
+        MOV.L       @(R0,R13),R2
+        MOV.W       Indexed8Mipmap,R1
+        ADD         #4,R2
+        SHLR2       R2
+        SHLR        R2
+        ADD         R1,R2
+        BRA         CopySize
+        NOP
+SmallVqMipPayload:
+        MOV         R14,R0
+        MOV.L       @(R0,R13),R2
+        MOV.L       SmallVqMipTable,R1
+        ADD         #4,R2
+        MOV.L       @(R0,R1),R1
+        SHLR2       R2
+        SHLR        R2
+        ADD         R1,R2
+        BRA         CopySize
+        NOP
+HalfBytePerPixel:
+        MOV         R6,R0
+        BRA         ReturnSize
+        SHLR        R0
+Indexed4Mip:
+        MOV         R14,R0
+        MOV.L       @(R0,R13),R2
+        ADD         #4,R2
+        BRA         CopySize
+        SHLR2       R2
+OneBytePerPixel:
+        BRA         ReturnSize
+        MOV         R6,R0
+
+Twiddled:
+        .DATA.W     H'0100
+Stride:
+        .DATA.W     H'0D00
+Rectangle:
+        .DATA.W     H'0900
+StrideAlt:
+        .DATA.W     H'0B00
+TwiddledMipmap:
+        .DATA.W     H'0200
+Vq:
+        .DATA.W     H'0300
+SmallVq:
+        .DATA.W     H'1000
+VqMipmap:
+        .DATA.W     H'0400
+SmallVqMipmap:
+        .DATA.W     H'1100
+Indexed4:
+        .DATA.W     H'0500
+Indexed4Mipmap:
+        .DATA.W     H'0600
+Indexed8:
+        .DATA.W     H'0700
+Indexed8Mipmap:
+        .DATA.W     H'0800
+LayoutMask:
+        .DATA.L     H'0000FF00
+MipmapTable:
+        .DATA.L     MipmapBytes
+SmallVqTable:
+        .DATA.L     SmallVqCodebookBytes
+SmallVqMipTable:
+        .DATA.L     SmallVqMipCodebookBytes
+
+Indexed8Mip:
+        MOV         R14,R0
+        MOV.L       @(R0,R13),R2
+        ADD         #4,R2
+        SHLR        R2
+CopySize:
+        BRA         ReturnSize
+        MOV         R2,R0
+UnknownFormat:
+        MOV         #0,R0
+ReturnSize:
+        ADD         #4,R15
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     0
+
+        .SECTION    DSIZE,DATA,ALIGN=4
+; 16-bit mipmap lengths, same declared entries as njTexLoad.c.
+MipmapBytes:
+        .DATA.L     H'002AAAAC,H'000AAAAC,H'0002AAAC,H'0000AAAC
+        .DATA.L     H'00002AAC,H'00000AAC,H'000002AC,H'000000AC
+        .DATA.L     H'0000002C,H'0000000C,H'00000004,H'00000002
+; Each VQ vector is eight bytes. Small codebooks have fewer vectors at
+; small widths; the mipmap layout assigns a different count at 32 and 64.
+SmallVqCodebookBytes:
+        .DATA.L     8*256,8*256,8*256,8*256,8*128,8*32,8*16,8*16
+SmallVqMipCodebookBytes:
+        .DATA.L     8*256,8*256,8*256,8*256,8*256,8*64,8*16,8*16
+        .END
+

@@ -281,8 +281,7 @@ def native_vertex_cached_texture(source, sections):
               .SECTION P,CODE,ALIGN=4
     _njSetkmTextureNumCachedUS:
     CACHED_OK .EQU _njSetkmTextureNumCachedUS+{success}
-    '''.format(success=sections['PSUCCESS'][0]-p)+emit(rows,p)+'''          .SECTION PSUCCESS,CODE,ALIGN=4
-    '''+emit([(i,{}) for i in range(26,31)],sections['PSUCCESS'][0])+'''          .SECTION TPLIT,DATA,ALIGN=4
+    '''.format(success=0x8c606b5c-p)+emit(rows,p)+'''          .SECTION TPLIT,DATA,ALIGN=4
               .DATA.L __nj_parameterkm_+8
               .DATA.L _nj_us_cached_tsp
               .SECTION TEXLIT,DATA,ALIGN=4
@@ -316,12 +315,16 @@ def native_intensity_vertex_headers(text, sections):
                          "_njStartVertexTexTransIntens",
                          "_njStartVertexTexTransIntensHCachedUS",
                          "_njStartVertexTexOpaqueIntensH")),
-        ("V5", "L2", 0, ("_njStartVertexTexTransIntensH",)),
-        ("V6", "L2", 0, ("_njStartModifier", "_njStartTransModifier", "_njEndModifier")),
+        ("V5", "L2", 0, ("_njStartVertexTexTransIntensH", "_njStartOpaqueSpriteUS",
+                        "_njStartOpaqueTextureSpriteUS", "_njStartTransTextureSpriteUS")),
+        ("V6", "L2", 0, ("_njStartModifier", "_njStartTransModifier", "_njEndModifier",
+                        "_njEndModifierAlternateUS")),
         ("V7", "L2", 0, ("_njEndVertex",)),
     )
     literals = {"L0": group0, "L1": group1, "L2": group0[:7] + ("__nj_listtype_",),
-                "L3": ("H'00030000", "H'81000000", "H'20000000", "H'81000040")}
+                "L3": ("H'00030000", "H'81000000", "H'20000000", "H'81000040", "H'40000000"),
+                "L4": ("H'03EFFFFF", "H'20080000", "H'00030080", "H'A0800000",
+                       "H'A0800009", "H'00100000", "H'A2800009")}
     loads = re.compile(r"^\s*MOV\.L\s+(L\d+)(?:\+(\d+))?,R(\d+)\s*;\s*(\S+)")
     pools = {}
 
@@ -378,15 +381,49 @@ def native_intensity_vertex_headers(text, sections):
                 for i in (50, 53, 54, 55, 60, 61, 62):
                     emitted[i] = re.sub(r"\bR([45])\b",
                         lambda m: "R5" if m[1] == "4" else "R4", emitted[i])
+            if name in ("_njStartOpaqueSpriteUS", "_njStartOpaqueTextureSpriteUS",
+                        "_njStartTransTextureSpriteUS"):
+                if (len(emitted) not in (43, 44, 45)
+                        or " ".join(emitted[1].split()) != "MOV #28,R7"
+                        or "__nj_parameterkm_" not in emitted[0]
+                        or "__nj_listtype_" not in emitted[-7]):
+                    raise ValueError("native sprite compiler register lifetime changed")
+                # R7 holds the Ninja context and R6 the queue area.
+                emitted = [re.sub(r"\bR([67])\b",
+                           lambda m: "R7" if m[1] == "6" else "R6", line)
+                           for line in emitted]
+                if name == "_njStartOpaqueSpriteUS":
+                    if not all(word in emitted[i] for i, word in
+                               ((2, "FC000000"), (4, "__nj_sq_base_"), (12, "03FFFFFF"),
+                                (18, "03EFFFFF"), (20, "20080000"))):
+                        raise ValueError("opaque sprite address setup changed")
+                    # Move the independent masks and register loads around the
+                    # square queue address setup, keeping both QACR writes ordered.
+                    for i in (2, 4, 7, 10):
+                        emitted[i] = re.sub(r"\bR([23])\b",
+                                     lambda m: "R3" if m[1] == "2" else "R2", emitted[i])
+                    if "FF000038" not in emitted[8] or " ".join(emitted[14].split()) != "MOV.L R6,@R1":
+                        raise ValueError("opaque sprite QACR0 allocation changed")
+                    emitted[8] = emitted[8].replace(",R1", ",R0")
+                    emitted[14] = emitted[14].replace("@R1", "@R0")
+                    setup = (0, 1, 2, 3, 4, 5, 6, 9, 16, 7, 11, 10, 13, 12, 8, 15,
+                             20, 14, 19, 17, 21, 18)
+                    emitted[:22] = [emitted[i] for i in setup]
+                # Compute the list pointer before loading its destination, and
+                # advance the queue after storing the pointer.
+                i = len(emitted) - 7
+                emitted[i], emitted[i+1] = emitted[i+1], emitted[i]
+                emitted[i+3], emitted[i+4] = emitted[i+4], emitted[i+3]
             for line in emitted:
                 codeword = line.partition(";")[0].rstrip()
                 if not codeword.strip():
                     continue
                 if match := loads.match(line):
                     label, offset, reg, word = match.groups()
-                    if lookup(label, int(offset or 0)) != word or (word not in literals[pool] and not (pool == "L2" and word in literals["L3"])):
+                    candidates = (pool, "L3", "L4") if pool == "L2" else (pool,)
+                    resolved_pool = next((p for p in candidates if word in literals[p]), None)
+                    if lookup(label, int(offset or 0)) != word or resolved_pool is None:
                         raise ValueError(f"{name}: unexpected compiler literal {label}+{offset}: {word}")
-                    resolved_pool = pool if word in literals[pool] else "L3"
                     addr = sections[resolved_pool][0] + 4 * literals[resolved_pool].index(word)
                     distance = addr - ((pc & ~3) + 4)
                     if distance % 4 or not 0 <= distance <= 1020:
@@ -403,6 +440,192 @@ def native_intensity_vertex_headers(text, sections):
             raise ValueError(f"{pool}: unexpected intensity table length")
         lines.append(f"          .SECTION    {pool},DATA,ALIGN=4")
         lines += ["          .DATA.L     " + word for word in words]
+    return "\n".join(lines + ["          .END", ""])
+
+
+def native_km_color_modes(text, sections):
+    """Attach Ninja color setters to their native shared texture pool."""
+    names = ("_njSetkmColorMode", "_njSetkmColorModeForcedShadowUS")
+    words = ("H'0400", "H'1000", "H'0080", "H'FF7F", "H'00C0")
+    longs = ("H'FDFFFF00", "H'FFE7FFFF", "H'020000FF", "H'00180000",
+             "__nj_control_3d_flag_", "H'02100000", "__nj_color_mode_")
+    lines = ["          .EXPORT     " + n for n in names]
+    lines += ["          .IMPORT     " + n for n in longs if n.startswith("_")]
+    lines += ["          .SECTION    P,CODE,ALIGN=4"]
+    load = re.compile(r"^\s*MOV\.([WL])\s+(L\d+)(?:\+(\d+))?,R(\d+)\s*;\s*(\S+)")
+    pc, size = sections["P"]
+    stop = pc + size
+    for name in names:
+        body = re.search(r"(?m)^" + name + r":[^\n]*\n"
+                         r"(.*?^[ \t]*RTS[ \t]*\r?\n[^\n]*\n)", text, re.S | re.M)
+        if not body:
+            raise ValueError("missing compiler color mode body: " + name)
+        lines.append(name + ":")
+        emitted = body[1].splitlines()
+        if name == "_njSetkmColorModeForcedShadowUS":
+            # The independent TSP mask and ISP load are reversed in the native schedule.
+            schedule = [i for i, line in enumerate(emitted)
+                        if " ".join(line.split()) == "MOV.L @(4,R0),R7"]
+            if len(schedule) != 1 or " ".join(emitted[schedule[0]+1].split()) != "AND R2,R6":
+                raise ValueError("forced-shadow compiler schedule changed")
+            i = schedule[0]
+            emitted[i], emitted[i+1] = emitted[i+1], emitted[i]
+        for line in emitted:
+            op = line.partition(";")[0].rstrip()
+            if not op.strip():
+                continue
+            if match := load.match(line):
+                kind, lab, off, reg, word = match.groups()
+                if not re.search(r"(?m)^"+lab+r":", text):
+                    raise ValueError("missing compiler color mode literal")
+                width, pool, values = (2, "CMW", words) if kind == "W" else (4, "CML", longs)
+                # The texture setter already owns the first shared longword.
+                addr = (sections[pool][0] - 4 if word == "__nj_parameterkm_"
+                        else sections[pool][0] + width * values.index(word))
+                relative = addr - ((pc + 4) & ~(width - 1))
+                if relative % width or not 0 <= relative <= width * 255:
+                    raise ValueError("color mode literal outside PC range")
+                op = f"          MOV.{kind}       @({relative},PC),R{reg}"
+            lines.append(op)
+            if not op.endswith(":"):
+                pc += 2
+    if pc != stop:
+        raise ValueError("color mode code size changed")
+    for pool, kind, width, values in (("CMW", "W", 2, words), ("CML", "L", 4, longs)):
+        if sections[pool][1] != width * len(values):
+            raise ValueError("color mode pool size changed")
+        lines.append(f"          .SECTION    {pool},DATA,ALIGN=4")
+        lines += [f"          .DATA.{kind}     " + n for n in values]
+    return "\n".join(lines + ["          .END", ""])
+
+
+def native_km_parameter_tail(text, sections):
+    """Link successive compiled Ninja texture and polygon setters at native PCs."""
+    groups = {
+        'T0': (('_njSetkmTextureNumG', 162, {'__nj_current_texture': 2355129504, '__nj_texmemsize': 2355129500, '__nj_texmemlist': 2355129492, '_njSearchTexList': 2355129496, '__nj_current_texture_bank': 2355129508, '__nj_parameterkm_': 2355129512, "H'001FFFFF": 2355129516, "H'00100000": 2355129520}), ('_njSetkmTextureMemList', 78, {'__nj_texmemlist': 2355129492, '__nj_current_texture_bank': 2355129508, '__nj_parameterkm_': 2355129512, '__nj_current_texture': 2355129504, "H'001FFFFF": 2355129516, "H'00100000": 2355129520}), ('_njSetkmModelAttr', 18, {'__nj_parameterkm_': 2355129512, "H'FC07FF00": 2355129528, "H'03F800FF": 2355129524}), ('_njZBufferkmMode', 38, {'__nj_parameterkm_': 2355129512, "H'FBFFFFFF": 2355129532, "H'04000000": 2355129536})),
+        'T1': (('_njMipmapkmAdjust', 14, {'__nj_parameterkm_': 2355129772, "H'F0FF": 2355129764}), ('_njTextureFilterkmMode', 14, {'__nj_parameterkm_': 2355129772, "H'9FFF": 2355129766}), ('_njSuperSamplekmMode', 38, {'__nj_parameterkm_': 2355129772, "H'1000": 2355129768, "H'EFFF": 2355129770}), ('_njTextureClampkmMode', 14, {'__nj_parameterkm_': 2355129772, "H'FFFE7FFF": 2355129776}), ('_njTextureFlipkmMode', 14, {'__nj_parameterkm_': 2355129772, "H'FFF9FFFF": 2355129780}), ('_njkmPolygonCullingSize', 6, {'_kmSetCullingRegister': 2355129784}), ('_njPolygonCullingkmMode', 14, {'__nj_parameterkm_': 2355129772, "H'E7FFFFFF": 2355129788}), ('_njColorBlendingkmMode', 48, {'__nj_parameterkm_': 2355129772, "H'03FFFFFF": 2355129792, "H'1FFFFFFF": 2355129796, "H'E0000000": 2355129800, "H'E3FFFFFF": 2355129804, "H'1C000000": 2355129808}), ('_njSpecularkmMode', 36, {'__nj_parameterkm_': 2355129772}), ('_njAlphakmMode', 26, {'__nj_parameterkm_': 2355129772, "H'00100000": 2355129812})),
+        'T3': (('_njAlphakmModeTail', 12, {"H'FFEFFFFF": 2355130068}), ('_njIgnoreTextureAlphakmMode', 38, {'__nj_parameterkm_': 2355130072, "H'00080000": 2355130076, "H'FFF7FFFF": 2355130080}), ('_njTextureShadingkmMode', 14, {'__nj_parameterkm_': 2355130072, "H'FF3F": 2355130060}), ('_njSetkmCnkTextureNum', 138, {'__nj_parameterkm_': 2355130072, '__nj_current_texlist': 2355130084, "H'FFFF1FFF": 2355130088, '__nj_texglobal_color_': 2355130092, '__nj_current_texture': 2355130096, '__nj_current_texture_bank': 2355130100, "H'FFF820FF": 2355130104, "H'0000F000": 2355130108, "H'0F00": 2355130062, "H'2000": 2355130064, "H'4000": 2355130066}), ('_njSetkmCnkBlendMode', 36, {'__nj_parameterkm_': 2355130072, "H'03FFFFFF": 2355130112, "H'00008000": 2355130116, '__nj_control_3d_flag_': 2355130120, '_nj_us_chunk_blend_override': 2355130124, "H'FC000000": 2355130128}), ('_njSetCnkBlendOverrideUS', 6, {'_nj_us_chunk_blend_override': 2355130124})),
+    }
+    pools = {
+        'K0': (4, ('__nj_texmemlist', '_njSearchTexList', '__nj_texmemsize', '__nj_current_texture', '__nj_current_texture_bank', '__nj_parameterkm_', "H'001FFFFF", "H'00100000", "H'03F800FF", "H'FC07FF00", "H'FBFFFFFF", "H'04000000")),
+        'K1': (2, ("H'F0FF", "H'9FFF", "H'1000", "H'EFFF")),
+        'K2': (4, ('__nj_parameterkm_', "H'FFFE7FFF", "H'FFF9FFFF", '_kmSetCullingRegister', "H'E7FFFFFF", "H'03FFFFFF", "H'1FFFFFFF", "H'E0000000", "H'E3FFFFFF", "H'1C000000", "H'00100000")),
+        'K5': (4, ("H'FFEFFFFF",)),
+        'K3': (2, ("H'FF3F", "H'0F00", "H'2000", "H'4000")),
+        'K4': (4, ('__nj_parameterkm_', "H'00080000", "H'FFF7FFFF", '__nj_current_texlist', "H'FFFF1FFF", '__nj_texglobal_color_', '__nj_current_texture', '__nj_current_texture_bank', "H'FFF820FF", "H'0000F000", "H'03FFFFFF", "H'00008000", '__nj_control_3d_flag_', '_nj_us_chunk_blend_override', "H'FC000000")),
+    }
+    load = re.compile(r"^\s*MOV\.([WL])\s+(L\d+)(?:\+(\d+))?,R(\d+)\s*;\s*(\S+)")
+    lines = []
+    for _, names in groups.items():
+        lines.extend("          .EXPORT     " + name for name, _, _ in names
+                     if name != "_njAlphakmModeTail")
+    imports = {v for _, vals in pools.values() for v in vals if v.startswith("_")}
+    imports.remove("_nj_us_chunk_blend_override")
+    lines.extend("          .IMPORT     " + name for name in sorted(imports))
+    if not re.search(r"(?m)^_nj_us_chunk_blend_override:[^\n]*\n[ \t]*\.RES\.L[ \t]+1\b", text):
+        raise ValueError("compiler did not emit the chunk blend override state")
+    lines.extend(("          .EXPORT     _nj_us_chunk_blend_override",
+                  "          .SECTION    B,DATA,ALIGN=4",
+                  "_nj_us_chunk_blend_override:",
+                  "          .RES.L      1"))
+    for label, names in groups.items():
+        lines.append(f"          .SECTION    {label},CODE,ALIGN=4")
+        pc, total = sections[label]
+        end = pc + total
+        if label == "T0":
+            # The cached setter's cold branch shares this unaligned boundary.
+            cached = re.search(r"(?ms)^_njSetkmTextureNumCachedUS:.*?(?=^_njStartVertexTexOpaqueCachedUS:)", text)
+            tail = [line.partition(";")[0].strip() for line in cached[0].splitlines()
+                    if line.startswith(" ") and not line.lstrip().startswith((".", ";"))]
+            tail = [v for v in tail if v][-5:]
+            if (len(tail) != 5 or tail[-2:] != ["RTS", "NOP"]
+                    or "_nj_us_cached_texture" not in cached[0].split(tail[0], 1)[1].splitlines()[0]):
+                raise ValueError("cached setter success block changed")
+            dest = 0x8c606c90  # TEXLIT in the cached setter's separate data section
+            rel = dest - ((pc & ~3) + 4)
+            lines.append(f"          MOV.L       @({rel},PC),R3")
+            lines.extend("          " + op for op in tail[1:])
+            pc += 10
+        for name, size, refs in names:
+            origin = "_njAlphakmMode" if name == "_njAlphakmModeTail" else name
+            body = re.search(r"(?m)^" + origin + r":[^\n]*\n", text)
+            if not body:
+                raise ValueError("missing compiler setter: " + name)
+            start = pc
+            source = re.split(r"(?m)^_\w+:", text[body.end():], maxsplit=1)[0].splitlines()
+            if name != "_njAlphakmModeTail":
+                lines.append(name + ":")
+            if name in ("_njAlphakmMode", "_njAlphakmModeTail"):
+                # The original compiler splits the switch around its shared pool.
+                if name == "_njAlphakmMode":
+                    tail = next(i for i, line in enumerate(source) if re.match(r"^L\d+:",line)
+                                and ".DATA.W" in source[i+1])
+                    source = source[:tail]
+                    changed=[]
+                    for line in source:
+                        branch=re.search(r"\b(BT|BRA)\s+(L\d+)",line)
+                        if branch:
+                            target=branch[2]
+                            if not any(l.startswith(target+":") for l in source):
+                                target="NJAOFF" if branch[1]=="BT" else "NJAEND"
+                                line=line.replace(branch[2],target)
+                        changed.append(line)
+                    source=changed
+                    lines.extend(("NJAOFF .EQU _njAlphakmMode+78", "NJAEND .EQU _njAlphakmMode+86"))
+                else:
+                    tail=next(i for i,line in enumerate(source) if "H'FFEFFFFF" in line and "MOV.L" in line)
+                    source=source[tail-1:]
+            if name == "_njColorBlendingkmMode":
+                # Expand compiler tail-sharing into the native split decision tree.
+                ops=[line for line in source if re.match(r"^\s+[A-Z]",line)]
+                clean=[" ".join(line.partition(";")[0].split()) for line in ops]
+                if (len(ops)!=23 or clean[7]!="AND R1,R6" or clean[12]!="AND R2,R5"
+                        or clean[13]!="AND R3,R6" or clean[15]!="OR R5,R6"
+                        or clean[21:]!=["RTS","MOV.L R6,@(8,R7)"]):
+                    raise ValueError("blend compiler schedule changed")
+                source=(ops[:3]+["          BT/S      TONE_COLOR"]+ops[4:6]+[ops[7],ops[15],
+                        "          BRA       TBLEND_END",ops[22],"TONE_COLOR:",ops[8],
+                        "          BF        TDEST_COLOR",ops[10],ops[11],
+                        "          BRA       TBLEND_MASK",ops[13],"TDEST_COLOR:",
+                        ops[17],ops[16],ops[19],"TBLEND_MASK:",ops[12],ops[20],ops[22],
+                        "TBLEND_END:",ops[21],"          NOP"])
+            pending = []
+            for line in source:
+                if re.match(r"^_\w+:",line):
+                    break
+                op = line.partition(";")[0].rstrip()
+                if not op.strip():
+                    continue
+                if op.endswith(":"):
+                    pending.append(op)
+                    continue
+                if op.lstrip().startswith("."):
+                    pending.clear()
+                    continue
+                if pc == start+size:
+                    raise ValueError("compiler emitted additional setter instructions: " + name)
+                lines.extend(pending)
+                pending.clear()
+                if match := load.match(line):
+                    kind, lab, off, reg, value = match.groups()
+                    width = 2 if kind == "W" else 4
+                    native = refs[value]
+                    rel = native - ((pc + 4) & ~(width - 1))
+                    if rel % width or not 0 <= rel <= width * 255:
+                        raise ValueError("Ninja setter literal out of reach")
+                    op = f"          MOV.{kind}       @({rel},PC),R{reg}"
+                lines.append(op)
+                pc += 2
+            if pc != start+size:
+                raise ValueError("compiler setter length changed: " + name)
+        if pc != end:
+            raise ValueError("Ninja setter section layout changed")
+    for label, (width, words) in pools.items():
+        if sections[label][1] != len(words)*width:
+            raise ValueError("Ninja setter pool layout changed")
+        lines.append(f"          .SECTION    {label},DATA,ALIGN=4")
+        kind = "W" if width == 2 else "L"
+        lines.extend(f"          .DATA.{kind}     {value}" for value in words)
     return "\n".join(lines + ["          .END", ""])
 
 
@@ -585,6 +808,8 @@ def align_kamui_device_constants(obj):
 
 
 EXTRA_SDK_ROUTES = {
+    "sofdec-r03-sj-mem": ('sdk/sofdec/sj_mem.c', '5.1r03', 'sdk/include,sdk,src,build/gen/sdk,build/gen/src', ('-fpu=single', '-size', '-extra=a=400'), (), ()),
+    "sofdec-r03-sj-rbf": ('sdk/sofdec/sj_rbf.c', '5.1r03', 'sdk/include,sdk,src,build/gen/sdk,build/gen/src', ('-fpu=single', '-size', '-extra=a=400'), (), ()),
     "ninja-r03-texture-stride": ("sdk/ninja/njTexStride.c", "5.1r03",
         "sdk/include,sdk,src,build/gen/sdk,build/gen/src",
         ("-size", "-macsave=0", "-double=float", "-extra=a=0"), (), ()),
@@ -612,6 +837,34 @@ EXTRA_SDK_ROUTES = {
         "sdk/include,sdk,modules,.,build/gen/sdk,build/gen/modules,build/gen/loader",
         ("-section=p=PSG,c=CSG,d=DSG,b=BSG",), (), ()),
 }
+
+
+def audio_118(text):
+    """Keep compiler-generated renderer code and the US error strings in link order."""
+    # Don't emit either JP banner nor its pointer. Retain the US source messages,
+    # the renderer's actual zero buffers and all code.
+    before, group = text.split("          .SECTION    C,DATA,ALIGN=4\n")
+    messages, bss = group.split("          .SECTION    B,DATA,ALIGN=4\n")
+    labels = re.findall(r'(?m)^(L\d+):[ \t]*\n[ \t]*\.SDATA[ \t]+"(E12\d\d):', messages)
+    if len(labels) != 21 or labels[0][1] != "E1201" or labels[-1][1] != "E1220":
+        raise ValueError("unexpected renderer message inventory")
+    messages = messages[messages.index(labels[0][0]+":"):messages.index("L642:")]
+    # US places the pitch/getter pool after GetFx's first return rather
+    # than GetOutPan's. The next two pools no longer need 16-bit padding.
+    head, tail = before.split('L1399:')
+    pool, getfx = tail.split('_mwRnaGetFx:')
+    ret, body = getfx.split('L1368:')
+    before = head + '_mwRnaGetFx:' + ret + 'L1399:' + pool + 'L1368:' + body
+    for label in ('L1399','L1400'):
+        prefix, tail = before.split(label+':')
+        pad = "          .RES.W      1\n"
+        words, rest = tail.split(pad, 1)
+        if not rest.startswith("          .DATA.L") or not words.strip().startswith(".DATA.W"):
+            raise ValueError("renderer pool alignment changed")
+        before = prefix + label + ':' + words + rest
+        boundary = words.count(".DATA.W") * 2
+        before = re.sub(r'\b'+label+r'\+(\d+)', lambda m: label+'+'+str(int(m[1])-2) if int(m[1])>boundary else m[0], before)
+    return before+"          .SECTION    C,DATA,ALIGN=4\n"+messages+"          .SECTION    B,DATA,ALIGN=4\n"+bss
 
 
 def select_sdk_tables(text, wanted):
@@ -1096,7 +1349,7 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe)
-    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers"}:
+    elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
         copy = root / Path(source).name
@@ -1112,7 +1365,15 @@ def build(root, spec, proof=None, unit='smodels'):
         if proc.returncode or not asm.is_file():
             raise ValueError(f"{source}: Ninja vertex compile failed: {proc.stdout}{proc.stderr}")
         text = asm.read_bytes().decode("latin-1")
-        if recipe == "ninja-r03-km-intensity-headers":
+        if recipe == "ninja-r03-km-tail-setters":
+            path = root / "km_tail_setters.src"
+            path.write_bytes(native_km_parameter_tail(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        elif recipe == "ninja-r03-km-color-modes":
+            path = root / "km_color_modes.src"
+            path.write_bytes(native_km_color_modes(text, entry["sections"]).encode("latin-1"))
+            game = assemble_model_render(path)
+        elif recipe == "ninja-r03-km-intensity-headers":
             path = root / "km_intensity_headers.src"
             path.write_bytes(native_intensity_vertex_headers(text, entry["sections"]).encode("latin-1"))
             game = assemble_model_render(path)
@@ -1503,6 +1764,18 @@ def build(root, spec, proof=None, unit='smodels'):
         out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=32\n" + body
                          + "".join(new) + "          .END\n").encode("latin-1"))
         game = assemble_model_render(out)
+    elif recipe == "shinobi-r03-fiber":
+        if source != "sdk/shinobi/sg_syfb.c":
+            raise ValueError(f"{source}: expected Shinobi fiber source")
+        text = Path(source).read_bytes()
+        old = b'char *sygFbrBuild = "\\nsyFbr Ver 1.00 Build:Sep 29 1998 15:10:08\\n";'
+        us = b'char *const sygFbrBuild = "\\nsyFbr Ver 1.11 Build:Mar 01 1999 12:00:19\\n";'
+        if text.count(old) != 1:
+            raise ValueError(f"{source}: existing fiber build declaration changed")
+        copy = root / 'us_fiber.c'
+        copy.write_bytes(text.replace(old, us))
+        game = compile_c(copy, Path('tools/shc-v5.1r03'), asm=False,
+                         flags=('-size', '-extra=a=0'))
     elif recipe == "shinobi-r03-timer":
         if source != "sdk/shinobi/sh4tmr.c":
             raise ValueError(f"{source}: expected Shinobi timer")
@@ -1713,22 +1986,99 @@ def build(root, spec, proof=None, unit='smodels'):
             start = text.index("\n" + left + ":") + 1
             end = text.index("\n" + right + ":", start) + 1
             return text[start:end]
-        pools = dict(L1167="GdfsHeadPool", L1176="GdfsReadPool",
-                     L1193="GdfsInfoPool", L601="GdfsIsoDescriptor")
-        def place(name, kind, content, pad=False):
-            return (f"          .SECTION    {name},{kind},ALIGN=4\n"
-                    + ("          .RES.W 1\n" if pad else "")
-                    + re.sub(r"\b(?:" + "|".join(pools) + r")\b",
-                             lambda m: pools[m[0]], content))
+
+        def symbolic_label(kind, name):
+            pat = rf"(?m)^(\w+):[^\n]*; {kind}: {name}\s*$"
+            labels = re.findall(pat, text)
+            if len(labels) != 1:
+                raise ValueError(f"unexpected GD compiler label for {name}")
+            return labels[0]
+
+        iso = symbolic_label("static", "iso_vd_id")
+        dma = symbolic_label("function", "gdfs_cddmae_handler")
+        head = between("_gdFsGetLE4", "_gdFsGetStatG")
+        read = between("_gdFsReadWG", dma)
+        info = between("_gdFsDaGetInfoG", "_gdFsIsTrayOpenG")
+        iso_body = re.search(rf"(?m)^{iso}:[^\n]*\n((?:[ \t]+\.[^\n]*\n)+)", text)
+        if not iso_body:
+            raise ValueError("GD compiler no longer emits the ISO descriptor")
+
+        def pool_label(body, dest, target):
+            pat = rf"(?m)^[ \t]+MOV\.L\s+(L\d+)(?:\+\d+)?,{dest}\s*;\s*{target}\s*$"
+            labels = re.findall(pat, body)
+            if len(labels) != 1:
+                raise ValueError(f"unexpected GD compiler pool for {target}")
+            return labels[0]
+
+        head_pool = pool_label(head, "R7", iso)
+        read_pool = pool_label(read, "R3", "_gd_wk")
+        info_pool = pool_label(info, "R12", "_gd_wk")
+
+        def pool_data(name, words):
+            """Extract leading literal directives and their original offsets."""
+            at = text.index("\n" + name + ":") + 1
+            inside = text[at:].splitlines()[1:]
+            out, offset = [], 0
+            for line in inside:
+                m = re.fullmatch(r"[ \t]+\.(RES|DATA)\.([WL])[ \t]+(\S+)[ \t]*", line)
+                if m is None:
+                    break
+                op, kind, value = m.groups()
+                width = {"W": 2, "L": 4}[kind]
+                if op == "DATA":
+                    out.append((offset, line + "\n", value))
+                    if len(out) == words:
+                        return out
+                    offset += width
+                else:
+                    offset += width * int(value)
+            raise ValueError(f"incomplete GD compiler literal pool {name}")
+
+        def reassign(body, original, replacement, values, offsets, leading):
+            rows = pool_data(original, len(values))
+            if [value for _, _, value in rows] != values:
+                raise ValueError(f"unexpected GD compiler literals in {original}")
+            mapped = dict(zip((pos for pos, _, _ in rows), offsets))
+
+            def rewrite(match):
+                old = int(match[1] or 0)
+                if old not in mapped:
+                    raise ValueError(f"unplaced GD literal offset in {original}+{old}")
+                return replacement + (f"+{mapped[old]}" if mapped[old] else "")
+
+            # The pool's absolute addresses are fixed by the ROM link layout;
+            # old and new SHC output may align the pool header differently.
+            body = re.sub(rf"\b{original}(?:\+(\d+))?\b", rewrite, body)
+            emitted = ["          .RES.W " + str(leading) + "\n"] if leading else []
+            emitted.append(replacement + ":\n")
+            end = 0
+            for (_, directive, value), offset in zip(rows, offsets):
+                pad = offset - end
+                if pad:
+                    assert pad == 2
+                    emitted.append("          .RES.W 1\n")
+                if value == iso:
+                    directive = directive.replace(iso, "GdfsIsoDescriptor")
+                emitted.append(directive)
+                end = offset + (4 if ".DATA.L" in directive else 2)
+            return body, "".join(emitted)
+
+        head, hp = reassign(head, head_pool, "GdfsHeadPool", [iso, "_gd_wk", "_gdDecSubcode"], [0, 4, 8], 2)
+        read, rp = reassign(read, read_pool, "GdfsReadPool", ["H'0104", "_gd_wk", "_gdFsReopenHn", "_gdFsRead", "_gdGdcG1DmaEnd"], [0, 2, 6, 10, 14], 1)
+        info, ip = reassign(info, info_pool, "GdfsInfoPool", ["H'FF0F", "_gd_wk", "_gdFsReopenHn"], [0, 4, 8], 0)
+
+        def section(name, kind, content):
+            return f"          .SECTION    {name},{kind},ALIGN=4\n" + content
+
         out = root / "gdfs_selected.src"
         parts = [
-            place("GHEAD", "CODE", between("_gdFsGetLE4", "_gdFsGetStatG")),
-            place("GSYNC", "CODE", between("_gdFsReadWG", "L671")),
-            place("GINFO", "CODE", between("_gdFsDaGetInfoG", "_gdFsIsTrayOpenG"), True),
-            place("GHPOOL", "DATA", "\n".join(between("L1167", "L1018").splitlines()[:5]) + "\n", True),
-            place("GSPOOL", "DATA", "\n".join(between("L1176", "L681").splitlines()[:6]) + "\n", True),
-            place("GIPOOL", "DATA", "\n".join(text[text.index("\nL1193:")+1:].splitlines()[:5]) + "\n"),
-            place("GISO", "DATA", between("L601", "L597")),
+            section("GHEAD", "CODE", head),
+            section("GSYNC", "CODE", read),
+            section("GINFO", "CODE", "          .RES.W 1\n" + info),
+            section("GHPOOL", "DATA", hp),
+            section("GSPOOL", "DATA", rp),
+            section("GIPOOL", "DATA", ip),
+            section("GISO", "DATA", "GdfsIsoDescriptor:\n" + iso_body[1]),
         ]
         export = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
         imports = "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
@@ -1755,24 +2105,17 @@ def build(root, spec, proof=None, unit='smodels'):
         start = text.index("_gdFsClose:")
         end = text.index("_gdFsStopRd:", start)
         body = text[start:end]
-        pool = re.findall(r"(?m)^L1028:[^\n]*\n([ \t]*\.DATA\.W[^\n]*)$", text[end:])
-        if len(pool) != 1 or body.count("L1028") != 2:
+        pool = re.findall(r"(?m)^L1031:[^\n]*\n([ \t]*\.DATA\.W[^\n]*)$", text[end:])
+        if len(pool) != 1 or body.count("L1031") != 2:
             raise ValueError("GD file read-mask literal changed")
-        body = body.replace("L1028", "SeekStatusMask")
+        body = body.replace("L1031", "SeekStatusMask")
         decl = "".join(f"          .EXPORT {n}\n" for n in entry["exports"])
         decl += "".join(f"          .IMPORT {n}\n" for n in entry["imports"])
         a = text.index("_gdFsGetErrStat:", end)
         status = text[a:text.index("          .END", a)]
-        rd = status.index("_gdFsEntryRdEndFunc:")
-        literals = status.index("L1029:", rd)
-        trans = status.index("_gdFsEntryTrEndFunc:", literals)
-        register = status[rd:literals]
-        if register.count("L1029+2,R2") != 1:
-            raise ValueError("GD file callback mask changed")
-        # Move the existing stop-read pool before the registration routine;
-        # both registration routines use the later copy of its IRQ mask.
-        status = (status[:rd] + status[literals:trans]
-                  + register.replace("L1029+2,R2", "L1030,R2") + status[trans:])
+        # gdFs 1.07 already puts the stop-read pool before callback registration.
+        if not status.index("L1032:") < status.index("_gdFsEntryRdEndFunc:") or status.count("L1033,R2") != 3:
+            raise ValueError("GD file callback pool changed")
         out = root / "gd_handle_reader.src"
         out.write_bytes((decl + "          .SECTION    P,CODE,ALIGN=4\n" + body
                          + "          .SECTION    GDMASK,DATA,ALIGN=4\nSeekStatusMask:\n"
@@ -1858,6 +2201,74 @@ def build(root, spec, proof=None, unit='smodels'):
         body, count = re.subn(pool, reorder, body)
         if count != 1:
             raise ValueError("Ninja PVM reader chunk tag pool changed")
+        # In the US archive loader the larger file path pushes the end of
+        # the memory path outside BSR range. Keep the four near calls in
+        # the entry reader and use the compiler's shared far-call pool
+        # for the later reads and seeks.
+        entries = text.index("_njSetTexListToPvmM:", end)
+        search = text.index("_njSearchPvrChunkM:", entries)
+        limit = text.index("_njLoadTexturePvmMemory:", search)
+        names = ("_njSetTexListToPvmM", "_njSearchPvrChunkM", "_njSetInfo")
+        if not all(name + ":" in text[entries:limit] for name in names):
+            raise ValueError("Ninja memory reader changed")
+        listing, chunk = text[entries:search], text[search:limit]
+        pool_name = re.search(r"(?m)^(L\d+):[^\n]*\n\s+\.DATA.W\s+H'0158", listing)[1]
+        listing, constants = listing.split(pool_name + ":")
+        values = constants.strip().splitlines()
+        if [v.split()[-1] for v in values[7:]] != ["H'FFFF0000", "_njMemCopy", "H'01000000"]:
+            raise ValueError("Ninja memory entry constants changed")
+        for before, after in ((24, 4), (28, 8), (32, 12), (2, 0)):
+            listing = listing.replace(pool_name + "+" + str(before) + ",", pool_name + "+" + str(after) + ",")
+        listing += pool_name + ":\n" + "\n".join([values[1], "          .RES.W     1"] + values[7:]) + "\n"
+        listing = listing.replace(pool_name + "+0,", pool_name + ",")
+        literals = re.search(r"(?m)^(L\d+):[^\n]*\n\s+\.DATA.W\s+H'EFEC", chunk)[1]
+        late = re.search(r"(?m)^(L\d+):[^\n]*\n\s+\.DATA.W\s+H'1014", text[limit:tail])[1]
+        late_words = text[text.index(late + ":", limit):tail].splitlines()[:7]
+        if [v.split()[-1] for v in late_words[1:6]] != ["H'1014", "1", "_njMemRead", "_njMemFseek", "H'54525650"]:
+            raise ValueError("Ninja memory reader trailing pool changed")
+        first, rest = chunk.split(literals + ":")
+        words = rest.splitlines()
+        words.insert(7, "          .RES.W      1")
+        tags, calls = words[8:15], words[15:20]
+        if [v.split()[-1] for v in calls] != ["_njSetPaletteBank", "_njMemRead", "_njMemFseek", "_njSetPaletteMode", "_njSetPaletteData"]:
+            raise ValueError("Ninja memory reader call pool changed")
+        offsets = {12: 18, 16: 22, 20: 26, 24: 30, 28: 34, 32: 38, 36: 42,
+                   40: 46, 44: 14, 48: 50, 52: 54, 56: 58}
+        first = re.sub(literals + r"\+(\d+),",
+                       lambda m: literals + "+" + str(offsets.get(int(m[1]), int(m[1]))) + ",", first)
+        # Loads can move up past argument setup, but not across calls.
+        lines = first.splitlines()
+        calls_far = [(i, line.split()[-1]) for i, line in enumerate(lines) if line.strip().startswith("BSR")]
+        if [name for _, name in calls_far] != ["_njMemRead"] * 3:
+            raise ValueError("Ninja memory reader call schedule changed")
+        for (i, name), (reg, advance) in reversed(list(zip(calls_far, [(3, 2), (3, 1), (2, 2)]))):
+            if i == calls_far[2][0]:
+                lines[i-2], lines[i-1] = lines[i-1], lines[i-2]
+            lines[i] = f"          JSR         @R{reg}"
+            slot = 14 if name == "_njMemRead" else 50
+            lines.insert(i-advance, f"          MOV.L       {literals}+{slot},R{reg}")
+        lines += [literals + ":"] + words[1:8] + [calls[1]]
+        lines += [tags[i] for i in (3, 4, 1, 0, 2, 5, 6)]
+        lines += [calls[i] for i in (0, 2, 3, 4)] + words[20:]
+        body += "          .SECTION    PMEM,CODE,ALIGN=4\n" + listing + "\n".join(lines) + "\n"
+        body += "          .SECTION    KMEM,DATA,ALIGN=4\n" + "\n".join(late_words) + "\n"
+        # The file reader's first two literal pools cover opening the file,
+        # reading PVMH and selecting the destination texture. Keep compiler
+        # branches into the unresolved case bodies at their US PCs.
+        file_text = text[end:entries]
+        file_end = re.search(r"(?m)^L\d+:\s*; case label", file_text).start()
+        file_body = file_text[:file_end]
+        defined = set(re.findall(r"(?m)^(L\d+):", file_body))
+        outgoing = re.findall(r"(?m)^\s+(?:BT|BRA)\s+(L\d+)\s*$", file_body)
+        targets = list(dict.fromkeys(x for x in outgoing if x not in defined))
+        if len(targets) != 6:
+            raise ValueError("Ninja PVM reader dispatch changed")
+        failure, check, other_bank, listed, unlisted, step = targets
+        for symbol, address in ((failure, 0x8c607e2a), (check, 0x8c607e7a),
+                                (other_bank, 0x8c6074b0), (listed, 0x8c6078dc),
+                                (unlisted, 0x8c607be6), (step, 0x8c607e76)):
+            file_body += f"{symbol} .EQU _njLoadTexturePvmFile+{address - 0x8c60729c}\n"
+        body += "          .SECTION    PFILE,CODE,ALIGN=4\n" + file_body
         body += text[tail:]
         defs = set(re.findall(r"(?m)^(\w+):", body))
         words = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
@@ -1877,23 +2288,8 @@ def build(root, spec, proof=None, unit='smodels'):
         asm = compile_c(copy, Path("tools/shc-v5.1r03"),
                         flags=("-size", "-macsave=0", "-double=float", "-extra=a=0"),
                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
-        text = select_sdk_tables(asm.read_text(encoding="latin-1"), ("C",))
-        pattern = (r"(?m)^(\w+):[^\n]*\n[ \t]*\.SDATA[ \t]+\"(E12[^\"\n]*)\"\n"
-                   r"[ \t]*\.DATA\.B[ \t]+H'00[ \t]*\n")
-        candidates = list(re.finditer(pattern, text))
-        if len(candidates) != 17:
-            raise ValueError("audio renderer message inventory changed")
-        wanted = set(entry["sections"])
-        output = []
-        for i, match in enumerate(candidates):
-            name = f"MSG{i:02X}"
-            if name in wanted:
-                output.append(f"          .SECTION    {name},DATA,ALIGN=4\n" + match[0])
-                wanted.remove(name)
-        if wanted:
-            raise ValueError(f"unknown audio renderer message sections: {wanted}")
-        data = root / "audio_messages.src"
-        data.write_bytes(("".join(output) + "          .END\n").encode("latin-1"))
+        data = root / "audio_renderer.src"
+        data.write_bytes(audio_118(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble_model_render(data)
     elif recipe in {"runtime-us-setjmp", "shinobi-us-low-kcfg"}:
         expected = ("sdk/runtime/setjmp.src" if recipe == "runtime-us-setjmp"
@@ -1920,7 +2316,11 @@ def build(root, spec, proof=None, unit='smodels'):
     elif recipe in {"shinobi-src", "runtime-src", "game-src", "ninja-src"}:
         asm_source = Path(source)
         directory = Path({"shinobi-src": "sdk/shinobi", "runtime-src": "sdk/runtime", "game-src": "src", "ninja-src": "sdk/ninja"}[recipe])
-        if not asm_source.is_relative_to(directory) or ".." in asm_source.parts or asm_source.suffix != ".src":
+        # The JP Makefile discovers every .src in sdk/. Keep US-exclusive
+        # native Ninja source under the version instead of that discovery root.
+        us_only = (recipe in {"ninja-src", "shinobi-src"} and asm_source.parent == Path("versions/us") / recipe.removesuffix("-src"))
+        if (not (asm_source.is_relative_to(directory) or us_only)
+                or ".." in asm_source.parts or asm_source.suffix != ".src"):
             raise ValueError(f"{source}: expected assembler source under {directory}")
         copy = root / asm_source.name
         copy.write_bytes(asm_source.read_bytes())
@@ -1966,7 +2366,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
@@ -2140,3 +2540,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+

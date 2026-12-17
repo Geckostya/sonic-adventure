@@ -1,0 +1,694 @@
+; Four-sample Catmull-Rom shape interpolation with normalized normal output.
+; R4,R5,R6,R7 = prev,current,next,next+1; output pointer is stack arg 0.
+; Evaluate the weights using the US SH4 operation order to preserve rounding.
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     __nj_mot_shape_data_cnt_
+        .IMPORT     __nj_shape_buf_
+        .IMPORT     _us_nj_sample_shape_cubic
+        .EXPORT     _us_nj_draw_cubic_shape
+        .SECTION    PCUBSH,CODE,ALIGN=4
+LCubNormal:
+        FMOV.S      FR4,FR5
+        FMUL        FR4,FR5
+        FLDI1       FR3
+        FADD        FR3,FR3
+        FMOV.S      FR4,FR6
+        MOVA        @(556,PC),R0 ; LHalf
+        MOV.L       R14,@-R15
+        FMOV.S      FR5,FR10
+        FMUL        FR5,FR6
+        FMUL        FR3,FR10
+        FMOV.S      FR5,FR0
+        FMOV.S      FR15,@-R15
+        FMOV.S      @R0,FR9
+        MOVA        @(544,PC),R0 ; LOneHalf
+        FMOV.S      FR6,FR11
+        FMOV.S      FR10,FR2
+        FSUB        FR4,FR2
+        FLDI1       FR15
+        FMUL        FR9,FR4
+        MOV.L       @(8,R15),R14
+        FSUB        FR6,FR2
+        FMOV.S      FR2,FR7
+        FMUL        FR9,FR7
+        FMOV.S      @R0,FR2
+        MOVA        @(524,PC),R0 ; LTwoHalf
+        FMOV.S      @R0,FR1
+        FMUL        FR2,FR11
+        FMUL        FR1,FR0
+        FMOV.S      FR11,FR3
+        FSUB        FR0,FR3
+        FMOV.S      FR3,FR8
+        FADD        FR15,FR8
+        FMOV.S      @R5,FR3
+        FSUB        FR11,FR4
+        FMOV.S      @R4,FR2
+        FSUB        FR5,FR6
+        FMUL        FR8,FR3
+        FMOV.S      FR7,FR0
+        MOV         #4,R0
+        MOV         R14,R1
+        FADD        FR10,FR4
+        ADD         #4,R1
+        FMOV.S      FR6,FR5
+        FMUL        FR9,FR5
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @R6,FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @R7,FR2
+        FMOV.S      FR5,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR7,FR0
+        FMOV.S      FR3,@R14
+        FMOV.S      @(R0,R5),FR3
+        FMOV.S      @(R0,R4),FR2
+        FMUL        FR8,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R6),FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R7),FR2
+        FMOV.S      FR5,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR3,@R1
+        MOV         #8,R0
+        FMOV.S      FR7,FR0
+        FMOV.S      @(R0,R5),FR3
+        MOV         R14,R2
+        FMOV.S      @(R0,R4),FR2
+        ADD         #8,R2
+        FMUL        FR8,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R6),FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R7),FR2
+        FMOV.S      FR5,FR0
+        MOVA        @(408,PC),R0 ; shared minimum normal length at 8c60ca10
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR3,FR5
+        FMOV.S      FR3,@R2
+        FMUL        FR5,FR3
+        FMOV.S      @R1,FR6
+        FMOV.S      @R14,FR4
+        FMOV.S      FR6,FR0
+        FMAC        FR0,FR6,FR3
+        FMOV.S      FR4,FR0
+        FMOV.S      @R0,FR2
+        FMAC        FR0,FR4,FR3
+        FMOV.S      FR3,FR4
+        FCMP/GT     FR2,FR4
+        BF          LFlat
+        FSRRA       FR4
+        FMOV.S      @R14,FR3
+        FMUL        FR4,FR3
+        FMOV.S      FR3,@R14
+        FMOV.S      @R1,FR0
+        FMUL        FR4,FR0
+        FMOV.S      FR0,@R1
+        FMOV.S      @R2,FR3
+        FMUL        FR4,FR3
+        BRA         LNormalDone
+        FMOV.S      FR3,@R2
+LFlat:
+        FLDI0       FR4
+        FMOV.S      FR4,@R14
+        FMOV.S      FR4,@R1
+        FMOV.S      FR15,@R2
+LNormalDone:
+        FMOV.S      @R15+,FR15
+        RTS
+        MOV.L       @R15+,R14
+LCubPoint:
+        FMOV.S      FR4,FR5
+        FMUL        FR4,FR5
+        FLDI1       FR3
+        FADD        FR3,FR3
+        FMOV.S      FR4,FR6
+        MOVA        @(336,PC),R0 ; LHalf
+        FMOV.S      @R0,FR10
+        MOVA        @(336,PC),R0 ; LOneHalf
+        FMOV.S      FR5,FR11
+        FMUL        FR5,FR6
+        FMUL        FR3,FR11
+        FMOV.S      FR5,FR0
+        MOV.L       @R15,R1
+        FMOV.S      FR6,FR8
+        FMOV.S      FR11,FR2
+        FSUB        FR4,FR2
+        FMUL        FR10,FR4
+        FSUB        FR6,FR2
+        FMOV.S      FR2,FR7
+        FMUL        FR10,FR7
+        FMOV.S      @R0,FR2
+        MOVA        @(312,PC),R0 ; LTwoHalf
+        FMOV.S      @R0,FR1
+        FMUL        FR2,FR8
+        FMUL        FR1,FR0
+        FMOV.S      FR8,FR3
+        FSUB        FR8,FR4
+        FSUB        FR0,FR3
+        FLDI1       FR0
+        FMOV.S      FR4,FR8
+        FMOV.S      FR3,FR9
+        FADD        FR0,FR9
+        FMOV.S      @R5,FR3
+        FSUB        FR5,FR6
+        FMOV.S      @R4,FR2
+        FADD        FR11,FR8
+        FMUL        FR9,FR3
+        FMOV.S      FR7,FR0
+        MOV         #4,R0
+        FMOV.S      FR6,FR4
+        FMUL        FR10,FR4
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @R6,FR2
+        FMOV.S      FR8,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @R7,FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR7,FR0
+        FMOV.S      FR3,@R1
+        FMOV.S      @(R0,R5),FR3
+        FMOV.S      @(R0,R4),FR2
+        FMUL        FR9,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R6),FR2
+        FMOV.S      FR8,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R7),FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR3,@(R0,R1)
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR3
+        FMUL        FR9,FR3
+        FMOV.S      @(R0,R4),FR2
+        FMOV.S      FR7,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R6),FR2
+        FMOV.S      FR8,FR0
+        FMAC        FR0,FR2,FR3
+        FMOV.S      @(R0,R7),FR2
+        FMOV.S      FR4,FR0
+        FMAC        FR0,FR2,FR3
+        RTS
+        FMOV.S      FR3,@(R0,R1)
+_us_nj_draw_cubic_shape:
+                           MOV.L       R14,@-R15
+                           MOV.L       R13,@-R15
+                           MOV.L       R12,@-R15
+                           MOV.L       R11,@-R15
+                           MOV.L       R10,@-R15
+                           MOV.L       R9,@-R15
+                           MOV.L       R8,@-R15
+                           FMOV.S      FR15,@-R15
+                           FMOV.S      FR14,@-R15
+                           FMOV.S      FR13,@-R15
+                           STS.L       PR,@-R15
+                           ADD         #-72,R15
+                           MOV         R4,R10
+                           MOV.L       @(4,R10),R3
+                           MOV         #0,R11
+                           TST         R3,R3
+                           BF/S        LHaveModel
+                           MOV         R11,R9
+        BRA         LEpilogueBridge
+                           NOP
+LHaveModel:
+                           MOV.L       @R10,R0
+                           TST         #8,R0
+                           BT          LRead
+        BRA         LEpilogueBridge
+                           NOP
+LRead:
+                           MOV.L       @(4,R10),R4
+        MOVA        @(156,PC),R0 ; LUintLimit
+        MOV.L       @(156,PC),R13 ; LShapeInfo
+        MOV         R15,R8
+        MOV.L       @R4,R2
+        ADD         #56,R8
+        MOV         #1,R14
+        MOV.L       R2,@(32,R15)
+        MOV.L       @(4,R4),R3
+        MOV.L       R3,@(36,R15)
+        FMOV.S      @R0,FR13
+        MOV         #12,R0
+        MOV.L       @(140,PC),R3 ; LShapeMask
+        FMOV.S      @(R0,R13),FR15
+        MOV.W       @R3,R0
+        MOV.L       @(8,R4),R12
+        EXTU.W      R0,R0
+        MOV.L       @(20,R13),R5
+        CMP/EQ      #1,R0
+        BT/S        LPOnly
+        SHLL2       R5
+        CMP/EQ      #2,R0
+        BT          LNOnlyBridge
+        CMP/EQ      #3,R0
+        BT          LBothBridge
+        BRA         LDoBridge
+        NOP
+LPOnly:
+                           MOV.L       @(4,R13),R0
+                           MOV.L       @(R0,R5),R4
+                           TST         R4,R4
+                           BF          LPOnlyHave
+        BRA         LDoBridge
+                           NOP
+LPOnlyHave:
+                           FCMP/GT     FR13,FR15
+                           MOV.L       @(8,R13),R0
+                           MOV.L       @(R0,R5),R6
+                           MOV         R11,R5
+                           BF/S        LPOnlySigned
+                           MOV         R6,R7
+        MOVA        @(92,PC),R0 ; LUintAdjust
+                           FMOV.S      FR15,FR2
+                           FMOV.S      @R0,FR3
+                           FADD        FR3,FR2
+                           BRA         LPOnlyConvert
+                           FMOV.S      FR2,FR3
+LPOnlySigned:
+                           FMOV.S      FR15,FR3
+LPOnlyConvert:
+                           FTRC        FR3,FPUL
+                           BRA         LPOnlyTest
+                           STS         FPUL,R9
+LPOnlyFind:
+                           MOV         R5,R13
+                           ADD         R7,R13
+                           SHLR        R13
+                           MOV         R13,R2
+                           SHLL2       R2
+                           SHLL        R2
+                           ADD         R4,R2
+                           MOV.L       @R2,R3
+                           CMP/HS      R3,R9
+                           BF          LPOnlyEarlier
+                           BRA         LPOnlyTest
+                           MOV         R13,R5
+LPOnlyEarlier:
+                           MOV         R13,R7
+LPOnlyTest:
+                           MOV         R7,R2
+                           SUB         R5,R2
+                           CMP/HI      R14,R2
+                           BT          LPOnlyFind
+        BSR         _us_nj_sample_shape_cubic
+        MOV         R8,R7
+        FMOV.S      FR0,FR14
+        BRA         LDoBridge
+        MOV         R14,R9
+        .DATA.W     0 ; pool alignment
+; The previous linear object owns the 4-byte epsilon at 8c60ca10.
+LHeadEnd:
+        LEpilogueBridge: .EQU LHeadEnd+678
+        LNOnlyBridge: .EQU LHeadEnd+32
+        LBothBridge: .EQU LHeadEnd+122
+        LDoBridge: .EQU LHeadEnd+310
+        .SECTION    PCUBTAIL,CODE,ALIGN=4
+LHalf:
+        .DATA.L     H'3f000000
+LOneHalf:
+        .DATA.L     H'3fc00000
+LTwoHalf:
+        .DATA.L     H'40200000
+LUintLimit:
+        .DATA.L     H'4f000000
+LShapeInfo:
+        .DATA.L     __nj_shape_data_info_
+LShapeMask:
+        .DATA.L     __nj_mot_shape_data_cnt_
+LUintAdjust:
+        .DATA.L     H'cf800000
+LNOnly:
+                           MOV.L       @(4,R13),R0
+                           MOV.L       @(R0,R5),R4
+                           TST         R4,R4
+                           BF          LNOnlyHave
+                           BRA         LDo
+                           NOP
+LNOnlyHave:
+                           FCMP/GT     FR13,FR15
+                           MOV.L       @(8,R13),R0
+                           MOV.L       @(R0,R5),R6
+                           MOV         R11,R5
+                           BF/S        LNOnlySigned
+                           MOV         R6,R7
+                           MOVA        LBiasLater,R0
+                           FMOV.S      FR15,FR2
+                           FMOV.S      @R0,FR3
+                           FADD        FR3,FR2
+                           BRA         LNOnlyConvert
+                           FMOV.S      FR2,FR3
+LNOnlySigned:
+                           FMOV.S      FR15,FR3
+LNOnlyConvert:
+                           FTRC        FR3,FPUL
+                           BRA         LNOnlyTest
+                           STS         FPUL,R9
+LNOnlyFind:
+                           MOV         R5,R13
+                           ADD         R7,R13
+                           SHLR        R13
+                           MOV         R13,R2
+                           SHLL2       R2
+                           SHLL        R2
+                           ADD         R4,R2
+                           MOV.L       @R2,R3
+                           CMP/HS      R3,R9
+                           BF          LNOnlyEarlier
+                           BRA         LNOnlyTest
+                           MOV         R13,R5
+LNOnlyEarlier:
+                           MOV         R13,R7
+LNOnlyTest:
+                           MOV         R7,R2
+                           SUB         R5,R2
+                           CMP/HI      R14,R2
+                           BT          LNOnlyFind
+        MOV         R15,R7
+        BSR         _us_nj_sample_shape_cubic
+        ADD         #40,R7
+        FMOV.S      FR0,FR15
+        BRA         LDo
+        MOV         #2,R9
+LBoth:
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R5),R4
+        TST         R4,R4
+        BT          LNextChannel
+        FCMP/GT     FR13,FR15
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         R11,R5
+        BF/S        LBothSigned
+        MOV         R6,R9
+        MOVA        LBiasLater,R0
+        FMOV.S      FR15,FR3
+        FMOV.S      @R0,FR2
+        BRA         LBothConvert
+        FADD        FR2,FR3
+LBothSigned:
+        FMOV.S      FR15,FR3
+LBothConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R2
+        BRA         LBothTest
+        MOV.L       R2,@R15
+LBothFind:
+        MOV         R5,R7
+        ADD         R9,R7
+        SHLR        R7
+        MOV.L       @R15,R1
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LBothEarlier
+        BRA         LBothTest
+        MOV         R7,R5
+LBothEarlier:
+        MOV         R7,R9
+LBothTest:
+        MOV         R9,R2
+        SUB         R5,R2
+        CMP/HI      R14,R2
+        BT          LBothFind
+        BSR         _us_nj_sample_shape_cubic
+        MOV         R8,R7
+        MOV         R14,R9
+        FMOV.S      FR0,FR14
+LNextChannel:
+        MOV.L       @(20,R13),R3
+        ADD         #1,R3
+        MOV         R3,R4
+        SHLL2       R4
+        MOV.L       R3,@(20,R13)
+        MOV.L       @(4,R13),R0
+        MOV.L       @(R0,R4),R4
+        TST         R4,R4
+        BT          LDo
+        MOV.L       @(20,R13),R6
+        MOV.L       @(8,R13),R0
+        SHLL2       R6
+        MOV.L       @(R0,R6),R6
+        MOV         #12,R0
+        MOV.L       R6,@R15
+        FMOV.S      @(R0,R13),FR4
+        FCMP/GT     FR13,FR4
+        BF/S        LNormSigned
+        MOV         R11,R5
+        MOVA        LBiasLater,R0
+        FMOV.S      FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         LNormConvert
+        FADD        FR2,FR3
+LNormSigned:
+        FMOV.S      FR4,FR3
+LNormConvert:
+        FTRC        FR3,FPUL
+        STS         FPUL,R2
+        BRA         LNormTest
+        MOV.L       R2,@(4,R15)
+LNormFind:
+        MOV.L       @R15,R7
+        MOV.L       @(4,R15),R1
+        ADD         R5,R7
+        SHLR        R7
+        MOV         R7,R2
+        SHLL2       R2
+        SHLL        R2
+        ADD         R4,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R1
+        BF          LNormEarlier
+        BRA         LNormTest
+        MOV         R7,R5
+LNormEarlier:
+        MOV.L       R7,@R15
+LNormTest:
+        MOV.L       @R15,R3
+        SUB         R5,R3
+        CMP/HI      R14,R3
+        BT          LNormFind
+        MOV         R15,R7
+        BSR         _us_nj_sample_shape_cubic
+        ADD         #40,R7
+        ADD         #2,R9
+        FMOV.S      FR0,FR15
+LDo:
+        MOV         R8,R0
+        MOV.L       LShapeBuffer,R2
+        MOV         R15,R14
+        MOV         R8,R4
+        MOV.L       @R2,R13
+        MOV         R8,R5
+        MOV.L       R0,@(8,R15)
+        ADD         #4,R0
+        MOV.L       R0,@(4,R15)
+        MOV         R15,R0
+        ADD         #40,R0
+        MOV         R15,R7
+        MOV.L       R0,@R15
+        MOV         R9,R0
+        MOV         R15,R6
+        CMP/EQ      #1,R0
+        ADD         #48,R7
+        ADD         #8,R4
+        ADD         #12,R5
+        ADD         #44,R14
+        BT/S        LPoints
+        ADD         #52,R6
+        CMP/EQ      #2,R0
+        BT          LNormals
+        CMP/EQ      #3,R0
+        BT          LPointsNormals
+        BRA         LDraw
+        NOP
+LPoints:
+        MOV.L       @(4,R15),R3
+        MOV         R11,R9
+        MOV.L       @(8,R15),R8
+        CMP/PL      R12
+        MOV.L       @R3,R1
+        MOV.L       @R8,R8
+        MOV.L       R1,@R15
+        MOV.L       @R4,R3
+        MOV.L       R3,@(8,R15)
+        MOV.L       @R5,R1
+        MOV.L       R1,@(4,R15)
+        BF/S        LPointsDone
+        MOV         R11,R14
+LPointsLoop:
+        MOV         R14,R3
+        ADD         R13,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(8,R15),R0
+        MOV         R14,R4
+        MOV.L       @(12,R15),R6
+        MOV.L       @(4,R15),R5
+        MOV         R0,R7
+        ADD         R14,R7
+        FMOV.S      FR14,FR4
+        ADD         R14,R5
+        ADD         R14,R6
+        BSR         LCubPoint
+        ADD         R8,R4
+        ADD         #4,R15
+        ADD         #1,R9
+        CMP/GE      R12,R9
+        BF/S        LPointsLoop
+        ADD         #12,R14
+LPointsDone:
+        MOV.L       @(4,R10),R3
+        BRA         LDraw
+        MOV.L       R13,@R3
+LNormals:
+        MOV.L       @R15,R3
+        MOV         R13,R9
+        MOV         R11,R13
+        CMP/PL      R12
+        MOV.L       @R3,R1
+        MOV.L       R1,@R15
+        MOV.L       @R7,R3
+        MOV.L       @R14,R8
+        MOV.L       R3,@(4,R15)
+        MOV.L       @R6,R1
+        MOV.L       R1,@(8,R15)
+        BF/S        LNormalsDone
+        MOV         R11,R14
+LNormalsLoop:
+        MOV         R14,R3
+        ADD         R9,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(12,R15),R7
+        MOV         R0,R5
+        MOV.L       @(8,R15),R6
+        ADD         R8,R5
+        MOV.L       @(4,R15),R4
+        ADD         R14,R7
+        FMOV.S      FR15,FR4
+        ADD         R14,R6
+        BSR         LCubNormal
+        ADD         R14,R4
+        ADD         #4,R15
+        ADD         #1,R13
+        CMP/GE      R12,R13
+        BF/S        LNormalsLoop
+        ADD         #12,R14
+        BRA         LNormalsDone
+        NOP
+        .DATA.W     0 ; literal alignment
+LBiasLater:
+        .DATA.L     H'cf800000 ; -2^32
+LShapeBuffer:
+        .DATA.L     __nj_shape_buf_
+LPointsNormals:
+        MOV         R12,R0
+        MOV.L       @(8,R15),R1
+        SHLL        R0
+        MOV         R12,R3
+        ADD         R3,R0
+        MOV.L       @R1,R3
+        SHLL2       R0
+        CMP/PL      R12
+        MOV.L       R3,@(8,R15)
+        MOV         R0,R9
+        MOV.L       @(4,R15),R1
+        MOV         R11,R8
+        ADD         R13,R9
+        MOV.L       @R1,R3
+        MOV.L       R3,@(4,R15)
+        MOV.L       @R4,R1
+        MOV.L       R1,@(28,R15)
+        MOV.L       @R5,R3
+        MOV.L       R3,@(24,R15)
+        MOV.L       @R15,R1
+        MOV.L       @R1,R3
+        MOV.L       R3,@R15
+        MOV.L       @R14,R1
+        MOV.L       R1,@(12,R15)
+        MOV.L       @R7,R3
+        MOV.L       R3,@(16,R15)
+        MOV.L       @R6,R1
+        MOV.L       R1,@(20,R15)
+        BF/S        LBothDone
+        MOV         R11,R14
+LBothLoop:
+        MOV         R14,R3
+        ADD         R13,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(28,R15),R0
+        MOV.L       @(8,R15),R5
+        MOV         R0,R7
+        MOV.L       @(32,R15),R0
+        MOV.L       @(12,R15),R4
+        ADD         R14,R5
+        MOV         R0,R6
+        FMOV.S      FR14,FR4
+        ADD         R14,R7
+        ADD         R14,R6
+        BSR         LCubPoint
+        ADD         R14,R4
+        MOV         R14,R3
+        ADD         R9,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(28,R15),R0
+        MOV.L       @(20,R15),R5
+        MOV         R0,R7
+        MOV.L       @(24,R15),R0
+        MOV.L       @(8,R15),R4
+        ADD         R14,R5
+        MOV         R0,R6
+        FMOV.S      FR15,FR4
+        ADD         R14,R7
+        ADD         R14,R6
+        BSR         LCubNormal
+        ADD         R14,R4
+        ADD         #8,R15
+        ADD         #1,R8
+        CMP/GE      R12,R8
+        BF/S        LBothLoop
+        ADD         #12,R14
+LBothDone:
+        MOV.L       @(4,R10),R3
+        MOV.L       R13,@R3
+LNormalsDone:
+        MOV.L       @(4,R10),R2
+        MOV.L       R9,@(4,R2)
+LDraw:
+        MOV.L       @(468,PC),R3 ; shared draw-hook literal at 8c60ce78
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV.L       @(4,R10),R4
+        MOV.L       @(32,R15),R3
+        MOV.L       @(4,R10),R2
+        MOV.L       R3,@R2
+        MOV.L       @(36,R15),R3
+        MOV.L       @(4,R10),R2
+        MOV.L       R3,@(4,R2)
+LEpilogue:
+        ADD         #72,R15
+        LDS.L       @R15+,PR
+        FMOV.S      @R15+,FR13
+        FMOV.S      @R15+,FR14
+        FMOV.S      @R15+,FR15
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .END
