@@ -1,0 +1,1358 @@
+; Ninja MotionLink node stepping, transform/shape assembly and short-arc angle channels.
+        .IMPORT     __modlu
+        .IMPORT     __nj_ang_int_flag_
+        .IMPORT     __nj_draw_model_sub_
+        .IMPORT     __nj_mot_current_data_
+        .IMPORT     __nj_mot_current_frame_
+        .IMPORT     __nj_mot_shape_spline_cnt_
+        .IMPORT     __nj_mot_spline_cnt_
+        .IMPORT     __nj_motion_link_ang_
+        .IMPORT     __nj_motion_link_pos_
+        .IMPORT     __nj_motion_link_scl_
+        .IMPORT     __nj_motion_rotate_data_
+        .IMPORT     __nj_motion_scale_data_
+        .IMPORT     __nj_motion_translate_data_
+        .IMPORT     __nj_motlink_data_info_
+        .IMPORT     __nj_nml_int_flag_
+        .IMPORT     __nj_pnt_int_flag_
+        .IMPORT     __nj_pos_int_flag_
+        .IMPORT     __nj_scl_int_flag_
+        .IMPORT     __nj_shape_buf_
+        .IMPORT     __nj_shape_link_normal_
+        .IMPORT     __nj_shape_link_point_
+        .IMPORT     __nj_shapelink_data_info_
+        .IMPORT     __quick_evn_mvn
+        .IMPORT     _us_nj_link_cubic_shape
+        .IMPORT     _us_nj_link_matrix_apply_rotation
+        .IMPORT     _us_nj_link_matrix_apply_scale
+        .IMPORT     _us_nj_link_matrix_apply_translation
+        .EXPORT     _us_nj_motion_link_motion_node_step_1
+        .EXPORT     _us_nj_motion_link_motion_node_step_2
+        .EXPORT     _us_nj_motion_link_motion_node_step_3
+        .EXPORT     _us_nj_motion_link_motion_node_step_4
+        .EXPORT     _us_nj_motion_link_shape_node_step_0
+        .EXPORT     _us_nj_motion_link_shape_node_step_1
+        .EXPORT     _us_nj_motion_link_shape_node_step_2
+        .EXPORT     _njMakeMotionLink
+        .EXPORT     _njMakeShapeLink
+        .EXPORT     _us_nj_link_linear_angles_short
+        .EXPORT     _us_nj_motion_link_blend_linear_angles_short
+        .EXPORT     __nj_motion_shape_data_
+        .EXPORT     __nj_int_f_func_
+        .EXPORT     __nj_int_a_func_
+        .EXPORT     _nj_us_link_rotation_order
+
+        .SECTION    PLINKNODE,CODE,ALIGN=4
+; Motion node slot steps one to four: select the record layout by its factor count, then advance to the next record.
+_us_nj_motion_link_motion_node_step_1:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV         R4,R11
+        MOV.L       MotionSlots,R12
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R4
+        ADD         R12,R4
+        MOV.L       @R4,R13
+        MOV         R13,R2
+        ADD         #4,R2
+        MOV.L       R13,@(4,R4)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+; Apply translation, Euler angles and scale to this node using the slot's selected channel functions.
+        MOV.L       TranslateStep,R0
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       RotateStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       ScaleStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #8,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_us_nj_motion_link_motion_node_step_2:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV         R4,R11
+        MOV.L       MotionSlots,R12
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R4
+        ADD         R12,R4
+        MOV.L       @R4,R13
+        MOV         R13,R2
+        ADD         #8,R2
+        MOV.L       R13,@(4,R4)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       TranslateStep,R0
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       RotateStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       ScaleStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #16,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_us_nj_motion_link_motion_node_step_3:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV         R4,R11
+        MOV.L       MotionSlots,R12
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R4
+        ADD         R12,R4
+        MOV.L       @R4,R13
+        MOV         R13,R2
+        ADD         #12,R2
+        MOV.L       R13,@(4,R4)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       TranslateStep,R0
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       RotateStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       ScaleStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #24,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_us_nj_motion_link_motion_node_step_4:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV         R4,R11
+        MOV.L       MotionSlots,R12
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R4
+        ADD         R12,R4
+        MOV.L       @R4,R13
+        MOV         R13,R2
+        ADD         #16,R2
+        MOV.L       R13,@(4,R4)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       TranslateStep,R0
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       RotateStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R3
+        MOV.L       ScaleStep,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        MOV         R11,R4
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #32,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; When neither shape channel moves, use the object model's own point and normal arrays unless it is hidden.
+_us_nj_motion_link_shape_node_step_0:
+        MOV.L       @(4,R4),R3
+        TST         R3,R3
+        BT          LB73A
+        MOV.L       @R4,R0
+        TST         #8,R0
+        BF          LB73A
+        MOV.L       CurrentSlot,R5
+        MOV.L       @(4,R4),R3
+        MOV.W       @R5,R2
+        MOV.L       ShapePoints,R0
+        EXTU.W      R2,R2
+        MOV.L       @R3,R1
+        SHLL2       R2
+        MOV.L       R1,@(R0,R2)
+        MOV.L       @(4,R4),R2
+        MOV.W       @R5,R3
+        MOV.L       @(4,R2),R1
+        MOV.L       ShapeNormals,R0
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       R1,@(R0,R3)
+LB73A:
+        RTS
+        NOP
+; One-channel and two-channel shape records dispatch through the current slot and step by their own layout.
+_us_nj_motion_link_shape_node_step_1:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       ShapeSlots,R12
+        MOV.L       ShapeStep,R0
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R5
+        ADD         R12,R5
+        MOV.L       @R5,R13
+        MOV         R13,R2
+        ADD         #4,R2
+        MOV.L       R13,@(4,R5)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        NOP
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #8,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+_us_nj_motion_link_shape_node_step_2:
+        MOV.L       R14,@-R15
+        MOV         #28,R3
+        MOV.L       CurrentSlot,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       ShapeSlots,R12
+        MOV.L       ShapeStep,R0
+        STS.L       PR,@-R15
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        STS         MACL,R5
+        ADD         R12,R5
+        MOV.L       @R5,R13
+        MOV         R13,R2
+        ADD         #8,R2
+        MOV.L       R13,@(4,R5)
+        MOV.W       @R14,R1
+        MULU.W      R3,R1
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(8,R3)
+        MOV         #28,R3
+        MOV.W       @R14,R2
+        MULU.W      R3,R2
+        MOV         #0,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R2,@(20,R3)
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        JSR         @R2
+        NOP
+        MOV.W       @R14,R2
+        MOV         #28,R3
+        ADD         #16,R13
+        MULU.W      R3,R2
+        STS         MACL,R3
+        ADD         R12,R3
+        MOV.L       R13,@R3
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+NodeAlign:
+        .DATA.W     0
+MotionSlots:
+        .DATA.L     __nj_motlink_data_info_
+CurrentSlot:
+        .DATA.L     __nj_mot_current_data_
+TranslateStep:
+        .DATA.L     __nj_motion_translate_data_
+RotateStep:
+        .DATA.L     __nj_motion_rotate_data_
+ScaleStep:
+        .DATA.L     __nj_motion_scale_data_
+ShapePoints:
+        .DATA.L     __nj_shape_link_point_
+ShapeNormals:
+        .DATA.L     __nj_shape_link_normal_
+ShapeSlots:
+        .DATA.L     __nj_shapelink_data_info_
+ShapeStep:
+        .DATA.L     __nj_motion_shape_data_
+; Blend position, angles and scale into temporaries, then apply them to the current matrix.
+_njMakeMotionLink:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        FMOV.S      FR15,@-R15
+        STS.L       PR,@-R15
+        ADD         #-36,R15
+        MOV.L       MotionSplineCount,R3
+        MOV         R15,R11
+        MOV.L       PositionFlags,R4
+        ADD         #24,R11
+        MOV.W       @R3,R10
+        MOVA        Half,R0
+        MOV.W       @R4,R5
+        EXTU.W      R10,R10
+        MOV.L       MotionPosition,R14
+        MOV         R10,R2
+        EXTU.W      R5,R5
+        MOV.L       MotionFrame,R9
+        SHLL        R10
+        CMP/PL      R5
+        ADD         R2,R10
+        BF/S        LB8CC
+; When only one slot has a cubic curve, estimate the missing tangent as half the difference between slot values.
+        FMOV.S      @R0,FR15
+        CMP/GE      R10,R5
+        BT          LB8BC
+        MOV         #12,R1
+        MOV.W       @R4,R2
+        ADD         R14,R1
+        ADD         #-1,R2
+        MOV.W       R2,@R4
+        MOV.W       @R4,R0
+        XOR         #1,R0
+        MOV.W       R0,@R4
+        FMOV.S      @R1,FR2
+        MOV         #4,R1
+        FMOV.S      @R14,FR3
+        ADD         R14,R1
+        MOV.W       @R4,R0
+        FSUB        FR3,FR2
+        EXTU.W      R0,R0
+        MOV         R0,R2
+        SHLL        R0
+        ADD         R2,R0
+        FMUL        FR15,FR2
+        ADD         #6,R0
+        SHLL2       R0
+        FMOV.S      FR2,@(R0,R14)
+        MOV.W       @R4,R0
+        FMOV.S      @R1,FR3
+        MOV         #16,R1
+        EXTU.W      R0,R0
+        MOV         R0,R2
+        SHLL        R0
+        ADD         R2,R0
+        ADD         #7,R0
+        ADD         R14,R1
+        SHLL2       R0
+        FMOV.S      @R1,FR2
+        MOV         #8,R1
+        ADD         R14,R1
+        FSUB        FR3,FR2
+        FMUL        FR15,FR2
+        FMOV.S      FR2,@(R0,R14)
+        FMOV.S      @R1,FR3
+        MOV         #20,R1
+        ADD         R14,R1
+        MOV.W       @R4,R0
+        FMOV.S      @R1,FR2
+        EXTU.W      R0,R0
+        FSUB        FR3,FR2
+        MOV         R0,R2
+        SHLL        R0
+        ADD         R2,R0
+        ADD         #8,R0
+        FMUL        FR15,FR2
+        SHLL2       R0
+        FMOV.S      FR2,@(R0,R14)
+LB8BC:
+        MOV.L       FloatBlend,R2
+        MOV         R11,R5
+        FMOV.S      @R9,FR4
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LB8DC
+        NOP
+LB8CC:
+        MOV         #4,R0
+        FMOV.S      @R14,FR3
+        FMOV.S      FR3,@R11
+        FMOV.S      @(R0,R14),FR2
+        FMOV.S      FR2,@(R0,R11)
+        MOV         #8,R0
+        FMOV.S      @(R0,R14),FR3
+        FMOV.S      FR3,@(R0,R11)
+LB8DC:
+        MOV.L       AngleFlags,R4
+        MOV.L       MotionAngles,R14
+        MOV.W       @R4,R5
+        EXTU.W      R5,R5
+        CMP/PL      R5
+        BF/S        LB96A
+        MOV         R15,R12
+        CMP/GE      R10,R5
+        BT          LB95A
+        MOV.W       @R4,R3
+        ADD         #-1,R3
+        MOV.W       R3,@R4
+        MOV.W       @R4,R0
+        XOR         #1,R0
+        MOV.W       R0,@R4
+        MOV.W       @R4,R0
+        MOV.L       @(12,R14),R2
+        EXTU.W      R0,R0
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        MOV.L       @R14,R3
+        ADD         #6,R0
+        SUB         R3,R2
+        LDS         R2,FPUL
+        SHLL2       R0
+        FLOAT       FPUL,FR3
+        FMUL        FR15,FR3
+        FTRC        FR3,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(R0,R14)
+        MOV.W       @R4,R0
+        MOV.L       @(16,R14),R2
+        EXTU.W      R0,R0
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        MOV.L       @(4,R14),R3
+        ADD         #7,R0
+        SUB         R3,R2
+        SHLL2       R0
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        FMUL        FR15,FR3
+        FTRC        FR3,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(R0,R14)
+        MOV.W       @R4,R0
+        MOV.L       @(20,R14),R2
+        EXTU.W      R0,R0
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        MOV.L       @(8,R14),R3
+        ADD         #8,R0
+        SUB         R3,R2
+        LDS         R2,FPUL
+        SHLL2       R0
+        FLOAT       FPUL,FR3
+        FMUL        FR15,FR3
+        FTRC        FR3,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(R0,R14)
+LB95A:
+        MOV.L       AngleBlend,R1
+        MOV         R12,R5
+        FMOV.S      @R9,FR4
+        MOV.L       @R1,R2
+        JSR         @R2
+        MOV         R14,R4
+        BRA         LB976
+        NOP
+LB96A:
+        MOV.L       @R14,R2
+        MOV.L       R2,@R12
+        MOV.L       @(4,R14),R3
+        MOV.L       R3,@(4,R12)
+        MOV.L       @(8,R14),R2
+        MOV.L       R2,@(8,R12)
+LB976:
+        MOV.L       ScaleFlags,R4
+        MOV         R15,R13
+        MOV.L       MotionScale,R14
+        MOV.W       @R4,R5
+        EXTU.W      R5,R5
+        CMP/PL      R5
+        BF/S        LBA02
+        ADD         #12,R13
+        CMP/GE      R10,R5
+        BT          LB9F2
+        MOV         #12,R1
+        MOV.W       @R4,R3
+        ADD         R14,R1
+        ADD         #-1,R3
+        MOV.W       R3,@R4
+        MOV.W       @R4,R0
+        XOR         #1,R0
+        MOV.W       R0,@R4
+        FMOV.S      @R1,FR2
+        MOV         #4,R1
+        FMOV.S      @R14,FR3
+        ADD         R14,R1
+        MOV.W       @R4,R0
+        FSUB        FR3,FR2
+        EXTU.W      R0,R0
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        FMUL        FR15,FR2
+        ADD         #6,R0
+        SHLL2       R0
+        FMOV.S      FR2,@(R0,R14)
+        MOV.W       @R4,R0
+        FMOV.S      @R1,FR3
+        MOV         #16,R1
+        EXTU.W      R0,R0
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        ADD         #7,R0
+        ADD         R14,R1
+        SHLL2       R0
+        FMOV.S      @R1,FR2
+        MOV         #8,R1
+        ADD         R14,R1
+        FSUB        FR3,FR2
+        FMUL        FR15,FR2
+        FMOV.S      FR2,@(R0,R14)
+        FMOV.S      @R1,FR3
+        MOV         #20,R1
+        ADD         R14,R1
+        MOV.W       @R4,R0
+        FMOV.S      @R1,FR2
+        EXTU.W      R0,R0
+        FSUB        FR3,FR2
+        MOV         R0,R3
+        SHLL        R0
+        ADD         R3,R0
+        ADD         #8,R0
+        FMUL        FR15,FR2
+        SHLL2       R0
+        FMOV.S      FR2,@(R0,R14)
+LB9F2:
+        MOV.L       FloatBlend,R2
+        MOV         R13,R5
+        FMOV.S      @R9,FR4
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         LBA12
+        NOP
+LBA02:
+        MOV         #4,R0
+        FMOV.S      @R14,FR3
+        FMOV.S      FR3,@R13
+        FMOV.S      @(R0,R14),FR2
+        FMOV.S      FR2,@(R0,R13)
+        MOV         #8,R0
+        FMOV.S      @(R0,R14),FR3
+        FMOV.S      FR3,@(R0,R13)
+LBA12:
+        MOV.L       ApplyTranslation,R3
+        JSR         @R3
+        MOV         R11,R4
+        MOV.L       RotationOrder,R2
+        MOV.L       ApplyRotation,R3
+        MOV.L       @R2,R5
+        JSR         @R3
+        MOV         R12,R4
+        MOV.L       ApplyScale,R2
+        JSR         @R2
+        MOV         R13,R4
+        ADD         #36,R15
+        LDS.L       @R15+,PR
+        FMOV.S      @R15+,FR15
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+MotionSplineCount:
+        .DATA.L     __nj_mot_spline_cnt_
+MotionFrame:
+        .DATA.L     __nj_mot_current_frame_
+PositionFlags:
+        .DATA.L     __nj_pos_int_flag_
+Half:
+        .DATA.L     H'3F000000
+MotionPosition:
+        .DATA.L     __nj_motion_link_pos_
+FloatBlend:
+        .DATA.L     __nj_int_f_func_
+AngleFlags:
+        .DATA.L     __nj_ang_int_flag_
+MotionAngles:
+        .DATA.L     __nj_motion_link_ang_
+AngleBlend:
+        .DATA.L     __nj_int_a_func_
+ScaleFlags:
+        .DATA.L     __nj_scl_int_flag_
+MotionScale:
+        .DATA.L     __nj_motion_link_scl_
+ApplyTranslation:
+        .DATA.L     _us_nj_link_matrix_apply_translation
+RotationOrder:
+        .DATA.L     _nj_us_link_rotation_order
+ApplyRotation:
+        .DATA.L     _us_nj_link_matrix_apply_rotation
+ApplyScale:
+        .DATA.L     _us_nj_link_matrix_apply_scale
+; Prepare transient point and normal arrays for the link blend; restore the model pointers after drawing.
+_njMakeShapeLink:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        STS.L       PR,@-R15
+        ADD         #-40,R15
+        MOV         R4,R11
+        MOV.L       @(4,R11),R3
+        TST         R3,R3
+        BF          LBA96
+        BRA         ShapeBlendReturn
+        NOP
+LBA96:
+        MOV.L       @R11,R0
+        TST         #8,R0
+        BT          LBAA0
+        BRA         ShapeBlendReturn
+        NOP
+LBAA0:
+        MOV.L       @(4,R11),R4
+        MOV.L       @R4,R2
+        MOV.L       R2,@(36,R15)
+        MOV.L       @(4,R4),R3
+        MOV.L       R3,@(32,R15)
+        MOV.L       @(8,R4),R13
+        MOV.L       ShapeSplineCount,R3
+        MOV.L       PointFlags,R4
+        MOV.W       @R3,R7
+        MOV.W       @R4,R5
+        EXTU.W      R7,R7
+        EXTU.W      R5,R5
+        MOV         R7,R2
+        SHLL        R7
+        CMP/PL      R5
+        BT/S        LBAC6
+        ADD         R2,R7
+        BRA         DrawThenRestore
+        NOP
+LBAC6:
+        MOV.L       NormalFlags,R1
+        MOV.W       @R1,R2
+        EXTU.W      R2,R2
+        CMP/PL      R2
+        BT          LBAD4
+        BRA         DrawThenRestore
+        NOP
+LBAD4:
+        MOV.L       LinkPoints,R14
+        CMP/GE      R7,R5
+        BT          LBAFA
+        MOV.W       @R4,R2
+        ADD         #-1,R2
+        MOV.W       R2,@R4
+        MOV.W       @R4,R5
+        EXTU.W      R5,R5
+        NEG         R5,R3
+        ADD         #2,R5
+        MOV         R3,R4
+        SHLL2       R5
+        ADD         #1,R4
+        ADD         R14,R5
+        MOV         R4,R0
+        MOV.L       @R5,R3
+        ADD         #2,R0
+        SHLL2       R0
+        MOV.L       R3,@(R0,R14)
+LBAFA:
+        MOV.L       NormalFlags,R4
+        MOV.L       LinkNormals,R10
+        MOV.W       @R4,R2
+        EXTU.W      R2,R2
+        CMP/GE      R7,R2
+        BT          LBB26
+        MOV.W       @R4,R2
+        ADD         #-1,R2
+        MOV.W       R2,@R4
+        MOV.W       @R4,R5
+        EXTU.W      R5,R5
+        NEG         R5,R3
+        ADD         #2,R5
+        MOV         R3,R4
+        SHLL2       R5
+        ADD         #1,R4
+        ADD         R10,R5
+        MOV         R4,R0
+        MOV.L       @R5,R3
+        ADD         #2,R0
+        SHLL2       R0
+        MOV.L       R3,@(R0,R10)
+LBB26:
+        MOV.L       ShapeBuffer,R2
+        CMP/PL      R7
+        MOV.L       ShapeFrame,R12
+        MOV         R14,R4
+        MOV         R10,R5
+; Four-point Bezier samples or two-point linear samples go to their separate segments of the shape buffer.
+        BF/S        LBBCE
+        MOV.L       @R2,R6
+        MOV         R13,R0
+        MOV.L       @R4,R1
+        SHLL        R0
+        MOV.L       R1,@(28,R15)
+        MOV.L       @(4,R4),R3
+        MOV.L       R3,@(8,R15)
+        MOV.L       @(8,R4),R1
+        MOV.L       R1,@(4,R15)
+        MOV.L       @(12,R4),R3
+        MOV.L       R3,@R15
+        MOV.L       @R5,R1
+        MOV.L       R1,@(20,R15)
+        MOV.L       @(4,R5),R3
+        MOV.L       R3,@(16,R15)
+        MOV.L       @(8,R5),R1
+        MOV.L       R1,@(12,R15)
+        MOV.L       @(12,R5),R3
+        MOV.L       R3,@(24,R15)
+        MOV         R13,R3
+        ADD         R3,R0
+        MOV         R13,R3
+        SHLL2       R0
+        SHLL2       R0
+        MOV         R0,R10
+        MOV         R13,R0
+        SHLL2       R0
+        SHLL2       R0
+        SUB         R3,R0
+        SHLL2       R0
+        MOV         R0,R9
+        ADD         R6,R9
+        ADD         R6,R10
+        CMP/PL      R13
+        MOV         #0,R8
+        BF/S        LBC36
+        MOV         R8,R14
+LBB7C:
+        MOV         R14,R3
+        ADD         R10,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(4,R15),R0
+        MOV.L       @(12,R15),R5
+        MOV         R0,R7
+        MOV.L       @(8,R15),R0
+        FMOV.S      @R12,FR4
+        ADD         R14,R5
+        MOV         R0,R6
+        MOV.L       BezierPoint,R3
+        MOV.L       @(32,R15),R4
+        ADD         R14,R7
+        ADD         R14,R6
+        JSR         @R3
+        ADD         R14,R4
+        MOV         R14,R3
+        ADD         R9,R3
+        MOV.L       R3,@-R15
+        MOV         R14,R0
+        MOV.L       @(32,R15),R0
+        MOV.L       @(24,R15),R5
+        MOV         R0,R7
+        MOV.L       @(20,R15),R0
+        FMOV.S      @R12,FR4
+        ADD         R14,R5
+        MOV         R0,R6
+        MOV.L       BezierNormal,R3
+        MOV.L       @(28,R15),R4
+        ADD         R14,R7
+        ADD         R14,R6
+        JSR         @R3
+        ADD         R14,R4
+        ADD         #8,R15
+        ADD         #1,R8
+        CMP/GE      R13,R8
+        BF/S        LBB7C
+        ADD         #12,R14
+        BRA         LBC36
+        NOP
+LBBCE:
+        MOV         R13,R0
+        SHLL        R0
+        MOV.L       @R4,R1
+        MOV         #0,R8
+        CMP/PL      R13
+        MOV.L       R1,@(8,R15)
+        MOV.L       @(4,R4),R3
+        MOV.L       R3,@(12,R15)
+        MOV.L       @R5,R1
+        MOV.L       R1,@R15
+        MOV.L       @(4,R5),R3
+        MOV.L       R3,@(4,R15)
+        MOV         R13,R3
+        ADD         R3,R0
+        MOV         R13,R3
+        SHLL2       R0
+        SHLL2       R0
+        MOV         R0,R10
+        MOV         R13,R0
+        SHLL2       R0
+        SHLL2       R0
+        SUB         R3,R0
+        SHLL2       R0
+        MOV         R0,R9
+        ADD         R6,R9
+        ADD         R6,R10
+        BF/S        LBC36
+        MOV         R8,R14
+LBC06:
+        MOV.L       @(12,R15),R5
+        MOV         R14,R6
+        MOV.L       @(8,R15),R4
+        MOV         R14,R0
+        FMOV.S      @R12,FR4
+        ADD         R14,R5
+        MOV.L       LinearPoint,R3
+        ADD         R10,R6
+        JSR         @R3
+        ADD         R14,R4
+        MOV.L       @(4,R15),R5
+        MOV         R14,R6
+        MOV.L       @R15,R4
+        MOV         R14,R0
+        FMOV.S      @R12,FR4
+        ADD         R14,R5
+        MOV.L       LinearNormal,R3
+        ADD         R9,R6
+        JSR         @R3
+        ADD         R14,R4
+        ADD         #1,R8
+        CMP/GE      R13,R8
+        BF/S        LBC06
+        ADD         #12,R14
+LBC36:
+        MOV.L       @(4,R11),R3
+        MOV.L       R10,@R3
+        MOV.L       @(4,R11),R2
+        MOV.L       R9,@(4,R2)
+DrawThenRestore:
+        MOV.L       DrawModel,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV.L       @(4,R11),R4
+        MOV.L       @(36,R15),R2
+        MOV.L       @(4,R11),R3
+        MOV.L       R2,@R3
+        MOV.L       @(32,R15),R2
+        MOV.L       @(4,R11),R3
+        MOV.L       R2,@(4,R3)
+ShapeBlendReturn:
+        ADD         #40,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; Interpolate signed angle keys along the shortest arc; wrap the next index at the end of the key sequence.
+_us_nj_link_linear_angles_short:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-12,R15
+        MOV.L       AngleSpanFallback,R2
+        MOV         R15,R1
+        MOV.L       CopyFallback,R3
+        MOV         R15,R13
+        ADD         #4,R13
+        ADD         #4,R1
+        JSR         @R3
+        MOV         #8,R0
+        MOV         R5,R14
+        SHLL2       R14
+        MOV         R5,R1
+        MOV.L       Modulo,R3
+        SHLL2       R14
+        ADD         #1,R1
+        ADD         R4,R14
+        JSR         @R3
+        MOV         R6,R0
+        SHLL2       R0
+        MOV.L       @R14,R3
+        SHLL2       R0
+        FLDI0       FR2
+        MOV         R0,R5
+        ADD         R4,R5
+        MOV.L       @R5,R1
+        SUB         R3,R1
+        LDS         R1,FPUL
+        FLOAT       FPUL,FR3
+        FCMP/GT     FR3,FR2
+        BF/S        LBCF8
+        FMOV        FR3,FR4
+        MOVA        AngleUnsignedWrap,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR1
+        BRA         LBCFA
+        FADD        FR1,FR3
+; This pool is shared by the shape blend and the following short-angle sampler.
+ShapeSplineCount:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+PointFlags:
+        .DATA.L     __nj_pnt_int_flag_
+NormalFlags:
+        .DATA.L     __nj_nml_int_flag_
+LinkPoints:
+        .DATA.L     __nj_shape_link_point_
+LinkNormals:
+        .DATA.L     __nj_shape_link_normal_
+ShapeFrame:
+        .DATA.L     __nj_mot_current_frame_
+ShapeBuffer:
+        .DATA.L     __nj_shape_buf_
+BezierPoint:
+        .DATA.L     _us_nj_link_cubic_shape-144
+BezierNormal:
+        .DATA.L     _us_nj_link_cubic_shape-338
+LinearPoint:
+        .DATA.L     _us_nj_link_cubic_shape-810
+LinearNormal:
+        .DATA.L     _us_nj_link_cubic_shape-920
+DrawModel:
+        .DATA.L     __nj_draw_model_sub_
+AngleSpanFallback:
+        .DATA.L     AngleSpanDefaults
+CopyFallback:
+        .DATA.L     __quick_evn_mvn
+Modulo:
+        .DATA.L     __modlu
+AngleUnsignedWrap:
+        .DATA.L     H'4F800000
+LBCF8:
+        FMOV        FR4,FR3
+LBCFA:
+        MOV.L       AngleSampleSlot,R1
+        MOV         #28,R3
+        MOV         #4,R0
+        FMOV.S      FR3,@(R0,R13)
+        MOV.W       @R1,R2
+        MOV.L       @R14,R4
+        MULU.W      R3,R2
+        LDS         R4,FPUL
+        CMP/PZ      R4
+        STS         MACL,R3
+        BT/S        LBD1A
+        FLOAT       FPUL,FR3
+        MOV.L       AngleFrameUnsignedWrap,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+LBD1A:
+        MOV.L       AngleFrameField,R0
+        MOV.L       @(4,R5),R6
+        FMOV.S      @(R0,R3),FR1
+        MOV.L       @R5,R0
+        FSUB        FR3,FR1
+        MOV.L       @(4,R14),R3
+        SUB         R4,R0
+        MOV.L       PositiveHalfTurn,R12
+        CMP/PL      R0
+        MOV.W       NegativeHalfTurn,R11
+        MOVT        R0
+        FLDI1       FR5
+        SHLL2       R0
+        FMOV        FR1,FR4
+        FMOV.S      @(R0,R13),FR3
+        SUB         R3,R6
+        MOV.L       FullTurn,R13
+        CMP/GT      R12,R6
+        FDIV        FR3,FR4
+        BF/S        LBD48
+        FSUB        FR4,FR5
+        BRA         AngleSampleY
+        SUB         R13,R6
+LBD48:
+        CMP/GE      R11,R6
+        BT          AngleSampleY
+        ADD         R13,R6
+AngleSampleY:
+        MOV         R14,R4
+        ADD         #4,R4
+        MOV.L       @R4,R3
+        ADD         R3,R6
+        MOV.L       @(4,R4),R3
+        MOV.L       @(8,R5),R4
+        SUB         R3,R4
+        CMP/GT      R12,R4
+        BF          LBD64
+        BRA         AngleSampleZ
+        SUB         R13,R4
+LBD64:
+        CMP/GE      R11,R4
+        BT          AngleSampleZ
+        ADD         R13,R4
+AngleSampleZ:
+        MOV         R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R15
+        MOV.L       @(4,R3),R2
+        MOV.L       @(12,R5),R5
+        ADD         R2,R4
+        MOV.L       @(8,R3),R2
+        SUB         R2,R5
+        CMP/GT      R12,R5
+        BF          LBD82
+        BRA         AngleSampleInterpolate
+        SUB         R13,R5
+LBD82:
+        CMP/GE      R11,R5
+        BT          AngleSampleInterpolate
+        ADD         R13,R5
+AngleSampleInterpolate:
+        MOV         R14,R3
+        ADD         #4,R3
+        FMOV        FR5,FR0
+        MOV.L       R3,@R15
+        MOV.L       @(8,R3),R2
+        ADD         R2,R5
+        MOV.L       @R3,R2
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R6,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R2
+        MOV.L       R2,@R7
+        MOV.L       @(8,R14),R3
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R4,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(4,R7)
+        MOV.L       @(12,R14),R2
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R5,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR4,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(8,R7)
+        ADD         #12,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+; Restore the preserved register in the short-sampler return slot.
+        MOV.L       @R15+,R14
+; Short-arc blend between the two motion slots, using signed half-turn thresholds.
+_us_nj_motion_link_blend_linear_angles_short:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        ADD         #-4,R15
+        MOV.L       @R4,R3
+        MOV.L       @(12,R4),R7
+        MOV.L       PositiveHalfTurn,R10
+        MOV.W       NegativeHalfTurn,R11
+        SUB         R3,R7
+        MOV.L       FullTurn,R13
+        CMP/GT      R10,R7
+        FMOV        FR4,FR3
+        FMOV        FR4,FR5
+        FLDI1       FR4
+        BF/S        LBE1C
+        FSUB        FR3,FR4
+        BRA         AngleBlendY
+        SUB         R13,R7
+NegativeHalfTurn:
+        .DATA.W     H'8000
+; The two short-angle routines share the constants below.
+AngleSampleSlot:
+        .DATA.L     __nj_mot_current_data_
+AngleFrameUnsignedWrap:
+        .DATA.L     H'4F800000
+AngleFrameField:
+        .DATA.L     __nj_motlink_data_info_+12
+PositiveHalfTurn:
+        .DATA.L     H'8000
+FullTurn:
+        .DATA.L     H'10000
+LBE1C:
+        CMP/GE      R11,R7
+        BT          AngleBlendY
+        ADD         R13,R7
+AngleBlendY:
+        MOV.L       @R4,R3
+        MOV         R4,R12
+        ADD         #4,R12
+        MOV.L       @(16,R4),R14
+        ADD         R3,R7
+        MOV.L       @R12,R3
+        SUB         R3,R14
+        CMP/GT      R10,R14
+        BF          LBE38
+        BRA         AngleBlendZ
+        SUB         R13,R14
+LBE38:
+        CMP/GE      R11,R14
+        BT          AngleBlendZ
+        ADD         R13,R14
+AngleBlendZ:
+        MOV.L       @R12,R3
+        MOV         R4,R2
+        ADD         #8,R2
+        ADD         R3,R14
+        MOV.L       R2,@R15
+        MOV.L       @(20,R4),R6
+        MOV.L       @R2,R3
+        SUB         R3,R6
+        CMP/GT      R10,R6
+        BF          LBE56
+        BRA         AngleBlendInterpolate
+        SUB         R13,R6
+LBE56:
+        CMP/GE      R11,R6
+        BT          AngleBlendInterpolate
+        ADD         R13,R6
+AngleBlendInterpolate:
+        MOV.L       @R15,R3
+        FMOV        FR4,FR0
+        MOV.L       @R3,R2
+        MOV.L       @R4,R3
+        ADD         R2,R6
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R7,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR5,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@R5
+        MOV.L       @R12,R2
+        LDS         R2,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R14,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR5,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(4,R5)
+        MOV.L       @R15,R2
+        MOV.L       @R2,R3
+        LDS         R3,FPUL
+        FLOAT       FPUL,FR3
+        LDS         R6,FPUL
+        FLOAT       FPUL,FR2
+        FMUL        FR5,FR2
+        FMAC        FR0,FR3,FR2
+        FTRC        FR2,FPUL
+        STS         FPUL,R3
+        MOV.L       R3,@(8,R5)
+        ADD         #4,R15
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+
+        .SECTION    KLINKOBJ,DATA,ALIGN=4
+; Position, rotation and scale fallback destinations, shared by the object channels.
+        .DATA.L     __nj_motion_link_pos_
+        .DATA.L     __nj_motion_link_ang_
+        .DATA.L     __nj_motion_link_scl_
+        .SECTION    DLINKSPAN,DATA,ALIGN=4
+AngleSpanDefaults:
+        .DATA.L     H'3F800000,H'3F800000
+        .SECTION    DLINKORDER,DATA,ALIGN=4
+; Default (zero) selects the regular Euler order in the US matrix helper.
+_nj_us_link_rotation_order:
+        .DATA.L     0
+        .SECTION    BLINKBLEND,DATA,ALIGN=4
+__nj_int_f_func_:
+        .RES.L      1
+__nj_int_a_func_:
+        .RES.L      1
+        .SECTION    BLINKSHAPE,DATA,ALIGN=4
+__nj_motion_shape_data_:
+        .RES.L      2
+        .END

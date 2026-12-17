@@ -1,0 +1,64 @@
+; Ordered MotionLink dispatch tables; every function pointer is a linker relocation.
+        .IMPORT     _us_nj_link_blend_cubic_angles
+        .IMPORT     _us_nj_link_blend_cubic_vector
+        .IMPORT     _us_nj_link_blend_linear_vector
+        .IMPORT     _us_nj_link_cubic_angles
+        .IMPORT     _us_nj_link_cubic_shape
+        .IMPORT     _us_nj_link_cubic_vector
+        .IMPORT     _us_nj_link_linear_angles
+        .IMPORT     _us_nj_link_linear_angles_short
+        .IMPORT     _us_nj_link_linear_shape
+        .IMPORT     _us_nj_link_linear_vector
+        .IMPORT     _us_nj_motion_link_blend_linear_angles
+        .IMPORT     _us_nj_motion_link_blend_linear_angles_short
+        .IMPORT     _us_nj_motion_link_motion_node_step_0
+        .IMPORT     _us_nj_motion_link_motion_node_step_1
+        .IMPORT     _us_nj_motion_link_motion_node_step_2
+        .IMPORT     _us_nj_motion_link_motion_node_step_3
+        .IMPORT     _us_nj_motion_link_motion_node_step_4
+        .IMPORT     _us_nj_motion_link_shape_node_step_0
+        .IMPORT     _us_nj_motion_link_shape_node_step_1
+        .IMPORT     _us_nj_motion_link_shape_node_step_2
+        .EXPORT     __nj_motlink_data_func_table_
+        .EXPORT     __nj_shapelink_data_func_table_
+        .EXPORT     __nj_motlink_int_f_func_table_
+        .EXPORT     __nj_motlink_int_a_func_table_
+        .EXPORT     __nj_int_f_func_table_
+        .EXPORT     __nj_int_a_func_table_
+        .EXPORT     __nj_shapelink_int_func_table
+        .EXPORT     __nj_motlink_int_a_func_table_old_
+        .EXPORT     __nj_int_a_func_table_old_
+        .SECTION    DLINKDISP,DATA,ALIGN=4
+__nj_motlink_data_func_table_:
+        .DATA.L     _us_nj_motion_link_motion_node_step_0
+        .DATA.L     _us_nj_motion_link_motion_node_step_1
+        .DATA.L     _us_nj_motion_link_motion_node_step_2
+        .DATA.L     _us_nj_motion_link_motion_node_step_3
+        .DATA.L     _us_nj_motion_link_motion_node_step_4
+__nj_shapelink_data_func_table_:
+        .DATA.L     _us_nj_motion_link_shape_node_step_0
+        .DATA.L     _us_nj_motion_link_shape_node_step_1
+        .DATA.L     _us_nj_motion_link_shape_node_step_1
+        .DATA.L     _us_nj_motion_link_shape_node_step_2
+__nj_motlink_int_f_func_table_:
+        .DATA.L     _us_nj_link_linear_vector
+        .DATA.L     _us_nj_link_cubic_vector
+__nj_motlink_int_a_func_table_:
+        .DATA.L     _us_nj_link_linear_angles
+        .DATA.L     _us_nj_link_cubic_angles
+__nj_int_f_func_table_:
+        .DATA.L     _us_nj_link_blend_linear_vector
+        .DATA.L     _us_nj_link_blend_cubic_vector
+__nj_int_a_func_table_:
+        .DATA.L     _us_nj_motion_link_blend_linear_angles
+        .DATA.L     _us_nj_link_blend_cubic_angles
+__nj_shapelink_int_func_table:
+        .DATA.L     _us_nj_link_linear_shape
+        .DATA.L     _us_nj_link_cubic_shape
+__nj_motlink_int_a_func_table_old_:
+        .DATA.L     _us_nj_link_linear_angles_short
+        .DATA.L     _us_nj_link_cubic_angles
+__nj_int_a_func_table_old_:
+        .DATA.L     _us_nj_motion_link_blend_linear_angles_short
+        .DATA.L     _us_nj_link_blend_cubic_angles
+        .END
