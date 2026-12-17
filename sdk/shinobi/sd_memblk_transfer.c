@@ -6,12 +6,18 @@
 
 SDE_ERR sdMemBlkTransfer(SDMEMBLK handle, Sint32 dst_ptr)
 {
+#ifdef SA_US
+    SDE_ERR err = SDE_ERR_NOTHING;
+    struct sd_memblk *block = (struct sd_memblk *)handle;
+    int mask = get_imask();
+#else
     SDE_ERR err = SDE_ERR_NOTHING;
     int mask = get_imask();
     /* @hack spelling: block, a copy of handle, which keeps handle in R11 and
      * block in R13 (0x8c65dd1a, 0x8c65dd22); through handle, 129 of 137 words
      * differ */
     struct sd_memblk *block = (struct sd_memblk *)handle;
+#endif
     SDE_MEMBLK_STAT stat;
     SDMEMBLK next;
     Sint32 next_dst;

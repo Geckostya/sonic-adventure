@@ -375,11 +375,13 @@ Sint8 *ADX_ScanAu(Sint8 *hdr, Sint32 size, Sint32 *sfreq, Sint32 *nch,
     *nch = ADXB_SWAP32(y);
     if (*pcmtype == ADXB_PCM_4 || *pcmtype == ADXB_PCM_8) {
         *total = dtlen / *nch;
-    } else if (*pcmtype == ADXB_PCM_16) {
-        *total = (dtlen / 2) / *nch;
-    } else {
-        *total = AU_TOTAL_UNKNOWN;
+        return hdr + hdsize;
     }
+    if (*pcmtype == ADXB_PCM_16) {
+        *total = (dtlen / 2) / *nch;
+        return hdr + hdsize;
+    }
+    *total = AU_TOTAL_UNKNOWN;
     return hdr + hdsize;
 }
 

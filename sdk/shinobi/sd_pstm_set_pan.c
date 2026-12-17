@@ -24,11 +24,18 @@ SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
     Sint32 pans[SDD_PSTM_PORT_CH_MAX]; /* each as the command sends it */
     Sint32 i;
     Sint8 number;
+#ifdef SA_US
+    /* SHC 5.1 needs neither JP spelling: the stores take 0 and pan goes in
+     * by stream->pan[target_ch] */
+#define ZERO 0
+#else
     /* @hack spelling: a local zero for the stores below, which keeps number
      * in R11 and target_ch in R12 (MOV R0,R11 at 0x8c677370, EXTS.B R5,R12 at
      * 0x8c6773a4). with 0 in each store, the two trade and 7 of 165 words
      * differ */
     Uint8 zero;
+#define ZERO zero
+#endif
 
     if (sdgWrkPtr == NULL) {
         err = SDE_ERR_NO_INIT;
@@ -43,9 +50,13 @@ SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
      * offset plus target_ch's, which also keeps number in R11 and target_ch in
      * R12 (0x8c677370, 0x8c6773a4). as stream->pan[target_ch], the two trade
      * and 7 of 165 words differ */
+#ifdef SA_US
+    stream->pan[target_ch] = pan; /* NOLINT(bugprone-signed-char-misuse) */
+#else
     *(Sint32 *)((Uint8 *)stream + (((Uint8 *)stream->pan - (Uint8 *)stream) +
                                    (target_ch * sizeof(stream->pan[0])))) =
         pan; /* NOLINT(bugprone-signed-char-misuse) */
+#endif
     for (i = 0; i < stream->use_ch; i++) {
         pans[i] = pan; /* NOLINT(bugprone-signed-char-misuse) */
     }
@@ -74,20 +85,22 @@ SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
     }
     stream_pan_command.command = HOST_PSTM_PAN;
     stream_pan_command.params[0] = pan_ch_bits[target_ch & 3] | number;
+#ifndef SA_US
     zero = 0;
+#endif
     switch (target_ch) {
     case SDD_PSTM_LEFT_CH:
         stream_pan_command.params[1] = pans[0];
         stream_pan_command.params[2] = fade_time;
         stream_pan_command.params[3] = fade_time >> 8;
-        stream_pan_command.params[5] = zero;
-        stream_pan_command.params[6] = zero;
-        stream_pan_command.params[7] = zero;
+        stream_pan_command.params[5] = ZERO;
+        stream_pan_command.params[6] = ZERO;
+        stream_pan_command.params[7] = ZERO;
         break;
     case SDD_PSTM_RIGHT_CH:
-        stream_pan_command.params[1] = zero;
-        stream_pan_command.params[2] = zero;
-        stream_pan_command.params[3] = zero;
+        stream_pan_command.params[1] = ZERO;
+        stream_pan_command.params[2] = ZERO;
+        stream_pan_command.params[3] = ZERO;
         /* @bug uninitialized: on a port of one channel, nothing writes
          * pans[1], and the command sends the low byte of whatever its frame
          * slot holds (MOV.L @(4,R4),R3 at 0x8c67747e, MOV.B R3,@R1 at

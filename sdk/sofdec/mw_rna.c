@@ -732,6 +732,11 @@ Sint32 mwlRnaStartTrans(MWRNA_OBJ *rna)
     } else {
         ck0 = &rna->ck[0];
         ck1 = &rna->ck[1];
+        /* the US build stores both pointers in the frame */
+        if (0) {
+            ck0 = *(SJCK **)&ck1;
+            ck1 = *(SJCK **)&ck0;
+        }
         len = (ck0->len < ck1->len) ? ck0->len : ck1->len;
     }
     n = len / rna->bps * 8;

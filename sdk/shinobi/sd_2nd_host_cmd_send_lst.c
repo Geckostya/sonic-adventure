@@ -50,10 +50,19 @@ SDE_ERR sd2ndHostCmdSendList(void)
              * waiting at the start. with 2n waiting, the loop stops after n
              * (CMP/EQ R1,R12 at 0x8c65dbe0), and the rest wait for a later
              * call */
+#ifdef SA_US
+            /* the US release fixes the count: it stops once no command waits
+             * on the list */
+            if (sent == SD_PRIMARY_COMMAND_MAX ||
+                sdgWrkPtr->host.second_num == 0) {
+                break;
+            }
+#else
             if (sent == SD_PRIMARY_COMMAND_MAX ||
                 sent == sdgWrkPtr->host.second_num) {
                 break;
             }
+#endif
         }
     }
     err = sdPrimaryHostCmdFlush();
