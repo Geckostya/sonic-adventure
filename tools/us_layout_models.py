@@ -5158,7 +5158,258 @@ MOV #0,R0
     return s
 
 
-def build_extra_sdk(root, source, recipe, native_headers=False):
+def kamui_legacy_code_alignment(source, location=0):
+    """Emit the US SDK's 16-bit code pad for SHC's assembly alignment."""
+    lines = []
+    for line in source.splitlines(keepends=True):
+        operation = line.split(";", 1)[0].strip()
+        if not operation:
+            lines.append(line)
+            continue
+        opcode, *operands = operation.split(None, 1)
+        if opcode == ".ALIGN":
+            alignment = int(operands[0])
+            if alignment not in (4, 8, 16, 32) or location % 2:
+                raise ValueError("unexpected Kamui code alignment")
+            count = ((-location) % alignment) // 2
+            if count:
+                lines.append("          .DATA.W     " + ",".join(["H'0900"] * count) + "\n")
+            location += 2 * count
+            continue
+        if opcode in (".DATA.W", ".DATA.L", ".FDATA.S"):
+            location += (2 if opcode == ".DATA.W" else 4) * len(operands[0].split(","))
+        elif opcode.startswith("."):
+            raise ValueError(f"unexpected Kamui code directive: {opcode}")
+        elif not opcode.endswith(":"):
+            location += 2
+        lines.append(line)
+    return "".join(lines)
+
+
+def native_kamui_create_global_parameter():
+    """US scheduling of CREATE_GLOBAL_PARAMETER for the fixed polygon header."""
+    def asm(source):
+        lines = []
+        for line in source.strip().splitlines():
+            if not line or line.startswith(";") or line.endswith(":"):
+                lines.append(line)
+                continue
+            opcode, _, operands = line.partition(" ")
+            if opcode == "FMOV" and "@" in operands:
+                opcode = "FMOV.S"
+            if opcode == "NOP":
+                operands = ""
+            lines.append(("          " + opcode.ljust(12) + operands).rstrip())
+        return "\n".join(lines) + "\n"
+
+    def copy_word(offset, scratch="R0"):
+        """Append a face or offset channel's float bits."""
+        return asm(f"MOV.L @({offset},R1),{scratch}\nMOV.L {scratch},@R4\nADD #4,R4")
+
+    def sprite_color(first, second_base=False):
+        """Multiply four color channels by 255 and pack ARGB."""
+        setup = "ADD #16,R3\n" if second_base else ""
+        finish = "MOV R6,R3\n" if not second_base else ""
+        return asm(f"""
+MOV #{first},R0
+{setup}FMOV @(R0,R3),FR3
+MOV #{first + 4},R0
+FMUL FR4,FR3
+FTRC FR3,FPUL
+FMOV @(R0,R3),FR3
+FMUL FR4,FR3
+STS FPUL,R1
+FTRC FR3,FPUL
+SHLL16 R1
+SHLL8 R1
+STS FPUL,R0
+SHLL16 R0
+OR R0,R1
+MOV #{first + 8},R0
+FMOV @(R0,R3),FR3
+FMUL FR4,FR3
+FTRC FR3,FPUL
+STS FPUL,R0
+SHLL8 R0
+OR R0,R1
+MOV #{first + 12},R0
+FMOV @(R0,R3),FR3
+{finish}FMUL FR4,FR3
+FTRC FR3,FPUL
+STS FPUL,R0
+OR R0,R1
+MOV.L R1,@R4
+""")
+
+    # HEADER_TYPE extracts six defined bits, yielding an index in 0..63.
+    body = asm("""
+_kmiCreateGlobalParameter:
+MOV.L CGPGlobals+4,R6
+MOV.L CGPGlobals+16,R1
+MOV.L @R6,R7
+MOV.L CGPGlobals+12,R3
+AND R7,R1
+MOV.L CGPGlobals,R5
+SHLR16 R1
+MOV.L CGPGlobals+8,R0
+AND R7,R3
+MOV R5,R4
+SHLR2 R1
+SHLR16 R3
+SHLR2 R1
+SHLR8 R3
+OR R1,R3
+""")
+    for mask, shift2 in ((64, True), (32, True), (16, True), (4, False)):
+        body += asm(f"MOV #{mask},R1\nAND R7,R1\nSHLR2 R1")
+        if shift2:
+            body += asm("SHLR R1\nOR R1,R3")
+    body += asm("""
+MOV.L CGPGlobals+20,R2
+OR R1,R3
+MOV.L CGPGlobals+24,R7
+SHLL2 R3
+MOV.L @(R0,R3),R3
+MOV.L R3,@R2
+MOV.L @R6,R3
+MOV.L R3,@R4
+MOV.L @R6,R2
+MOV.L CGPGlobals+28,R3
+AND R3,R2
+SHLR16 R2
+SHLR8 R2
+MOV R2,R0
+TST #1,R0
+MOV.L R2,@R7
+BT/S CGPInitialWords
+ADD #4,R4
+BRA CGPModifier
+NOP
+CGPInitialWords:
+MOV.L @(16,R6),R2
+MOV R6,R3
+MOV.L CGPGlobals+20,R1
+ADD #16,R3
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(20,R6),R2
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(24,R6),R2
+MOV.L R2,@R4
+MOV.L @R1,R0
+CMP/EQ #0,R0
+BT/S CGPPlain
+ADD #4,R4
+""")
+    for mode, label in ((1, "Intensity"), (2, "Offset"), (3, "Volumes"), (4, "VolumeIntensity")):
+        body += asm(f"CMP/EQ #{mode},R0\nBT CGP{label}")
+    body += asm("""
+CMP/EQ #16,R0
+BF CGPDefault
+BRA CGPSprite
+NOP
+CGPDefault:
+BRA CGPFinish
+NOP
+CGPPlain:
+BRA CGPFinish
+ADD #16,R4
+CGPIntensity:
+MOV R3,R2
+MOV.L @(16,R2),R0
+MOV R6,R1
+MOV.L R0,@R4
+ADD #4,R4
+""")
+    body += "".join(copy_word(offset) for offset in (36, 40))
+    body += asm("""
+BRA CGPLastChannel
+ADD #44,R1
+CGPOffset:
+MOV R3,R2
+ADD #16,R2
+MOV.L @R2,R0
+ADD #16,R4
+MOV R6,R1
+MOV.L R0,@R4
+ADD #4,R4
+""")
+    body += "".join(copy_word(offset) for offset in (36, 40, 44, 48, 52))
+    body += asm("""
+MOV.L @(56,R1),R0
+ADD #60,R1
+MOV.L R0,@R4
+ADD #4,R4
+CGPLastChannel:
+MOV.L @R1,R0
+BRA CGPAdvance
+MOV.L R0,@R4
+CGPVolumes:
+MOV #68,R0
+MOV.L @(R0,R6),R2
+MOV #72,R0
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(R0,R6),R2
+MOV.L R2,@R4
+BRA CGPFinish
+ADD #12,R4
+CGPVolumeIntensity:
+MOV #68,R0
+MOV R6,R1
+MOV.L @(R0,R6),R2
+MOV #72,R0
+MOV.L R2,@R4
+ADD #4,R4
+MOV.L @(R0,R6),R2
+MOV.L R2,@R4
+ADD #12,R4
+MOV.L @(32,R1),R1
+MOV.L R1,@R4
+""")
+    for offset in (36, 40, 44, 80, 84, 88, 92):
+        load = (f"MOV.L @({offset},R1),R1"
+                if offset <= 60 else f"ADD #{offset},R1\nMOV.L @R1,R1")
+        body += asm(f"MOV R6,R1\n{load}\nADD #4,R4\nMOV.L R1,@R4")
+    body += asm("""
+CGPAdvance:
+BRA CGPFinish
+ADD #4,R4
+.ALIGN 32
+CGPGlobals:
+.DATA.L _kmiGlobalWork,L409,L408,H'20000000,H'01000000,L410,_kmiCurrentListType,H'07000000
+CGPSprite:
+MOVA CGPScale,R0
+FMOV @R0,FR4
+""")
+    body += sprite_color(16) + asm("ADD #4,R4") + sprite_color(32, True)
+    body += asm("""
+BRA CGPFinish
+ADD #12,R4
+CGPModifier:
+MOV #64,R0
+MOV.L @(R0,R6),R1
+MOV.L R1,@R4
+ADD #28,R4
+CGPFinish:
+MOV.L @R7,R3
+SUB R5,R4
+MOV.L CGPScale+4,R6
+MOV.L R3,@R6
+RTS
+MOV.L R4,@(4,R6)
+.ALIGN 32
+CGPScale:
+.FDATA.S F'255.0
+.DATA.L _kmiCurrentListState
+.ALIGN 32
+""")
+    return body
+
+
+def build_extra_sdk(root, source, recipe, native_headers=False,
+                    native_global_parameter=False, native_convert_uv_tail=False):
     expected, version, includes, flags, sections, patches = EXTRA_SDK_ROUTES[recipe]
     if source != expected:
         raise ValueError(f"{source}: unexpected source for {recipe}")
@@ -5196,6 +5447,14 @@ def build_extra_sdk(root, source, recipe, native_headers=False):
             raise ValueError("unexpected Kamui vertex context entry")
         before, body = text.split(key)
         prefix = native_kamui_header_emitters() if native_headers else "          .RES.W      14\n"
+        if native_global_parameter:
+            if not native_headers:
+                raise ValueError("Kamui global parameter requires native header emitters")
+            # Until kmProcessVertexRenderState is separately proved, reserve,
+            # but do not claim, its space between the two native spans.
+            prefix = (kamui_legacy_code_alignment(
+                      native_kamui_create_global_parameter())
+                      + "          .RES.W      992\n" + prefix)
         body = (prefix if native_headers else "") + key + body
         present = set(re.findall(r"(?m)^(\w+):", body))
         tokens = set(re.findall(r"\b\w+\b", re.sub(r";[^\n]*", "", body)))
@@ -5211,7 +5470,21 @@ def build_extra_sdk(root, source, recipe, native_headers=False):
         context = root / "vertex_context.src"
         # Code begins 28 bytes into its 32-aligned group. The reserved prefix
         # is not part of the function and is never counted as proved bytes.
-        context.write_bytes((header + "          .SECTION    P,CODE,ALIGN=32\n"
+        uv = ""
+        if native_convert_uv_tail:
+            start = before.index("_kmiConvertUVnum:")
+            stop = before.index("_kmiCreateGlobalParameter:", start)
+            converter = before[start:stop]
+            # The preceding texture section owns the first six instructions'
+            # address range. This fragment starts with the conditional branch
+            # after the comparison to 16 and exports no entry symbol.
+            tail = re.search(r"(?m)^[ \t]*CMP/EQ[ \t]+#16,R0[^\n]*\n"
+                             r"(?=[ \t]*BF[ \t]+)", converter)
+            if tail is None:
+                raise ValueError("unexpected Kamui UV converter prologue")
+            uv = ("          .SECTION    UV,CODE,ALIGN=4\n"
+                  + kamui_legacy_code_alignment(converter[tail.end():], 12))
+        context.write_bytes((header + uv + "          .SECTION    P,CODE,ALIGN=32\n"
                              + ("" if native_headers else prefix) + body).encode("latin-1"))
         return assemble_model_render(context)
     if patches:
@@ -5735,7 +6008,9 @@ def build(root, spec, proof=None, unit='smodels'):
                          includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
     elif recipe in EXTRA_SDK_ROUTES:
         game = build_extra_sdk(root, source, recipe,
-                               entry.get("native_header_emitters", False))
+                               entry.get("native_header_emitters", False),
+                               entry.get("native_create_global_parameter", False),
+                               entry.get("native_convert_uv_tail", False))
     elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
