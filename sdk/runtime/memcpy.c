@@ -24,6 +24,9 @@ void *memcpy(void *s1, const void *s2, size_t n)
 
     if (s1 != s2 && n > 0) {
         align = (size_t)s1 | (size_t)s2 | n;
+        /* @hack scheduling (found by the permuter): a dead nw = n >> 2 before nh
+         * puts the or r6,r7 of align where US has it */
+        nw = n >> 2;
         nh = (unsigned short)n >> 1;
         nw = n >> 2;
         if (s1 < s2) {
