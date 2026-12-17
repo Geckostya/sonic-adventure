@@ -758,6 +758,91 @@ def append_ninja_render_units(text, base, units, imports):
     return header + body + "          .END\n"
 
 
+def clip_sections(text, imports):
+    """Isolate four native texture clippers, preserving symbolic relocations."""
+    a=text.index('L998:'); z=text.index('L1092:',a)
+    body=text[a:z]
+    parts=[]
+    names=('L998','L1026','L1053','L1071','L1092')
+    decls={}
+    for f,succ,frm,entry,tmp in zip(names,names[1:],(36,40,20,16),('#24,R14','#28,R14','#8,R12','#4,R14'),(20,24,None,None)):
+        l=body.index(f+':')
+        r=body.index(succ+':') if succ in body else len(body)
+        part=body[l:r]
+        line=lambda v:'          '+v.split()[0].ljust(12)+' '.join(v.split()[1:])
+        def sub(old,new):
+            nonlocal part
+            a='\n'.join(map(line,old.split(';')))
+            b='\n'.join(map(line,new.split(';')))
+            if part.count(a)!=1:raise ValueError(f'{f}: shape changed: {old} ({part.count(a)})')
+            part=part.replace(a,b)
+        sub(f'ADD #-{frm},R15',f'ADD #-{frm+8},R15')
+        sub(f'ADD #{frm},R15',f'ADD #{frm+8},R15')
+        n,r=entry.split(',')
+        sub('ADD '+entry,f'ADD #{int(n[1:])+8},{r}')
+        if tmp is not None:
+            sub(f'MOV.L R0,@({tmp},R15)',f'MOV.L R0,@({tmp+8},R15)')
+            sub(f'MOV.L @({tmp},R15),R7',f'MOV.L @({tmp+8},R15),R7')
+        # The US allocator keeps two copies of the previous corner pointer,
+        # one per interpolated coordinate, before overwriting its register.
+        prev={'L998':'@R13,R1','L1026':'@R10,R2','L1053':'@R11,R3','L1071':'@R11,R1'}[f]
+        reg=prev.split(',')[-1]
+        first,last={'L998':(24,20),'L1026':(28,24),'L1053':(12,8),'L1071':(8,4)}[f]
+        sub(f'MOV #32,R0;MOV.L {prev};FMOV.S @(R0,{reg}),FR5',
+            f'MOV #32,R0;MOV.L {prev};MOV.L {reg},@({first},R15);FMOV.S @(R0,{reg}),FR5')
+        if f=='L1053':
+            sub(f'MOV #16,R0;FMOV.S FR2,@(R0,R6);MOV #36,R0;MOV.L {prev};ADD #1,R7',
+                f'MOV #16,R0;ADD #1,R7;FMOV.S FR2,@(R0,R6);MOV #36,R0;MOV.L {prev};MOV.L {reg},@({last},R15)')
+        else:
+            sub(f'MOV #36,R0;MOV.L {prev};FMOV.S @(R0,{reg}),FR5' if f!='L1071' else f'MOV #36,R0;MOV.L {prev};FMOV.S @(R0,{reg}),FR5',
+                f'MOV #36,R0;MOV.L {prev};MOV.L {reg},@({last},R15);FMOV.S @(R0,{reg}),FR5')
+        # Reorder independent fetches, moves and loop accounting without
+        # changing the floating-point arithmetic or its rounding order.
+        if f=='L998':
+            sub('ADD R11,R13;ADD R11,R10;FMOV.S @R13,FR5;FMOV.S @R10,FR3;FMOV.S FR5,FR2;FSUB FR5,FR3',
+                'ADD R11,R10;ADD R11,R13;FMOV.S @R10,FR3;FMOV.S @R13,FR5;FSUB FR5,FR3;FMOV.S FR5,FR2')
+            sub('MOV #36,R0;MOV R10,R3;FMOV.S FR2,@(R0,R4);MOV #8,R0;FMOV.S @(R0,R10),FR3;MOV R13,R1;FMOV.S @(R0,R13),FR5;MOV #40,R0;ADD #16,R1;FSUB FR5,FR3;FMOV.S FR5,FR2;ADD #16,R3',
+                'MOV #36,R0;MOV R13,R1;MOV R10,R3;ADD #16,R1;ADD #16,R3;FMOV.S FR2,@(R0,R4);MOV #8,R0;FMOV.S @(R0,R10),FR3;FMOV.S @(R0,R13),FR5;MOV #40,R0;FSUB FR5,FR3;FMOV.S FR5,FR2')
+            sub('MOV.L @(4,R15),R3;MOV #4,R0;MOV.L @R15,R1','MOV #4,R0;MOV.L @(4,R15),R3;MOV.L @R15,R1')
+            sub('MOV #60,R0;FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;FMOV.S FR2,@(R0,R4);ADD #1,R7',
+                'FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;MOV #60,R0;ADD #1,R7;FMOV.S FR2,@(R0,R4)')
+        if f in ('L1026','L1071'):
+            curr='R12' if f=='L1026' else 'R13'
+            first_instr=f'MOV #32,R0;MOV.L {prev};MOV.L {reg},@({first},R15);FMOV.S @(R0,{reg}),FR5;MOV.L @{curr},{reg};FMOV.S FR5,FR2;FMOV.S @(R0,{reg}),FR3;FSUB FR5,FR3'
+            sub(first_instr,first_instr.replace('FMOV.S FR5,FR2;FMOV.S @(R0,'+reg+'),FR3;FSUB FR5,FR3','FMOV.S @(R0,'+reg+'),FR3;FSUB FR5,FR3;FMOV.S FR5,FR2'))
+        if f=='L1026':
+            sub('FMAC FR0,FR3,FR2;MOV #36,R0;MOV R10,R2;MOV R12,R1;ADD #16,R2;ADD #16,R1',
+                'MOV #36,R0;MOV R12,R1;MOV R10,R2;ADD #16,R2;ADD #16,R1;FMAC FR0,FR3,FR2')
+            sub('MOV #48,R0;MOV.L R2,@R15;FMOV.S @R2,FR5;MOV.L R1,@(4,R15);FMOV.S @R1,FR3;FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;FMOV.S FR2,@(R0,R4);MOV.L @R15,R2;MOV #4,R0',
+                'MOV.L R2,@R15;FMOV.S @R2,FR5;MOV.L R1,@(4,R15);FMOV.S @R1,FR3;FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;MOV #48,R0;FMOV.S FR2,@(R0,R4);MOV #4,R0;MOV.L @R15,R2')
+            sub('MOV #60,R0;FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;ADD #1,R7',
+                'FMOV.S FR5,FR2;FSUB FR5,FR3;FMAC FR0,FR3,FR2;MOV #60,R0;ADD #1,R7')
+        parts.append(part)
+    body=''.join(parts)
+    # The original assembly's explicit pool reserves are initialized zero padding.
+    body=re.sub(r'(?m)^([ 	]*)\.RES\.W[ 	]+1[ 	]*$',r'\1.DATA.W     0',body)
+    directive=r'(?m)^[ \t]*\.(IMPORT|EXPORT)[ \t]+(\w+)[ \t]*\n'
+    globals=dict((n,op) for op,n in re.findall(directive,text))
+    body=re.sub(directive,'',body)
+    local=set(re.findall(r'(?m)^(\w+):',body))
+    tokens=set(re.findall(r'\b[_A-Za-z]\w*\b',re.sub(r';[^\n]*','',body)))
+    for n in sorted(tokens-local):
+        if re.fullmatch(r'L\d+',n):
+            name='_us_njmodel_'+n
+            if name not in imports:raise ValueError(f'unknown compiler label {n}')
+            body=re.sub(r'\b'+n+r'\b',name,body)
+            decls[name]='IMPORT'
+        elif globals.get(n)=='IMPORT':
+            decls[n]='IMPORT'
+    for n in names[:-1]:
+        name='_us_njmodel_'+n
+        body=re.sub(r'\b'+n+r'\b',name,body)
+        decls[name]='EXPORT'
+    return ''.join(f'          .{op:<10} {n}\n' for n,op in decls.items())+'          .SECTION    PCLIP,CODE,ALIGN=4\n'+body+'          .END\n'
+
+
+
+
 def assemble_model_render(path):
     """Cross-section PC-relative literals are checked by LNK and the raw proof."""
     obj=path.with_suffix(".obj")
@@ -1012,6 +1097,20 @@ def build(root, spec, proof=None, unit='smodels'):
                 patched = root / "point_loops.src"
                 patched.write_bytes(text.encode("latin-1"))
             game = assemble(patched, "-sjis", "-private")
+    elif recipe == "ninja-r03-clip-four":
+        if source != "sdk/ninja/njModel.c":
+            raise ValueError(f"{source}: expected Ninja main model source")
+        unit = root / 'njModel.c'
+        unit.write_bytes(Path(source).read_bytes())
+        asm = compile_c(unit, Path("tools/shc-v5.1r03"),
+                        flags=("-double=float", "-size", "-macsave=0", "-extra=a=0"),
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        patched = root / 'clip_pool.src'
+        subprocess.run(["build/shckit", "apply", "-p", "drop-inline-align",
+                        "-p", "align-pool", "-o", str(patched), str(asm)], check=True)
+        path = root / 'clip_four.src'
+        path.write_bytes(clip_sections(patched.read_text(encoding="latin-1"), entry["imports"]).encode("latin-1"))
+        game = assemble_model_render(path)
     elif recipe == "fog-editor-r03-whole":
         if source != "src/debug/fog_editor.c":
             raise ValueError(f"{source}: expected whole fog editor")
@@ -1608,7 +1707,12 @@ def build(root, spec, proof=None, unit='smodels'):
                                      + r"(?:\[[^\n\]]+\])?\)\([^\n]+?\);", text)
             if len(choices) != 1:
                 raise ValueError(f"{source}: could not isolate declaration {export}")
-            lines += [f"#pragma section U{i}", choices[0]]
+            declaration = choices[0]
+            if export in entry.get("initialize_null", ()):
+                if export != "__nj_rotate_func_":
+                    raise ValueError(f"{source}: unexpected initialized US callback")
+                declaration = declaration.removesuffix(";") + " = 0;"
+            lines += [f"#pragma section U{i}", declaration]
         unit = root / "njvars.c"
         unit.write_bytes(("\n".join(lines) + "\n").encode())
         game = compile_c(unit, Path("tools/shc-v5.1r03"), asm=False)
@@ -2366,7 +2470,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
