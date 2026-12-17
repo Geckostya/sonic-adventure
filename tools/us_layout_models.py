@@ -758,6 +758,52 @@ def append_ninja_render_units(text, base, units, imports):
     return header + body + "          .END\n"
 
 
+def smooth_culled_strip(text):
+    """Keep the US paired culling-coordinate register allocation."""
+    head = text.index("L1181:")
+    tail = text.index("L1241:", head)
+    body = text[head:tail]
+    # Move both surviving coordinates together (before normal/cull products)
+    # and also keep the same assignment when advancing the strip window.
+    start, middle, end = (body.index(label + ":") for label in ("L5575", "L7027", "L5582"))
+    left = body[start:middle]
+    for old, new in (
+        ("@(R0,R9),FR5", "@(R0,R9),FR4"),
+        ("@(R0,R9),FR4", "@(R0,R9),FR5"),
+        ("FR5,FR3", "FR4,FR3"),
+        ("FR4,FR2", "FR5,FR2"),
+    ):
+        if left.count(old) != (2 if old == "@(R0,R9),FR4" else 1):
+            raise ValueError(f"unexpected Ninja smooth cull coordinates: {old}")
+        if old == "@(R0,R9),FR4":
+            pos = left.index(old, left.index("MOV         #8,R0"))
+            left = left[:pos] + left[pos:].replace(old, new, 1)
+        else:
+            left = left.replace(old, new, 1)
+    right = body[end:]
+    for old, new in (("FR13,FR5", "FR13,FR4"), ("FR14,FR4", "FR14,FR5")):
+        if right.count(old) != 1:
+            raise ValueError(f"unexpected Ninja smooth cull advance: {old}")
+        right = right.replace(old, new)
+    body = body[:start] + left + body[middle:end] + right
+    body = re.sub(r"(?m)^([ \t]*)\.RES\.W[ \t]+1[ \t]*$", r"\1.DATA.W     0", body)
+    body = re.sub(r"\bL1181\b", "_us_njmodel_L1181", body)
+    return re.sub(r"\bL7029\b", "_us_njmodel_L7029", body)
+
+
+def extend_smooth_cull(text, base):
+    """Replace the already checked pool section with its entire native function."""
+    at = base.index("          .SECTION    U3,CODE,ALIGN=4\n")
+    end = base.index("          .SECTION", at + 1)
+    body = ("          .SECTION    PSTRIP,CODE,ALIGN=4\n" + smooth_culled_strip(text))
+    base = base[:at] + body + base[end:]
+    base, n = re.subn(r"(?m)^[ \t]*\.IMPORT[ \t]+_us_njmodel_L1181[ \t]*$", "", base)
+    if n != 1:
+        raise ValueError("unexpected Ninja smooth cull dispatcher")
+    return ("          .EXPORT     _us_njmodel_L1181\n"
+            "          .IMPORT     _us_njmodel_L7029\n" + base)
+
+
 def clip_sections(text, imports):
     """Isolate four native texture clippers, preserving symbolic relocations."""
     a=text.index('L998:'); z=text.index('L1092:',a)
@@ -1088,6 +1134,8 @@ def build(root, spec, proof=None, unit='smodels'):
             text = model_render_sections(compiler_text)
             if entry.get("render_units"):
                 text = append_ninja_render_units(compiler_text, text, entry["render_units"], entry["imports"])
+            if entry.get("smooth_cull_strip", False):
+                text = extend_smooth_cull(compiler_text, text)
             render = root / "model_sections.src"
             render.write_bytes(text.encode("latin-1"))
             game = assemble_model_render(render)
