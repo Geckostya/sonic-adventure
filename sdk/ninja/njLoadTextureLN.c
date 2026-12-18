@@ -743,7 +743,7 @@ Sint32 njLoadMemoryTexture(NJS_TEXLIST *texlist, Uint32 n)
                     RECORD(handle)->count = 1;
                     njSetTextureParam(RECORD(handle));
                     njSetPaletteBankLN(RECORD(handle), bank);
-                    for (i = 0; i < _nj_texmemsize; i++) {
+                    for (i = 0; _nj_texmemsize > i; i++) {
                         if (_nj_texmemlist[i].globalIndex == globalIndex) {
                             _nj_texmemlist[i].texaddr |= TEXMEM_CACHED;
                             _nj_texmemlist[i].texinfo.texaddr =
