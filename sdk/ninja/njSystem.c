@@ -70,6 +70,9 @@ extern PKMDWORD _nj_us_punch_ptr_;
 /* njUsSetEORIsrFunction's function, which njSetEORflag calls at the end of
  * each render */
 extern void (*_nj_us_eor_isr_function_)(void);
+/* njGlobal.c's simple chunk lights, which njInitGlobal sets as it sets the
+ * easy ones */
+extern Float _nj_cnk_simple_multilight_buffer_[16];
 #endif
 #ifdef NONMATCHING
 /* the 32 Floats after _nj_cnk_easy_multilight_buffer_ in njGlobal.c's
@@ -98,16 +101,7 @@ static SYCHAIN blank_handle;
  * MIN_BUS_REVISION: the start of the boot ROM's system area */
 static void (*system_reset)(void) = (void (*)(void))0x8c000000;
 /* the G2 DMA channels' registers, which njSetVideoMode stops and restarts */
-static struct {
-    Uint32 device;
-    Uint32 memory;
-    Uint32 length;
-    Uint32 direction;
-    Uint32 trigger;
-    Uint32 enable;
-    Uint32 start;
-    Uint32 suspend;
-} *g2_dma = (void *)0xa05f7800;
+static struct g2_dma_registers *g2_dma = (void *)0xa05f7800;
 #endif
 /* njUserClipping's last rectangle, as the first and the last of the tiles it
  * covers, counted from 0. it starts as the 640 by 480 screen's: tiles 0 to 19
@@ -592,6 +586,27 @@ void njInitGlobal(void)
         *(Sint32 *)&_nj_cnk_easy_multilight_buffer_[16] = 3;
 #endif
     }
+#ifdef SA_US
+    {
+        /* the US library gives the simple chunk lights the same defaults,
+         * from a table of their own */
+        Float lights[48] = {
+            0.0F, 0.0F, -1.0F, 0.0F, 0.0F,     0.0F, 0.0F, 0.0F,
+            0.0F, 0.0F, 0.0F,  0.0F, 0.0F,     0.2F, 0.2F, 0.2F,
+            0.0F, 0.0F, 0.0F,  1.0F, 0.0F,     1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+        };
+
+        /* @bug memory: as above, the last 32 Floats land in
+         * _nj_cnk_simple_multilight_buffer_dst_, and the 3 in its first word */
+        for (i = 0; i < 48; i++) {
+            _nj_cnk_simple_multilight_buffer_[i] = lights[i];
+        }
+        *(Sint32 *)&_nj_cnk_simple_multilight_buffer_[16] = 3;
+    }
+#endif
     vsync_handle = 0;
 }
 
@@ -617,6 +632,89 @@ void njChangeGlobal(void)
     _nj_2d_clip_[1].y = clip[1].y;
 }
 
+#ifdef SA_US
+void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
+{
+    Uint32 *memory;
+    Float total;
+    Float op_percent;
+    Float om_percent;
+    Float tp_percent;
+    Float tm_percent;
+    Float pt_percent;
+
+    _nj_vertex_2v_type_ = NOBUF_NONE;
+    if (op < 0) {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_ENABLE_2V_LATENCY |
+                                        KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NOBUF_OPAQUE;
+        op = 100;
+        _nj_vertex_2v_type_ = NOBUF_OPAQUE;
+    } else if (tp < 0) {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_ENABLE_2V_LATENCY |
+                                        KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NOBUF_TRANS;
+        tp = 100;
+        _nj_vertex_2v_type_ = NOBUF_TRANS;
+    } else if (pt < 0) {
+        /* @bug flags: NOBUF_OPAQUE's 1, where the other two 2V latency arms
+         * give KM_CONFIGFLAG_ENABLE_2V_LATENCY and
+         * KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA. Kamui reads 1 as
+         * KM_CONFIGFLAG_ENABLE_CLEAR_FRAMEBUFFER (0x8c604e26 in 1ST_READ.BIN) */
+        _nj_SystemConfigStruct_.flags = NOBUF_OPAQUE;
+        _nj_SystemConfigStruct_.nVbufModel =
+            KM_VERTEXBUFMODEL_NOBUF_PUNCH_THROUGH;
+        pt = 100;
+        _nj_vertex_2v_type_ = NOBUF_TRANS;
+    } else {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NORMAL;
+    }
+    _nj_vertex_buffer_op_ = op;
+    _nj_vertex_buffer_om_ = om;
+    _nj_vertex_buffer_tp_ = tp;
+    _nj_vertex_buffer_tm_ = tm;
+    _nj_vertex_buffer_pt_ = pt;
+    _nj_vertex_buffer_size_ = op + om + tp + tm + pt;
+    if (_nj_usr_vertex_buffer_ptr_ == NULL) {
+        memory = _nj_SystemConfigStruct_.pVertexBuffer;
+        if (memory) {
+            syFree((void *)((Uint32)memory & P2_TO_P1));
+        }
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer =
+            (Uint32 *)((Uint32)syMalloc((_nj_vertex_buffer_size_ * 4) +
+                                        (BUFFER_EXTRA * 4)) |
+                       P1_TO_P2);
+        _nj_SystemConfigStruct_.nVertexBufferSize =
+            _nj_vertex_buffer_size_ + BUFFER_EXTRA;
+    } else if (_nj_usr_vertex_buffer_size_ >=
+               (_nj_vertex_buffer_size_ * 4) + (BUFFER_EXTRA * 4)) {
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer = _nj_usr_vertex_buffer_ptr_;
+        _nj_SystemConfigStruct_.nVertexBufferSize =
+            _nj_vertex_buffer_size_ + BUFFER_EXTRA;
+    } else {
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer = NULL;
+        _nj_SystemConfigStruct_.nVertexBufferSize = 0;
+    }
+    op_percent = (Float)op * 100.0F / total;
+    om_percent = (Float)om * 100.0F / total;
+    tp_percent = (Float)tp * 100.0F / total;
+    tm_percent = (Float)tm * 100.0F / total;
+    pt_percent = (Float)pt * 100.0F / total;
+    _nj_SystemConfigStruct_.fBufferSize[0] = op_percent;
+    _nj_SystemConfigStruct_.fBufferSize[1] = om_percent;
+    _nj_SystemConfigStruct_.fBufferSize[2] = tp_percent;
+    _nj_SystemConfigStruct_.fBufferSize[3] = tm_percent;
+    _nj_SystemConfigStruct_.fBufferSize[4] = pt_percent;
+    /* the US library waits for a vertical sync in place of njBlank's count */
+    waitVsync();
+    kmSetSystemConfiguration(&_nj_SystemConfigStruct_);
+    _nj_tex_max_free_size = njCalcTexture(NJD_TEXMEM_FREESIZE);
+}
+#else
 void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
 {
     Int blanks;
@@ -717,6 +815,7 @@ void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
     kmSetSystemConfiguration(&_nj_SystemConfigStruct_);
     _nj_tex_max_free_size = njCalcTexture(NJD_TEXMEM_FREESIZE);
 }
+#endif
 
 void njSetCurrentContext(Int n)
 {
