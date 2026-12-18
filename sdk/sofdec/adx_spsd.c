@@ -425,6 +425,72 @@ void ADXB_ExecOneAiff(ADXB adxb)
  * for 8-bit and ADXB_PCM_16 for 16-bit samples. returns the address of the
  * data, or 0 for no .snd header, a header longer than size, or another
  * encoding */
+#ifdef SA_US
+Sint8 *ADX_ScanAu(Sint8 *hdr, Sint32 size, Sint32 *sfreq, Sint32 *nch,
+                  Sint32 *bps, Sint32 *total, Sint32 *pcmtype)
+{
+    Sint8 *p = hdr;
+    Uint32 x;
+    Uint32 hdsize;
+    Uint32 dtlen;
+    Uint32 code;
+    Sint32 y;
+
+    x = ADXB_LE32(p);
+    p += 4;
+    if (x != AU_SND && x != AU_SD) {
+        return NULL;
+    }
+    x = ADXB_LE32(p);
+    hdsize = ADXB_SWAP32(x);
+    p += 4;
+    if (hdsize > (Uint32)size) {
+        return NULL;
+    }
+    x = ADXB_LE32(p);
+    dtlen = ADXB_SWAP32(x);
+    p += 4;
+    x = ADXB_LE32(p);
+    code = ADXB_SWAP32(x);
+    p += 4;
+    switch (code) {
+    case AU_ULAW:
+        *pcmtype = ADXB_PCM_4;
+        *bps = 8;
+        break;
+    case AU_PCM8:
+        *pcmtype = ADXB_PCM_8;
+        *bps = 8;
+        break;
+    case AU_PCM16:
+        *pcmtype = ADXB_PCM_16;
+        *bps = 16;
+        break;
+    default:
+        return NULL;
+    }
+    y = ADXB_LE32(p);
+    *sfreq = ADXB_SWAP32(y);
+    p += 4;
+    y = ADXB_LE32(p);
+    *nch = ADXB_SWAP32(y);
+    /* the US library picks the sample count with a switch, and returns once
+     * past it */
+    switch (*pcmtype) {
+    case ADXB_PCM_4:
+    case ADXB_PCM_8:
+        *total = dtlen / *nch;
+        break;
+    case ADXB_PCM_16:
+        *total = (dtlen / 2) / *nch;
+        break;
+    default:
+        *total = AU_TOTAL_UNKNOWN;
+        break;
+    }
+    return hdr + hdsize;
+}
+#else
 Sint8 *ADX_ScanAu(Sint8 *hdr, Sint32 size, Sint32 *sfreq, Sint32 *nch,
                   Sint32 *bps, Sint32 *total, Sint32 *pcmtype)
 {
@@ -484,6 +550,7 @@ Sint8 *ADX_ScanAu(Sint8 *hdr, Sint32 size, Sint32 *sfreq, Sint32 *nch,
     *total = AU_TOTAL_UNKNOWN;
     return hdr + hdsize;
 }
+#endif
 
 Sint32 ADXB_CheckAu(Sint8 *hdr)
 {
