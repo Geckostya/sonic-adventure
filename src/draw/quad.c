@@ -146,10 +146,19 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
     if (quad->flags & NJD_SPRITE_ANGLE) {
         ang = quad->ang;
         sine = njSin(ang);
-        /* @hack order: cosine set in the for's init, which brings the US
-         * function closer (0.944 vs 0.914 set on its own line); still not
-         * matching: x/y load into FR6/FR5 in US and the second loop counts
-         * up */
+#ifdef SA_US
+        /* @hack order (found by the permuter): cosine, i and offset set in
+         * one statement ahead of a while loop, and the corner loop below as
+         * a while counting 4 > i, give the US FR6/FR5 loads */
+        cosine = njCos(ang), i = 0, offset = quad_offsets;
+        while (i < 4) {
+            x = offset->x;
+            y = offset->y;
+            offset->x = (cosine * x) - (sine * y);
+            offset->y = (sine * x) + (cosine * y);
+            i++, offset++;
+        }
+#else
         for (cosine = njCos(ang), i = 0, offset = quad_offsets; i < 4;
              i++, offset++) {
             x = offset->x;
@@ -157,17 +166,20 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
             offset->x = (cosine * x) - (sine * y);
             offset->y = (sine * x) + (cosine * y);
         }
+#endif
     }
     x = quad->pos[0];
     y = quad->pos[1];
 #ifdef SA_US
+    i = 0;
     offset = quad_offsets;
     corner = corners;
-    for (i = 0; i < 4; i++) {
+    while (4 > i) {
         corner->x = x + offset->x;
         corner->y = y + offset->y;
         corner++;
-        offset++;
+        offset = offset + 1;
+        i++;
     }
 #else
     /* @hack redundant: offset set to quad_offsets, which the loop indexes
