@@ -15,5 +15,13 @@ void njReleaseCacheTextureAll(void)
                 njFreeTexMemList(&_nj_texmemlist[i]);
             }
         }
+#ifdef SA_US
+        /* the US library also frees an empty record that keeps its global
+         * index */
+        if (_nj_texmemlist[i].globalIndex != -1 &&
+            _nj_texmemlist[i].texaddr == 0) {
+            njFreeTexMemList(&_nj_texmemlist[i]);
+        }
+#endif
     }
 }
