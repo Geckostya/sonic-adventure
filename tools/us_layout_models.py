@@ -6536,7 +6536,9 @@ def build(root, spec, proof=None, unit='smodels'):
         ends = [m for m in methods if m[2] == last]
         if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
             raise ValueError(f"{source}: function range is missing or ambiguous")
-        preamble = "\n".join(re.findall(r"(?m)^#(?:include|define)\s+[^\n]+", text[:methods[0].start()]))
+        # a .inc include fills a table's initializer, not the preamble
+        preamble = "\n".join(re.findall(r"(?m)^#(?:include(?![^\n]*\.inc\")|define)\s+[^\n]+",
+                                         text[:methods[0].start()]))
         # file-scope statics the range uses, declared extern and placed
         # through the imports at their US addresses
         for line in entry.get("declarations", []):
@@ -6546,7 +6548,7 @@ def build(root, spec, proof=None, unit='smodels'):
         unit = root / (first + ".c")
         unit.write_bytes((preamble + "\n" + text[starts[0].start():ends[0].end()] + "\n").encode())
         extra = spec.get("extra_flags", [])
-        if any(not re.fullmatch(r"-extra=a=\d+", f) for f in extra):
+        if any(not re.fullmatch(r"-extra=a=\d+|-macsave=0", f) for f in extra):
             raise ValueError(f"{source}: unexpected Ninja function range flags")
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode, *extra))
     elif recipe == "kamui-r31-native-bmp-helpers":

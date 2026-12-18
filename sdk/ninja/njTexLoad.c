@@ -18,6 +18,15 @@ char fileext[1][5] = {
 static Uint32 mipmap_sizes[12] = {
     0x002aaaac, 0x000aaaac, 0x0002aaac, 0x0000aaac, 0x00002aac, 0x00000aac,
     0x000002ac, 0x000000ac, 0x0000002c, 0x0000000c, 0x00000004, 0x00000002};
+#ifdef SA_US
+/* the bytes of a small VQ texture's code book, by njCreateTextureSurface's
+ * level, without mipmaps and with them. a texture of 64 by 64 texels or
+ * more has the whole 2048 */
+static Uint32 smallvq_codebook_sizes[8] = {2048, 2048, 2048, 2048,
+                                           1024, 256,  128,  128};
+static Uint32 smallvq_mm_codebook_sizes[8] = {2048, 2048, 2048, 2048,
+                                              2048, 512,  128,  128};
+#endif
 
 /* njTexFile's sector buffer */
 Sint8 _nj_file_buffer[2048];
@@ -84,14 +93,6 @@ Sint32 njSetTexInfo(Sint32 *type, Sint32 width, Sint32 height, Sint32 bit,
  * isn't palettized takes only ARGB1555, RGB565, ARGB4444, YUV422 and BUMP
  * pixels */
 #ifdef SA_US
-/* the bytes of a small VQ texture's code book, by njCreateTextureSurface's
- * level, without mipmaps and with them. a texture of 64 by 64 texels or
- * more has the whole 2048 */
-static Uint32 smallvq_codebook_sizes[8] = {2048, 2048, 2048, 2048,
-                                           1024, 256,  128,  128};
-static Uint32 smallvq_mm_codebook_sizes[8] = {2048, 2048, 2048, 2048,
-                                              2048, 512,  128,  128};
-
 /* how njCreateTextureSurface sizes a surface's texture, by its category */
 enum surface_size {
     SIZE_16BPP,
@@ -106,11 +107,15 @@ enum surface_size {
     SIZE_PALETTIZE8_MM
 };
 
-/* the US library sizes every category's texture, a mipmapped one without
+#endif
+/* give surface the flags, pixel format and size of a width by height texture
+ * of type, and return 1, or -1 for a type or size it cannot have. the US
+ * library sizes every category's texture, a mipmapped one without
  * the dummy bytes, and takes a non-square mipmapped texture */
 Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
                               Sint32 height, Sint32 type)
 {
+#ifdef SA_US
     Sint32 category;
     Sint32 format;
     Sint32 level;
@@ -282,11 +287,7 @@ Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
         break;
     }
     return 1;
-}
 #else
-Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
-                              Sint32 height, Sint32 type)
-{
     Sint32 category;
     Sint32 format;
     Sint32 level;
@@ -447,8 +448,8 @@ Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
 #endif
     }
     return 1;
-}
 #endif
+}
 
 Sint32 njLoadTexMemFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
 {
