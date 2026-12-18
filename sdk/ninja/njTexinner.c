@@ -44,12 +44,26 @@ Sint32 njTexDownloadCache(void *tex, NJS_TEXINFO *info)
 {
     Uint32 size;
     void *cache;
+#ifdef SA_US
+    Uint32 type;
 
+    /* the US library gives the texture its surface again, and caches the
+     * whole of it, a mipmap's dummy bytes with it */
+    type = info->texsurface.Type;
+    if (njCreateTextureSurface(&info->texsurface, info->texsurface.nWidth,
+                               info->texsurface.nHeight, type >> 16) != 1) {
+        _nj_texerr_.texerr = NJD_TEXERR_HEADER;
+        return -NJD_TEXERR_HEADER;
+    }
+    info->texsurface.Type |= type;
+    size = info->texsurface.TextureSize;
+#else
     if (info->texsurface.fSurfaceFlags & KM_SURFACEFLAGS_MIPMAPED) {
         size = info->texsurface.TextureSize - NJD_PVR_MM_DUMMYBYTE;
     } else {
         size = info->texsurface.TextureSize;
     }
+#endif
     cache = njCacheTextureMalloc(size);
     if (cache == NULL) {
         _nj_texerr_.texerr = NJD_TEXERR_MAINMEMORY;
