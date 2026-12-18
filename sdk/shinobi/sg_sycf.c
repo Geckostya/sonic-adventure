@@ -209,11 +209,15 @@ static char *get_id(void)
  * that sum's complement */
 static Sint32 check_id(Uint8 *id)
 {
-    Uint8 check;
+    /* @hack registers (found by the permuter): sum as a register variable
+     * and the copy s compared first, so the compare and NOT use a second
+     * extu.b copy of sum in r5 as US does */
     Uint8 sum_check;
-    int sum;
-    int i;
+    register int sum;
+    Uint8 check;
+    int s;
     int total;
+    int i;
 
     check = id[0];
     sum_check = id[1];
@@ -226,7 +230,7 @@ static Sint32 check_id(Uint8 *id)
         total = total + id[i + 2];
     }
     sum = (Uint8)total;
-    if ((Uint8)sum == sum_check && (Uint8)~(Uint8)sum == check) {
+    if ((s = (Uint8)sum) == sum_check && (Uint8)~s == check) {
         return 1;
     }
     return 0;
