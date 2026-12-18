@@ -88,6 +88,99 @@ extern char *adxb_data_id;
  * from its COMM chunk, and the address of the data from its SSND chunk's
  * offset. returns that address, or 0 for no FORM AIFF header or a short COMM
  * chunk */
+#ifdef SA_US
+Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
+                    Sint32 *total)
+{
+    /* @hack spelling, from the permuter: register exp declared first, the
+     * steps over the chunk header and the COMM fields written as p = 4 + p,
+     * comm set before the last step and ssnd before data. each one alone
+     * leaves the function 2 to 10 bytes short of the US 738 (0x8c669528 in
+     * 1ST_READ.BIN) */
+    register Uint16 exp;
+    Uint16 w;
+    Sint8 *p;
+    Sint8 *end;
+    /* @bug uninitialized: a header with no SSND chunk returns data as the
+     * stack slot left it */
+    Sint8 *data;
+    Uint32 form;
+    Sint32 len;
+    Uint32 type;
+    Uint32 id;
+    Sint32 comm;
+    Uint32 x;
+    Sint32 ssnd;
+    Uint32 ofst;
+
+    p = hdr;
+    ssnd = 0;
+    comm = 0;
+
+    form = ADXB_LE32(p);
+    p += 4;
+    x = ADXB_LE32(p);
+    len = ADXB_SWAP32((Sint32)x);
+    p += 4;
+    type = ADXB_LE32(p);
+    p += 4;
+    if (form != AIFF_FORM || type != AIFF_AIFF) {
+        return NULL;
+    }
+    end = p + len - 4;
+    while (p < end) {
+        id = ADXB_LE32(p);
+        p = p + (4);
+        x = ADXB_LE32(p);
+        len = ADXB_SWAP32((Sint32)x);
+        p = (4) + p;
+        switch (id) {
+        case AIFF_COMM:
+            if (comm) {
+                continue;
+            }
+            if (len < AIFF_COMM_LEN) {
+                return NULL;
+            }
+            w = ADXB_LE16(p);
+            *nch = ADXB_SWAP16(w);
+            p = (2) + p;
+            x = ADXB_LE32(p);
+            *total = ADXB_SWAP32((Sint32)x);
+            p = (4) + p;
+            w = ADXB_LE16(p);
+            *bps = ADXB_SWAP16(w);
+            p += 2;
+            w = ADXB_LE16(p);
+            exp = ADXB_SWAP16(w);
+            p += 2;
+            w = ADXB_LE16(p);
+            w = ADXB_SWAP16(w);
+            *sfreq = w >> (AIFF_EXP_BIAS - exp);
+            comm = 1;
+            p = (8) + p;
+            break;
+        case AIFF_SSND:
+            if (ssnd) {
+                continue;
+            }
+            ofst = ADXB_LE32(p);
+            ofst = ADXB_SWAP32(ofst);
+            p += 4;
+            ssnd = 1;
+            data = p + ofst;
+            break;
+        default:
+            p += (len + 1) & ~1;
+            continue;
+        }
+        if (comm && ssnd) {
+            break;
+        }
+    }
+    return data;
+}
+#else
 Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
                     Sint32 *total)
 {
@@ -170,6 +263,7 @@ Sint8 *ADX_ScanAiff(Sint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
     }
     return data;
 }
+#endif
 
 Sint32 ADXB_CheckAiff(Sint8 *hdr)
 {
