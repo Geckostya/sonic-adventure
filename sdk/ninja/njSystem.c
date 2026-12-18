@@ -5,6 +5,10 @@
 #include <sg_chain.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
+#ifdef SA_US
+#include <machine.h>
+#include <sg_syg2.h>
+#endif
 
 #include "ninja/njkamui.h"
 
@@ -23,6 +27,12 @@
  * CABLE_SHIFT moves a SYE_CBL_CABLE_ value into them */
 #define AICA_VIDEO (*(volatile Uint32 *)0xa0702c00)
 #define AICA_VIDEO_CABLE 0x300
+#ifdef SA_US
+#define G2_FIFO_STATUS (*(volatile Uint32 *)0xa05f688c)
+#define G2_FIFO_FULL 0x20
+#define G2_DMA_CHANNEL_COUNT 4
+#define MIN_BUS_REVISION 10
+#endif
 #define CABLE_SHIFT 8
 
 /* the priority of njBlank and of njSetVSyncFunction's function on the vertical
@@ -50,6 +60,17 @@ void njChangeGlobal(void);
 void njSetCurrentContext(Int n);
 void njInitContext(KMVERTEXCONTEXT *context);
 void njExeEORFunction(void);
+#ifdef SA_US
+/* each list's vertex write pointer as the last frame ended, by ListType */
+extern PKMDWORD _nj_us_opaque_ptr_;
+extern PKMDWORD _nj_us_opaque_mod_ptr_;
+extern PKMDWORD _nj_us_trans_ptr_;
+extern PKMDWORD _nj_us_trans_mod_ptr_;
+extern PKMDWORD _nj_us_punch_ptr_;
+/* njUsSetEORIsrFunction's function, which njSetEORflag calls at the end of
+ * each render */
+extern void (*_nj_us_eor_isr_function_)(void);
+#endif
 #ifdef NONMATCHING
 /* the 32 Floats after _nj_cnk_easy_multilight_buffer_ in njGlobal.c's
  * block, which njInitGlobal's non-matching side fills by name */
@@ -72,6 +93,22 @@ Int _nj_vertex_2v_type_ = NOBUF_NONE;
  * blank chain */
 static SYCHAIN vsync_handle;
 static SYCHAIN blank_handle;
+#ifdef SA_US
+/* where njInitSystem goes on a system bus older than revision
+ * MIN_BUS_REVISION: the start of the boot ROM's system area */
+static void (*system_reset)(void) = (void (*)(void))0x8c000000;
+/* the G2 DMA channels' registers, which njSetVideoMode stops and restarts */
+static struct {
+    Uint32 device;
+    Uint32 memory;
+    Uint32 length;
+    Uint32 direction;
+    Uint32 trigger;
+    Uint32 enable;
+    Uint32 start;
+    Uint32 suspend;
+} *g2_dma = (void *)0xa05f7800;
+#endif
 /* njUserClipping's last rectangle, as the first and the last of the tiles it
  * covers, counted from 0. it starts as the 640 by 480 screen's: tiles 0 to 19
  * across and 0 to 14 down */
@@ -108,8 +145,19 @@ void njSetVertexBuffer(Uint32 *buffer, Sint32 size)
 /* Kamui calls njSetEORflag at the end of each render */
 void njSetEORflag(void *arg)
 {
+#ifdef SA_US
+    void (*func)(void);
+
+#endif
     _nj_eor_flag_ = 0;
     _nj_render_flag_ = 1;
+#ifdef SA_US
+    /* the US library calls njUsSetEORIsrFunction's function as the render
+     * ends */
+    if ((func = _nj_us_eor_isr_function_) != NULL) {
+        func();
+    }
+#endif
 }
 
 /* Kamui calls njSetEOVflag at the end of the vertices */
@@ -144,6 +192,66 @@ void waitVsync(void)
     }
 }
 
+#ifdef SA_US
+/* set *empty to whether the G2 bus's FIFO is empty, as syG2FifoIsEmpty
+ * does */
+static void fifo_is_empty(Bool *empty)
+{
+    *empty = !(G2_FIFO_STATUS & G2_FIFO_FULL);
+}
+
+/* set the video output for a cable, as JP's njSetVideoMode does, with every
+ * running G2 DMA transfer stopped and the G2 FIFO empty while the AICA
+ * register is written */
+void njSetVideoMode(Uint32 cable)
+{
+    Bool empty;
+    Bool *running;
+    Uint32 mode;
+    Int imask;
+    Bool stopped[G2_DMA_CHANNEL_COUNT];
+    Int i;
+
+    empty = FALSE;
+    imask = get_imask();
+    set_imask(15);
+    running = stopped;
+    for (i = 0; i < G2_DMA_CHANNEL_COUNT; i++) {
+        if (g2_dma[i].start & 1) {
+            g2_dma[i].suspend = 0;
+            running[i] = TRUE;
+        } else {
+            stopped[i] = FALSE;
+        }
+    }
+    while (empty != TRUE) {
+        fifo_is_empty(&empty);
+    }
+    mode = AICA_VIDEO;
+    mode &= ~AICA_VIDEO_CABLE;
+    mode |= cable;
+    AICA_VIDEO = mode;
+    for (i = 0; i < G2_DMA_CHANNEL_COUNT; i++) {
+        if (running[i] == TRUE) {
+            g2_dma[i].suspend = 1;
+        }
+    }
+    set_imask(imask);
+}
+
+/* set the video output for a cable through syG2Read and syG2Write. nothing
+ * in the US release calls it; its name is unknown */
+void njUsSetVideoModeG2(Uint32 cable)
+{
+    Uint32 mode;
+
+    syG2Read((void *)&AICA_VIDEO, &mode, SYE_G2_DATA_WIDTH_32BIT, 1,
+             SYE_G2_ADR_MODE_FIX, SYE_G2_ADR_MODE_FIX);
+    mode = (mode & ~AICA_VIDEO_CABLE) | cable;
+    syG2Write(&mode, (void *)&AICA_VIDEO, SYE_G2_DATA_WIDTH_32BIT, 1,
+              SYE_G2_ADR_MODE_FIX, SYE_G2_ADR_MODE_FIX);
+}
+#else
 /* set the video output for a cable. cable is a SYE_CBL_CABLE_ type moved into
  * AICA_VIDEO_CABLE by CABLE_SHIFT. any other bit cable holds is set in the
  * register too */
@@ -159,6 +267,8 @@ void njSetVideoMode(Uint32 cable)
     cable |= value;
     AICA_VIDEO = cable;
 }
+
+#endif
 
 void njInitSystem(Int mode, Int frame, Int count)
 {
@@ -287,6 +397,14 @@ void njInitSystem(Int mode, Int frame, Int count)
     kmfSetFatalErrorCallback(njSetERRflag);
     kmSetWaitVsyncCount(_nj_waitvsync_count);
     njInitGlobal();
+#ifdef SA_US
+    /* the US library refuses an older system bus: an orange border, and a
+     * restart */
+    if ((Uint8)BUS_REVISION < MIN_BUS_REVISION) {
+        njSetBorderColor(0xffff6600);
+        system_reset();
+    }
+#endif
 }
 
 void njChangeSystem(Int mode, Int frame, Int count)
@@ -659,6 +777,16 @@ void njSetEORFunction(void (*func)(void))
     _nj_eor_function_ = func;
 }
 
+#ifdef SA_US
+/* set the function njSetEORflag calls as each render ends, under Kamui's
+ * end of render interrupt. nothing in the US release calls it; its name is
+ * unknown */
+void njUsSetEORIsrFunction(void (*func)(void))
+{
+    _nj_us_eor_isr_function_ = func;
+}
+#endif
+
 void njExeEORFunction(void)
 {
     if (_nj_eor_function_) {
@@ -669,6 +797,9 @@ void njExeEORFunction(void)
 void njWaitVSync(void)
 {
     Uint32 elapsed;
+#ifdef SA_US
+    PKMDWORD *list;
+#endif
 
     elapsed = 0;
     _nj_wait_vsync_in_ = syTmrGetCount();
@@ -694,7 +825,40 @@ void njWaitVSync(void)
     kmFlipFrameBuffer();
     pdExecPeripheralServer();
     _nj_wait_vsync_out_ = syTmrGetCount();
+#ifdef SA_US
+    /* the US library keeps each list's vertex write pointer as the frame
+     * ends */
+    list = _nj_vertex_buffer_.pCurrentPtr;
+    _nj_us_opaque_ptr_ = list[KM_OPAQUE_POLYGON];
+    _nj_us_opaque_mod_ptr_ = list[KM_OPAQUE_MODIFIER];
+    _nj_us_trans_ptr_ = list[KM_TRANS_POLYGON];
+    _nj_us_trans_mod_ptr_ = list[KM_TRANS_MODIFIER];
+    _nj_us_punch_ptr_ = list[KM_PUNCHTHROUGH_POLYGON];
+#endif
 }
+
+#ifdef SA_US
+/* njWaitVSync's render alone, without the wait for the last one. nothing in
+ * the US release calls it; its name is unknown */
+void njUsRender(void)
+{
+    _nj_eor_flag_ = 1;
+    kmRender();
+    _nj_calc_vertex_ = 0;
+    _nj_calc_polygon_ = 0;
+    _nj_draw_polygon_ = 0;
+}
+
+/* njWaitVSync's flip alone, timed as njWaitVSync is. nothing in the US
+ * release calls it; its name is unknown */
+void njUsFlip(void)
+{
+    _nj_wait_vsync_in_ = syTmrGetCount();
+    kmFlipFrameBuffer();
+    _nj_vsync_count_++;
+    _nj_wait_vsync_out_ = syTmrGetCount();
+}
+#endif
 
 void njSetVSyncFunction(void (*func)(void))
 {
