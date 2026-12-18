@@ -8,8 +8,8 @@
  * user but not the surface. a shared record that is also TEXMEM_CACHED is left
  * as it is */
 #ifdef SA_US
-/* the US library frees the record at one place, and also frees one that holds
- * neither texture memory nor a cached copy, but still has its global index */
+/* the US library also frees a record that holds neither texture memory nor a
+ * cached copy, but still has its global index */
 Sint32 njReleaseTextureLN(Uint32 texaddr)
 {
     NJS_TEXMEMLIST *tex = (NJS_TEXMEMLIST *)texaddr;
@@ -24,16 +24,15 @@ Sint32 njReleaseTextureLN(Uint32 texaddr)
             if (tex->count != 0) {
                 tex->count--;
             }
-            if (tex->count != 0) {
-                return 1;
-            }
-            kmFreeTexture((PKMSURFACEDESC)&tex->texinfo.texsurface);
-            tex->texaddr &= ~TEXMEM_LOADED;
-            if (_nj_current_texture == tex->globalIndex) {
-                _nj_current_texture = -1;
-            }
-            if (tex->texaddr != 0) {
-                return 1;
+            if (tex->count == 0) {
+                kmFreeTexture((PKMSURFACEDESC)&tex->texinfo.texsurface);
+                tex->texaddr &= ~TEXMEM_LOADED;
+                if (_nj_current_texture == tex->globalIndex) {
+                    _nj_current_texture = -1;
+                }
+                if (tex->texaddr == 0) {
+                    njFreeTexMemList(tex);
+                }
             }
         } else {
             sharing = 0;
@@ -43,31 +42,32 @@ Sint32 njReleaseTextureLN(Uint32 texaddr)
                 }
             }
             if (sharing > 1) {
-                if (tex->texaddr & TEXMEM_CACHED) {
-                    return 1;
+                if (!(tex->texaddr & TEXMEM_CACHED)) {
+                    tex->count--;
+                    if (tex->count == 0) {
+                        tex->texaddr &= ~TEXMEM_LOADED;
+                        njFreeTexMemList(tex);
+                    }
                 }
-                tex->count--;
-                if (tex->count != 0) {
-                    return 1;
-                }
-                tex->texaddr &= ~TEXMEM_LOADED;
             } else {
                 tex->count--;
-                if (tex->count != 0) {
-                    return 1;
-                }
-                kmFreeTexture((PKMSURFACEDESC)&tex->texinfo.texsurface);
-                tex->texaddr &= ~TEXMEM_LOADED;
-                if (tex->texaddr & TEXMEM_CACHED) {
-                    return 1;
+                if (tex->count == 0) {
+                    kmFreeTexture((PKMSURFACEDESC)&tex->texinfo.texsurface);
+                    tex->texaddr &= ~TEXMEM_LOADED;
+                    if (!(tex->texaddr & TEXMEM_CACHED)) {
+                        njFreeTexMemList(tex);
+                    }
                 }
             }
         }
-    } else if ((tex->texaddr & TEXMEM_CACHED) || tex->globalIndex == -1) {
-        _nj_texerr_.texerr = NJD_TEXERR_OTHER;
-        return -1;
+    } else {
+        if (!(tex->texaddr & TEXMEM_CACHED) && tex->globalIndex != -1) {
+            njFreeTexMemList(tex);
+        } else {
+            _nj_texerr_.texerr = NJD_TEXERR_OTHER;
+            return -1;
+        }
     }
-    njFreeTexMemList(tex);
     return 1;
 }
 #else
