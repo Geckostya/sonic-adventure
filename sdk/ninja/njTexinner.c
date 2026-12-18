@@ -47,7 +47,7 @@ Sint32 njTexDownloadCache(void *tex, NJS_TEXINFO *info)
 #ifdef SA_US
     /* @hack volatile: the US library keeps type on the stack over the call
      * (0x8c64ef64 in 1ST_READ.BIN); in a register the function is 8 bytes
-     * short. 18 of 52 halfwords still differ */
+     * short. 12 of 52 halfwords still differ */
     volatile Uint32 type;
 
     /* the US library gives the texture its surface again, and caches the
