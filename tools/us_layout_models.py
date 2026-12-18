@@ -5408,8 +5408,40 @@ CGPScale:
     return body
 
 
+def schedule_ninja_control(source):
+    """Retain the R10 instructions and choose their release scheduling."""
+    def reorder(text, first, last, expected_count, order):
+        start = text.index(first + ":")
+        stop = text.index(last + ":", start)
+        body = text[start:stop].splitlines(keepends=True)
+        instructions = [i for i, line in enumerate(body)
+                        if re.match(r"^[ \t]+[A-Z][A-Z0-9./]*[ \t]*", line)]
+        if len(instructions) != expected_count or sorted(order) != list(range(len(order))):
+            raise ValueError(f"unexpected Ninja control schedule at {first}")
+        fragment = [body[i] for i in instructions[:len(order)]]
+        for position, old_position in zip(instructions, order):
+            body[position] = fragment[old_position]
+        return text[:start] + "".join(body) + text[stop:]
+
+    # These three regions have no control-flow changes: the first stores
+    # vertex state/default ARGB, the second loads the destination of the four
+    # color words, and the third computes the signed depth range.
+    source = reorder(source, "_njInit3D", "_njControl3D", 24,
+                     (2,0,8,3,7,4,5,11,6,1,9,10,12,13,15,17,14,16))
+    source = reorder(source, "_njSetConstantMaterial", "_njSetDepthQueue", 13, (1,0))
+    source = reorder(source, "_njSetDepthQueue", "L679", 14, (5,2,4,1,3,0))
+    # The assembler-aligned float/address pool begins after two explicit
+    # zero halfwords. Materialize them so the proof does not rely on holes.
+    source, n = re.subn(r"(?m)^[ \t]+\.RES\.W[ \t]+1[ \t]*$",
+                        "          .DATA.W     H'0000", source)
+    if n != 2:
+        raise ValueError("unexpected Ninja control pool alignment")
+    return source
+
+
 def build_extra_sdk(root, source, recipe, native_headers=False,
-                    native_global_parameter=False, native_convert_uv_tail=False):
+                    native_global_parameter=False, native_convert_uv_tail=False,
+                    native_control_schedule=False):
     expected, version, includes, flags, sections, patches = EXTRA_SDK_ROUTES[recipe]
     if source != expected:
         raise ValueError(f"{source}: unexpected source for {recipe}")
@@ -5492,6 +5524,12 @@ def build_extra_sdk(root, source, recipe, native_headers=False,
         subprocess.run(["build/shckit", "apply", *[v for patch in patches for v in ("-p", patch)],
                         "-o", str(patched), str(obj)], check=True)
         obj = patched
+    if native_control_schedule:
+        if recipe != "ninja-r10-control" or not assembly:
+            raise ValueError("unexpected Ninja control layout profile")
+        scheduled = root / "nj_control_us.src"
+        scheduled.write_bytes(schedule_ninja_control(obj.read_text(encoding="latin-1")).encode("latin-1"))
+        obj = scheduled
     return assemble(obj, "-sjis", "-private") if assembly else obj
 
 
@@ -6211,7 +6249,8 @@ def build(root, spec, proof=None, unit='smodels'):
         game = build_extra_sdk(root, source, recipe,
                                entry.get("native_header_emitters", False),
                                entry.get("native_create_global_parameter", False),
-                               entry.get("native_convert_uv_tail", False))
+                               entry.get("native_convert_uv_tail", False),
+                               entry.get("native_ninja_control_schedule", False))
     elif recipe in {"ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters"}:
         if source != "sdk/ninja/njkm.c":
             raise ValueError(f"{source}: expected Ninja's Kamui vertex buffer routines")
