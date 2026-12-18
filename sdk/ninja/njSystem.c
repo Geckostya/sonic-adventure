@@ -217,30 +217,27 @@ static void fifo_is_empty(Bool *empty)
 void njSetVideoMode(Uint32 cable)
 {
     Bool empty;
-    Bool *running;
     Uint32 mode;
     Int imask;
-    Bool stopped[G2_DMA_CHANNEL_COUNT];
+    Bool running[G2_DMA_CHANNEL_COUNT];
     Int i;
 
     empty = FALSE;
     imask = get_imask();
     set_imask(15);
-    running = stopped;
     for (i = 0; i < G2_DMA_CHANNEL_COUNT; i++) {
         if (g2_dma[i].start & 1) {
             g2_dma[i].suspend = 0;
             running[i] = TRUE;
         } else {
-            stopped[i] = FALSE;
+            running[i] = FALSE;
         }
     }
     while (empty != TRUE) {
         fifo_is_empty(&empty);
     }
     mode = AICA_VIDEO;
-    mode &= ~AICA_VIDEO_CABLE;
-    mode |= cable;
+    mode = (mode & ~AICA_VIDEO_CABLE) | cable;
     AICA_VIDEO = mode;
     for (i = 0; i < G2_DMA_CHANNEL_COUNT; i++) {
         if (running[i] == TRUE) {
