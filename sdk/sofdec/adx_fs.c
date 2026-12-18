@@ -345,10 +345,14 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
 #ifdef SA_US
     files = (ADXF_ENTRY *)((char *)pt + sizeof *pt);
     buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
+    /* @hack spelling: file = 0, nentry = 0, then pt->nfile = file, with the
+     * step of file folded into its test below, which stores pt->nfile from
+     * file's R10 (0x8c10c3a4) and nentry from R13; with file++ on its own or
+     * the 0 stored as pt->nfile = file = 0, pt->nfile comes from R13 or ret
+     * and file swap R10 and R11 */
+    file = 0;
     nentry = 0;
-    /* @hack spelling: the 0 through file, which stores pt->nfile from
-     * file's R10 (0x8c10c3a4); as its own store of 0, it comes from R13 */
-    pt->nfile = file = 0;
+    pt->nfile = file;
 #else
     table_start = (char *)pt + sizeof *pt;
     buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
@@ -399,8 +403,12 @@ Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
                     entry->fsize = (buf[i++] + sector_round) / ADXF_SCT_SIZE;
 #endif
                 }
+#ifdef SA_US
+                if (++file >= pt->nfile) {
+#else
                 file++;
                 if (file >= pt->nfile) {
+#endif
                     ret = 0;
                     goto done;
                 }
