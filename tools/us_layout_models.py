@@ -6542,7 +6542,8 @@ def build(root, spec, proof=None, unit='smodels'):
         # file-scope statics the range uses, declared extern and placed
         # through the imports at their US addresses
         for line in entry.get("declarations", []):
-            if not re.fullmatch(r"extern [A-Za-z_][\w ]*\*?\s*\w+(\[\d+\])?;", line):
+            if not (re.fullmatch(r"extern [A-Za-z_][\w ]*\*?\s*\w+(\[\d+\])?;", line)
+                    or re.fullmatch(r"extern void (\(\*\w+\)\(void\)|\w+\([\w *,]*\));", line)):
                 raise ValueError(f"{source}: unexpected range declaration {line!r}")
             preamble += "\n" + line
         unit = root / (first + ".c")
