@@ -135,6 +135,10 @@ void ADXT_StartMem(ADXT adxt, void *adxdat)
  * stops the stream and starts nothing */
 void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
 {
+    /* @hack spelling: base, a second copy of acx for adr, makes US SHC spill
+     * acx right after the copy to R14, ahead of adxt and no (MOV.L R5,@R15 at
+     * 0x8c644a56); adr from acx itself spills it last, and 2 words differ */
+    char *base = acx;
     Sint32 *idx = acx;
     Sint32 ofst;
     char *adr;
@@ -146,7 +150,7 @@ void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
     }
     ADXCRS_Lock();
     ofst = ADX_SWAP32(idx[ACX_OFST(no)]);
-    adr = (char *)acx + ofst;
+    adr = base + ofst;
     sj = SJMEM_Create(adr, ADXT_MAX_DATASIZE);
     if (sj == NULL) {
         /* @bug logic: a failed SJMEM_Create unlocks twice, here and after the
