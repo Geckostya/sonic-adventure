@@ -98,7 +98,12 @@ typedef struct adxf_ptinfo {
 #define ADXF_PT_LOADED 0
 #define ADXF_PT_ADDED 1
 
+#ifdef SA_US
 #if ADXF_PART != 2
+/* ADXF 5.50 has no copyright or version string */
+char *adxf_build = "\nADXF Ver.5.50 Build:Mar 11 1999 16:35:30\n";
+#endif
+#else
 const char adxf_copyright[32] = "Copyright (c) 1998 CRI";
 const char adxf_version[32] = "ADXF Version 5.30";
 char *adxf_build = "\nADXF Ver.5.30 Build:Nov 10 1998 18:25:25\n";
