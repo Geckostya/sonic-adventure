@@ -41,6 +41,10 @@ void njSetTextureParam(NJS_TEXMEMLIST *tex)
      * R0,R4 at 0x8c66aa4c for the first); without it, the second goes through
      * R5 and 32 of 67 words differ */
     register Uint32 param;
+#ifdef SA_US
+    Uint32 category;
+    Sint32 palette;
+#endif
 
     width = ConvertUVnum(surface->nWidth) << 3;
     /* @hack redundant: a second mask of bits already clear, the AND at
@@ -60,5 +64,22 @@ void njSetTextureParam(NJS_TEXMEMLIST *tex)
     param = (param & ~TEX_STRIDE) |
             ((surface->fSurfaceFlags & KM_SURFACEFLAGS_STRIDE) << 21);
     param = (param & ~TEX_ADDRESS_BITS) | ((Uint32)surface->pSurface >> 3);
+#ifdef SA_US
+    /* the US library gives a palettized texture its palette from the bank:
+     * any of the 64 16-color palettes, or one of the 4 256-color ones */
+    category = (tex->texinfo.texsurface.Type >> 16) & NJD_TEXFMT_TYPE_MASK;
+    switch (category) {
+    case KM_TEXTURE_PALETTIZE4:
+    case KM_TEXTURE_PALETTIZE4_MM:
+        palette = tex->bank & 0x3f;
+        param = (param & ~TEX_PALETTE) | (palette << TEX_PALETTE_SHIFT);
+        break;
+    case KM_TEXTURE_PALETTIZE8:
+    case KM_TEXTURE_PALETTIZE8_MM:
+        palette = tex->bank & 0x30;
+        param = (param & ~TEX_PALETTE) | (palette << TEX_PALETTE_SHIFT);
+        break;
+    }
+#endif
     tex->texparambuffer = param;
 }
