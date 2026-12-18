@@ -454,8 +454,16 @@ Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
 Sint32 njLoadTexMemFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
 {
     Sint32 stat;
+#ifdef SA_US
+    /* @hack register: texsize kept in a register ahead of size, which keeps
+     * &_nj_texture_buffer_max_size in R8 and reloads njTexFread for each
+     * read, as in the US release */
+    register Sint32 texsize;
+    Sint32 size;
+#else
     Sint32 size;
     Sint32 texsize;
+#endif
     Uint32 chunk;
     Uint32 offset;
     Uint32 category;
