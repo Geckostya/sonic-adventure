@@ -540,20 +540,36 @@ Sint32 njLoadCacheFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
     if ((stat = njGetInfoPvr(info, texname->attr, &size)) < 0) {
         return stat;
     }
+#ifdef SA_US
+    /* the US library caches the texture's surface size alone, and skips
+     * whatever else its chunk holds */
+    texsize = info->texsurface.TextureSize;
+#else
     if (info->texsurface.fSurfaceFlags & KM_SURFACEFLAGS_MIPMAPED) {
         texsize = info->texsurface.TextureSize - NJD_PVR_MM_DUMMYBYTE;
     } else {
         texsize = info->texsurface.TextureSize;
     }
+#endif
     cache = njCacheTextureMalloc(texsize);
     if (cache == 0) {
         _nj_texerr_.texerr = NJD_TEXERR_MAINMEMORY;
         return -NJD_TEXERR_MAINMEMORY;
     }
+#ifdef SA_US
+    datasize = size - texsize - 8;
+    if (njTexFread(cache, texsize) < 0) {
+        return -1;
+    }
+    if (datasize > 0) {
+        njTexFseek(datasize, GDD_SEEK_CUR);
+    }
+#else
     datasize = size - 8;
     if (njTexFread(cache, datasize) < 0) {
         return -1;
     }
+#endif
     info->texaddr = cache;
     return 1;
 }
