@@ -140,7 +140,9 @@ void njSetVertexBuffer(Uint32 *buffer, Sint32 size)
 void njSetEORflag(void *arg)
 {
 #ifdef SA_US
-    void (*func)(void);
+    /* register keeps func in R14 over the call, as at 0x8c604546 in the US
+     * 1ST_READ.BIN; without it, the call is a jump with func on the stack */
+    register void (*func)(void);
 
 #endif
     _nj_eor_flag_ = 0;
@@ -177,6 +179,20 @@ void njBlank(void *arg)
     _nj_blank_count_++;
 }
 
+#ifdef SA_US
+/* wait for a vertical sync to begin: once the one under way has ended, the
+ * next */
+void waitVsync(void)
+{
+    Uint32 mask = SYNC_VERTICAL;
+    volatile Uint32 *status = &SYNC_STATUS;
+
+    while (*status & mask) {
+    }
+    while (!(*status & mask)) {
+    }
+}
+#else
 /* wait for a vertical sync to end: the one under way, or else the next */
 void waitVsync(void)
 {
@@ -185,13 +201,14 @@ void waitVsync(void)
     while (SYNC_STATUS & SYNC_VERTICAL) {
     }
 }
+#endif
 
 #ifdef SA_US
 /* set *empty to whether the G2 bus's FIFO is empty, as syG2FifoIsEmpty
  * does */
 static void fifo_is_empty(Bool *empty)
 {
-    *empty = !(G2_FIFO_STATUS & G2_FIFO_FULL);
+    *empty = (G2_FIFO_STATUS & G2_FIFO_FULL) ? FALSE : TRUE;
 }
 
 /* set the video output for a cable, as JP's njSetVideoMode does, with every
