@@ -31,14 +31,6 @@ static Uint32 smallvq_mm_codebook_sizes[8] = {2048, 2048, 2048, 2048,
 /* njTexFile's sector buffer */
 Sint8 _nj_file_buffer[2048];
 
-struct pvr_file_header {
-    Uint8 name[4];
-    Uint32 size;
-    Uint32 type;
-    Uint16 width;
-    Uint16 height;
-};
-
 /* set *type to a texture type for a pixel depth of bit bits, and return 1.
  * a depth of 16 gives KM_TEXTURE_ARGB1555 pixels, and 32 gives
  * KM_TEXTURE_ARGB4444. depths of 1, 4, 8 and 24 give KM_TEXTURE_RGB565. the

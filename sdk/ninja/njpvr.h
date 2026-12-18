@@ -24,6 +24,15 @@ struct gbix_chunk {
     Uint32 globalIndex;
 };
 
+/* a texture file's PVRT chunk header, as the file loads read it */
+struct pvr_file_header {
+    Uint8 name[4];
+    Uint32 size;
+    Uint32 type;
+    Uint16 width;
+    Uint16 height;
+};
+
 /* a PVRT chunk from its name to the pixels */
 struct pvrt_chunk {
     Uint32 name;
