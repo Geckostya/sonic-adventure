@@ -12,12 +12,15 @@
  * cached copy, but still has its global index */
 Sint32 njReleaseTextureLN(Uint32 texaddr)
 {
-    NJS_TEXMEMLIST *tex = (NJS_TEXMEMLIST *)texaddr;
-    Uint32 i;
     Sint32 sharing;
+    Uint32 i;
+    /* @hack register, and tex set in the test: the list pointer and the
+     * size pointer of the sharing loop trade R0 and R7 (0x8c64de30 in the US
+     * 1ST_READ.BIN) without them */
+    register NJS_TEXMEMLIST *tex;
     Sint32 palette;
 
-    if (tex->texaddr & TEXMEM_LOADED) {
+    if ((tex = (NJS_TEXMEMLIST *)texaddr)->texaddr & TEXMEM_LOADED) {
         palette = njCheckPaletteType((tex->texinfo.texsurface.Type >> 16) &
                                      NJD_TEXFMT_TYPE_MASK);
         if (palette != 1) {

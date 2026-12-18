@@ -43,7 +43,9 @@ void njSetTextureParam(NJS_TEXMEMLIST *tex)
     register Uint32 param;
 #ifdef SA_US
     Uint32 category;
-    Sint32 palette;
+    /* @hack register: without it, tex and surface trade R12 and R13
+     * (0x8c64df66 in the US 1ST_READ.BIN) */
+    register Sint32 palette;
 #endif
 
     width = ConvertUVnum(surface->nWidth) << 3;
