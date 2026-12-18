@@ -1,0 +1,163 @@
+        .IMPORT     __nj_current_ctx_
+        .IMPORT     _kmProcessVertexRenderState
+        .IMPORT     _kmSetVertexRenderState
+        .EXPORT     _njSuperSampleMode
+        .EXPORT     _njTextureClampMode
+        .EXPORT     _njTextureFlipMode
+        .SECTION    P,CODE,ALIGN=4
+        .RES.W      1
+
+; US scheduling of the three bounded enum setters in sdk/ninja/njSystem.c.
+; Only the fixed internal vertex context is changed; unknown modes leave
+; the mode field as it was, as in the C switches.
+_njSuperSampleMode:
+        MOV.L       R14,@-R15
+        MOV         R4,R0
+        MOV.L       SampleCurrent,R14
+        CMP/EQ      #1,R0
+        MOV.L       SampleMask,R2
+        STS.L       PR,@-R15
+        MOV.L       @R14,R3
+        MOV.L       R2,@R3
+        BT/S        SampleOn
+        MOV.L       @R14,R5
+        CMP/EQ      #0,R0
+        BT          SampleOff
+        BRA         SampleUpdate
+        NOP
+        ; Leave the adjacent routine's shared literal words unmaterialized.
+        .RES.W      5
+SampleCurrent:
+        .DATA.L     __nj_current_ctx_
+        .RES.W      6
+SampleMask:
+        .DATA.L     H'00008000
+SampleOn:
+        MOV         #88,R0
+        MOV         #1,R3
+        BRA         SampleUpdate
+        MOV.L       R3,@(R0,R5)
+SampleOff:
+        MOV         #88,R0
+        MOV         #0,R1
+        MOV.L       R1,@(R0,R5)
+SampleUpdate:
+        MOV.L       ModeProcess,R2
+        JSR         @R2
+        MOV.L       @R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       ModeSet,R3
+        MOV.L       @R14,R4
+        JMP         @R3
+        MOV.L       @R15+,R14
+
+_njTextureClampMode:
+        MOV.L       R14,@-R15
+        MOV         R4,R0
+        MOV.L       ModeCurrent,R14
+        CMP/EQ      #0,R0
+        MOV.W       ClampMask,R2
+        STS.L       PR,@-R15
+        MOV.L       @R14,R3
+        MOV.L       R2,@R3
+        BT/S        ClampNone
+        MOV.L       @R14,R5
+        CMP/EQ      #1,R0
+        BT          ClampV
+        CMP/EQ      #2,R0
+        BT          ClampU
+        CMP/EQ      #3,R0
+        BT          ClampUV
+        BRA         ClampUpdate
+        NOP
+ClampNone:
+        MOV         #76,R0
+        MOV         #0,R3
+        BRA         ClampUpdate
+        MOV.L       R3,@(R0,R5)
+ClampV:
+        BRA         ClampStore
+        MOV         #1,R1
+ClampU:
+        MOV         #76,R0
+        MOV         #2,R2
+        BRA         ClampUpdate
+        MOV.L       R2,@(R0,R5)
+ClampUV:
+        MOV         #3,R1
+ClampStore:
+        MOV         #76,R0
+        MOV.L       R1,@(R0,R5)
+ClampUpdate:
+        MOV.L       ModeProcess,R2
+        JSR         @R2
+        MOV.L       @R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       ModeSet,R3
+        MOV.L       @R14,R4
+        JMP         @R3
+        MOV.L       @R15+,R14
+
+_njTextureFlipMode:
+        MOV.L       R14,@-R15
+        MOV         R4,R0
+        MOV.L       ModeCurrent,R14
+        CMP/EQ      #0,R0
+        MOV.W       FlipMask,R2
+        STS.L       PR,@-R15
+        MOV.L       @R14,R3
+        MOV.L       R2,@R3
+        BT/S        FlipNone
+        MOV.L       @R14,R5
+        CMP/EQ      #1,R0
+        BT          FlipV
+        CMP/EQ      #2,R0
+        BT          FlipU
+        CMP/EQ      #3,R0
+        BT          FlipUV
+        BRA         FlipUpdate
+        NOP
+FlipNone:
+        MOV         #80,R0
+        MOV         #0,R3
+        BRA         FlipUpdate
+        MOV.L       R3,@(R0,R5)
+FlipV:
+        BRA         FlipStore
+        MOV         #1,R1
+FlipU:
+        MOV         #80,R0
+        MOV         #2,R2
+        BRA         FlipUpdate
+        MOV.L       R2,@(R0,R5)
+FlipUV:
+        MOV         #3,R1
+FlipStore:
+        MOV         #80,R0
+        MOV.L       R1,@(R0,R5)
+FlipUpdate:
+        MOV.L       ModeProcess,R2
+        JSR         @R2
+        MOV.L       @R14,R4
+        LDS.L       @R15+,PR
+        MOV.L       ModeSet,R3
+        MOV.L       @R14,R4
+        JMP         @R3
+        MOV.L       @R15+,R14
+
+        ; Keep the literal pool in this same code section for strict ASMSH
+        ; PC-relative validation. The six reserved bytes are a different
+        ; routine and never part of this object's verified fragments.
+        .RES.W      3
+ClampMask:
+        .DATA.W     H'1000
+FlipMask:
+        .DATA.W     H'2000
+ModeProcess:
+        .DATA.L     _kmProcessVertexRenderState
+ModeSet:
+        .DATA.L     _kmSetVertexRenderState
+ModeCurrent:
+        .DATA.L     __nj_current_ctx_
+        .END
+

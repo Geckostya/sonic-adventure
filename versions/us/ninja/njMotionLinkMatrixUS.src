@@ -1,0 +1,145 @@
+        .EXPORT     _us_nj_link_matrix_apply_rotation
+        .EXPORT     _us_nj_link_matrix_apply_scale
+        .EXPORT     _us_nj_link_matrix_apply_translation
+        .SECTION    P,CODE,ALIGN=4
+
+; Current-matrix versions of the operations in njMotLinkS / njMotLinkSrc.
+; R4 points to the three components, and R5 selects the order of rotations.
+; Only the two changed columns are transformed per axis (njRotateXYZ/ZXY).
+_us_nj_link_matrix_apply_rotation:
+        MOV.L       @R4+,R1
+        MOV.L       @R4+,R2
+        CMP/PL      R5
+        MOV.L       @R4+,R3
+        BT          LinkRotateY
+LinkRotateZ:
+        TST         R3,R3
+        BT/S        LinkAfterZ
+        LDS         R3,FPUL
+        FSCA        FPUL,DR0
+        FLDI0       FR3
+        FMOV        FR0,FR2
+        FMOV        FR1,FR0
+        FMOV        FR2,FR1
+        FLDI0       FR2
+        FMOV        FR0,FR5
+        FMOV        FR1,FR4
+        FTRV        XMTRX,FV0
+        FNEG        FR4
+        FLDI0       FR6
+        FLDI0       FR7
+        FTRV        XMTRX,FV4
+        FSCHG
+        FMOV        DR0,XD0
+        FMOV        DR2,XD2
+        FMOV        DR4,XD4
+        FMOV        DR6,XD6
+        FSCHG
+LinkAfterZ:
+        CMP/PL      R5
+        BT          LinkRotateDone
+LinkRotateY:
+        TST         R2,R2
+        BT/S        LinkRotateX
+        LDS         R2,FPUL
+        FSCA        FPUL,DR0
+        FLDI0       FR3
+        FMOV        FR0,FR2
+        FMOV        FR1,FR0
+        FLDI0       FR1
+        FMOV        FR0,FR6
+        FMOV        FR2,FR4
+        FNEG        FR2
+        FTRV        XMTRX,FV0
+        FLDI0       FR5
+        FLDI0       FR7
+        FTRV        XMTRX,FV4
+        FSCHG
+        FMOV        DR0,XD0
+        FMOV        DR2,XD2
+        FMOV        DR4,XD8
+        FMOV        DR6,XD10
+        FSCHG
+LinkRotateX:
+        TST         R1,R1
+        BT/S        LinkAfterX
+        LDS         R1,FPUL
+        FSCA        FPUL,DR0
+        FLDI0       FR3
+        FMOV        FR0,FR2
+        FLDI0       FR0
+        FMOV        FR2,FR5
+        FMOV        FR1,FR6
+        FNEG        FR5
+        FTRV        XMTRX,FV0
+        FLDI0       FR4
+        FLDI0       FR7
+        FTRV        XMTRX,FV4
+        FSCHG
+        FMOV        DR0,XD4
+        FMOV        DR2,XD6
+        FMOV        DR4,XD8
+        FMOV        DR6,XD10
+        FSCHG
+LinkAfterX:
+        CMP/PL      R5
+        BT          LinkRotateZ
+LinkRotateDone:
+        RTS
+        NOP
+        ; SHC inline-assembly epilogue.
+        RTS
+        NOP
+
+; Scale the first three columns of XMTRX by the three vector components.
+; FMOV pairs use the alternate bank with SZ set; FMUL stays single-precision.
+_us_nj_link_matrix_apply_scale:
+        FMOV.S      @R4+,FR4
+        FMOV.S      @R4+,FR5
+        FMOV.S      @R4+,FR6
+        FSCHG
+        FMOV        XD0,DR0
+        FMUL        FR4,FR0
+        FMOV        XD2,DR2
+        FMUL        FR4,FR1
+        FMOV        XD4,DR8
+        FMUL        FR4,FR2
+        FMOV        XD6,DR10
+        FMUL        FR4,FR3
+        FMOV        DR0,XD0
+        FMUL        FR5,FR8
+        FMOV        DR2,XD2
+        FMUL        FR5,FR9
+        FMOV        XD8,DR0
+        FMUL        FR5,FR10
+        FMOV        XD10,DR2
+        FMUL        FR5,FR11
+        FMOV        DR8,XD4
+        FMUL        FR6,FR0
+        FMOV        DR10,XD6
+        FMUL        FR6,FR1
+        FMUL        FR6,FR2
+        FMOV        DR0,XD8
+        FMUL        FR6,FR3
+        FMOV        DR2,XD10
+        RTS
+        FSCHG
+        RTS
+        NOP
+
+; Replace the translation column with XMTRX times the homogeneous vector.
+_us_nj_link_matrix_apply_translation:
+        FMOV.S      @R4+,FR4
+        FMOV.S      @R4+,FR5
+        FMOV.S      @R4+,FR6
+        FLDI1       FR7
+        FTRV        XMTRX,FV4
+        FSCHG
+        FMOV        DR4,XD12
+        FMOV        DR6,XD14
+        RTS
+        FSCHG
+        RTS
+        NOP
+        .END
+

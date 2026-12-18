@@ -5495,6 +5495,154 @@ def build_extra_sdk(root, source, recipe, native_headers=False,
     return assemble(obj, "-sjis", "-private") if assembly else obj
 
 
+def kamui_service_metrics(root, source):
+    """Keep just the read-only system metrics routine and its own literal words."""
+    if source != "sdk/ninja/kmsrvice_kamui_lib.c":
+        raise ValueError(f"{source}: expected Kamui's service routines")
+    copy = root / "kmmetrics.c"
+    copy.write_bytes(Path(source).read_bytes())
+    obj = compile_c(copy, Path("tools/shc-v5.1r03"), asm=True,
+                    flags=("-size", "-double=float", "-macsave=0", "-extra=a=1800"),
+                    includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+    text = obj.read_text(encoding="latin-1")
+    at = text.index("_kmfGetInternalSystemMetrics:")
+    stop = text.index("_kmfSetTimeOutCount:", at)
+    code = text[at:stop]
+    marker = re.search(r"(?m)^L454:[^\n]*\n", code)
+    pool = re.search(r"(?m)^L471:[^\n]*\n((?:[ \t]+\.DATA\.L[^\n]*\n){12})", text)
+    if marker is None or pool is None:
+        raise ValueError("unexpected Kamui metrics compiler layout")
+    words = pool[1].splitlines(keepends=True)
+    if ("_kmiIntStatisticData" not in words[2]
+            or not all("_kmiDeviceExtension" in s for s in words[:2] + words[3:])):
+        raise ValueError("unexpected Kamui metrics pointer literals")
+    head, tail = code[:marker.start()], code[marker.start():]
+    # The linked US routine placed the two framebuffer cases around a
+    # 32-aligned pool. The first two slots are another routine's, never proved
+    # by this model.
+    head = kamui_legacy_code_alignment(head + "          .ALIGN      32\n", 12)
+    middle = "          .RES.W      4\nCMFirst:\n" + "".join(words[2:7])
+    middle += kamui_legacy_code_alignment("          .ALIGN      32\n", 28)
+    spacing = (
+        (r"(?m)^([ \t]+MOV\.L[ \t]+)L471\+(8|12|16|20|24),",
+         lambda m: f"{m[1]}CMFirst+{int(m[2])-8},", 5),
+        (r"(?m)^([ \t]+MOV\.L[ \t]+)L471\+(28|24|32|36|40|44),",
+         lambda m: f"{m[1]}CMSecond+{int(m[2])-24 if m[2]=='28' else (8 if m[2]=='24' else int(m[2])-20)},", 6),
+    )
+    # Overflow-independent destination offsets of the bounded five-list loop
+    # are placed in the short pool, instead of sign-extending byte immediates.
+    head, n1 = re.subn(spacing[0][0], spacing[0][1], head)
+    tail, n2 = re.subn(spacing[1][0], spacing[1][1], tail)
+    if (n1, n2) != (5, 6):
+        raise ValueError("unexpected Kamui metrics literal accesses")
+    for immediate, label in ((-128, "CMSecond"), (-108, "CMSecond+2")):
+        mov = rf"(?m)^([ \t]+)MOV[ \t]+#{immediate},R3[ \t]*\n"
+        extend = re.search(r"(?m)^[ \t]+EXTU\.B[ \t]+R3,R3[ \t]*\n", tail)
+        at_mov = re.search(mov, tail)
+        if extend is None or at_mov is None or extend.start() < at_mov.end():
+            raise ValueError("unexpected Kamui metrics destination scheduling")
+        tail = tail[:extend.start()] + tail[extend.end():]
+        tail = re.sub(mov, rf"\g<1>MOV.W       {label},R3" + "\n", tail, count=1)
+    previous = ("          .IMPORT     _kmiDeviceExtension\n"
+                "          .IMPORT     _kmiIntStatisticData\n"
+                "          .EXPORT     _kmfGetInternalSystemMetrics\n"
+                "          .SECTION    P,CODE,ALIGN=4\n")
+    late = ("          .SECTION    MP,CODE,ALIGN=4\n"
+            "CMSecond:\n          .DATA.W     128,148\n"
+            + words[7] + words[6] + "".join(words[8:12]))
+    assembled = root / "km_metrics.src"
+    assembled.write_bytes((previous + head + middle + tail + late
+                           + "          .END\n").encode("latin-1"))
+    return assemble_model_render(assembled)
+
+
+def kamui_opb_masks(root, source, include_constants=False):
+    """Build only the active-list count and object-pointer bitfield packers."""
+    if source != "sdk/ninja/kmvtxbuf_kamui_lib.c":
+        raise ValueError(f"{source}: expected Kamui's vertex layout source")
+    copy = root / "opb_masks.c"
+    copy.write_bytes(Path(source).read_bytes())
+
+    def compile_asm(mode):
+        path = compile_c(copy, Path("tools/shc-v5.1r03"), asm=True,
+                         flags=(mode, "-double=float", "-macsave=0", "-extra=a=1800"),
+                         includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        return path.read_text(encoding="latin-1")
+
+    size = compile_asm("-size")
+    speed = compile_asm("-speed")
+
+    def split_routine(text, start, stop, split_label, pool_label, count):
+        a = text.index(start + ":")
+        z = text.index(stop + ":", a)
+        fragment = text[a:z]
+        split = re.search(rf"(?m)^{split_label}:[^\n]*\n", fragment)
+        pool = re.search(rf"(?m)^{pool_label}:[^\n]*\n((?:[ \t]+\.DATA\.L[^\n]*\n){{{count}}})", fragment)
+        end = re.search(r"(?m)^[ \t]+\.ALIGN[ \t]+32[ \t]*$", fragment[split.end():]) if split else None
+        if split is None or pool is None or end is None:
+            raise ValueError("unexpected Kamui render-list compiler layout")
+        return fragment[:split.start()], fragment[split.start():split.end()+end.start()], pool[1].splitlines(keepends=True)
+
+    def remap(text, old, mapping, count):
+        text, n = re.subn(rf"\b{old}(?:\+([0-9]+))?\b",
+                           lambda m:mapping[int(m[1] or 0)], text)
+        if n != count:
+            raise ValueError("unexpected Kamui render-list literal accesses")
+        return text
+
+    one_head, one_tail, one_pool = split_routine(size,
+        "_kmiChkActiveListType", "_kmiGetPackOBPParam", "L871", "L993", 14)
+    two_head, two_tail, two_pool = split_routine(speed,
+        "_kmiGetPackOBPParam", "_kmiCopyDummyGlobalData", "L906", "L1010", 11)
+    active = {44:"OPBMid",48:"OPBMid+4",52:"OPBMid+8"}
+    before_cases = {0:"OPBMid+12",4:"OPBMid+16"}
+    after_cases = {i:f"OPBLate+{i-8}" for i in range(8,41,4)}
+    one_tail = remap(one_tail, "L993", active, 11)
+    two_head = remap(two_head, "L1010", before_cases, 2)
+    two_tail = remap(two_tail, "L1010", after_cases, 13)
+    used_pool = one_pool[11:14] + two_pool[:2]
+    if not all("_kmiDeviceExtension" in row for row in used_pool[:3]+used_pool[4:]):
+        raise ValueError("unexpected Kamui render-list device pointers")
+    if used_pool[3].split()[-1] != "L600":
+        raise ValueError("unexpected Kamui render-list word table reference")
+    table = re.search(r"(?m)^L600:[^\n]*\n([ \t]+\.DATA\.L[^\n]*\n)", speed)
+    if table is None:
+        raise ValueError("missing compiled render-list word table")
+    table_text = table[1]
+    if include_constants:
+        # The linked constant group starts with the packer's size table.
+        # The same compiler C section then holds the default list header
+        # template and a separate size table for the native size evaluation.
+        # Select their declarations only: neither consumer's code is included.
+        extra = re.search(r"(?m)^L628:[^\n]*; static: initial[ \t]*\n"
+                          r"([ \t]+\.DATA\.L[^\n]*\n)"
+                          r"L657:[^\n]*\n([ \t]+\.DATA\.L[^\n]*\n)", speed)
+        if extra is None or (extra[1].count(","), extra[2].count(",")) != (7, 3):
+            raise ValueError("unexpected Kamui header template or size table")
+        table_text += extra[1] + extra[2]
+    pad = "          .ALIGN      32\n"
+    body = ("          .IMPORT     _kmiDeviceExtension\n"
+            "          .EXPORT     _kmiChkActiveListType\n"
+            "          .EXPORT     _kmiGetPackOBPParam\n"
+            "          .SECTION    P,CODE,ALIGN=4\n"
+            + kamui_legacy_code_alignment(one_head + pad, 16)
+            # Another routine's literal words occupy this interval. Reserve it
+            # for the original addresses, but never materialize or claim it.
+            + "          .RES.W      42\n" + kamui_legacy_code_alignment(pad, 20)
+            + one_tail
+            + kamui_legacy_code_alignment(two_head + pad, 22)
+            + "OPBMid:\n" + "".join(used_pool)
+            + kamui_legacy_code_alignment(pad, 20)
+            + kamui_legacy_code_alignment(two_tail + pad)
+            + "OPBLate:\n" + "".join(two_pool[2:])
+            + kamui_legacy_code_alignment(pad, 4)
+            + "          .SECTION    C,DATA,ALIGN=8\nL600:\n"
+            + table_text + "          .END\n")
+    out = root / "opb_calcs.src"
+    out.write_bytes(body.encode("latin-1"))
+    return assemble_model_render(out)
+
+
 def build(root, spec, proof=None, unit='smodels'):
     mode = "discover" if proof is not None else "replay"
     entry = spec["code"]
@@ -5724,6 +5872,29 @@ def build(root, spec, proof=None, unit='smodels'):
         names = root / "texture_names.src"
         names.write_bytes(extract_texture_names(asm.read_text(encoding="latin-1")).encode("latin-1"))
         game = assemble(names, "-sjis", "-private")
+    elif recipe == "runtime-r03-float-wrappers":
+        sdk_source = Path(source)
+        if sdk_source.parent != Path("sdk/runtime") or sdk_source.name not in {
+            "asinf.c", "atan2.c", "atan2f.c", "ceilf.c", "floorf.c"
+        }:
+            raise ValueError(f"{source}: expected a runtime float wrapper")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        asm = compile_c(copy, Path("tools/shc-v5.1r03"), asm=True,
+                        flags=(), includes="sdk/include,sdk")
+        # SHC reserves the halfword needed to align the float/error literal
+        # pool. The US object materializes this padding as zero.
+        text, n = re.subn(r"(?m)^[ \t]+\.RES\.W[ \t]+1[ \t]*$",
+                          "          .DATA.W     H'0000", asm.read_text(encoding="latin-1"))
+        if n != 1:
+            raise ValueError("unexpected runtime float literal pool alignment")
+        out = root / (sdk_source.stem + "_us.src")
+        out.write_bytes(text.encode("latin-1"))
+        game = assemble_model_render(out)
+    elif recipe == "kamui-r03-opb-masks":
+        game = kamui_opb_masks(root, source, entry.get("native_opb_list_constants", False))
+    elif recipe == "kamui-r03-system-metrics":
+        game = kamui_service_metrics(root, source)
     elif recipe in {"kamui-r31-texture-prefix", "kamui-r31-texture-suffix"}:
         if source != "sdk/ninja/kmtex_kamui_lib.c":
             raise ValueError(f"{source}: expected Kamui's texture library")
@@ -7090,7 +7261,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"kamui-r03-driver-helpers", "kamui-r03-dma-init-tail", "ninja-r03-camera-setup", "ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"runtime-r03-float-wrappers", "kamui-r03-opb-masks", "kamui-r03-system-metrics", "kamui-r03-driver-helpers", "kamui-r03-dma-init-tail", "ninja-r03-camera-setup", "ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:
