@@ -165,4 +165,8 @@ void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
     ADXCRS_Unlock();
 }
 
+#ifdef SA_US
+char *adxt_build = "\nADXT Ver.5.51 Build:Mar 12 1999 15:55:56\n";
+#else
 char *adxt_build = "\nADXT Ver.5.34 Build:Dec 03 1998 17:58:47\n";
+#endif

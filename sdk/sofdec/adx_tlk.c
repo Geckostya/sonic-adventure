@@ -38,8 +38,10 @@ Sint32 us_adxrna_8c65b55c(ADXRNA rna);
 #define TEXT_2_LENGTH 41
 #include "sofdec/adx_tlk/text.inc"
 
-/* the SFA library's version and build */
+#ifndef SA_US
+/* the SFA library's version and build. the US release has none */
 const char *sfa_build = TEXT_2;
+#endif
 
 /* the syTmr counts that the last ADXT_ExecServer took. adxt_svrcnt times the
  * whole pass, and adxt_svrcnt_hndl its loop over the handles. each of the
