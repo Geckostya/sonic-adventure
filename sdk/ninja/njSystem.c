@@ -700,6 +700,10 @@ void njSetVSyncFunction(void (*func)(void))
 {
     if (vsync_handle) {
         syChainDeleteHandler(vsync_handle);
+#ifdef SA_US
+        /* the US library forgets the deleted handler */
+        vsync_handle = 0;
+#endif
     }
     if (func) {
         /* @bug mismatched-call: func takes no argument, but the chain calls it
