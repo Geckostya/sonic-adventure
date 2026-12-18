@@ -72,14 +72,16 @@ void njSetTextureParam(NJS_TEXMEMLIST *tex)
     case KM_TEXTURE_PALETTIZE4:
     case KM_TEXTURE_PALETTIZE4_MM:
         palette = tex->bank & 0x3f;
-        param = (param & ~TEX_PALETTE) | (palette << TEX_PALETTE_SHIFT);
         break;
     case KM_TEXTURE_PALETTIZE8:
     case KM_TEXTURE_PALETTIZE8_MM:
         palette = tex->bank & 0x30;
-        param = (param & ~TEX_PALETTE) | (palette << TEX_PALETTE_SHIFT);
         break;
+    default:
+        goto store;
     }
+    param = (param & ~TEX_PALETTE) | (palette << TEX_PALETTE_SHIFT);
+store:
 #endif
     tex->texparambuffer = param;
 }
