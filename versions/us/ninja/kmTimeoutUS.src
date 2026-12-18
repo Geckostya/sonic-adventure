@@ -1,0 +1,76 @@
+; Source-derived Kamui SHC body; separate native code and literal pools.
+          .IMPORT     _kmiDeviceExtension
+          .EXPORT     _kmfSetTimeOutCount
+          .SECTION    P,CODE,ALIGN=4
+_kmfSetTimeOutCount:             ; function: kmfSetTimeOutCount
+                                 ; frame size=0
+          MOV.L       L426,R3  ; H'00000228+_kmiDeviceExtension
+          MOV.L       R4,@R3
+          MOV.L       L426+4,R2  ; H'00000224+_kmiDeviceExtension
+          MOV.L       R5,@R2
+          TST         R5,R5
+          BF/S        L422
+          MOV         #16,R4
+          MOV.L       L426+8,R1 ; H'00000008+_kmiDeviceExtension
+          MOV.L       @R1,R0
+          OR          R4,R0
+          MOV.L       R0,@R1
+          BRA         L423
+          NOP
+          .SECTION    LIT0,DATA,ALIGN=4
+L426:
+          .DATA.L     H'00000228+_kmiDeviceExtension
+          .DATA.L     H'00000224+_kmiDeviceExtension
+          .DATA.L     H'00000008+_kmiDeviceExtension
+          .SECTION    COLD,CODE,ALIGN=4
+L422:
+          MOV.L       L900,R1 ; H'A05F689C
+          MOV.L       @R1,R0
+          CMP/EQ      #4,R0
+          BT/S        L413
+          MOV         R0,R5
+          CMP/EQ      #5,R0
+          BT          L414
+          CMP/EQ      #6,R0
+          BT          L415
+          CMP/EQ      #8,R0
+          BT          L416
+          CMP/EQ      #0,R0
+          BT          L417
+          CMP/EQ      #1,R0
+          BT          L418
+          CMP/EQ      #2,R0
+          BT          L419
+          CMP/EQ      #9,R0
+          BT          L420
+          BRA         L421
+          NOP
+L413:                            ; case label
+L414:                            ; case label
+L415:                            ; case label
+L416:                            ; case label
+          MOV.L       L900+4,R3 ; H'00000008+_kmiDeviceExtension
+          MOV.L       @R3,R1
+          OR          R4,R1
+          MOV.L       R1,@R3
+          BRA         L423
+          NOP
+L417:                            ; case label
+L418:                            ; case label
+L419:                            ; case label
+L420:                            ; case label
+L421:                            ; default label
+          MOV.L       L900+4,R3 ; H'00000008+_kmiDeviceExtension
+          MOV         #-17,R2
+          MOV.L       @R3,R0
+          AND         R2,R0
+          MOV.L       R0,@R3
+L423:
+          RTS
+          MOV         #0,R0
+          .ALIGN      4
+          .SECTION    LIT1,DATA,ALIGN=4
+L900:
+          .DATA.L     H'A05F689C
+          .DATA.L     H'00000008+_kmiDeviceExtension
+          .END

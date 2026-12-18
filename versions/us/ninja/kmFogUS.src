@@ -1,0 +1,61 @@
+; Source-derived Kamui SHC body; separate native code and literal pools.
+          .IMPORT     _kmiWriteRegister
+          .EXPORT     _kmiInitializeFog
+          .SECTION    P,CODE,ALIGN=4
+_kmiInitializeFog:               ; function: kmiInitializeFog
+                                 ; frame size=24
+          MOV.L       R14,@-R15
+          MOV.L       R13,@-R15
+          MOV.L       R12,@-R15
+          MOV.L       R11,@-R15
+          MOV.L       R10,@-R15
+          STS.L       PR,@-R15
+          MOV.W       L410,R4    ; H'00B8
+          MOV.L       L410+16,R5 ; H'0000FF07
+          MOV.L       L410+12,R12; _kmiWriteRegister
+          JSR         @R12
+          NOP
+          MOV.W       L410+2,R4  ; H'00B4
+          MOV.L       L410+20,R5 ; H'007F7F7F
+          JSR         @R12
+          NOP
+          MOV.W       L410+4,R4  ; H'00B0
+          MOV.L       L410+20,R5 ; H'007F7F7F
+          JSR         @R12
+          NOP
+          MOV.W       L410+10,R14; H'00FF
+          MOV         #127,R10
+          MOV.W       L410+8,R13 ; H'00FE
+          MOV.W       L410+6,R11 ; H'0200
+L409:
+          EXTU.B      R14,R5
+          EXTU.B      R13,R3
+          SHLL8       R5
+          OR          R3,R5
+          EXTU.W      R5,R5
+          JSR         @R12
+          MOV         R11,R4
+          ADD         #-1,R14
+          CMP/GT      R10,R14
+          ADD         #4,R11
+          BT/S        L409
+          ADD         #-1,R13
+          LDS.L       @R15+,PR
+          MOV.L       @R15+,R10
+          MOV.L       @R15+,R11
+          MOV.L       @R15+,R12
+          MOV.L       @R15+,R13
+          RTS
+          MOV.L       @R15+,R14
+          .SECTION    PL,DATA,ALIGN=4
+L410:
+          .DATA.W     H'00B8
+          .DATA.W     H'00B4
+          .DATA.W     H'00B0
+          .DATA.W     H'0200
+          .DATA.W     H'00FE
+          .DATA.W     H'00FF
+          .DATA.L     _kmiWriteRegister
+          .DATA.L     H'0000FF07
+          .DATA.L     H'007F7F7F
+          .END

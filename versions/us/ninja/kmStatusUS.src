@@ -1,0 +1,58 @@
+; Three small Kamui entry points. C-equivalent instructions originate in the
+; r03 listing of hwinit_kamui_lib.c and kmvtxbuf_kamui_lib.c. The native
+; linker places both PC-relative literal pools separately from their bodies.
+          .IMPORT _kmiWriteRegister
+          .IMPORT _kmiDeviceExtension
+          .IMPORT _kmiQueryFinishDMA
+          .EXPORT _kmiResetBoard
+          .EXPORT _kmiUnloadDevice
+          .EXPORT _kmQueryFinishFlushVertexBuffer
+          .SECTION    RP,CODE,ALIGN=4
+_kmiResetBoard:                  ; function: kmiResetBoard
+                                 ; frame size=8
+          MOV.L       R14,@-R15
+          MOV         #3,R5
+          STS.L       PR,@-R15
+          MOV.L       L407,R14 ; _kmiWriteRegister
+          JSR         @R14
+          MOV         #8,R4
+          MOV         #0,R5
+          JSR         @R14
+          MOV         R5,R4
+          MOV         #0,R5
+          JSR         @R14
+          MOV         #8,R4
+          LDS.L       @R15+,PR
+          RTS
+          MOV.L       @R15+,R14
+          .SECTION    RPL,DATA,ALIGN=4
+L407:
+          .DATA.L     _kmiWriteRegister
+          .SECTION    FP,CODE,ALIGN=4
+_kmQueryFinishFlushVertexBuffer: ; function: kmQueryFinishFlushVertexBuffer
+                                 ; frame size=4
+          STS.L       PR,@-R15
+          MOV.L       L410+4,R2  ; _kmiQueryFinishDMA
+          MOV.L       L410,R3    ; H'00000420+_kmiDeviceExtension
+          JSR         @R2
+          MOV.L       @R3,R4
+          CMP/EQ      #1,R0
+          BT          L408
+          LDS.L       @R15+,PR
+          RTS
+          MOV         #13,R0
+L408:
+          MOV         #0,R0
+L409:
+          LDS.L       @R15+,PR
+          RTS
+          NOP
+          .SECTION    FPL,DATA,ALIGN=4
+L410:
+          .DATA.L     H'00000420+_kmiDeviceExtension
+          .DATA.L     _kmiQueryFinishDMA
+          .SECTION UP,CODE,ALIGN=4
+_kmiUnloadDevice:
+          RTS
+          NOP
+          .END

@@ -7270,7 +7270,12 @@ def build(root, spec, proof=None, unit='smodels'):
                 raise ValueError(f"{source}: US billboard aspect requires the Ninja sprite source")
             source_bytes = sprite_us_billboard_aspect(source_bytes)
         copy.write_bytes(source_bytes)
-        game = assemble(copy, "-sjis", "-private")
+        # SHC emits PC-relative accesses to literal pools placed separately.
+        # Existing helper permits only assembly-time deferrals; link and digest still check them.
+        if source in {"versions/us/ninja/kmStatusUS.src", "versions/us/ninja/kmFogUS.src", "versions/us/ninja/kmTimeoutUS.src"}:
+            game = assemble_model_render(copy)
+        else:
+            game = assemble(copy, "-sjis", "-private")
     elif recipe == "shinobi-overlay-r26":
         if source != "sdk/shinobi/ov_main.c":
             raise ValueError(f"{source}: expected the overlay library source")
