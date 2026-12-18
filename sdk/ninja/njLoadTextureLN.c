@@ -174,6 +174,13 @@ Sint32 njLoadFileTexture(NJS_TEXLIST *texlist, Uint32 n)
             }
             globalIndex = njGetFileGlobalIndex(texname);
             if ((type = njGetFileTexType()) == -1) {
+#ifdef SA_US
+                /* the US library enters the error surface for a texture of
+                 * unknown type */
+                njMemCopy(&error_info.texsurface, &_nj_tex_err_surface,
+                          sizeof(NJS_TEXSURFACE));
+                njEntryTexMemList(handle, &error_info, globalIndex, 0, -1);
+#endif
                 _nj_texerr_.texerr = NJD_TEXERR_OTHER;
                 njTexFclose();
                 return -1;
@@ -451,6 +458,14 @@ Sint32 njLoadFileTexture(NJS_TEXLIST *texlist, Uint32 n)
                      * entered as cached, at 0x8c669c8e and 0x8c669c94 in
                      * 1ST_READ.BIN */
                     if ((result = njTexDownloadCache(NULL, load_info)) == 0) {
+#ifdef SA_US
+                        /* the US library enters the loaded texture before it
+                         * reports the failed copy */
+                        njEntryTexMemList(handle, load_info, globalIndex,
+                                          TEXMEM_LOADED, bank);
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+#endif
                         return -1;
                     }
                     njEntryTexMemList(handle, load_info, globalIndex,
