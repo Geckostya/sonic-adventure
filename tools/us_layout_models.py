@@ -6649,14 +6649,28 @@ def build(root, spec, proof=None, unit='smodels'):
         kits = {"r03": Path("tools/shc-v5.1r03"), "r31": Path("tools/shc-v5.0r31"),
                 "r32": link.R32}
         flags = tuple(entry["flags"])
-        if (sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c"
+        if (sdk_source.parent not in (Path("sdk/ninja"), Path("sdk/shinobi")) or sdk_source.suffix != ".c"
                 or any(not re.fullmatch(r"-speed|-size|-macsave=0|-noloop|-double=float|-extra=a=\d+", f)
                        for f in flags)):
             raise ValueError(f"{source}: invalid routine range recipe")
         copy = root / sdk_source.name
-        copy.write_bytes(sdk_source.read_bytes())
-        asm = compile_c(copy, kits[spec["compiler"]], flags=flags,
-                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        code = sdk_source.read_bytes()
+        includes = "sdk/include,sdk,src,build/gen/sdk,build/gen/src"
+        if entry.get("header") == "gdfs-us":
+            # the US GD file work keeps now_work ahead of f_svr, as in
+            # shinobi-r03-gdfs-main
+            header = Path("sdk/shinobi/gdfs.h").read_text()
+            pattern = r"(?m)^(    volatile Bool f_svr;[^\n]*\n)(    volatile GDFS now_work;[^\n]*\n)"
+            header, count = re.subn(pattern, r"\2\1", header)
+            if count != 1 or code.count(b'"shinobi/gdfs.h"') != 1:
+                raise ValueError(f"{source}: GD file work layout changed")
+            code = code.replace(b'"shinobi/gdfs.h"', b'"gdfs_for_us.h"')
+            (root / "gdfs_for_us.h").write_text(header, newline="\n")
+            includes = f"{root.as_posix()}," + includes
+        elif "header" in entry:
+            raise ValueError(f"{source}: unknown routine range header")
+        copy.write_bytes(code)
+        asm = compile_c(copy, kits[spec["compiler"]], flags=flags, includes=includes)
         text = asm.read_text(encoding="latin-1")
         functions = list(re.finditer(r"(?m)^(\w+):[ \t]*; function: (\w+)[^\n]*$", text))
         names = [m[2] for m in functions]

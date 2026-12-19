@@ -67,9 +67,17 @@
 
 /* the library's version and revision, as its handle gives them */
 #define VERSION_NO 1
+#ifdef SA_US
+#define REVISION_NO 7
+#else
 #define REVISION_NO 5
+#endif
 
+#ifdef SA_US
+const char *const gdgFsBuild = "\ngdFs Ver 1.07 Build:Mar 03 1999 15:41:47\n";
+#else
 const char *const gdgFsBuild = "\ngdFs Ver 1.05 Build:Dec 02 1998 19:06:55\n";
+#endif
 
 const struct gdfs_lif gdg_fs_lif_tbl = {
     NULL,

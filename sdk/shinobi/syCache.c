@@ -62,8 +62,14 @@
 #define RAM_PAGES 8
 #define PAGE_SHIFT 10
 
+#ifdef SA_US
+/* Shinobi 1.52 keeps the build string's pointer with the constants */
+char *const sygCacheBuild = "\nsyCache Ver 1.52 Build:Jul 22 1999 18:55:18\n";
+const Uint32 sygCacheVer = 0x00020501UL;
+#else
 char *sygCacheBuild = "\r\nsyCache Ver 1.05 Build:Nov 05 1998 18:21:53\r\n";
 const Uint32 sygCacheVer = 0x00050001UL;
+#endif
 
 /* the pages in use. syCacheAllocCacheRAM adds a request's pages, and
  * syCacheFreeCacheRAM takes one away for each entry that matches */
