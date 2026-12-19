@@ -1070,13 +1070,27 @@ static KMSTATUS reload_palette4(PKMSURFACEDESC surface, KMBYTE *texture,
         if (width == 1) {
             merge[1] = *in++;
         } else if (width == 2) {
+#ifdef SA_US
+            i = 0;
+            do {
+                merge[2 + i] = *in++;
+            } while (++i < 2);
+#else
             for (i = 0; i < 2; i++) {
                 merge[2 + i] = *in++;
             }
+#endif
         } else {
+#ifdef SA_US
+            i = 0;
+            do {
+                merge[4 + i] = *in++;
+            } while (++i < 8);
+#else
             for (i = 0; i < 8; i++) {
                 merge[4 + i] = *in++;
             }
+#endif
         }
         from = (KMDWORD)&merge[0];
         to = (KMDWORD)surface->pSurface;
@@ -1089,9 +1103,16 @@ static KMSTATUS reload_palette4(PKMSURFACEDESC surface, KMBYTE *texture,
         from += level4_offset[level] - 12;
         kmiCopyFromFrameBuffer((PKMDWORD)to, from, sizeof merge);
         in = texture;
+#ifdef SA_US
+        i = 0;
+        do {
+            merge[12 + i] = *in++;
+        } while (++i < 4);
+#else
         for (i = 0; i < 4; i++) {
             merge[12 + i] = *in++;
         }
+#endif
         from = (KMDWORD)&merge[0];
         to = (KMDWORD)surface->pSurface;
         to += level4_offset[level] - 12;
@@ -1120,9 +1141,16 @@ static KMSTATUS reload_palette4(PKMSURFACEDESC surface, KMBYTE *texture,
 #endif
         kmiCopyFromFrameBuffer((PKMDWORD)to, from, sizeof merge);
         in = texture + level4_size[level] - 12;
+#ifdef SA_US
+        i = 0;
+        do {
+            merge[i] = *in++;
+        } while (++i < 12);
+#else
         for (i = 0; i < 12; i++) {
             merge[i] = *in++;
         }
+#endif
         from = (KMDWORD)&merge[0];
         to = (KMDWORD)surface->pSurface;
 #ifdef NONMATCHING
@@ -1165,9 +1193,18 @@ static KMSTATUS reload_palette8(PKMSURFACEDESC surface, KMBYTE *texture,
             merge[3] = *in++;
         } else {
             in = texture;
+#ifdef SA_US
+            /* the US loop skips its first bound test, and SHC doesn't unroll
+             * it */
+            i = 0;
+            do {
+                merge[4 + i] = *in++;
+            } while (++i < 4);
+#else
             for (i = 0; i < 4; i++) {
                 merge[4 + i] = *in++;
             }
+#endif
         }
         from = (KMDWORD)&merge[0];
         to = (KMDWORD)surface->pSurface;
@@ -1260,9 +1297,16 @@ static KMSTATUS reload_vq(PKMSURFACEDESC surface, KMBYTE *texture, int width)
             if (width == 2) {
                 merge[1] = *in++;
             } else {
+#ifdef SA_US
+                i = 0;
+                do {
+                    merge[2 + i] = *in++;
+                } while (++i < 4);
+#else
                 for (i = 0; i < 4; i++) {
                     merge[2 + i] = *in++;
                 }
+#endif
             }
             from = (KMDWORD)&merge[0];
             to = (KMDWORD)surface->pSurface;
@@ -1276,9 +1320,16 @@ static KMSTATUS reload_vq(PKMSURFACEDESC surface, KMBYTE *texture, int width)
             from += CODEBOOK_SIZE + vq_level_end[level - 1] - 6;
             kmiCopyFromFrameBuffer((PKMDWORD)to, from, sizeof merge);
             in = texture;
+#ifdef SA_US
+            i = 0;
+            do {
+                merge[6 + i] = *in++;
+            } while (++i < 10);
+#else
             for (i = 0; i < 10; i++) {
                 merge[6 + i] = *in++;
             }
+#endif
             from = (KMDWORD)&merge[0];
             to = (KMDWORD)surface->pSurface;
             to += CODEBOOK_SIZE + vq_level_end[level - 1] - 6;
@@ -1297,9 +1348,16 @@ static KMSTATUS reload_vq(PKMSURFACEDESC surface, KMBYTE *texture, int width)
             from += CODEBOOK_SIZE + vq_level_end[level] - 6;
             kmiCopyFromFrameBuffer((PKMDWORD)to, from, sizeof merge);
             in = texture + vq_level_size[level] - 6;
+#ifdef SA_US
+            i = 0;
+            do {
+                merge[i] = *in++;
+            } while (++i < 6);
+#else
             for (i = 0; i < 6; i++) {
                 merge[i] = *in++;
             }
+#endif
             from = (KMDWORD)&merge[0];
             to = (KMDWORD)surface->pSurface;
             to += CODEBOOK_SIZE + vq_level_end[level] - 6;
