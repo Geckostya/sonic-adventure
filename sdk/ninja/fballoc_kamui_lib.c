@@ -1899,11 +1899,22 @@ static KMSTATUS fb_compact(struct fb_block **free, struct fb_block **free_tail,
                     block->owner.surface->pSurface = (PKMDWORD)block->offset;
                 } else {
                     block->owner.page->offset = block->offset;
+#ifdef SA_US
+                    /* as in kmiFBreset, a loop without the first bound test,
+                     * which SHC doesn't unroll */
+                    i = 0;
+                    do {
+                        if (block->owner.page->slot[i] != NULL) {
+                            block->owner.page->slot[i]->pSurface -= moved / 4;
+                        }
+                    } while (++i < SLOTS);
+#else
                     for (i = 0; i < SLOTS; i++) {
                         if (block->owner.page->slot[i] != NULL) {
                             block->owner.page->slot[i]->pSurface -= moved / 4;
                         }
                     }
+#endif
                 }
                 next = gap->next;
                 if (next != NULL) {

@@ -4690,13 +4690,22 @@ def align_kamui_device_constants(obj):
     return aligned
 
 
-def shc_code_alignment(path):
+def shc_code_alignment(path, lead=0):
     """SHC's object output pads code to an alignment with H'0900 halfwords,
     where asmsh's .ALIGN pads with NOPs. Replace each .ALIGN in a code
-    section of path with the halfwords it pads, from asmsh's listing."""
+    section of path with the halfwords it pads, from asmsh's listing. lead
+    is where the code starts past an alignment boundary of 32, when it is
+    placed at an address the section's own alignment doesn't give."""
     lis = path.with_suffix(".lis")
     scratch = path.with_name(path.stem + "_align.obj")
-    argv = [*filter(None, [link.WIBO]), str(link.R32 / "asmsh.exe"), link.dos(path),
+    listed = path.with_name(path.stem + "_align.src")
+    source_lines = path.read_text(encoding="latin-1").split("\n")
+    first = next(i for i, l in enumerate(source_lines) if re.match(r"\s*\.SECTION\s+\w+,CODE", l))
+    if lead:
+        # the lead shares the header's line, so the listing keeps the numbers
+        source_lines[first] += f"\n          .RES.B      {lead}"
+    listed.write_text("\n".join(source_lines), encoding="latin-1")
+    argv = [*filter(None, [link.WIBO]), str(link.R32 / "asmsh.exe"), link.dos(listed),
             f"-object={link.dos(scratch)}", "-cpu=sh4", "-endian=little", "-sjis", "-private",
             f"-list={link.dos(lis)}"]
     proc = subprocess.run(argv, capture_output=True, text=True, errors="replace")
@@ -4708,6 +4717,10 @@ def shc_code_alignment(path):
         if not m:
             continue
         addr, data, number, source = int(m[1], 16), m[2], int(m[3]), m[4]
+        if lead and number == first + 2:
+            continue
+        if lead and number > first + 2:
+            number -= 1
         section = re.match(r"\s*\.SECTION\s+\w+,(\w+)", source)
         if section:
             code, end = section[1] == "CODE", 0
@@ -6688,7 +6701,12 @@ def build(root, spec, proof=None, unit='smodels'):
             u for u in used if u.startswith("_") and u not in defined and u not in declared)]
         out = root / (first + "_routines.src")
         out.write_bytes(("".join(lines) + header[0] + body + "          .END\n").encode("latin-1"))
-        shc_code_alignment(out)
+        shc_code_alignment(out, entry["sections"]["P"][0] % 32)
+        # the run starts where the file's section put it, not on the
+        # section's alignment, which the pads now stand for
+        text = out.read_text(encoding="latin-1")
+        text = text.replace(header[0], re.sub(r"ALIGN=\d+", "ALIGN=4", header[0]), 1)
+        out.write_text(text, encoding="latin-1")
         game = assemble_model_render(out)
     elif recipe == "kamui-r31-native-bmp-helpers":
         if source != "sdk/ninja/kmutil_workaround_for_sh_lnk.c":
