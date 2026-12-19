@@ -1,0 +1,5637 @@
+; US-only Ninja motion code at 0x8c5fca98..0x8c5ff22c that nothing in the game calls.
+; It keys and blends motions through the _nj_motion_/_nj_motlink_ globals
+; and their function tables. No Ninja C source in the repository compiles
+; to it, so it stays assembler until one is found.
+        .IMPORT     __modlu
+        .IMPORT     __nj_ang_int_flag_
+        .IMPORT     __nj_draw_model_sub_
+        .IMPORT     __nj_int_a_func_
+        .IMPORT     __nj_int_a_func_table_
+        .IMPORT     __nj_int_f_func_
+        .IMPORT     __nj_int_f_func_table_
+        .IMPORT     __nj_mot_current_data_
+        .IMPORT     __nj_mot_current_frame_
+        .IMPORT     __nj_mot_data_cnt_
+        .IMPORT     __nj_mot_data_type_
+        .IMPORT     __nj_mot_shape_data_cnt_
+        .IMPORT     __nj_mot_shape_data_type_
+        .IMPORT     __nj_mot_shape_spline_cnt_
+        .IMPORT     __nj_mot_spline_cnt_
+        .IMPORT     __nj_motion_callback_
+        .IMPORT     __nj_motion_data_func_
+        .IMPORT     __nj_motion_data_func_table_
+        .IMPORT     __nj_motion_data_info_
+        .IMPORT     __nj_motion_int_a_func_
+        .IMPORT     __nj_motion_int_a_func_table_
+        .IMPORT     __nj_motion_int_a_func_table_old_
+        .IMPORT     __nj_motion_int_f_func_
+        .IMPORT     __nj_motion_int_f_func_table_
+        .IMPORT     __nj_motion_rotate_
+        .IMPORT     __nj_motion_rotate_data_
+        .IMPORT     __nj_motion_scale_
+        .IMPORT     __nj_motion_scale_data_
+        .IMPORT     __nj_motion_shape_
+        .IMPORT     __nj_motion_shape_data_
+        .IMPORT     __nj_motion_translate_
+        .IMPORT     __nj_motion_translate_data_
+        .IMPORT     __nj_motlink_data_cnt_
+        .IMPORT     __nj_motlink_data_func_
+        .IMPORT     __nj_motlink_data_func_table_
+        .IMPORT     __nj_motlink_data_info_
+        .IMPORT     __nj_motlink_data_type_
+        .IMPORT     __nj_motlink_int_a_func_table_
+        .IMPORT     __nj_motlink_int_f_func_table_
+        .IMPORT     __nj_motlink_shape_data_cnt_
+        .IMPORT     __nj_motlink_shape_data_type_
+        .IMPORT     __nj_nml_int_flag_
+        .IMPORT     __nj_pnt_int_flag_
+        .IMPORT     __nj_pos_int_flag_
+        .IMPORT     __nj_scl_int_flag_
+        .IMPORT     __nj_shape_data_func_
+        .IMPORT     __nj_shape_data_func_table_
+        .IMPORT     __nj_shape_data_info_
+        .IMPORT     __nj_shape_int_func_table_
+        .IMPORT     __nj_shapelink_data_func_
+        .IMPORT     __nj_shapelink_data_func_table_
+        .IMPORT     __nj_shapelink_data_info_
+        .IMPORT     __nj_shapelink_int_func_table
+        .IMPORT     __nj_view_
+        .IMPORT     _njCalcLightMatrices
+        .IMPORT     _njDrawModelSub
+        .IMPORT     _njGetkmPointer
+        .IMPORT     _njMakeMotionLink
+        .IMPORT     _njMakeShapeLink
+        .IMPORT     _njMotionIntRotateData
+        .IMPORT     _njMotionIntRotateXYZ
+        .IMPORT     _njMotionIntRotateZXY
+        .IMPORT     _njMotionIntScale
+        .IMPORT     _njMotionIntScaleData
+        .IMPORT     _njMotionIntTranslate
+        .IMPORT     _njMotionIntTranslateData
+        .IMPORT     _njMotionObjRotateData
+        .IMPORT     _njMotionObjRotateXYZ
+        .IMPORT     _njMotionObjRotateZXY
+        .IMPORT     _njMotionObjScale
+        .IMPORT     _njMotionObjScaleData
+        .IMPORT     _njMotionObjTranslate
+        .IMPORT     _njMotionObjTranslateData
+        .IMPORT     _njPopMatrix
+        .IMPORT     _njPushMatrix
+        .IMPORT     _njResetQueue
+        .IMPORT     _njRotateXYZ
+        .IMPORT     _njRotateZXY
+        .IMPORT     _njScale
+        .IMPORT     _njSetLightMaterials
+        .IMPORT     _njSetQueue
+        .IMPORT     _njSetkmPointer
+        .IMPORT     _njSimpleDrawModel
+        .IMPORT     _njTranslate
+        .IMPORT     _nj_us_link_rotation_order
+        .IMPORT     _us_nj_motion_8c88fe84
+        .IMPORT     _us_nj_motion_8c88fe8c
+        .IMPORT     _us_nj_motion_8c88fe9c
+        .IMPORT     _us_nj_motion_8c88fea4
+        .IMPORT     _us_nj_motion_8c88feac
+        .IMPORT     _us_nj_motion_8c88feb4
+        .IMPORT     _us_nj_motion_8c890030
+        .IMPORT     _us_nj_motion_8c890034
+        .IMPORT     _us_nj_motion_8c890038
+        .EXPORT     _us_njmot_8c5fca98
+        .EXPORT     _us_njmot_8c5fcb4e
+        .EXPORT     _us_njmot_8c5fcc04
+        .EXPORT     _us_njmot_8c5fccb4
+        .EXPORT     _us_njmot_8c5fccdc
+        .EXPORT     _us_njmot_8c5fccfe
+        .EXPORT     _us_njmot_8c5fcd74
+        .EXPORT     _us_njmot_8c5fcdf6
+        .EXPORT     _us_njmot_8c5fceda
+        .EXPORT     _us_njmot_8c5fd044
+        .EXPORT     _us_njmot_8c5fd09a
+        .EXPORT     _us_njmot_8c5fd12e
+        .EXPORT     _us_njmot_8c5fd1f6
+        .EXPORT     _us_njmot_8c5fd358
+        .EXPORT     _us_njmot_8c5fd466
+        .EXPORT     _us_njmot_8c5fd686
+        .EXPORT     _us_njmot_8c5fd838
+        .EXPORT     _us_njmot_8c5fd946
+        .EXPORT     _us_njmot_8c5fdbec
+        .EXPORT     _us_njmot_8c5fdcc4
+        .EXPORT     _us_njmot_8c5fde20
+        .EXPORT     _us_njmot_8c5fe0d2
+        .EXPORT     _us_njmot_8c5fe37c
+        .EXPORT     _us_njmot_8c5fe7b0
+        .EXPORT     _us_njmot_8c5fea68
+        .EXPORT     _us_njmot_8c5fed78
+        .EXPORT     _us_njmot_8c5ff1f4
+        .EXPORT     _us_njmot_8c5ff228
+        .SECTION    P,CODE,ALIGN=4
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fca98:
+L8c5fca98:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       L8c5fcd28,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       L8c5fcd2c,R14
+        MOV.L       @(R0,R5),R12
+        TST         R12,R12
+        BT          L8c5fcb18
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        L8c5fcd30,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fcad0
+        MOV         R6,R7
+        MOVA        L8c5fcd34,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         L8c5fcad2
+        FADD        FR2,FR3
+L8c5fcad0:
+        FMOV        FR4,FR3
+L8c5fcad2:
+        FTRC        FR3,FPUL
+        MOV.L       L8c5fcd38,R2
+        MOV.L       @(16,R13),R0
+        STS         FPUL,R11
+        JSR         @R2
+        MOV         R11,R1
+        MOV         R0,R11
+        BRA         L8c5fcafe
+        MOV         #1,R0
+L8c5fcae4:
+        MOV         R5,R4
+        ADD         R7,R4
+        SHLR        R4
+        MOV         R4,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R12,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R11
+        BF          L8c5fcafc
+        BRA         L8c5fcafe
+        MOV         R4,R5
+L8c5fcafc:
+        MOV         R4,R7
+L8c5fcafe:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          L8c5fcae4
+        MOV.L       L8c5fcd3c,R3
+        MOV.L       @R14,R7
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       @R14,R2
+        ADD         #12,R2
+        BRA         L8c5fcb3c
+        MOV.L       R2,@R14
+L8c5fcb18:
+        MOV.L       @R14,R1
+        MOV         #8,R0
+        ADD         #4,R1
+        MOV.L       R1,@R14
+        FMOV.S      @(R0,R4),FR3
+        MOV         #12,R0
+        FMOV.S      FR3,@-R1
+        MOV.L       @R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R14
+        FMOV.S      @(R0,R4),FR3
+        MOV         #16,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R14
+        FMOV.S      @(R0,R4),FR3
+        FMOV.S      FR3,@-R3
+L8c5fcb3c:
+        MOV.L       @(20,R13),R3
+        ADD         #1,R3
+        MOV.L       R3,@(20,R13)
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fcb4e:
+L8c5fcb4e:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       L8c5fcd28,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       L8c5fcd40,R14
+        MOV.L       @(R0,R5),R12
+        TST         R12,R12
+        BT          L8c5fcbce
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        L8c5fcd30,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fcb86
+        MOV         R6,R7
+        MOVA        L8c5fcd34,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         L8c5fcb88
+        FADD        FR2,FR3
+L8c5fcb86:
+        FMOV        FR4,FR3
+L8c5fcb88:
+        FTRC        FR3,FPUL
+        MOV.L       L8c5fcd38,R2
+        MOV.L       @(16,R13),R0
+        STS         FPUL,R11
+        JSR         @R2
+        MOV         R11,R1
+        MOV         R0,R11
+        BRA         L8c5fcbb4
+        MOV         #1,R0
+L8c5fcb9a:
+        MOV         R5,R4
+        ADD         R7,R4
+        SHLR        R4
+        MOV         R4,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R12,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R11
+        BF          L8c5fcbb2
+        BRA         L8c5fcbb4
+        MOV         R4,R5
+L8c5fcbb2:
+        MOV         R4,R7
+L8c5fcbb4:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          L8c5fcb9a
+        MOV.L       L8c5fcd3c,R3
+        MOV.L       @R14,R7
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       @R14,R2
+        ADD         #12,R2
+        BRA         L8c5fcbf2
+        MOV.L       R2,@R14
+L8c5fcbce:
+        MOV.L       @R14,R1
+        MOV         #32,R0
+        ADD         #4,R1
+        MOV.L       R1,@R14
+        FMOV.S      @(R0,R4),FR3
+        MOV         #36,R0
+        FMOV.S      FR3,@-R1
+        MOV.L       @R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R14
+        FMOV.S      @(R0,R4),FR3
+        MOV         #40,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R14,R3
+        ADD         #4,R3
+        MOV.L       R3,@R14
+        FMOV.S      @(R0,R4),FR3
+        FMOV.S      FR3,@-R3
+L8c5fcbf2:
+        MOV.L       @(20,R13),R3
+        ADD         #1,R3
+        MOV.L       R3,@(20,R13)
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fcc04:
+L8c5fcc04:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       L8c5fcd28,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @(20,R13),R5
+        MOV.L       @(4,R13),R0
+        SHLL2       R5
+        MOV.L       L8c5fcd44,R14
+        MOV.L       @(R0,R5),R12
+        TST         R12,R12
+        BT          L8c5fcc84
+        MOV.L       @(8,R13),R0
+        MOV.L       @(R0,R5),R6
+        MOV         #12,R0
+        FMOV.S      @(R0,R13),FR4
+        MOVA        L8c5fcd30,R0
+        FMOV.S      @R0,FR3
+        MOV         #0,R5
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fcc3c
+        MOV         R6,R7
+        MOVA        L8c5fcd34,R0
+        FMOV        FR4,FR3
+        FMOV.S      @R0,FR2
+        BRA         L8c5fcc3e
+        FADD        FR2,FR3
+L8c5fcc3c:
+        FMOV        FR4,FR3
+L8c5fcc3e:
+        FTRC        FR3,FPUL
+        MOV.L       L8c5fcd38,R2
+        MOV.L       @(16,R13),R0
+        STS         FPUL,R11
+        JSR         @R2
+        MOV         R11,R1
+        MOV         R0,R11
+        BRA         L8c5fcc6a
+        MOV         #1,R0
+L8c5fcc50:
+        MOV         R5,R4
+        ADD         R7,R4
+        SHLR        R4
+        MOV         R4,R2
+        SHLL2       R2
+        SHLL2       R2
+        ADD         R12,R2
+        MOV.L       @R2,R3
+        CMP/HS      R3,R11
+        BF          L8c5fcc68
+        BRA         L8c5fcc6a
+        MOV         R4,R5
+L8c5fcc68:
+        MOV         R4,R7
+L8c5fcc6a:
+        MOV         R7,R2
+        SUB         R5,R2
+        CMP/HI      R0,R2
+        BT          L8c5fcc50
+        MOV.L       L8c5fcd48,R3
+        MOV.L       @R14,R7
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R12,R4
+        MOV.L       @R14,R2
+        ADD         #12,R2
+        BRA         L8c5fcca2
+        MOV.L       R2,@R14
+L8c5fcc84:
+        MOV.L       @R14,R1
+        ADD         #4,R1
+        MOV.L       R1,@R14
+        MOV.L       @(20,R4),R3
+        MOV.L       R3,@-R1
+        MOV.L       @R14,R2
+        ADD         #4,R2
+        MOV.L       R2,@R14
+        MOV.L       @(24,R4),R3
+        MOV.L       R3,@-R2
+        MOV.L       @R14,R2
+        ADD         #4,R2
+        MOV.L       R2,@R14
+        MOV.L       @(28,R4),R3
+        MOV.L       R3,@-R2
+L8c5fcca2:
+        MOV.L       @(20,R13),R2
+        ADD         #1,R2
+        MOV.L       R2,@(20,R13)
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fccb4:
+L8c5fccb4:
+        MOV.L       L8c5fcd2c,R5
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        MOV         #12,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        MOV         #16,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        RTS
+        FMOV.S      FR3,@-R3
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fccdc:
+L8c5fccdc:
+        MOV.L       L8c5fcd44,R5
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        MOV.L       @(20,R4),R2
+        MOV.L       R2,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        MOV.L       @(24,R4),R2
+        MOV.L       R2,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        MOV.L       @(28,R4),R2
+        RTS
+        MOV.L       R2,@-R3
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fccfe:
+L8c5fccfe:
+        MOV.L       L8c5fcd40,R5
+        MOV         #32,R0
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        MOV         #36,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        MOV         #40,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R5,R3
+        ADD         #4,R3
+        MOV.L       R3,@R5
+        FMOV.S      @(R0,R4),FR3
+        RTS
+        FMOV.S      FR3,@-R3
+        .DATA.W     H'0000
+L8c5fcd28:
+        .DATA.L     __nj_motion_data_info_
+L8c5fcd2c:
+        .DATA.L     _us_nj_motion_8c890030
+L8c5fcd30:
+        .DATA.W     H'0000
+        .DATA.W     H'4F00
+L8c5fcd34:
+        .DATA.W     H'0000
+        .DATA.W     H'CF80
+L8c5fcd38:
+        .DATA.L     __modlu
+L8c5fcd3c:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fcd40:
+        .DATA.L     _us_nj_motion_8c890034
+L8c5fcd44:
+        .DATA.L     _us_nj_motion_8c890038
+L8c5fcd48:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fcd4c:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        STS.L       PR,@-R15
+L8c5fcd52:
+        MOV.L       L8c5fcf7c,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          L8c5fcd6a
+        MOV.L       L8c5fcf80,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         L8c5fcdd6
+        NOP
+L8c5fcd6a:
+        MOV.L       L8c5fcf84,R4
+        MOV         #8,R0
+        MOV.L       @R4,R2
+        ADD         #4,R2
+        MOV.L       R2,@R4
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fcd74:
+L8c5fcd74:
+        FMOV.S      @(R0,R14),FR3
+        MOV         #12,R0
+        FMOV.S      FR3,@-R2
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        FMOV.S      @(R0,R14),FR3
+        MOV         #16,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        FMOV.S      @(R0,R14),FR3
+        MOV.L       L8c5fcf88,R4
+        FMOV.S      FR3,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        MOV.L       @(20,R14),R2
+        MOV.L       R2,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        MOV.L       @(24,R14),R2
+        MOV.L       R2,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        MOV         #32,R0
+        MOV.L       @(28,R14),R2
+        MOV.L       L8c5fcf8c,R4
+        MOV.L       R2,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        FMOV.S      @(R0,R14),FR3
+        MOV         #36,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        FMOV.S      @(R0,R14),FR3
+        MOV         #40,R0
+        FMOV.S      FR3,@-R3
+        MOV.L       @R4,R3
+        ADD         #4,R3
+        MOV.L       R3,@R4
+        FMOV.S      @(R0,R14),FR3
+        FMOV.S      FR3,@-R3
+L8c5fcdd6:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          L8c5fcde0
+        BSR         L8c5fcd4c
+        MOV.L       @(44,R14),R4
+L8c5fcde0:
+        MOV.L       L8c5fcf90,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          L8c5fcdf0
+        BRA         L8c5fcd52
+        MOV.L       @(48,R14),R14
+L8c5fcdf0:
+        LDS.L       @R15+,PR
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fcdf6:
+L8c5fcdf6:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        ADD         #-4,R15
+        MOV.L       @R4,R3
+        MOV.L       L8c5fcf88,R0
+        MOV.L       L8c5fcf84,R1
+        MOV.L       @(4,R4),R6
+        MOV.L       R3,@R15
+        MOV.L       @R5,R2
+        TST         R6,R6
+        MOV.L       L8c5fcf98,R14
+        MOV.L       R2,@R1
+        MOV.L       @(4,R5),R3
+        MOV.L       L8c5fcf9c,R7
+        MOV.L       R3,@R0
+        MOV.L       L8c5fcf8c,R3
+        MOV.L       @(8,R5),R2
+        MOV.L       L8c5fcfa0,R4
+        MOV.L       L8c5fcf94,R13
+        MOV.L       R2,@R3
+        BT/S        L8c5fce5a
+        MOV         #0,R5
+        MOV.L       @(4,R6),R1
+        LDS         R1,FPUL
+        CMP/PZ      R1
+        BT/S        L8c5fce34
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fcfa4,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fce34:
+        FCMP/GT     FR4,FR3
+        BF          L8c5fced2
+        MOV.W       @(10,R6),R0
+        MOV.L       L8c5fcfa8,R3
+        AND         R3,R0
+        MOV.W       R0,@R13
+        MOV.W       @(10,R6),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R14
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R4
+        MOV.L       @R6,R2
+        MOV.L       R2,@R7
+        MOV.L       @(4,R6),R1
+        BRA         L8c5fce60
+        MOV.L       R1,@(16,R7)
+L8c5fce5a:
+        MOV.W       R5,@R13
+        MOV.W       R5,@R14
+        MOV.W       R5,@R4
+L8c5fce60:
+        MOV         #12,R0
+        MOV.L       L8c5fcf80,R1
+        FMOV.S      FR4,@(R0,R7)
+        MOV.L       L8c5fcfac,R0
+        MOV.L       R5,@(20,R7)
+        MOV.L       R5,@(24,R7)
+        MOV.W       @R13,R3
+        MOV.L       L8c5fcfb0,R5
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          L8c5fce86
+        MOV.L       L8c5fcfb4,R1
+        BRA         L8c5fce8a
+        MOV.L       R1,@R5
+L8c5fce86:
+        MOV.L       L8c5fcfb8,R0
+        MOV.L       R0,@R5
+L8c5fce8a:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fcfbc,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fce9a
+        MOV.L       L8c5fcfc0,R2
+        BRA         L8c5fce9e
+        MOV.L       R2,@R5
+L8c5fce9a:
+        MOV.L       L8c5fcfc4,R1
+        MOV.L       R1,@R5
+L8c5fce9e:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fcfc8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fceae
+        MOV.L       L8c5fcfcc,R2
+        BRA         L8c5fceb2
+        MOV.L       R2,@R5
+L8c5fceae:
+        MOV.L       L8c5fcfd0,R1
+        MOV.L       R1,@R5
+L8c5fceb2:
+        MOV.W       @R14,R4
+        MOV.L       L8c5fcfd4,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fcfd8,R2
+        SHLL2       R4
+        MOV.L       L8c5fcfe0,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fcfdc,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       R2,@R1
+        MOV.L       @R15,R4
+        ADD         #4,R15
+        MOV.L       @R15+,R13
+        BRA         L8c5fcd4c
+        MOV.L       @R15+,R14
+L8c5fced2:
+        ADD         #4,R15
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fceda:
+L8c5fceda:
+        MOV.L       L8c5fcf84,R2
+        TST         R5,R5
+        MOV.L       L8c5fcf88,R0
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       @R6,R3
+        MOV.L       L8c5fcfa0,R14
+        MOV.L       R3,@R2
+        MOV.L       @(4,R6),R1
+        MOV.L       L8c5fcf9c,R7
+        MOV.L       R1,@R0
+        MOV.L       L8c5fcf8c,R1
+        MOV.L       @(8,R6),R3
+        MOV.L       L8c5fcf98,R13
+        MOV.L       L8c5fcf94,R12
+        MOV.L       R3,@R1
+        BT/S        L8c5fcf3c
+        MOV         #0,R6
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fcf12
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fcfa4,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fcf12:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fcf1a
+        BRA         L8c5fd01a
+        NOP
+L8c5fcf1a:
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fcfa8,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R14
+        MOV.L       @R5,R2
+        MOV.L       R2,@R7
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fcf42
+        MOV.L       R1,@(16,R7)
+L8c5fcf3c:
+        MOV.W       R6,@R12
+        MOV.W       R6,@R13
+        MOV.W       R6,@R14
+L8c5fcf42:
+        MOV         #12,R0
+        MOV.L       L8c5fcf80,R1
+        FMOV.S      FR4,@(R0,R7)
+        MOV.L       L8c5fcfac,R0
+        MOV.L       L8c5fcfb0,R5
+        MOV.L       R6,@(20,R7)
+        MOV.L       R6,@(24,R7)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          L8c5fcf68
+        MOV.L       L8c5fcfb4,R1
+        BRA         L8c5fcf6c
+        MOV.L       R1,@R5
+L8c5fcf68:
+        MOV.L       L8c5fcfb8,R0
+        MOV.L       R0,@R5
+L8c5fcf6c:
+        MOV.W       @R14,R0
+        MOV.L       L8c5fcfbc,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fcfe4
+        MOV.L       L8c5fcfc0,R2
+        BRA         L8c5fcfe8
+        MOV.L       R2,@R5
+L8c5fcf7c:
+        .DATA.L     _njPushMatrix
+L8c5fcf80:
+        .DATA.L     __nj_motion_data_func_
+L8c5fcf84:
+        .DATA.L     _us_nj_motion_8c890030
+L8c5fcf88:
+        .DATA.L     _us_nj_motion_8c890038
+L8c5fcf8c:
+        .DATA.L     _us_nj_motion_8c890034
+L8c5fcf90:
+        .DATA.L     _njPopMatrix
+L8c5fcf94:
+        .DATA.L     __nj_mot_data_cnt_
+L8c5fcf98:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fcf9c:
+        .DATA.L     __nj_motion_data_info_
+L8c5fcfa0:
+        .DATA.L     __nj_mot_data_type_
+L8c5fcfa4:
+        .DATA.L     H'4F800000
+L8c5fcfa8:
+        .DATA.L     H'0000FF3F
+L8c5fcfac:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fcfb0:
+        .DATA.L     __nj_motion_translate_
+L8c5fcfb4:
+        .DATA.L     L8c5fca98
+L8c5fcfb8:
+        .DATA.L     L8c5fccb4
+L8c5fcfbc:
+        .DATA.L     __nj_motion_rotate_
+L8c5fcfc0:
+        .DATA.L     L8c5fcc04
+L8c5fcfc4:
+        .DATA.L     L8c5fccdc
+L8c5fcfc8:
+        .DATA.L     __nj_motion_scale_
+L8c5fcfcc:
+        .DATA.L     L8c5fcb4e
+L8c5fcfd0:
+        .DATA.L     L8c5fccfe
+L8c5fcfd4:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fcfd8:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fcfdc:
+        .DATA.L     __nj_motion_int_a_func_table_
+L8c5fcfe0:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fcfe4:
+        MOV.L       L8c5fd024,R1
+        MOV.L       R1,@R5
+L8c5fcfe8:
+        MOV.W       @R14,R0
+        MOV.L       L8c5fd028,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fcff8
+        MOV.L       L8c5fd02c,R2
+        BRA         L8c5fcffc
+        MOV.L       R2,@R5
+L8c5fcff8:
+        MOV.L       L8c5fd030,R1
+        MOV.L       R1,@R5
+L8c5fcffc:
+        MOV.W       @R13,R5
+        MOV.L       L8c5fd034,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5fd038,R2
+        SHLL2       R5
+        MOV.L       L8c5fd040,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fd03c,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       R2,@R1
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        BRA         L8c5fcd4c
+        MOV.L       @R15+,R14
+L8c5fd01a:
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     H'0000
+L8c5fd024:
+        .DATA.L     L8c5fccdc
+L8c5fd028:
+        .DATA.L     __nj_motion_scale_
+L8c5fd02c:
+        .DATA.L     L8c5fcb4e
+L8c5fd030:
+        .DATA.L     L8c5fccfe
+L8c5fd034:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fd038:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fd03c:
+        .DATA.L     __nj_motion_int_a_func_table_
+L8c5fd040:
+        .DATA.L     __nj_motion_int_a_func_
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd044:
+L8c5fd044:
+        FLDI1       FR5
+        FSUB        FR4,FR5
+        FMOV.S      @R4,FR3
+        MOV         #12,R0
+        FMOV.S      @(R0,R4),FR2
+        MOV         #16,R0
+        FMOV        FR4,FR0
+        FMUL        FR5,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV        FR5,FR0
+        FMOV.S      FR3,@R5
+        FMOV.S      @(R0,R4),FR3
+        MOV         #4,R0
+        FMOV.S      @(R0,R4),FR2
+        FMUL        FR4,FR3
+        FMAC        FR0,FR2,FR3
+        FMOV.S      FR3,@(R0,R5)
+        MOV         #20,R0
+        FMOV.S      @(R0,R4),FR3
+        MOV         #8,R0
+        FMOV.S      @(R0,R4),FR2
+        FMUL        FR4,FR3
+        FMAC        FR0,FR2,FR3
+        RTS
+        FMOV.S      FR3,@(R0,R5)
+        .DATA.W     H'0000
+L8c5fd078:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+L8c5fd082:
+        MOV.L       L8c5fd27c,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          L8c5fd09a
+        MOV.L       L8c5fd280,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         L8c5fd0ec
+        NOP
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd09a:
+L8c5fd09a:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #8,R12
+        MOV.L       L8c5fd288,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        MOV.L       L8c5fd284,R13
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT/S        L8c5fd0ca
+        MOV.L       @(24,R13),R4
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       L8c5fd28c,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+        BRA         L8c5fd0d8
+        NOP
+L8c5fd0ca:
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       L8c5fd290,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+L8c5fd0d8:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #32,R12
+        MOV.L       L8c5fd294,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+L8c5fd0ec:
+        MOV.L       L8c5fd298,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          L8c5fd0f8
+        JSR         @R13
+        MOV         R14,R4
+L8c5fd0f8:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          L8c5fd10a
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          L8c5fd10a
+        MOV.L       L8c5fd29c,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+L8c5fd10a:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          L8c5fd114
+        BSR         L8c5fd078
+        MOV.L       @(44,R14),R4
+L8c5fd114:
+        MOV.L       L8c5fd2a0,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          L8c5fd124
+        BRA         L8c5fd082
+        MOV.L       @(48,R14),R14
+L8c5fd124:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd12e:
+L8c5fd12e:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+L8c5fd138:
+        MOV.L       L8c5fd27c,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          L8c5fd150
+        MOV.L       L8c5fd280,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         L8c5fd1a2
+        NOP
+L8c5fd150:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #8,R12
+        MOV.L       L8c5fd288,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        MOV.L       L8c5fd284,R13
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT/S        L8c5fd180
+        MOV.L       @(24,R13),R4
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       L8c5fd28c,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+        BRA         L8c5fd18e
+        NOP
+L8c5fd180:
+        MOV         R14,R12
+        ADD         #20,R12
+        MOV.L       L8c5fd290,R3
+        MOV.L       @(4,R12),R6
+        MOV.L       @(8,R12),R7
+        JSR         @R3
+        MOV.L       @R12,R5
+L8c5fd18e:
+        MOV         R14,R12
+        MOV         #8,R0
+        ADD         #32,R12
+        MOV.L       L8c5fd294,R3
+        FMOV.S      @(R0,R12),FR6
+        MOV         #4,R0
+        FMOV.S      @R12,FR4
+        FMOV.S      @(R0,R12),FR5
+        JSR         @R3
+        MOV.L       @(24,R13),R4
+L8c5fd1a2:
+        MOV.L       L8c5fd298,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          L8c5fd1ae
+        JSR         @R13
+        MOV         R14,R4
+L8c5fd1ae:
+        MOV.L       @R14,R0
+        TST         #128,R0
+        BF          L8c5fd1c0
+        MOV.L       L8c5fd2a4,R2
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         L8c5fd1d2
+        NOP
+L8c5fd1c0:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          L8c5fd1d2
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          L8c5fd1d2
+        MOV.L       L8c5fd29c,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+L8c5fd1d2:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          L8c5fd1dc
+        BSR         L8c5fd12e
+        MOV.L       @(44,R14),R4
+L8c5fd1dc:
+        MOV.L       L8c5fd2a0,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          L8c5fd1ec
+        BRA         L8c5fd138
+        MOV.L       @(48,R14),R14
+L8c5fd1ec:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd1f6:
+L8c5fd1f6:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R14
+        MOV.L       @(4,R4),R5
+        MOV.L       L8c5fd284,R6
+        MOV.L       L8c5fd2b0,R4
+        TST         R5,R5
+        MOV.L       L8c5fd2a8,R12
+        MOV.L       L8c5fd2ac,R13
+        BT/S        L8c5fd24c
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd222
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fd2b4,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd222:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd22a
+        BRA         L8c5fd34e
+        NOP
+L8c5fd22a:
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fd2b8,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd252
+        MOV.L       R1,@(16,R6)
+L8c5fd24c:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+L8c5fd252:
+        MOV         #12,R0
+        MOV.L       L8c5fd280,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       L8c5fd2bc,R0
+        MOV.L       L8c5fd2c0,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        L8c5fd2c8
+        MOV         #32,R6
+        MOV.L       L8c5fd2c4,R1
+        BRA         L8c5fd2cc
+        MOV.L       R1,@R5
+        .DATA.W     H'0000
+L8c5fd27c:
+        .DATA.L     _njPushMatrix
+L8c5fd280:
+        .DATA.L     __nj_motion_data_func_
+L8c5fd284:
+        .DATA.L     __nj_motion_data_info_
+L8c5fd288:
+        .DATA.L     _njTranslate
+L8c5fd28c:
+        .DATA.L     _njRotateZXY
+L8c5fd290:
+        .DATA.L     _njRotateXYZ
+L8c5fd294:
+        .DATA.L     _njScale
+L8c5fd298:
+        .DATA.L     __nj_motion_callback_
+L8c5fd29c:
+        .DATA.L     _njDrawModelSub
+L8c5fd2a0:
+        .DATA.L     _njPopMatrix
+L8c5fd2a4:
+        .DATA.L     __nj_shape_data_func_
+L8c5fd2a8:
+        .DATA.L     __nj_mot_data_cnt_
+L8c5fd2ac:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fd2b0:
+        .DATA.L     __nj_mot_data_type_
+L8c5fd2b4:
+        .DATA.L     H'4F800000
+L8c5fd2b8:
+        .DATA.L     H'0000FF3F
+L8c5fd2bc:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fd2c0:
+        .DATA.L     __nj_motion_translate_
+L8c5fd2c4:
+        .DATA.L     _njMotionIntTranslate
+L8c5fd2c8:
+        MOV.L       L8c5fd4c0,R0
+        MOV.L       R0,@R5
+L8c5fd2cc:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd4c4,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fd2e8
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          L8c5fd2e2
+        MOV.L       L8c5fd4c8,R1
+        BRA         L8c5fd2f8
+        MOV.L       R1,@R5
+L8c5fd2e2:
+        MOV.L       L8c5fd4cc,R2
+        BRA         L8c5fd2f8
+        MOV.L       R2,@R5
+L8c5fd2e8:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          L8c5fd2f4
+        MOV.L       L8c5fd4d0,R2
+        BRA         L8c5fd2f8
+        MOV.L       R2,@R5
+L8c5fd2f4:
+        MOV.L       L8c5fd4d4,R1
+        MOV.L       R1,@R5
+L8c5fd2f8:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd4d8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fd308
+        MOV.L       L8c5fd4dc,R2
+        BRA         L8c5fd30c
+        MOV.L       R2,@R5
+L8c5fd308:
+        MOV.L       L8c5fd4e0,R1
+        MOV.L       R1,@R5
+L8c5fd30c:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fd4e4,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fd4e8,R2
+        SHLL2       R4
+        MOV.L       L8c5fd4f0,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fd4ec,R0
+        MOV.L       R3,@R2
+        MOV.L       L8c5fd4f4,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fd4f8,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fd4fc,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fd500,R3
+        JSR         @R3
+        NOP
+        BSR         L8c5fd078
+        MOV         R14,R4
+        MOV.L       L8c5fd504,R3
+        JSR         @R3
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fd508,R2
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R2
+        MOV.L       @R15+,R14
+L8c5fd34e:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd358:
+L8c5fd358:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        TST         R5,R5
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       L8c5fd514,R6
+        MOV.L       L8c5fd518,R4
+        MOV.L       L8c5fd50c,R12
+        MOV.L       L8c5fd510,R13
+        BT/S        L8c5fd3a8
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd382
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fd51c,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd382:
+        FCMP/GT     FR4,FR3
+        BF          L8c5fd45c
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fd520,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd3ae
+        MOV.L       R1,@(16,R6)
+L8c5fd3a8:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+L8c5fd3ae:
+        MOV         #12,R0
+        MOV.L       L8c5fd528,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       L8c5fd524,R0
+        MOV.L       L8c5fd52c,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        L8c5fd3d6
+        MOV         #32,R6
+        MOV.L       L8c5fd530,R1
+        BRA         L8c5fd3da
+        MOV.L       R1,@R5
+L8c5fd3d6:
+        MOV.L       L8c5fd4c0,R0
+        MOV.L       R0,@R5
+L8c5fd3da:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd4c4,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fd3f6
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          L8c5fd3f0
+        MOV.L       L8c5fd4c8,R1
+        BRA         L8c5fd406
+        MOV.L       R1,@R5
+L8c5fd3f0:
+        MOV.L       L8c5fd4cc,R2
+        BRA         L8c5fd406
+        MOV.L       R2,@R5
+L8c5fd3f6:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          L8c5fd402
+        MOV.L       L8c5fd4d0,R2
+        BRA         L8c5fd406
+        MOV.L       R2,@R5
+L8c5fd402:
+        MOV.L       L8c5fd4d4,R1
+        MOV.L       R1,@R5
+L8c5fd406:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd4d8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fd416
+        MOV.L       L8c5fd4dc,R2
+        BRA         L8c5fd41a
+        MOV.L       R2,@R5
+L8c5fd416:
+        MOV.L       L8c5fd4e0,R1
+        MOV.L       R1,@R5
+L8c5fd41a:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fd4e4,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fd4e8,R2
+        SHLL2       R4
+        MOV.L       L8c5fd4f0,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fd4ec,R0
+        MOV.L       R3,@R2
+        MOV.L       L8c5fd4f4,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fd4f8,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fd4fc,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fd500,R3
+        JSR         @R3
+        NOP
+        BSR         L8c5fd078
+        MOV         R14,R4
+        MOV.L       L8c5fd504,R3
+        JSR         @R3
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fd508,R2
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R2
+        MOV.L       @R15+,R14
+L8c5fd45c:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd466:
+L8c5fd466:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        STS.L       PR,@-R15
+        MOV.L       L8c5fd514,R14
+        MOV.L       L8c5fd518,R7
+        MOV.L       L8c5fd510,R11
+        MOV.L       L8c5fd50c,R10
+        BT/S        L8c5fd534
+        MOV         #0,R4
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd494
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fd51c,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd494:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd49c
+        BRA         L8c5fd678
+        NOP
+L8c5fd49c:
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fd520,R3
+        AND         R3,R0
+        MOV.W       R0,@R10
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R11
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R7
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd53a
+        MOV.L       R1,@(16,R14)
+        .DATA.W     H'0000
+L8c5fd4c0:
+        .DATA.L     _njMotionObjTranslate
+L8c5fd4c4:
+        .DATA.L     __nj_motion_rotate_
+L8c5fd4c8:
+        .DATA.L     _njMotionIntRotateZXY
+L8c5fd4cc:
+        .DATA.L     _njMotionIntRotateXYZ
+L8c5fd4d0:
+        .DATA.L     _njMotionObjRotateZXY
+L8c5fd4d4:
+        .DATA.L     _njMotionObjRotateXYZ
+L8c5fd4d8:
+        .DATA.L     __nj_motion_scale_
+L8c5fd4dc:
+        .DATA.L     _njMotionIntScale
+L8c5fd4e0:
+        .DATA.L     _njMotionObjScale
+L8c5fd4e4:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fd4e8:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fd4ec:
+        .DATA.L     __nj_motion_int_a_func_table_
+L8c5fd4f0:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fd4f4:
+        .DATA.L     _njSetQueue
+L8c5fd4f8:
+        .DATA.L     _njSetLightMaterials
+L8c5fd4fc:
+        .DATA.L     _njCalcLightMatrices
+L8c5fd500:
+        .DATA.L     _njGetkmPointer
+L8c5fd504:
+        .DATA.L     _njSetkmPointer
+L8c5fd508:
+        .DATA.L     _njResetQueue
+L8c5fd50c:
+        .DATA.L     __nj_mot_data_cnt_
+L8c5fd510:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fd514:
+        .DATA.L     __nj_motion_data_info_
+L8c5fd518:
+        .DATA.L     __nj_mot_data_type_
+L8c5fd51c:
+        .DATA.L     H'4F800000
+L8c5fd520:
+        .DATA.L     H'0000FF3F
+L8c5fd524:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fd528:
+        .DATA.L     __nj_motion_data_func_
+L8c5fd52c:
+        .DATA.L     __nj_motion_translate_
+L8c5fd530:
+        .DATA.L     _njMotionIntTranslate
+L8c5fd534:
+        MOV.W       R4,@R10
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+L8c5fd53a:
+        MOV         #12,R0
+        MOV.L       L8c5fd740,R5
+        FMOV.S      FR4,@(R0,R14)
+        TST         R6,R6
+        MOV.L       R4,@(20,R14)
+        MOV.L       R4,@(24,R14)
+        MOV.L       L8c5fd73c,R14
+        MOV.L       L8c5fd738,R12
+        BT          L8c5fd580
+        MOV.L       @(4,R6),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd55e
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fd744,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd55e:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd566
+        BRA         L8c5fd678
+        NOP
+L8c5fd566:
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R14
+        MOV.W       @(10,R6),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R12
+        MOV.L       @R6,R3
+        MOV.L       R3,@R5
+        MOV.L       @(4,R6),R2
+        BRA         L8c5fd584
+        MOV.L       R2,@(16,R5)
+L8c5fd580:
+        MOV.W       R4,@R14
+        MOV.W       R4,@R12
+L8c5fd584:
+        MOV         #12,R0
+        FMOV.S      FR4,@(R0,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       L8c5fd748,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        L8c5fd5a0
+        MOV         #32,R6
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+L8c5fd5a0:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          L8c5fd5ae
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+L8c5fd5ae:
+        MOV.W       @R5,R3
+        MOV.L       L8c5fd74c,R0
+        EXTU.W      R3,R3
+        MOV.L       L8c5fd750,R1
+        SHLL2       R3
+        MOV.L       L8c5fd764,R4
+        MOV.L       @(R0,R3),R2
+        MOV.L       L8c5fd754,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV.L       L8c5fd758,R3
+        MOV.L       L8c5fd75c,R0
+        MOV.L       R1,@R3
+        MOV.W       @R10,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       L8c5fd760,R2
+        MOV.L       R3,@R2
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          L8c5fd5e8
+        MOV.L       L8c5fd768,R1
+        BRA         L8c5fd5ec
+        MOV.L       R1,@R4
+L8c5fd5e8:
+        MOV.L       L8c5fd76c,R2
+        MOV.L       R2,@R4
+L8c5fd5ec:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fd770,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fd608
+        MOV.L       @R13,R2
+        TST         R2,R6
+        BT          L8c5fd602
+        MOV.L       L8c5fd774,R1
+        BRA         L8c5fd618
+        MOV.L       R1,@R4
+L8c5fd602:
+        MOV.L       L8c5fd778,R2
+        BRA         L8c5fd618
+        MOV.L       R2,@R4
+L8c5fd608:
+        MOV.L       @R13,R1
+        TST         R1,R6
+        BT          L8c5fd614
+        MOV.L       L8c5fd77c,R2
+        BRA         L8c5fd618
+        MOV.L       R2,@R4
+L8c5fd614:
+        MOV.L       L8c5fd780,R1
+        MOV.L       R1,@R4
+L8c5fd618:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fd784,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fd628
+        MOV.L       L8c5fd788,R2
+        BRA         L8c5fd62c
+        MOV.L       R2,@R4
+L8c5fd628:
+        MOV.L       L8c5fd78c,R1
+        MOV.L       R1,@R4
+L8c5fd62c:
+        MOV.W       @R11,R4
+        MOV.L       L8c5fd790,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fd794,R2
+        SHLL2       R4
+        MOV.L       L8c5fd79c,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fd798,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fd7a4,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fd7a8,R2
+        MOV.L       L8c5fd7a0,R3
+        JSR         @R2
+        MOV.L       R3,@R0
+        MOV.L       L8c5fd7ac,R1
+        JSR         @R1
+        NOP
+        MOV.L       L8c5fd7b0,R2
+        JSR         @R2
+        NOP
+        MOV.L       L8c5fd7b4,R1
+        JSR         @R1
+        NOP
+        BSR         L8c5fd12e
+        MOV         R13,R4
+        MOV.L       L8c5fd7b8,R2
+        JSR         @R2
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fd7bc,R3
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fd678:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd686:
+L8c5fd686:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       @R4,R14
+        MOV.L       @(4,R4),R5
+        MOV.L       L8c5fd7c8,R6
+        MOV.L       L8c5fd7cc,R4
+        TST         R5,R5
+        MOV.L       L8c5fd7c0,R12
+        MOV.L       L8c5fd7c4,R13
+        BT/S        L8c5fd6dc
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd6b2
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fd744,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd6b2:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd6ba
+        BRA         L8c5fd82e
+        NOP
+L8c5fd6ba:
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fd7d0,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd6e2
+        MOV.L       R1,@(16,R6)
+L8c5fd6dc:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+L8c5fd6e2:
+        MOV         #12,R0
+        MOV.L       L8c5fd760,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       L8c5fd75c,R0
+        MOV.L       L8c5fd764,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        L8c5fd70a
+        MOV         #32,R6
+        MOV.L       L8c5fd768,R1
+        BRA         L8c5fd70e
+        MOV.L       R1,@R5
+L8c5fd70a:
+        MOV.L       L8c5fd76c,R0
+        MOV.L       R0,@R5
+L8c5fd70e:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd770,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fd72a
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          L8c5fd724
+        MOV.L       L8c5fd774,R1
+        BRA         L8c5fd7d8
+        MOV.L       R1,@R5
+L8c5fd724:
+        MOV.L       L8c5fd778,R2
+        BRA         L8c5fd7d8
+        MOV.L       R2,@R5
+L8c5fd72a:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          L8c5fd7d4
+        MOV.L       L8c5fd77c,R2
+        BRA         L8c5fd7d8
+        MOV.L       R2,@R5
+        .DATA.W     H'0000
+L8c5fd738:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+L8c5fd73c:
+        .DATA.L     __nj_mot_shape_data_type_
+L8c5fd740:
+        .DATA.L     __nj_shape_data_info_
+L8c5fd744:
+        .DATA.L     H'4F800000
+L8c5fd748:
+        .DATA.L     __nj_mot_shape_data_cnt_
+L8c5fd74c:
+        .DATA.L     __nj_shape_data_func_table_
+L8c5fd750:
+        .DATA.L     __nj_shape_data_func_
+L8c5fd754:
+        .DATA.L     __nj_shape_int_func_table_
+L8c5fd758:
+        .DATA.L     __nj_motion_shape_
+L8c5fd75c:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fd760:
+        .DATA.L     __nj_motion_data_func_
+L8c5fd764:
+        .DATA.L     __nj_motion_translate_
+L8c5fd768:
+        .DATA.L     _njMotionIntTranslate
+L8c5fd76c:
+        .DATA.L     _njMotionObjTranslate
+L8c5fd770:
+        .DATA.L     __nj_motion_rotate_
+L8c5fd774:
+        .DATA.L     _njMotionIntRotateZXY
+L8c5fd778:
+        .DATA.L     _njMotionIntRotateXYZ
+L8c5fd77c:
+        .DATA.L     _njMotionObjRotateZXY
+L8c5fd780:
+        .DATA.L     _njMotionObjRotateXYZ
+L8c5fd784:
+        .DATA.L     __nj_motion_scale_
+L8c5fd788:
+        .DATA.L     _njMotionIntScale
+L8c5fd78c:
+        .DATA.L     _njMotionObjScale
+L8c5fd790:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fd794:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fd798:
+        .DATA.L     __nj_motion_int_a_func_table_
+L8c5fd79c:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fd7a0:
+        .DATA.L     _njDrawModelSub
+L8c5fd7a4:
+        .DATA.L     __nj_draw_model_sub_
+L8c5fd7a8:
+        .DATA.L     _njSetQueue
+L8c5fd7ac:
+        .DATA.L     _njSetLightMaterials
+L8c5fd7b0:
+        .DATA.L     _njCalcLightMatrices
+L8c5fd7b4:
+        .DATA.L     _njGetkmPointer
+L8c5fd7b8:
+        .DATA.L     _njSetkmPointer
+L8c5fd7bc:
+        .DATA.L     _njResetQueue
+L8c5fd7c0:
+        .DATA.L     __nj_mot_data_cnt_
+L8c5fd7c4:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fd7c8:
+        .DATA.L     __nj_motion_data_info_
+L8c5fd7cc:
+        .DATA.L     __nj_mot_data_type_
+L8c5fd7d0:
+        .DATA.L     H'0000FF3F
+L8c5fd7d4:
+        MOV.L       L8c5fd9ec,R1
+        MOV.L       R1,@R5
+L8c5fd7d8:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd9f0,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fd7e8
+        MOV.L       L8c5fd9f4,R2
+        BRA         L8c5fd7ec
+        MOV.L       R2,@R5
+L8c5fd7e8:
+        MOV.L       L8c5fd9f8,R1
+        MOV.L       R1,@R5
+L8c5fd7ec:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fd9fc,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fda00,R2
+        SHLL2       R4
+        MOV.L       L8c5fda08,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fda04,R0
+        MOV.L       R3,@R2
+        MOV.L       L8c5fda0c,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fda10,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fda14,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fda18,R3
+        JSR         @R3
+        NOP
+        BSR         L8c5fd078
+        MOV         R14,R4
+        MOV.L       L8c5fda1c,R3
+        JSR         @R3
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fda20,R2
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R2
+        MOV.L       @R15+,R14
+L8c5fd82e:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd838:
+L8c5fd838:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        TST         R5,R5
+        MOV.L       R12,@-R15
+        STS.L       PR,@-R15
+        MOV.L       L8c5fda2c,R6
+        MOV.L       L8c5fda30,R4
+        MOV.L       L8c5fda24,R12
+        MOV.L       L8c5fda28,R13
+        BT/S        L8c5fd888
+        MOV         #0,R7
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd862
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fda34,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd862:
+        FCMP/GT     FR4,FR3
+        BF          L8c5fd93c
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fda38,R3
+        AND         R3,R0
+        MOV.W       R0,@R12
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R4
+        MOV.L       @R5,R2
+        MOV.L       R2,@R6
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd88e
+        MOV.L       R1,@(16,R6)
+L8c5fd888:
+        MOV.W       R7,@R12
+        MOV.W       R7,@R13
+        MOV.W       R7,@R4
+L8c5fd88e:
+        MOV         #12,R0
+        MOV.L       L8c5fda40,R1
+        FMOV.S      FR4,@(R0,R6)
+        MOV.L       L8c5fda3c,R0
+        MOV.L       L8c5fda44,R5
+        MOV.L       R7,@(20,R6)
+        MOV.L       R7,@(24,R6)
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       R2,@R1
+        MOV.W       @R4,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT/S        L8c5fd8b6
+        MOV         #32,R6
+        MOV.L       L8c5fda48,R1
+        BRA         L8c5fd8ba
+        MOV.L       R1,@R5
+L8c5fd8b6:
+        MOV.L       L8c5fda4c,R0
+        MOV.L       R0,@R5
+L8c5fd8ba:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fda50,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fd8d6
+        MOV.L       @R14,R2
+        TST         R2,R6
+        BT          L8c5fd8d0
+        MOV.L       L8c5fda54,R1
+        BRA         L8c5fd8e6
+        MOV.L       R1,@R5
+L8c5fd8d0:
+        MOV.L       L8c5fda58,R2
+        BRA         L8c5fd8e6
+        MOV.L       R2,@R5
+L8c5fd8d6:
+        MOV.L       @R14,R1
+        TST         R1,R6
+        BT          L8c5fd8e2
+        MOV.L       L8c5fda5c,R2
+        BRA         L8c5fd8e6
+        MOV.L       R2,@R5
+L8c5fd8e2:
+        MOV.L       L8c5fd9ec,R1
+        MOV.L       R1,@R5
+L8c5fd8e6:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fd9f0,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fd8f6
+        MOV.L       L8c5fd9f4,R2
+        BRA         L8c5fd8fa
+        MOV.L       R2,@R5
+L8c5fd8f6:
+        MOV.L       L8c5fd9f8,R1
+        MOV.L       R1,@R5
+L8c5fd8fa:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fd9fc,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fda00,R2
+        SHLL2       R4
+        MOV.L       L8c5fda08,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fda04,R0
+        MOV.L       R3,@R2
+        MOV.L       L8c5fda0c,R3
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fda10,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fda14,R3
+        JSR         @R3
+        NOP
+        MOV.L       L8c5fda18,R3
+        JSR         @R3
+        NOP
+        BSR         L8c5fd078
+        MOV         R14,R4
+        MOV.L       L8c5fda1c,R3
+        JSR         @R3
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fda20,R2
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R2
+        MOV.L       @R15+,R14
+L8c5fd93c:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fd946:
+L8c5fd946:
+        MOV.L       R14,@-R15
+        TST         R5,R5
+        MOV.L       R13,@-R15
+        MOV         R4,R13
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        STS.L       PR,@-R15
+        MOV.L       L8c5fda2c,R14
+        MOV.L       L8c5fda30,R7
+        MOV.L       L8c5fda28,R11
+        MOV.L       L8c5fda24,R10
+        BT/S        L8c5fd99e
+        MOV         #0,R4
+        MOV.L       @(4,R5),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd974
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fda34,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd974:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd97c
+        BRA         L8c5fdb64
+        NOP
+L8c5fd97c:
+        MOV.W       @(10,R5),R0
+        MOV.L       L8c5fda38,R3
+        AND         R3,R0
+        MOV.W       R0,@R10
+        MOV.W       @(10,R5),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R11
+        MOV.W       @(8,R5),R0
+        MOV.W       R0,@R7
+        MOV.L       @R5,R2
+        MOV.L       R2,@R14
+        MOV.L       @(4,R5),R1
+        BRA         L8c5fd9a4
+        MOV.L       R1,@(16,R14)
+L8c5fd99e:
+        MOV.W       R4,@R10
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+L8c5fd9a4:
+        MOV         #12,R0
+        MOV.L       L8c5fda68,R5
+        FMOV.S      FR4,@(R0,R14)
+        TST         R6,R6
+        MOV.L       R4,@(20,R14)
+        MOV.L       R4,@(24,R14)
+        MOV.L       L8c5fda64,R14
+        MOV.L       L8c5fda60,R12
+        BT          L8c5fda6c
+        MOV.L       @(4,R6),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fd9c8
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fda34,R3
+        LDS         R3,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fd9c8:
+        FCMP/GT     FR4,FR3
+        BT          L8c5fd9d0
+        BRA         L8c5fdb64
+        NOP
+L8c5fd9d0:
+        MOV.W       @(8,R6),R0
+        MOV.W       R0,@R14
+        MOV.W       @(10,R6),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R12
+        MOV.L       @R6,R3
+        MOV.L       R3,@R5
+        MOV.L       @(4,R6),R2
+        BRA         L8c5fda70
+        MOV.L       R2,@(16,R5)
+        .DATA.W     H'0000
+L8c5fd9ec:
+        .DATA.L     _njMotionObjRotateXYZ
+L8c5fd9f0:
+        .DATA.L     __nj_motion_scale_
+L8c5fd9f4:
+        .DATA.L     _njMotionIntScale
+L8c5fd9f8:
+        .DATA.L     _njMotionObjScale
+L8c5fd9fc:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fda00:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fda04:
+        .DATA.L     __nj_motion_int_a_func_table_old_
+L8c5fda08:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fda0c:
+        .DATA.L     _njSetQueue
+L8c5fda10:
+        .DATA.L     _njSetLightMaterials
+L8c5fda14:
+        .DATA.L     _njCalcLightMatrices
+L8c5fda18:
+        .DATA.L     _njGetkmPointer
+L8c5fda1c:
+        .DATA.L     _njSetkmPointer
+L8c5fda20:
+        .DATA.L     _njResetQueue
+L8c5fda24:
+        .DATA.L     __nj_mot_data_cnt_
+L8c5fda28:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fda2c:
+        .DATA.L     __nj_motion_data_info_
+L8c5fda30:
+        .DATA.L     __nj_mot_data_type_
+L8c5fda34:
+        .DATA.L     H'4F800000
+L8c5fda38:
+        .DATA.L     H'0000FF3F
+L8c5fda3c:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fda40:
+        .DATA.L     __nj_motion_data_func_
+L8c5fda44:
+        .DATA.L     __nj_motion_translate_
+L8c5fda48:
+        .DATA.L     _njMotionIntTranslate
+L8c5fda4c:
+        .DATA.L     _njMotionObjTranslate
+L8c5fda50:
+        .DATA.L     __nj_motion_rotate_
+L8c5fda54:
+        .DATA.L     _njMotionIntRotateZXY
+L8c5fda58:
+        .DATA.L     _njMotionIntRotateXYZ
+L8c5fda5c:
+        .DATA.L     _njMotionObjRotateZXY
+L8c5fda60:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+L8c5fda64:
+        .DATA.L     __nj_mot_shape_data_type_
+L8c5fda68:
+        .DATA.L     __nj_shape_data_info_
+L8c5fda6c:
+        MOV.W       R4,@R14
+        MOV.W       R4,@R12
+L8c5fda70:
+        MOV         #12,R0
+        FMOV.S      FR4,@(R0,R5)
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       L8c5fdb74,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        L8c5fda8c
+        MOV         #32,R6
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+L8c5fda8c:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          L8c5fda9a
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+L8c5fda9a:
+        MOV.W       @R5,R3
+        MOV.L       L8c5fdb78,R0
+        EXTU.W      R3,R3
+        MOV.L       L8c5fdb7c,R1
+        SHLL2       R3
+        MOV.L       L8c5fdb90,R4
+        MOV.L       @(R0,R3),R2
+        MOV.L       L8c5fdb80,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R3
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV.L       L8c5fdb84,R3
+        MOV.L       L8c5fdb88,R0
+        MOV.L       R1,@R3
+        MOV.W       @R10,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R3
+        MOV.L       L8c5fdb8c,R2
+        MOV.L       R3,@R2
+        MOV.W       @R7,R0
+        EXTU.W      R0,R0
+        TST         #1,R0
+        BT          L8c5fdad4
+        MOV.L       L8c5fdb94,R1
+        BRA         L8c5fdad8
+        MOV.L       R1,@R4
+L8c5fdad4:
+        MOV.L       L8c5fdb98,R2
+        MOV.L       R2,@R4
+L8c5fdad8:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fdb9c,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fdaf4
+        MOV.L       @R13,R2
+        TST         R2,R6
+        BT          L8c5fdaee
+        MOV.L       L8c5fdba0,R1
+        BRA         L8c5fdb04
+        MOV.L       R1,@R4
+L8c5fdaee:
+        MOV.L       L8c5fdba4,R2
+        BRA         L8c5fdb04
+        MOV.L       R2,@R4
+L8c5fdaf4:
+        MOV.L       @R13,R1
+        TST         R1,R6
+        BT          L8c5fdb00
+        MOV.L       L8c5fdba8,R2
+        BRA         L8c5fdb04
+        MOV.L       R2,@R4
+L8c5fdb00:
+        MOV.L       L8c5fdbac,R1
+        MOV.L       R1,@R4
+L8c5fdb04:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fdbb0,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fdb14
+        MOV.L       L8c5fdbb4,R2
+        BRA         L8c5fdb18
+        MOV.L       R2,@R4
+L8c5fdb14:
+        MOV.L       L8c5fdbb8,R1
+        MOV.L       R1,@R4
+L8c5fdb18:
+        MOV.W       @R11,R4
+        MOV.L       L8c5fdbbc,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fdbc0,R2
+        SHLL2       R4
+        MOV.L       L8c5fdbc8,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fdbc4,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fdbd0,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fdbd4,R2
+        MOV.L       L8c5fdbcc,R3
+        JSR         @R2
+        MOV.L       R3,@R0
+        MOV.L       L8c5fdbd8,R1
+        JSR         @R1
+        NOP
+        MOV.L       L8c5fdbdc,R2
+        JSR         @R2
+        NOP
+        MOV.L       L8c5fdbe0,R1
+        JSR         @R1
+        NOP
+        BSR         L8c5fd12e
+        MOV         R13,R4
+        MOV.L       L8c5fdbe4,R2
+        JSR         @R2
+        NOP
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fdbe8,R3
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fdb64:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     H'0000
+L8c5fdb74:
+        .DATA.L     __nj_mot_shape_data_cnt_
+L8c5fdb78:
+        .DATA.L     __nj_shape_data_func_table_
+L8c5fdb7c:
+        .DATA.L     __nj_shape_data_func_
+L8c5fdb80:
+        .DATA.L     __nj_shape_int_func_table_
+L8c5fdb84:
+        .DATA.L     __nj_motion_shape_
+L8c5fdb88:
+        .DATA.L     __nj_motion_data_func_table_
+L8c5fdb8c:
+        .DATA.L     __nj_motion_data_func_
+L8c5fdb90:
+        .DATA.L     __nj_motion_translate_
+L8c5fdb94:
+        .DATA.L     _njMotionIntTranslate
+L8c5fdb98:
+        .DATA.L     _njMotionObjTranslate
+L8c5fdb9c:
+        .DATA.L     __nj_motion_rotate_
+L8c5fdba0:
+        .DATA.L     _njMotionIntRotateZXY
+L8c5fdba4:
+        .DATA.L     _njMotionIntRotateXYZ
+L8c5fdba8:
+        .DATA.L     _njMotionObjRotateZXY
+L8c5fdbac:
+        .DATA.L     _njMotionObjRotateXYZ
+L8c5fdbb0:
+        .DATA.L     __nj_motion_scale_
+L8c5fdbb4:
+        .DATA.L     _njMotionIntScale
+L8c5fdbb8:
+        .DATA.L     _njMotionObjScale
+L8c5fdbbc:
+        .DATA.L     __nj_motion_int_f_func_table_
+L8c5fdbc0:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fdbc4:
+        .DATA.L     __nj_motion_int_a_func_table_old_
+L8c5fdbc8:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fdbcc:
+        .DATA.L     _njDrawModelSub
+L8c5fdbd0:
+        .DATA.L     __nj_draw_model_sub_
+L8c5fdbd4:
+        .DATA.L     _njSetQueue
+L8c5fdbd8:
+        .DATA.L     _njSetLightMaterials
+L8c5fdbdc:
+        .DATA.L     _njCalcLightMatrices
+L8c5fdbe0:
+        .DATA.L     _njGetkmPointer
+L8c5fdbe4:
+        .DATA.L     _njSetkmPointer
+L8c5fdbe8:
+        .DATA.L     _njResetQueue
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fdbec:
+L8c5fdbec:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        STS.L       PR,@-R15
+L8c5fdbf4:
+        MOV.L       L8c5fddd0,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #64,R0
+        BF          L8c5fdc32
+        MOV.L       L8c5fddd8,R2
+        MOV         #0,R4
+        MOV.L       L8c5fddd4,R3
+        MOV.L       L8c5fdddc,R1
+        MOV.W       R4,@R3
+        MOV.W       R4,@R2
+        MOV.L       L8c5fdde4,R2
+        MOV.L       L8c5fdde0,R3
+        MOV.W       R4,@R1
+        MOV.W       R4,@R3
+        MOV.L       @R2,R1
+        JSR         @R1
+        MOV         R14,R4
+        MOV.L       L8c5fdde0,R2
+        MOV         #1,R3
+        MOV.L       L8c5fdde8,R1
+        MOV.W       R3,@R2
+        MOV.L       @R1,R3
+        JSR         @R3
+        MOV         R14,R4
+        MOV.L       L8c5fddec,R2
+        JSR         @R2
+        NOP
+        BRA         L8c5fdc84
+        NOP
+L8c5fdc32:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #8,R13
+        MOV.L       L8c5fddf0,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT          L8c5fdc60
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       L8c5fddf4,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+        BRA         L8c5fdc70
+        NOP
+L8c5fdc60:
+        MOV         R14,R13
+        ADD         #20,R13
+        MOV.L       @R13,R5
+        MOV.L       L8c5fddf8,R3
+        MOV.L       @(8,R13),R7
+        MOV.L       @(4,R13),R6
+        JSR         @R3
+        MOV         #0,R4
+L8c5fdc70:
+        MOV         R14,R13
+        MOV         #8,R0
+        ADD         #32,R13
+        MOV.L       L8c5fddfc,R3
+        FMOV.S      @(R0,R13),FR6
+        MOV         #4,R0
+        FMOV.S      @R13,FR4
+        FMOV.S      @(R0,R13),FR5
+        JSR         @R3
+        MOV         #0,R4
+L8c5fdc84:
+        MOV.L       L8c5fde00,R2
+        MOV.L       @R2,R13
+        TST         R13,R13
+        BT          L8c5fdc90
+        JSR         @R13
+        MOV         R14,R4
+L8c5fdc90:
+        MOV.L       @(4,R14),R2
+        TST         R2,R2
+        BT          L8c5fdca2
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          L8c5fdca2
+        MOV.L       L8c5fde04,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+L8c5fdca2:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          L8c5fdcac
+        BSR         L8c5fdbec
+        MOV.L       @(44,R14),R4
+L8c5fdcac:
+        MOV.L       L8c5fde08,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          L8c5fdcbc
+        BRA         L8c5fdbf4
+        MOV.L       @(48,R14),R14
+L8c5fdcbc:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fdcc4:
+L8c5fdcc4:
+        MOV.L       R14,@-R15
+        MOV         R4,R14
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+L8c5fdcd0:
+        MOV.L       L8c5fddd0,R3
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        MOV.L       L8c5fdde0,R12
+        TST         #64,R0
+        BF/S        L8c5fdd0c
+        MOV         #0,R13
+        MOV.L       L8c5fddd4,R3
+        MOV.L       L8c5fddd8,R2
+        MOV.W       R13,@R3
+        MOV.L       L8c5fdde4,R3
+        MOV.L       L8c5fdddc,R1
+        MOV.W       R13,@R2
+        MOV.W       R13,@R1
+        MOV.W       R13,@R12
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R4
+        MOV.L       L8c5fdde8,R2
+        MOV         #1,R3
+        MOV.W       R3,@R12
+        MOV.L       @R2,R3
+        JSR         @R3
+        MOV         R14,R4
+        MOV.L       L8c5fddec,R2
+        JSR         @R2
+        NOP
+        BRA         L8c5fdd5e
+        NOP
+L8c5fdd0c:
+        MOV         R14,R11
+        MOV         #8,R0
+        ADD         #8,R11
+        MOV.L       L8c5fddf0,R3
+        FMOV.S      @(R0,R11),FR6
+        MOV         #4,R0
+        FMOV.S      @R11,FR4
+        FMOV.S      @(R0,R11),FR5
+        JSR         @R3
+        MOV         #0,R4
+        MOV.L       @R14,R0
+        TST         #32,R0
+        BT          L8c5fdd3a
+        MOV         R14,R11
+        ADD         #20,R11
+        MOV.L       @R11,R5
+        MOV.L       L8c5fddf4,R3
+        MOV.L       @(8,R11),R7
+        MOV.L       @(4,R11),R6
+        JSR         @R3
+        MOV         #0,R4
+        BRA         L8c5fdd4a
+        NOP
+L8c5fdd3a:
+        MOV         R14,R11
+        ADD         #20,R11
+        MOV.L       @R11,R5
+        MOV.L       L8c5fddf8,R3
+        MOV.L       @(8,R11),R7
+        MOV.L       @(4,R11),R6
+        JSR         @R3
+        MOV         #0,R4
+L8c5fdd4a:
+        MOV         R14,R11
+        MOV         #8,R0
+        ADD         #32,R11
+        MOV.L       L8c5fddfc,R3
+        FMOV.S      @(R0,R11),FR6
+        MOV         #4,R0
+        FMOV.S      @R11,FR4
+        FMOV.S      @(R0,R11),FR5
+        JSR         @R3
+        MOV         #0,R4
+L8c5fdd5e:
+        MOV.L       L8c5fde00,R2
+        MOV.L       @R2,R11
+        TST         R11,R11
+        BT          L8c5fdd6a
+        JSR         @R11
+        MOV         R14,R4
+L8c5fdd6a:
+        MOV.L       @R14,R0
+        TST         #128,R0
+        BF          L8c5fdd98
+        MOV.L       L8c5fde0c,R3
+        MOV.L       L8c5fde14,R1
+        MOV.L       L8c5fde10,R2
+        MOV.W       R13,@R3
+        MOV.W       R13,@R2
+        MOV.W       R13,@R12
+        MOV.L       @R1,R3
+        JSR         @R3
+        MOV         R14,R4
+        MOV.L       L8c5fde18,R3
+        MOV         #1,R2
+        MOV.W       R2,@R12
+        MOV.L       @R3,R2
+        JSR         @R2
+        MOV         R14,R4
+        MOV.L       L8c5fde1c,R3
+        JSR         @R3
+        MOV         R14,R4
+        BRA         L8c5fddaa
+        NOP
+L8c5fdd98:
+        MOV.L       @(4,R14),R3
+        TST         R3,R3
+        BT          L8c5fddaa
+        MOV.L       @R14,R0
+        TST         #8,R0
+        BF          L8c5fddaa
+        MOV.L       L8c5fde04,R2
+        JSR         @R2
+        MOV.L       @(4,R14),R4
+L8c5fddaa:
+        MOV.L       @(44,R14),R3
+        TST         R3,R3
+        BT          L8c5fddb4
+        BSR         L8c5fdcc4
+        MOV.L       @(44,R14),R4
+L8c5fddb4:
+        MOV.L       L8c5fde08,R2
+        JSR         @R2
+        MOV         #1,R4
+        MOV.L       @(48,R14),R3
+        TST         R3,R3
+        BT          L8c5fddc4
+        BRA         L8c5fdcd0
+        MOV.L       @(48,R14),R14
+L8c5fddc4:
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+L8c5fddd0:
+        .DATA.L     _njPushMatrix
+L8c5fddd4:
+        .DATA.L     __nj_pos_int_flag_
+L8c5fddd8:
+        .DATA.L     __nj_ang_int_flag_
+L8c5fdddc:
+        .DATA.L     __nj_scl_int_flag_
+L8c5fdde0:
+        .DATA.L     __nj_mot_current_data_
+L8c5fdde4:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fdde8:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5fddec:
+        .DATA.L     _njMakeMotionLink
+L8c5fddf0:
+        .DATA.L     _njTranslate
+L8c5fddf4:
+        .DATA.L     _njRotateZXY
+L8c5fddf8:
+        .DATA.L     _njRotateXYZ
+L8c5fddfc:
+        .DATA.L     _njScale
+L8c5fde00:
+        .DATA.L     __nj_motion_callback_
+L8c5fde04:
+        .DATA.L     _njSimpleDrawModel
+L8c5fde08:
+        .DATA.L     _njPopMatrix
+L8c5fde0c:
+        .DATA.L     __nj_pnt_int_flag_
+L8c5fde10:
+        .DATA.L     __nj_nml_int_flag_
+L8c5fde14:
+        .DATA.L     __nj_shapelink_data_func_
+L8c5fde18:
+        .DATA.L     _us_nj_motion_8c88fe8c
+L8c5fde1c:
+        .DATA.L     _njMakeShapeLink
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fde20:
+L8c5fde20:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        MOV.L       @(4,R4),R5
+        BF/S        L8c5fde3a
+        MOV.L       @R4,R11
+        BRA         L8c5fe0c4
+        NOP
+L8c5fde3a:
+        MOV.L       L8c5fe040,R3
+        MOV         #0,R6
+        MOV.L       L8c5fe03c,R2
+        MOV.L       L8c5fe048,R12
+        MOV.L       L8c5fe04c,R13
+        MOV.L       L8c5fe050,R4
+        MOV.L       L8c5fe044,R7
+        MOV.W       R6,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5fdeaa
+        MOV         R12,R14
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5fde68
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe054,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fde68:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fde74
+        BRA         L8c5fe0c4
+        NOP
+L8c5fde74:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fe058,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @R5,R0
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R4
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R14
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5fdeae
+        FMOV.S      FR3,@(R0,R14)
+L8c5fdeaa:
+        MOV.W       R6,@R14
+        MOV.W       R6,@R4
+L8c5fdeae:
+        MOV         #0,R3
+        MOV         R7,R2
+        MOV.L       R2,@R15
+        MOV         R12,R14
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R6,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5fdf1a
+        ADD         #2,R14
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fded8
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe054,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fded8:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fdee4
+        BRA         L8c5fe0c4
+        NOP
+L8c5fdee4:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fe058,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @(4,R5),R0
+        ADD         #28,R14
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R4)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R14
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5fdf20
+        FMOV.S      FR3,@(R0,R14)
+L8c5fdf1a:
+        MOV         R6,R0
+        MOV.W       R6,@R14
+        MOV.W       R0,@(2,R4)
+L8c5fdf20:
+        MOV.L       L8c5fe060,R0
+        MOV         R7,R5
+        MOV.L       L8c5fe05c,R3
+        ADD         #28,R5
+        MOV.L       L8c5fe064,R7
+        MOV.L       R6,@(20,R5)
+        MOV.L       R6,@(24,R5)
+        MOV.W       @R12,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT/S        L8c5fdf44
+        MOV         #1,R14
+        BRA         L8c5fdf46
+        MOV.L       R14,@R7
+L8c5fdf44:
+        MOV.L       R6,@R7
+L8c5fdf46:
+        MOV.W       @R4,R3
+        MOV.L       L8c5fe068,R5
+        EXTU.W      R3,R3
+        TST         R14,R3
+        BT          L8c5fdf56
+        MOV.L       L8c5fe06c,R1
+        BRA         L8c5fdf5a
+        MOV.L       R1,@R5
+L8c5fdf56:
+        MOV.L       L8c5fe070,R2
+        MOV.L       R2,@R5
+L8c5fdf5a:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fe074,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fdf6a
+        MOV.L       L8c5fe078,R2
+        BRA         L8c5fdf6e
+        MOV.L       R2,@R5
+L8c5fdf6a:
+        MOV.L       L8c5fe07c,R1
+        MOV.L       R1,@R5
+L8c5fdf6e:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fe080,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fdf7e
+        MOV.L       L8c5fe084,R2
+        BRA         L8c5fdf82
+        MOV.L       R2,@R5
+L8c5fdf7e:
+        MOV.L       L8c5fe088,R1
+        MOV.L       R1,@R5
+L8c5fdf82:
+        MOV.W       @R13,R5
+        MOV.L       L8c5fe08c,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5fe090,R2
+        SHLL2       R5
+        MOV.L       L8c5fe098,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe094,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe09c,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe0a0,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe0a4,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe0a8,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe0ac,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5fe060,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT          L8c5fdfc0
+        BRA         L8c5fdfc2
+        MOV.L       R14,@R7
+L8c5fdfc0:
+        MOV.L       R6,@R7
+L8c5fdfc2:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe0b0,R5
+        EXTU.W      R0,R0
+        TST         R14,R0
+        BT          L8c5fdfd2
+        MOV.L       L8c5fe06c,R2
+        BRA         L8c5fdfd6
+        MOV.L       R2,@R5
+L8c5fdfd2:
+        MOV.L       L8c5fe070,R1
+        MOV.L       R1,@R5
+L8c5fdfd6:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe0b4,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fdfe6
+        MOV.L       L8c5fe078,R2
+        BRA         L8c5fdfea
+        MOV.L       R2,@R5
+L8c5fdfe6:
+        MOV.L       L8c5fe07c,R1
+        MOV.L       R1,@R5
+L8c5fdfea:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe0b8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fdffa
+        MOV.L       L8c5fe084,R2
+        BRA         L8c5fdffe
+        MOV.L       R2,@R5
+L8c5fdffa:
+        MOV.L       L8c5fe088,R1
+        MOV.L       R1,@R5
+L8c5fdffe:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fe08c,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fe090,R2
+        SHLL2       R4
+        MOV.L       L8c5fe098,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe094,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fe09c,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe0a0,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe0a4,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe0bc,R3
+        MOV.L       L8c5fe0a8,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         L8c5fdbec
+        MOV         R11,R4
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fe0c0,R3
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fe03c:
+        .DATA.L     __nj_mot_current_data_
+L8c5fe040:
+        .DATA.L     __nj_mot_current_frame_
+L8c5fe044:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fe048:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fe04c:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fe050:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fe054:
+        .DATA.L     H'4F800000
+L8c5fe058:
+        .DATA.L     H'0000FF3F
+L8c5fe05c:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fe060:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5fe064:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5fe068:
+        .DATA.L     __nj_motion_translate_data_
+L8c5fe06c:
+        .DATA.L     _njMotionIntTranslateData
+L8c5fe070:
+        .DATA.L     _njMotionObjTranslateData
+L8c5fe074:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5fe078:
+        .DATA.L     _njMotionIntRotateData
+L8c5fe07c:
+        .DATA.L     _njMotionObjRotateData
+L8c5fe080:
+        .DATA.L     __nj_motion_scale_data_
+L8c5fe084:
+        .DATA.L     _njMotionIntScaleData
+L8c5fe088:
+        .DATA.L     _njMotionObjScaleData
+L8c5fe08c:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5fe090:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fe094:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5fe098:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fe09c:
+        .DATA.L     __nj_int_f_func_table_
+L8c5fe0a0:
+        .DATA.L     __nj_int_f_func_
+L8c5fe0a4:
+        .DATA.L     __nj_int_a_func_table_
+L8c5fe0a8:
+        .DATA.L     __nj_int_a_func_
+L8c5fe0ac:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5fe0b0:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5fe0b4:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5fe0b8:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5fe0bc:
+        .DATA.L     _njGetkmPointer
+L8c5fe0c0:
+        .DATA.L     _njSetkmPointer
+L8c5fe0c4:
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fe0d2:
+L8c5fe0d2:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fe0ea
+        MOV         R4,R11
+        BRA         L8c5fe36e
+        NOP
+L8c5fe0ea:
+        MOV.L       L8c5fe2b0,R3
+        MOV         #0,R6
+        MOV.L       L8c5fe2ac,R2
+        MOV.L       L8c5fe2b8,R12
+        MOV.L       L8c5fe2bc,R13
+        MOV.L       L8c5fe2c0,R4
+        MOV.L       L8c5fe2b4,R7
+        MOV.W       R6,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5fe15a
+        MOV         R12,R14
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5fe118
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe2c4,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe118:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe124
+        BRA         L8c5fe36e
+        NOP
+L8c5fe124:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fe2c8,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @R5,R0
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R4
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R14
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5fe15e
+        FMOV.S      FR3,@(R0,R14)
+L8c5fe15a:
+        MOV.W       R6,@R14
+        MOV.W       R6,@R4
+L8c5fe15e:
+        MOV         #0,R3
+        MOV         R7,R2
+        MOV.L       R2,@R15
+        MOV         R12,R14
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R6,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5fe1ca
+        ADD         #2,R14
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fe188
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe2c4,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe188:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe194
+        BRA         L8c5fe36e
+        NOP
+L8c5fe194:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fe2c8,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @(4,R5),R0
+        ADD         #28,R14
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R4)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R14
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5fe1d0
+        FMOV.S      FR3,@(R0,R14)
+L8c5fe1ca:
+        MOV         R6,R0
+        MOV.W       R6,@R14
+        MOV.W       R0,@(2,R4)
+L8c5fe1d0:
+        MOV.L       L8c5fe2d0,R0
+        MOV         R7,R5
+        MOV.L       L8c5fe2cc,R3
+        ADD         #28,R5
+        MOV.L       L8c5fe2d4,R7
+        MOV.L       R6,@(20,R5)
+        MOV.L       R6,@(24,R5)
+        MOV.W       @R12,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT/S        L8c5fe1f4
+        MOV         #1,R14
+        BRA         L8c5fe1f6
+        MOV.L       R14,@R7
+L8c5fe1f4:
+        MOV.L       R6,@R7
+L8c5fe1f6:
+        MOV.W       @R4,R3
+        MOV.L       L8c5fe2d8,R5
+        EXTU.W      R3,R3
+        TST         R14,R3
+        BT          L8c5fe206
+        MOV.L       L8c5fe2dc,R1
+        BRA         L8c5fe20a
+        MOV.L       R1,@R5
+L8c5fe206:
+        MOV.L       L8c5fe2e0,R2
+        MOV.L       R2,@R5
+L8c5fe20a:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fe2e4,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fe21a
+        MOV.L       L8c5fe2e8,R2
+        BRA         L8c5fe21e
+        MOV.L       R2,@R5
+L8c5fe21a:
+        MOV.L       L8c5fe2ec,R1
+        MOV.L       R1,@R5
+L8c5fe21e:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fe2f0,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fe22e
+        MOV.L       L8c5fe2f4,R2
+        BRA         L8c5fe232
+        MOV.L       R2,@R5
+L8c5fe22e:
+        MOV.L       L8c5fe2f8,R1
+        MOV.L       R1,@R5
+L8c5fe232:
+        MOV.W       @R13,R5
+        MOV.L       L8c5fe2fc,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5fe300,R2
+        SHLL2       R5
+        MOV.L       L8c5fe308,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe304,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe30c,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe310,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe314,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe318,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe31c,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5fe2d0,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT          L8c5fe270
+        BRA         L8c5fe272
+        MOV.L       R14,@R7
+L8c5fe270:
+        MOV.L       R6,@R7
+L8c5fe272:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe320,R5
+        EXTU.W      R0,R0
+        TST         R14,R0
+        BT          L8c5fe282
+        MOV.L       L8c5fe2dc,R2
+        BRA         L8c5fe286
+        MOV.L       R2,@R5
+L8c5fe282:
+        MOV.L       L8c5fe2e0,R1
+        MOV.L       R1,@R5
+L8c5fe286:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe324,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fe296
+        MOV.L       L8c5fe2e8,R2
+        BRA         L8c5fe29a
+        MOV.L       R2,@R5
+L8c5fe296:
+        MOV.L       L8c5fe2ec,R1
+        MOV.L       R1,@R5
+L8c5fe29a:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fe328,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fe32c
+        MOV.L       L8c5fe2f4,R2
+        BRA         L8c5fe330
+        MOV.L       R2,@R5
+        .DATA.W     H'0000
+L8c5fe2ac:
+        .DATA.L     __nj_mot_current_data_
+L8c5fe2b0:
+        .DATA.L     __nj_mot_current_frame_
+L8c5fe2b4:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fe2b8:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fe2bc:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fe2c0:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fe2c4:
+        .DATA.L     H'4F800000
+L8c5fe2c8:
+        .DATA.L     H'0000FF3F
+L8c5fe2cc:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fe2d0:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5fe2d4:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5fe2d8:
+        .DATA.L     __nj_motion_translate_data_
+L8c5fe2dc:
+        .DATA.L     _njMotionIntTranslateData
+L8c5fe2e0:
+        .DATA.L     _njMotionObjTranslateData
+L8c5fe2e4:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5fe2e8:
+        .DATA.L     _njMotionIntRotateData
+L8c5fe2ec:
+        .DATA.L     _njMotionObjRotateData
+L8c5fe2f0:
+        .DATA.L     __nj_motion_scale_data_
+L8c5fe2f4:
+        .DATA.L     _njMotionIntScaleData
+L8c5fe2f8:
+        .DATA.L     _njMotionObjScaleData
+L8c5fe2fc:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5fe300:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fe304:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5fe308:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fe30c:
+        .DATA.L     __nj_int_f_func_table_
+L8c5fe310:
+        .DATA.L     __nj_int_f_func_
+L8c5fe314:
+        .DATA.L     __nj_int_a_func_table_
+L8c5fe318:
+        .DATA.L     __nj_int_a_func_
+L8c5fe31c:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5fe320:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5fe324:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5fe328:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5fe32c:
+        MOV.L       L8c5fe410,R1
+        MOV.L       R1,@R5
+L8c5fe330:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fe414,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fe418,R2
+        SHLL2       R4
+        MOV.L       L8c5fe420,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe41c,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fe424,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe428,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe42c,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe434,R3
+        MOV.L       L8c5fe430,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         L8c5fdbec
+        MOV         R11,R4
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fe438,R3
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fe36e:
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fe37c:
+L8c5fe37c:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        STS.L       PR,@-R15
+        ADD         #-8,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fe39a
+        MOV.L       R4,@(4,R15)
+        BRA         L8c5fe79c
+        NOP
+L8c5fe39a:
+        MOV.L       L8c5fe440,R3
+        MOV         #0,R4
+        MOV.L       L8c5fe43c,R2
+        MOV.L       L8c5fe448,R12
+        MOV.L       L8c5fe44c,R13
+        MOV.L       L8c5fe450,R7
+        MOV.W       L8c5fe40c,R10
+        MOV.L       L8c5fe444,R14
+        MOV.W       R4,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5fe45c
+        MOV         R12,R11
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5fe3ca
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe454,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe3ca:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe3d6
+        BRA         L8c5fe79c
+        NOP
+L8c5fe3d6:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fe458,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R11
+        MOV         R14,R11
+        MOV.L       @R5,R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R7
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R11
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R11)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5fe460
+        FMOV.S      FR3,@(R0,R11)
+L8c5fe40c:
+        .DATA.W     H'00C0
+        .DATA.W     H'0000
+L8c5fe410:
+        .DATA.L     _njMotionObjScaleData
+L8c5fe414:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5fe418:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fe41c:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5fe420:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fe424:
+        .DATA.L     __nj_int_f_func_table_
+L8c5fe428:
+        .DATA.L     __nj_int_f_func_
+L8c5fe42c:
+        .DATA.L     __nj_int_a_func_table_
+L8c5fe430:
+        .DATA.L     __nj_int_a_func_
+L8c5fe434:
+        .DATA.L     _njGetkmPointer
+L8c5fe438:
+        .DATA.L     _njSetkmPointer
+L8c5fe43c:
+        .DATA.L     __nj_mot_current_data_
+L8c5fe440:
+        .DATA.L     __nj_mot_current_frame_
+L8c5fe444:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fe448:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fe44c:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fe450:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fe454:
+        .DATA.L     H'4F800000
+L8c5fe458:
+        .DATA.L     H'0000FF3F
+L8c5fe45c:
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+L8c5fe460:
+        MOV         #0,R3
+        MOV         R14,R2
+        MOV.L       R2,@R15
+        MOV         R12,R11
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R4,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5fe4cc
+        ADD         #2,R11
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fe48a
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe674,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe48a:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe496
+        BRA         L8c5fe79c
+        NOP
+L8c5fe496:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fe678,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R11
+        MOV         R14,R11
+        MOV.L       @(4,R5),R2
+        ADD         #28,R11
+        MOV.W       @(10,R2),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R7)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R11
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R11)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5fe4d2
+        FMOV.S      FR3,@(R0,R11)
+L8c5fe4cc:
+        MOV         R4,R0
+        MOV.W       R4,@R11
+        MOV.W       R0,@(2,R7)
+L8c5fe4d2:
+        MOV         R14,R5
+        MOV.L       L8c5fe680,R9
+        MOV.L       L8c5fe684,R14
+        ADD         #28,R5
+        MOV.L       L8c5fe67c,R8
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       @R6,R3
+        TST         R3,R3
+        BT/S        L8c5fe534
+        MOV         R14,R5
+        MOV.L       @R6,R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fe4fc
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe674,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe4fc:
+        MOV         #8,R0
+        FMOV.S      @(R0,R6),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe508
+        BRA         L8c5fe79c
+        NOP
+L8c5fe508:
+        MOV.L       @R6,R2
+        MOV.W       @(8,R2),R0
+        MOV.W       R0,@R5
+        MOV         R8,R5
+        MOV.L       @R6,R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R9
+        MOV         #8,R0
+        MOV.L       @R6,R3
+        MOV.L       @R3,R2
+        MOV.L       R2,@R5
+        MOV.L       @R6,R3
+        MOV.L       @(4,R3),R2
+        MOV.L       R2,@(16,R5)
+        FMOV.S      @(R0,R6),FR3
+        MOV         #12,R0
+        BRA         L8c5fe536
+        FMOV.S      FR3,@(R0,R5)
+L8c5fe534:
+        MOV.W       R4,@R5
+L8c5fe536:
+        MOV         #0,R2
+        MOV         R8,R5
+        MOV.L       R2,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       L8c5fe688,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        L8c5fe552
+        MOV         #32,R11
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+L8c5fe552:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R11,R3
+        BT          L8c5fe560
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+L8c5fe560:
+        MOV.W       @R5,R2
+        MOV.L       L8c5fe690,R0
+        EXTU.W      R2,R2
+        MOV.L       L8c5fe68c,R3
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       L8c5fe698,R0
+        MOV.L       R1,@R3
+        MOV.W       @R9,R3
+        MOV.L       L8c5fe694,R2
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV         R14,R3
+        ADD         #2,R3
+        MOV.L       R1,@R2
+        MOV.L       R3,@R15
+        MOV.L       @(4,R6),R1
+        TST         R1,R1
+        BT          L8c5fe5d4
+        MOV.L       @(4,R6),R1
+        MOV.L       @(4,R1),R3
+        LDS         R3,FPUL
+        CMP/PZ      R3
+        BT/S        L8c5fe59a
+        FLOAT       FPUL,FR3
+        MOVA        L8c5fe674,R0
+        FMOV.S      @R0,FR2
+        FADD        FR2,FR3
+L8c5fe59a:
+        MOV         #12,R0
+        FMOV.S      @(R0,R6),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe5a6
+        BRA         L8c5fe79c
+        NOP
+L8c5fe5a6:
+        MOV.L       @(4,R6),R3
+        MOV.L       @R15,R2
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R2
+        MOV.L       @(4,R6),R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        MOV         R8,R10
+        CMP/PL      R0
+        ADD         #28,R10
+        MOVT        R0
+        MOV.W       R0,@R9
+        MOV         #12,R0
+        MOV.L       @(4,R6),R3
+        MOV.L       @R3,R2
+        MOV.L       R2,@R10
+        MOV.L       @(4,R6),R3
+        MOV.L       @(4,R3),R2
+        MOV.L       R2,@(16,R10)
+        FMOV.S      @(R0,R6),FR3
+        BRA         L8c5fe5d8
+        FMOV.S      FR3,@(R0,R10)
+L8c5fe5d4:
+        MOV.L       @R15,R1
+        MOV.W       R4,@R1
+L8c5fe5d8:
+        MOV         R4,R0
+        MOV         R8,R6
+        ADD         #28,R6
+        MOV.L       R4,@(20,R6)
+        MOV.L       R4,@(24,R6)
+        MOV.W       R0,@(2,R5)
+        MOV.W       @(2,R14),R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT          L8c5fe5f2
+        MOV.W       @(2,R5),R0
+        ADD         #1,R0
+        MOV.W       R0,@(2,R5)
+L8c5fe5f2:
+        MOV.W       @(2,R14),R0
+        EXTU.W      R0,R0
+        TST         R11,R0
+        BT          L8c5fe600
+        MOV.W       @(2,R5),R0
+        ADD         #2,R0
+        MOV.W       R0,@(2,R5)
+L8c5fe600:
+        MOV.W       @(2,R5),R0
+        MOV.L       L8c5fe690,R1
+        EXTU.W      R0,R0
+        MOV.L       L8c5fe69c,R3
+        SHLL2       R0
+        MOV.L       L8c5fe6ac,R14
+        MOV.L       @(R0,R1),R2
+        MOV.L       L8c5fe698,R0
+        MOV.L       R2,@R3
+        MOV.W       @R9,R3
+        MOV.L       L8c5fe6a0,R1
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       L8c5fe6a8,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R2
+        MOV.L       L8c5fe6a4,R3
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @(4,R15),R2
+        MOV.L       @R2,R1
+        TST         R11,R1
+        BT/S        L8c5fe63a
+        MOV         #1,R6
+        BRA         L8c5fe63c
+        MOV.L       R6,@R14
+L8c5fe63a:
+        MOV.L       R4,@R14
+L8c5fe63c:
+        MOV.W       @R7,R3
+        MOV.L       L8c5fe6b0,R5
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          L8c5fe64c
+        MOV.L       L8c5fe6b4,R1
+        BRA         L8c5fe650
+        MOV.L       R1,@R5
+L8c5fe64c:
+        MOV.L       L8c5fe6b8,R2
+        MOV.L       R2,@R5
+L8c5fe650:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fe6bc,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fe660
+        MOV.L       L8c5fe6c0,R2
+        BRA         L8c5fe664
+        MOV.L       R2,@R5
+L8c5fe660:
+        MOV.L       L8c5fe6c4,R1
+        MOV.L       R1,@R5
+L8c5fe664:
+        MOV.W       @R7,R0
+        MOV.L       L8c5fe6c8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fe6d0
+        MOV.L       L8c5fe6cc,R2
+        BRA         L8c5fe6d4
+        MOV.L       R2,@R5
+L8c5fe674:
+        .DATA.L     H'4F800000
+L8c5fe678:
+        .DATA.L     H'0000FF3F
+L8c5fe67c:
+        .DATA.L     __nj_shapelink_data_info_
+L8c5fe680:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+L8c5fe684:
+        .DATA.L     __nj_motlink_shape_data_type_
+L8c5fe688:
+        .DATA.L     __nj_motlink_shape_data_cnt_
+L8c5fe68c:
+        .DATA.L     __nj_shapelink_data_func_
+L8c5fe690:
+        .DATA.L     __nj_shapelink_data_func_table_
+L8c5fe694:
+        .DATA.L     __nj_motion_shape_data_
+L8c5fe698:
+        .DATA.L     __nj_shapelink_int_func_table
+L8c5fe69c:
+        .DATA.L     _us_nj_motion_8c88fe8c
+L8c5fe6a0:
+        .DATA.L     _us_nj_motion_8c88feb4
+L8c5fe6a4:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fe6a8:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5fe6ac:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5fe6b0:
+        .DATA.L     __nj_motion_translate_data_
+L8c5fe6b4:
+        .DATA.L     _njMotionIntTranslateData
+L8c5fe6b8:
+        .DATA.L     _njMotionObjTranslateData
+L8c5fe6bc:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5fe6c0:
+        .DATA.L     _njMotionIntRotateData
+L8c5fe6c4:
+        .DATA.L     _njMotionObjRotateData
+L8c5fe6c8:
+        .DATA.L     __nj_motion_scale_data_
+L8c5fe6cc:
+        .DATA.L     _njMotionIntScaleData
+L8c5fe6d0:
+        MOV.L       L8c5fe8fc,R1
+        MOV.L       R1,@R5
+L8c5fe6d4:
+        MOV.W       @R13,R5
+        MOV.L       L8c5fe900,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5fe904,R2
+        SHLL2       R5
+        MOV.L       L8c5fe90c,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe908,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe910,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe914,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fe918,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe91c,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fe920,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5fe924,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @(4,R15),R2
+        MOV.L       @R2,R1
+        TST         R1,R11
+        BT          L8c5fe714
+        BRA         L8c5fe716
+        MOV.L       R6,@R14
+L8c5fe714:
+        MOV.L       R4,@R14
+L8c5fe716:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5fe928,R4
+        EXTU.W      R0,R0
+        TST         R6,R0
+        BT          L8c5fe726
+        MOV.L       L8c5fe92c,R2
+        BRA         L8c5fe72a
+        MOV.L       R2,@R4
+L8c5fe726:
+        MOV.L       L8c5fe930,R1
+        MOV.L       R1,@R4
+L8c5fe72a:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5fe934,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fe73a
+        MOV.L       L8c5fe938,R2
+        BRA         L8c5fe73e
+        MOV.L       R2,@R4
+L8c5fe73a:
+        MOV.L       L8c5fe93c,R1
+        MOV.L       R1,@R4
+L8c5fe73e:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5fe940,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fe74e
+        MOV.L       L8c5fe944,R2
+        BRA         L8c5fe752
+        MOV.L       R2,@R4
+L8c5fe74e:
+        MOV.L       L8c5fe8fc,R1
+        MOV.L       R1,@R4
+L8c5fe752:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fe900,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fe904,R2
+        SHLL2       R4
+        MOV.L       L8c5fe90c,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe908,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fe910,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe914,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fe918,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fe948,R3
+        MOV.L       L8c5fe91c,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fe950,R3
+        MOV.L       L8c5fe94c,R0
+        MOV.L       R0,@R3
+        BSR         L8c5fdcc4
+        MOV.L       @(4,R15),R4
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fe954,R3
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fe79c:
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fe7b0:
+L8c5fe7b0:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        MOV.L       @(4,R4),R5
+        BF/S        L8c5fe7ca
+        MOV.L       @R4,R11
+        BRA         L8c5fea5a
+        NOP
+L8c5fe7ca:
+        MOV.L       L8c5fe95c,R3
+        MOV         #0,R6
+        MOV.L       L8c5fe958,R2
+        MOV.L       L8c5fe964,R12
+        MOV.L       L8c5fe968,R13
+        MOV.L       L8c5fe96c,R4
+        MOV.L       L8c5fe960,R7
+        MOV.W       R6,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5fe83a
+        MOV         R12,R14
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5fe7f8
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe970,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe7f8:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe804
+        BRA         L8c5fea5a
+        NOP
+L8c5fe804:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fe974,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @R5,R0
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R4
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R14
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5fe83e
+        FMOV.S      FR3,@(R0,R14)
+L8c5fe83a:
+        MOV.W       R6,@R14
+        MOV.W       R6,@R4
+L8c5fe83e:
+        MOV         #0,R3
+        MOV         R7,R2
+        MOV.L       R2,@R15
+        MOV         R12,R14
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R6,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5fe8aa
+        ADD         #2,R14
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fe868
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fe970,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fe868:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fe874
+        BRA         L8c5fea5a
+        NOP
+L8c5fe874:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fe974,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @(4,R5),R0
+        ADD         #28,R14
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R4)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R14
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5fe8b0
+        FMOV.S      FR3,@(R0,R14)
+L8c5fe8aa:
+        MOV         R6,R0
+        MOV.W       R6,@R14
+        MOV.W       R0,@(2,R4)
+L8c5fe8b0:
+        MOV.L       L8c5fe924,R0
+        MOV         R7,R5
+        MOV.L       L8c5fe978,R3
+        ADD         #28,R5
+        MOV.L       L8c5fe97c,R7
+        MOV.L       R6,@(20,R5)
+        MOV.L       R6,@(24,R5)
+        MOV.W       @R12,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT/S        L8c5fe8d4
+        MOV         #1,R14
+        BRA         L8c5fe8d6
+        MOV.L       R14,@R7
+L8c5fe8d4:
+        MOV.L       R6,@R7
+L8c5fe8d6:
+        MOV.W       @R4,R3
+        MOV.L       L8c5fe980,R5
+        EXTU.W      R3,R3
+        TST         R14,R3
+        BT          L8c5fe8e6
+        MOV.L       L8c5fe92c,R1
+        BRA         L8c5fe8ea
+        MOV.L       R1,@R5
+L8c5fe8e6:
+        MOV.L       L8c5fe930,R2
+        MOV.L       R2,@R5
+L8c5fe8ea:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fe984,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fe988
+        MOV.L       L8c5fe938,R2
+        BRA         L8c5fe98c
+        MOV.L       R2,@R5
+        .DATA.W     H'0000
+L8c5fe8fc:
+        .DATA.L     _njMotionObjScaleData
+L8c5fe900:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5fe904:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fe908:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5fe90c:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fe910:
+        .DATA.L     __nj_int_f_func_table_
+L8c5fe914:
+        .DATA.L     __nj_int_f_func_
+L8c5fe918:
+        .DATA.L     __nj_int_a_func_table_
+L8c5fe91c:
+        .DATA.L     __nj_int_a_func_
+L8c5fe920:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5fe924:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5fe928:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5fe92c:
+        .DATA.L     _njMotionIntTranslateData
+L8c5fe930:
+        .DATA.L     _njMotionObjTranslateData
+L8c5fe934:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5fe938:
+        .DATA.L     _njMotionIntRotateData
+L8c5fe93c:
+        .DATA.L     _njMotionObjRotateData
+L8c5fe940:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5fe944:
+        .DATA.L     _njMotionIntScaleData
+L8c5fe948:
+        .DATA.L     _njGetkmPointer
+L8c5fe94c:
+        .DATA.L     _njSimpleDrawModel
+L8c5fe950:
+        .DATA.L     __nj_draw_model_sub_
+L8c5fe954:
+        .DATA.L     _njSetkmPointer
+L8c5fe958:
+        .DATA.L     __nj_mot_current_data_
+L8c5fe95c:
+        .DATA.L     __nj_mot_current_frame_
+L8c5fe960:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fe964:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fe968:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fe96c:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fe970:
+        .DATA.L     H'4F800000
+L8c5fe974:
+        .DATA.L     H'0000FF3F
+L8c5fe978:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fe97c:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5fe980:
+        .DATA.L     __nj_motion_translate_data_
+L8c5fe984:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5fe988:
+        MOV.L       L8c5feb9c,R1
+        MOV.L       R1,@R5
+L8c5fe98c:
+        MOV.W       @R4,R0
+        MOV.L       L8c5feba0,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fe99c
+        MOV.L       L8c5feba4,R2
+        BRA         L8c5fe9a0
+        MOV.L       R2,@R5
+L8c5fe99c:
+        MOV.L       L8c5feba8,R1
+        MOV.L       R1,@R5
+L8c5fe9a0:
+        MOV.W       @R13,R5
+        MOV.L       L8c5febac,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5febb0,R2
+        SHLL2       R5
+        MOV.L       L8c5febb8,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5febb4,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5febbc,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5febc0,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5febc4,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5febc8,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5febcc,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5febd0,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT          L8c5fe9de
+        BRA         L8c5fe9e0
+        MOV.L       R14,@R7
+L8c5fe9de:
+        MOV.L       R6,@R7
+L8c5fe9e0:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5febd4,R5
+        EXTU.W      R0,R0
+        TST         R14,R0
+        BT          L8c5fe9f0
+        MOV.L       L8c5febd8,R2
+        BRA         L8c5fe9f4
+        MOV.L       R2,@R5
+L8c5fe9f0:
+        MOV.L       L8c5febdc,R1
+        MOV.L       R1,@R5
+L8c5fe9f4:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5febe0,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fea04
+        MOV.L       L8c5febe4,R2
+        BRA         L8c5fea08
+        MOV.L       R2,@R5
+L8c5fea04:
+        MOV.L       L8c5feb9c,R1
+        MOV.L       R1,@R5
+L8c5fea08:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5febe8,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fea18
+        MOV.L       L8c5feba4,R2
+        BRA         L8c5fea1c
+        MOV.L       R2,@R5
+L8c5fea18:
+        MOV.L       L8c5feba8,R1
+        MOV.L       R1,@R5
+L8c5fea1c:
+        MOV.W       @R13,R4
+        MOV.L       L8c5febac,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5febb0,R2
+        SHLL2       R4
+        MOV.L       L8c5febb8,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5febb4,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5febbc,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5febc0,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5febc4,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5febec,R3
+        MOV.L       L8c5febc8,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        BSR         L8c5fdbec
+        MOV         R11,R4
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5febf0,R3
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fea5a:
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fea68:
+L8c5fea68:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        STS.L       PR,@-R15
+        ADD         #-4,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fea80
+        MOV         R4,R11
+        BRA         L8c5fed08
+        NOP
+L8c5fea80:
+        MOV.L       L8c5febf8,R3
+        MOV         #0,R6
+        MOV.L       L8c5febf4,R2
+        MOV.L       L8c5fec00,R12
+        MOV.L       L8c5fec04,R13
+        MOV.L       L8c5fec08,R4
+        MOV.L       L8c5febfc,R7
+        MOV.W       R6,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5feaf0
+        MOV         R12,R14
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5feaae
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fec0c,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5feaae:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5feaba
+        BRA         L8c5fed08
+        NOP
+L8c5feaba:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fec10,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @R5,R0
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R4
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R14
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5feaf4
+        FMOV.S      FR3,@(R0,R14)
+L8c5feaf0:
+        MOV.W       R6,@R14
+        MOV.W       R6,@R4
+L8c5feaf4:
+        MOV         #0,R3
+        MOV         R7,R2
+        MOV.L       R2,@R15
+        MOV         R12,R14
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R6,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5feb60
+        ADD         #2,R14
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5feb1e
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fec0c,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5feb1e:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5feb2a
+        BRA         L8c5fed08
+        NOP
+L8c5feb2a:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fec10,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R14
+        MOV         R7,R14
+        MOV.L       @(4,R5),R0
+        ADD         #28,R14
+        MOV.W       @(10,R0),R0
+        EXTU.W      R0,R0
+        AND         #192,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R4)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R14
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R14)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5feb66
+        FMOV.S      FR3,@(R0,R14)
+L8c5feb60:
+        MOV         R6,R0
+        MOV.W       R6,@R14
+        MOV.W       R0,@(2,R4)
+L8c5feb66:
+        MOV.L       L8c5febd0,R0
+        MOV         R7,R5
+        MOV.L       L8c5fec14,R3
+        ADD         #28,R5
+        MOV.L       L8c5fec18,R7
+        MOV.L       R6,@(20,R5)
+        MOV.L       R6,@(24,R5)
+        MOV.W       @R12,R2
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT/S        L8c5feb8a
+        MOV         #1,R14
+        BRA         L8c5feb8c
+        MOV.L       R14,@R7
+L8c5feb8a:
+        MOV.L       R6,@R7
+L8c5feb8c:
+        MOV.W       @R4,R3
+        MOV.L       L8c5fec1c,R5
+        EXTU.W      R3,R3
+        TST         R14,R3
+        BT          L8c5fec20
+        MOV.L       L8c5febd8,R1
+        BRA         L8c5fec24
+        MOV.L       R1,@R5
+L8c5feb9c:
+        .DATA.L     _njMotionObjRotateData
+L8c5feba0:
+        .DATA.L     __nj_motion_scale_data_
+L8c5feba4:
+        .DATA.L     _njMotionIntScaleData
+L8c5feba8:
+        .DATA.L     _njMotionObjScaleData
+L8c5febac:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5febb0:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5febb4:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5febb8:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5febbc:
+        .DATA.L     __nj_int_f_func_table_
+L8c5febc0:
+        .DATA.L     __nj_int_f_func_
+L8c5febc4:
+        .DATA.L     __nj_int_a_func_table_
+L8c5febc8:
+        .DATA.L     __nj_int_a_func_
+L8c5febcc:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5febd0:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5febd4:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5febd8:
+        .DATA.L     _njMotionIntTranslateData
+L8c5febdc:
+        .DATA.L     _njMotionObjTranslateData
+L8c5febe0:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5febe4:
+        .DATA.L     _njMotionIntRotateData
+L8c5febe8:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5febec:
+        .DATA.L     _njGetkmPointer
+L8c5febf0:
+        .DATA.L     _njSetkmPointer
+L8c5febf4:
+        .DATA.L     __nj_mot_current_data_
+L8c5febf8:
+        .DATA.L     __nj_mot_current_frame_
+L8c5febfc:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fec00:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fec04:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fec08:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fec0c:
+        .DATA.L     H'4F800000
+L8c5fec10:
+        .DATA.L     H'0000FF3F
+L8c5fec14:
+        .DATA.L     __nj_motlink_data_func_
+L8c5fec18:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5fec1c:
+        .DATA.L     __nj_motion_translate_data_
+L8c5fec20:
+        MOV.L       L8c5fed18,R2
+        MOV.L       R2,@R5
+L8c5fec24:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fed1c,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fec34
+        MOV.L       L8c5fed20,R2
+        BRA         L8c5fec38
+        MOV.L       R2,@R5
+L8c5fec34:
+        MOV.L       L8c5fed24,R1
+        MOV.L       R1,@R5
+L8c5fec38:
+        MOV.W       @R4,R0
+        MOV.L       L8c5fed28,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fec48
+        MOV.L       L8c5fed2c,R2
+        BRA         L8c5fec4c
+        MOV.L       R2,@R5
+L8c5fec48:
+        MOV.L       L8c5fed30,R1
+        MOV.L       R1,@R5
+L8c5fec4c:
+        MOV.W       @R13,R5
+        MOV.L       L8c5fed34,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5fed38,R2
+        SHLL2       R5
+        MOV.L       L8c5fed40,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fed3c,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fed44,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fed48,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5fed4c,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fed50,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5fed54,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5fed58,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @R11,R0
+        TST         #32,R0
+        BT          L8c5fec8a
+        BRA         L8c5fec8c
+        MOV.L       R14,@R7
+L8c5fec8a:
+        MOV.L       R6,@R7
+L8c5fec8c:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fed5c,R5
+        EXTU.W      R0,R0
+        TST         R14,R0
+        BT          L8c5fec9c
+        MOV.L       L8c5fed60,R2
+        BRA         L8c5feca0
+        MOV.L       R2,@R5
+L8c5fec9c:
+        MOV.L       L8c5fed18,R1
+        MOV.L       R1,@R5
+L8c5feca0:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fed64,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5fecb0
+        MOV.L       L8c5fed20,R2
+        BRA         L8c5fecb4
+        MOV.L       R2,@R5
+L8c5fecb0:
+        MOV.L       L8c5fed24,R1
+        MOV.L       R1,@R5
+L8c5fecb4:
+        MOV.W       @(2,R4),R0
+        MOV.L       L8c5fed68,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5fecc4
+        MOV.L       L8c5fed2c,R2
+        BRA         L8c5fecc8
+        MOV.L       R2,@R5
+L8c5fecc4:
+        MOV.L       L8c5fed30,R1
+        MOV.L       R1,@R5
+L8c5fecc8:
+        MOV.W       @R13,R4
+        MOV.L       L8c5fed34,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5fed38,R2
+        SHLL2       R4
+        MOV.L       L8c5fed40,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fed3c,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5fed44,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5fed48,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5fed4c,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5fed6c,R3
+        MOV.L       L8c5fed50,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5fed70,R2
+        JSR         @R2
+        MOV         R11,R4
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5fed74,R3
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5fed08:
+        ADD         #4,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+        .DATA.W     H'0000
+L8c5fed18:
+        .DATA.L     _njMotionObjTranslateData
+L8c5fed1c:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5fed20:
+        .DATA.L     _njMotionIntRotateData
+L8c5fed24:
+        .DATA.L     _njMotionObjRotateData
+L8c5fed28:
+        .DATA.L     __nj_motion_scale_data_
+L8c5fed2c:
+        .DATA.L     _njMotionIntScaleData
+L8c5fed30:
+        .DATA.L     _njMotionObjScaleData
+L8c5fed34:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5fed38:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5fed3c:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5fed40:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5fed44:
+        .DATA.L     __nj_int_f_func_table_
+L8c5fed48:
+        .DATA.L     __nj_int_f_func_
+L8c5fed4c:
+        .DATA.L     __nj_int_a_func_table_
+L8c5fed50:
+        .DATA.L     __nj_int_a_func_
+L8c5fed54:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5fed58:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5fed5c:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5fed60:
+        .DATA.L     _njMotionIntTranslateData
+L8c5fed64:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5fed68:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5fed6c:
+        .DATA.L     _njGetkmPointer
+L8c5fed70:
+        .DATA.L     L8c5fdbec
+L8c5fed74:
+        .DATA.L     _njSetkmPointer
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5fed78:
+L8c5fed78:
+        MOV.L       R14,@-R15
+        MOV.L       R13,@-R15
+        MOV.L       R12,@-R15
+        MOV.L       R11,@-R15
+        MOV.L       R10,@-R15
+        MOV.L       R9,@-R15
+        MOV.L       R8,@-R15
+        STS.L       PR,@-R15
+        ADD         #-8,R15
+        FLDI1       FR3
+        FCMP/GT     FR3,FR4
+        BF/S        L8c5fed96
+        MOV.L       R4,@(4,R15)
+        BRA         L8c5ff19c
+        NOP
+L8c5fed96:
+        MOV.L       L8c5fee80,R3
+        MOV         #0,R4
+        MOV.L       L8c5fee7c,R2
+        MOV.L       L8c5fee88,R12
+        MOV.L       L8c5fee8c,R13
+        MOV.L       L8c5fee90,R7
+        MOV.W       L8c5fee78,R10
+        MOV.L       L8c5fee84,R14
+        MOV.W       R4,@R2
+        FMOV.S      FR4,@R3
+        MOV.L       @R5,R1
+        TST         R1,R1
+        BT/S        L8c5fee08
+        MOV         R12,R11
+        MOV.L       @R5,R1
+        MOV.L       @(4,R1),R0
+        LDS         R0,FPUL
+        CMP/PZ      R0
+        BT/S        L8c5fedc6
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fee94,R2
+        LDS         R2,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fedc6:
+        MOV         #8,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fedd2
+        BRA         L8c5ff19c
+        NOP
+L8c5fedd2:
+        MOV.L       @R5,R3
+        MOV.L       L8c5fee98,R2
+        MOV.W       @(10,R3),R0
+        AND         R2,R0
+        MOV.W       R0,@R11
+        MOV         R14,R11
+        MOV.L       @R5,R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @R5,R3
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R7
+        MOV         #8,R0
+        MOV.L       @R5,R3
+        MOV.L       @R3,R1
+        MOV.L       R1,@R11
+        MOV.L       @R5,R3
+        MOV.L       @(4,R3),R1
+        MOV.L       R1,@(16,R11)
+        FMOV.S      @(R0,R5),FR3
+        MOV         #12,R0
+        BRA         L8c5fee0c
+        FMOV.S      FR3,@(R0,R11)
+L8c5fee08:
+        MOV.W       R4,@R11
+        MOV.W       R4,@R7
+L8c5fee0c:
+        MOV         #0,R3
+        MOV         R14,R2
+        MOV.L       R2,@R15
+        MOV         R12,R11
+        MOV.L       R3,@(20,R2)
+        MOV.L       @R15,R2
+        MOV.L       R4,@(24,R2)
+        MOV.L       @(4,R5),R3
+        TST         R3,R3
+        BT/S        L8c5fee9c
+        ADD         #2,R11
+        MOV.L       @(4,R5),R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5fee36
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5fee94,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5fee36:
+        MOV         #12,R0
+        FMOV.S      @(R0,R5),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fee42
+        BRA         L8c5ff19c
+        NOP
+L8c5fee42:
+        MOV.L       @(4,R5),R2
+        MOV.L       L8c5fee98,R3
+        MOV.W       @(10,R2),R0
+        AND         R3,R0
+        MOV.W       R0,@R11
+        MOV         R14,R11
+        MOV.L       @(4,R5),R2
+        ADD         #28,R11
+        MOV.W       @(10,R2),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R13
+        MOV.L       @(4,R5),R0
+        MOV.W       @(8,R0),R0
+        MOV.W       R0,@(2,R7)
+        MOV         #12,R0
+        MOV.L       @(4,R5),R2
+        MOV.L       @R2,R1
+        MOV.L       R1,@R11
+        MOV.L       @(4,R5),R2
+        MOV.L       @(4,R2),R1
+        MOV.L       R1,@(16,R11)
+        FMOV.S      @(R0,R5),FR3
+        BRA         L8c5feea2
+        FMOV.S      FR3,@(R0,R11)
+L8c5fee78:
+        .DATA.W     H'00C0
+        .DATA.W     H'0000
+L8c5fee7c:
+        .DATA.L     __nj_mot_current_data_
+L8c5fee80:
+        .DATA.L     __nj_mot_current_frame_
+L8c5fee84:
+        .DATA.L     __nj_motlink_data_info_
+L8c5fee88:
+        .DATA.L     __nj_motlink_data_cnt_
+L8c5fee8c:
+        .DATA.L     __nj_mot_spline_cnt_
+L8c5fee90:
+        .DATA.L     __nj_motlink_data_type_
+L8c5fee94:
+        .DATA.L     H'4F800000
+L8c5fee98:
+        .DATA.L     H'0000FF3F
+L8c5fee9c:
+        MOV         R4,R0
+        MOV.W       R4,@R11
+        MOV.W       R0,@(2,R7)
+L8c5feea2:
+        MOV         R14,R5
+        MOV.L       L8c5ff0b4,R9
+        MOV.L       L8c5ff0b8,R14
+        ADD         #28,R5
+        MOV.L       L8c5ff0b0,R8
+        MOV.L       R4,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       @R6,R3
+        TST         R3,R3
+        BT/S        L8c5fef04
+        MOV         R14,R5
+        MOV.L       @R6,R3
+        MOV.L       @(4,R3),R2
+        LDS         R2,FPUL
+        CMP/PZ      R2
+        BT/S        L8c5feecc
+        FLOAT       FPUL,FR3
+        MOV.L       L8c5ff0bc,R1
+        LDS         R1,FPUL
+        FSTS        FPUL,FR2
+        FADD        FR2,FR3
+L8c5feecc:
+        MOV         #8,R0
+        FMOV.S      @(R0,R6),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5feed8
+        BRA         L8c5ff19c
+        NOP
+L8c5feed8:
+        MOV.L       @R6,R2
+        MOV.W       @(8,R2),R0
+        MOV.W       R0,@R5
+        MOV         R8,R5
+        MOV.L       @R6,R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        CMP/PL      R0
+        MOVT        R0
+        MOV.W       R0,@R9
+        MOV         #8,R0
+        MOV.L       @R6,R3
+        MOV.L       @R3,R2
+        MOV.L       R2,@R5
+        MOV.L       @R6,R3
+        MOV.L       @(4,R3),R2
+        MOV.L       R2,@(16,R5)
+        FMOV.S      @(R0,R6),FR3
+        MOV         #12,R0
+        BRA         L8c5fef06
+        FMOV.S      FR3,@(R0,R5)
+L8c5fef04:
+        MOV.W       R4,@R5
+L8c5fef06:
+        MOV         #0,R2
+        MOV         R8,R5
+        MOV.L       R2,@(20,R5)
+        MOV.L       R4,@(24,R5)
+        MOV.L       L8c5ff0c0,R5
+        MOV.W       R4,@R5
+        MOV.W       @R14,R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT/S        L8c5fef22
+        MOV         #32,R11
+        MOV.W       @R5,R2
+        ADD         #1,R2
+        MOV.W       R2,@R5
+L8c5fef22:
+        MOV.W       @R14,R3
+        EXTU.W      R3,R3
+        TST         R11,R3
+        BT          L8c5fef30
+        MOV.W       @R5,R1
+        ADD         #2,R1
+        MOV.W       R1,@R5
+L8c5fef30:
+        MOV.W       @R5,R2
+        MOV.L       L8c5ff0c8,R0
+        EXTU.W      R2,R2
+        MOV.L       L8c5ff0c4,R3
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       L8c5ff0d0,R0
+        MOV.L       R1,@R3
+        MOV.W       @R9,R3
+        MOV.L       L8c5ff0cc,R2
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R1
+        MOV         R14,R3
+        ADD         #2,R3
+        MOV.L       R1,@R2
+        MOV.L       R3,@R15
+        MOV.L       @(4,R6),R1
+        TST         R1,R1
+        BT          L8c5fefa4
+        MOV.L       @(4,R6),R1
+        MOV.L       @(4,R1),R3
+        LDS         R3,FPUL
+        CMP/PZ      R3
+        BT/S        L8c5fef6a
+        FLOAT       FPUL,FR3
+        MOVA        L8c5ff0bc,R0
+        FMOV.S      @R0,FR2
+        FADD        FR2,FR3
+L8c5fef6a:
+        MOV         #12,R0
+        FMOV.S      @(R0,R6),FR1
+        FCMP/GT     FR1,FR3
+        BT          L8c5fef76
+        BRA         L8c5ff19c
+        NOP
+L8c5fef76:
+        MOV.L       @(4,R6),R3
+        MOV.L       @R15,R2
+        MOV.W       @(8,R3),R0
+        MOV.W       R0,@R2
+        MOV.L       @(4,R6),R3
+        MOV.W       @(10,R3),R0
+        EXTU.W      R0,R0
+        AND         R10,R0
+        MOV         R8,R10
+        CMP/PL      R0
+        ADD         #28,R10
+        MOVT        R0
+        MOV.W       R0,@R9
+        MOV         #12,R0
+        MOV.L       @(4,R6),R3
+        MOV.L       @R3,R2
+        MOV.L       R2,@R10
+        MOV.L       @(4,R6),R3
+        MOV.L       @(4,R3),R2
+        MOV.L       R2,@(16,R10)
+        FMOV.S      @(R0,R6),FR3
+        BRA         L8c5fefa8
+        FMOV.S      FR3,@(R0,R10)
+L8c5fefa4:
+        MOV.L       @R15,R1
+        MOV.W       R4,@R1
+L8c5fefa8:
+        MOV         R4,R0
+        MOV         R8,R6
+        ADD         #28,R6
+        MOV.L       R4,@(20,R6)
+        MOV.L       R4,@(24,R6)
+        MOV.W       R0,@(2,R5)
+        MOV.W       @(2,R14),R0
+        EXTU.W      R0,R0
+        TST         #16,R0
+        BT          L8c5fefc2
+        MOV.W       @(2,R5),R0
+        ADD         #1,R0
+        MOV.W       R0,@(2,R5)
+L8c5fefc2:
+        MOV.W       @(2,R14),R0
+        EXTU.W      R0,R0
+        TST         R11,R0
+        BT          L8c5fefd0
+        MOV.W       @(2,R5),R0
+        ADD         #2,R0
+        MOV.W       R0,@(2,R5)
+L8c5fefd0:
+        MOV.W       @(2,R5),R0
+        MOV.L       L8c5ff0c8,R1
+        EXTU.W      R0,R0
+        MOV.L       L8c5ff0d4,R3
+        SHLL2       R0
+        MOV.L       L8c5ff0e4,R14
+        MOV.L       @(R0,R1),R2
+        MOV.L       L8c5ff0d0,R0
+        MOV.L       R2,@R3
+        MOV.W       @R9,R3
+        MOV.L       L8c5ff0d8,R1
+        EXTU.W      R3,R3
+        SHLL2       R3
+        MOV.L       @(R0,R3),R2
+        MOV.L       L8c5ff0e0,R0
+        MOV.L       R2,@R1
+        MOV.W       @R12,R2
+        MOV.L       L8c5ff0dc,R3
+        EXTU.W      R2,R2
+        SHLL2       R2
+        MOV.L       @(R0,R2),R1
+        MOV.L       R1,@R3
+        MOV.L       @(4,R15),R2
+        MOV.L       @R2,R1
+        TST         R11,R1
+        BT/S        L8c5ff00a
+        MOV         #1,R6
+        BRA         L8c5ff00c
+        MOV.L       R6,@R14
+L8c5ff00a:
+        MOV.L       R4,@R14
+L8c5ff00c:
+        MOV.W       @R7,R3
+        MOV.L       L8c5ff0e8,R5
+        EXTU.W      R3,R3
+        TST         R6,R3
+        BT          L8c5ff01c
+        MOV.L       L8c5ff0ec,R1
+        BRA         L8c5ff020
+        MOV.L       R1,@R5
+L8c5ff01c:
+        MOV.L       L8c5ff0f0,R2
+        MOV.L       R2,@R5
+L8c5ff020:
+        MOV.W       @R7,R0
+        MOV.L       L8c5ff0f4,R5
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5ff030
+        MOV.L       L8c5ff0f8,R2
+        BRA         L8c5ff034
+        MOV.L       R2,@R5
+L8c5ff030:
+        MOV.L       L8c5ff0fc,R1
+        MOV.L       R1,@R5
+L8c5ff034:
+        MOV.W       @R7,R0
+        MOV.L       L8c5ff100,R5
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5ff044
+        MOV.L       L8c5ff104,R2
+        BRA         L8c5ff048
+        MOV.L       R2,@R5
+L8c5ff044:
+        MOV.L       L8c5ff108,R1
+        MOV.L       R1,@R5
+L8c5ff048:
+        MOV.W       @R13,R5
+        MOV.L       L8c5ff10c,R0
+        EXTU.W      R5,R5
+        MOV.L       L8c5ff110,R2
+        SHLL2       R5
+        MOV.L       L8c5ff118,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5ff114,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5ff11c,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5ff120,R1
+        MOV.L       @(R0,R5),R3
+        MOV.L       L8c5ff124,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5ff128,R1
+        MOV.L       @(R0,R5),R2
+        MOV.L       L8c5ff12c,R3
+        MOV.L       R2,@R1
+        MOV.W       @(2,R12),R0
+        MOV.L       L8c5ff0e0,R1
+        EXTU.W      R0,R0
+        SHLL2       R0
+        MOV.L       @(R0,R1),R1
+        MOV.L       R1,@R3
+        MOV.L       @(4,R15),R2
+        MOV.L       @R2,R1
+        TST         R1,R11
+        BT          L8c5ff088
+        BRA         L8c5ff08a
+        MOV.L       R6,@R14
+L8c5ff088:
+        MOV.L       R4,@R14
+L8c5ff08a:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5ff130,R4
+        EXTU.W      R0,R0
+        TST         R6,R0
+        BT          L8c5ff09a
+        MOV.L       L8c5ff0ec,R2
+        BRA         L8c5ff09e
+        MOV.L       R2,@R4
+L8c5ff09a:
+        MOV.L       L8c5ff0f0,R1
+        MOV.L       R1,@R4
+L8c5ff09e:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5ff134,R4
+        EXTU.W      R0,R0
+        TST         #2,R0
+        BT          L8c5ff138
+        MOV.L       L8c5ff0f8,R2
+        BRA         L8c5ff13c
+        MOV.L       R2,@R4
+        .DATA.W     H'0000
+L8c5ff0b0:
+        .DATA.L     __nj_shapelink_data_info_
+L8c5ff0b4:
+        .DATA.L     __nj_mot_shape_spline_cnt_
+L8c5ff0b8:
+        .DATA.L     __nj_motlink_shape_data_type_
+L8c5ff0bc:
+        .DATA.L     H'4F800000
+L8c5ff0c0:
+        .DATA.L     __nj_motlink_shape_data_cnt_
+L8c5ff0c4:
+        .DATA.L     __nj_shapelink_data_func_
+L8c5ff0c8:
+        .DATA.L     __nj_shapelink_data_func_table_
+L8c5ff0cc:
+        .DATA.L     __nj_motion_shape_data_
+L8c5ff0d0:
+        .DATA.L     __nj_shapelink_int_func_table
+L8c5ff0d4:
+        .DATA.L     _us_nj_motion_8c88fe8c
+L8c5ff0d8:
+        .DATA.L     _us_nj_motion_8c88feb4
+L8c5ff0dc:
+        .DATA.L     __nj_motlink_data_func_
+L8c5ff0e0:
+        .DATA.L     __nj_motlink_data_func_table_
+L8c5ff0e4:
+        .DATA.L     _nj_us_link_rotation_order
+L8c5ff0e8:
+        .DATA.L     __nj_motion_translate_data_
+L8c5ff0ec:
+        .DATA.L     _njMotionIntTranslateData
+L8c5ff0f0:
+        .DATA.L     _njMotionObjTranslateData
+L8c5ff0f4:
+        .DATA.L     __nj_motion_rotate_data_
+L8c5ff0f8:
+        .DATA.L     _njMotionIntRotateData
+L8c5ff0fc:
+        .DATA.L     _njMotionObjRotateData
+L8c5ff100:
+        .DATA.L     __nj_motion_scale_data_
+L8c5ff104:
+        .DATA.L     _njMotionIntScaleData
+L8c5ff108:
+        .DATA.L     _njMotionObjScaleData
+L8c5ff10c:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5ff110:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5ff114:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5ff118:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5ff11c:
+        .DATA.L     __nj_int_f_func_table_
+L8c5ff120:
+        .DATA.L     __nj_int_f_func_
+L8c5ff124:
+        .DATA.L     __nj_int_a_func_table_
+L8c5ff128:
+        .DATA.L     __nj_int_a_func_
+L8c5ff12c:
+        .DATA.L     _us_nj_motion_8c88fe84
+L8c5ff130:
+        .DATA.L     _us_nj_motion_8c88fe9c
+L8c5ff134:
+        .DATA.L     _us_nj_motion_8c88fea4
+L8c5ff138:
+        MOV.L       L8c5ff1b0,R1
+        MOV.L       R1,@R4
+L8c5ff13c:
+        MOV.W       @(2,R7),R0
+        MOV.L       L8c5ff1b4,R4
+        EXTU.W      R0,R0
+        TST         #4,R0
+        BT          L8c5ff14c
+        MOV.L       L8c5ff1b8,R2
+        BRA         L8c5ff150
+        MOV.L       R2,@R4
+L8c5ff14c:
+        MOV.L       L8c5ff1bc,R1
+        MOV.L       R1,@R4
+L8c5ff150:
+        MOV.W       @R13,R4
+        MOV.L       L8c5ff1c0,R0
+        EXTU.W      R4,R4
+        MOV.L       L8c5ff1c4,R2
+        SHLL2       R4
+        MOV.L       L8c5ff1cc,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5ff1c8,R0
+        MOV.L       R3,@R2
+        MOV.L       @(R0,R4),R2
+        MOV.L       L8c5ff1d0,R0
+        MOV.L       R2,@R1
+        MOV.L       L8c5ff1d4,R1
+        MOV.L       @(R0,R4),R3
+        MOV.L       L8c5ff1d8,R0
+        MOV.L       R3,@R1
+        MOV.L       L8c5ff1e0,R3
+        MOV.L       L8c5ff1dc,R1
+        MOV.L       @(R0,R4),R2
+        JSR         @R3
+        MOV.L       R2,@R1
+        MOV.L       L8c5ff1e8,R3
+        MOV.L       L8c5ff1e4,R0
+        MOV.L       L8c5ff1ec,R2
+        MOV.L       R0,@R3
+        JSR         @R2
+        MOV.L       @(4,R15),R4
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        MOV.L       L8c5ff1f0,R3
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        JMP         @R3
+        MOV.L       @R15+,R14
+L8c5ff19c:
+        ADD         #8,R15
+        LDS.L       @R15+,PR
+        MOV.L       @R15+,R8
+        MOV.L       @R15+,R9
+        MOV.L       @R15+,R10
+        MOV.L       @R15+,R11
+        MOV.L       @R15+,R12
+        MOV.L       @R15+,R13
+        RTS
+        MOV.L       @R15+,R14
+L8c5ff1b0:
+        .DATA.L     _njMotionObjRotateData
+L8c5ff1b4:
+        .DATA.L     _us_nj_motion_8c88feac
+L8c5ff1b8:
+        .DATA.L     _njMotionIntScaleData
+L8c5ff1bc:
+        .DATA.L     _njMotionObjScaleData
+L8c5ff1c0:
+        .DATA.L     __nj_motlink_int_f_func_table_
+L8c5ff1c4:
+        .DATA.L     __nj_motion_int_f_func_
+L8c5ff1c8:
+        .DATA.L     __nj_motlink_int_a_func_table_
+L8c5ff1cc:
+        .DATA.L     __nj_motion_int_a_func_
+L8c5ff1d0:
+        .DATA.L     __nj_int_f_func_table_
+L8c5ff1d4:
+        .DATA.L     __nj_int_f_func_
+L8c5ff1d8:
+        .DATA.L     __nj_int_a_func_table_
+L8c5ff1dc:
+        .DATA.L     __nj_int_a_func_
+L8c5ff1e0:
+        .DATA.L     _njGetkmPointer
+L8c5ff1e4:
+        .DATA.L     _njSimpleDrawModel
+L8c5ff1e8:
+        .DATA.L     __nj_draw_model_sub_
+L8c5ff1ec:
+        .DATA.L     L8c5fdcc4
+L8c5ff1f0:
+        .DATA.L     _njSetkmPointer
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5ff1f4:
+L8c5ff1f4:
+        TST         R4,R4
+        LDS         R5,FPUL
+        BF/S        L8c5ff200
+        FSCA        FPUL,DR0
+        MOV.L       L8c5ff224,R2
+        MOV.L       @R2,R4
+L8c5ff200:
+        ADD         #104,R4
+        FMOV.S      @R4+,FR2
+        FMOV.S      @R4+,FR4
+        FMOV.S      @R4+,FR3
+        ADD         #-36,R4
+        FMOV.S      FR4,@R4
+        FMOV        FR2,FR4
+        FMUL        FR1,FR4
+        FMAC        FR0,FR3,FR4
+        ADD         #-4,R4
+        FMOV.S      FR4,@R4
+        FMUL        FR1,FR3
+        FNEG        FR0
+        FMAC        FR0,FR2,FR3
+        ADD         #8,R4
+        RTS
+        FMOV.S      FR3,@R4
+        .DATA.W     H'0000
+L8c5ff224:
+        .DATA.L     __nj_view_
+; @asm open: every instruction is one SHC writes for C
+_us_njmot_8c5ff228:
+L8c5ff228:
+        RTS
+        NOP
+        .END
