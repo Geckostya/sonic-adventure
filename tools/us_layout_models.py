@@ -6650,7 +6650,7 @@ def build(root, spec, proof=None, unit='smodels'):
                 "r32": link.R32}
         flags = tuple(entry["flags"])
         if (sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c"
-                or any(not re.fullmatch(r"-speed|-size|-macsave=0|-double=float|-extra=a=\d+", f)
+                or any(not re.fullmatch(r"-speed|-size|-macsave=0|-noloop|-double=float|-extra=a=\d+", f)
                        for f in flags)):
             raise ValueError(f"{source}: invalid routine range recipe")
         copy = root / sdk_source.name
