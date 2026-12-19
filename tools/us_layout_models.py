@@ -4690,6 +4690,70 @@ def align_kamui_device_constants(obj):
     return aligned
 
 
+def shc_code_alignment(path):
+    """SHC's object output pads code to an alignment with H'0900 halfwords,
+    where asmsh's .ALIGN pads with NOPs. Replace each .ALIGN in a code
+    section of path with the halfwords it pads, from asmsh's listing."""
+    lis = path.with_suffix(".lis")
+    scratch = path.with_name(path.stem + "_align.obj")
+    argv = [*filter(None, [link.WIBO]), str(link.R32 / "asmsh.exe"), link.dos(path),
+            f"-object={link.dos(scratch)}", "-cpu=sh4", "-endian=little", "-sjis", "-private",
+            f"-list={link.dos(lis)}"]
+    proc = subprocess.run(argv, capture_output=True, text=True, errors="replace")
+    if proc.returncode or not lis.is_file():
+        raise ValueError(f"{path}: listing failed: {proc.stdout}{proc.stderr}")
+    pads, end, code = {}, 0, False
+    for line in lis.read_text(encoding="latin-1").splitlines():
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]*)\s+(\d+)\s(.*)$", line)
+        if not m:
+            continue
+        addr, data, number, source = int(m[1], 16), m[2], int(m[3]), m[4]
+        section = re.match(r"\s*\.SECTION\s+\w+,(\w+)", source)
+        if section:
+            code, end = section[1] == "CODE", 0
+            continue
+        if re.match(r"\s*\.ALIGN\b", source):
+            if code and addr > end:
+                if (addr - end) % 2:
+                    raise ValueError(f"{path}: odd code alignment at line {number}")
+                pads[number] = (addr - end) // 2
+            elif code:
+                pads[number] = 0
+            continue
+        if data:
+            end = addr + len(data) // 2
+    lines = path.read_text(encoding="latin-1").split("\n")
+    for number, count in pads.items():
+        if not re.match(r"\s*\.ALIGN\b", lines[number - 1]):
+            raise ValueError(f"{path}: listing line {number} is not an alignment")
+        lines[number - 1] = "".join("          .DATA.W     H'0900\n" for _ in range(count)).rstrip("\n")
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+
+def range_file_preamble(text, inside, keep_data=False):
+    """A function range's view of the file before its first function: the
+    types, macros and prototypes as they are, but every variable declared
+    extern, so the range reads them at their US addresses through imports.
+    A static function outside the range becomes an extern one the same way.
+    keep_data keeps the variables as the file defines them instead, for the
+    one range that owns the file's data: SHC addresses a file's statics
+    from one shared base, so extern ones change the code."""
+    def function(m):
+        return m[0] if m[2] in inside else "extern " + m[1] + ";"
+    if keep_data:
+        return re.sub(r"(?ms)^static\s+([^;{}=]*?\b(\w+)\s*\([^;{}]*\));", function, text)
+    def data(m):
+        return "extern " + m[2].strip() + ";"
+    # definitions with an initializer, which may span lines
+    text = re.sub(r"(?ms)^(static\s+)?([A-Za-z_][\w \*]*?\b\w+\s*(?:\[[^\]\n]*\]\s*)*)=[^;]*;", data, text)
+    # static variables without one
+    text = re.sub(r"(?m)^static\s+([^(=;{}\n]*);", lambda m: "extern " + m[1] + ";", text)
+    text = re.sub(r"(?ms)^static\s+([^;{}=]*?\b(\w+)\s*\([^;{}]*\));", function, text)
+    if re.search(r"(?m)^static\b[^(;]*;", text):
+        raise ValueError("function range preamble keeps a static definition")
+    return text
+
+
 EXTRA_SDK_ROUTES = {
     "sofdec-r03-sj-mem": ('sdk/sofdec/sj_mem.c', '5.1r03', 'sdk/include,sdk,src,build/gen/sdk,build/gen/src', ('-fpu=single', '-size', '-extra=a=400'), (), ()),
     "sofdec-r03-sj-rbf": ('sdk/sofdec/sj_rbf.c', '5.1r03', 'sdk/include,sdk,src,build/gen/sdk,build/gen/src', ('-fpu=single', '-size', '-extra=a=400'), (), ()),
@@ -6531,14 +6595,24 @@ def build(root, spec, proof=None, unit='smodels'):
         if sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c" or mode not in {"size", "speed"}:
             raise ValueError(f"{source}: invalid Ninja function range recipe")
         text = sdk_source.read_text()
-        methods = list(re.finditer(r"(?ms)^(\w+)\s+(\w+)\([^;{}]*\)\s*\{.*?^\}", text))
+        if entry.get("file_preamble"):
+            # static functions count too, and the range keeps the file's types
+            methods = list(re.finditer(
+                r"(?ms)^(?:static\s+)?(?:struct\s+)?(\w+)\s*\**\s*(\w+)\([^;{}]*\)\s*\{.*?^\}", text))
+        else:
+            methods = list(re.finditer(r"(?ms)^(\w+)\s+(\w+)\([^;{}]*\)\s*\{.*?^\}", text))
         starts = [m for m in methods if m[2] == first]
         ends = [m for m in methods if m[2] == last]
         if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
             raise ValueError(f"{source}: function range is missing or ambiguous")
-        # a .inc include fills a table's initializer, not the preamble
-        preamble = "\n".join(re.findall(r"(?m)^#(?:include(?![^\n]*\.inc\")|define)\s+[^\n]+",
-                                         text[:methods[0].start()]))
+        if entry.get("file_preamble"):
+            inside = {m[2] for m in methods if starts[0].start() <= m.start() <= ends[0].start()}
+            preamble = range_file_preamble(text[:methods[0].start()], inside,
+                                           entry["file_preamble"] == "static")
+        else:
+            # a .inc include fills a table's initializer, not the preamble
+            preamble = "\n".join(re.findall(r"(?m)^#(?:include(?![^\n]*\.inc\")|define)\s+[^\n]+",
+                                             text[:methods[0].start()]))
         # file-scope statics the range uses, declared extern and placed
         # through the imports at their US addresses
         for line in entry.get("declarations", []):
@@ -6552,6 +6626,70 @@ def build(root, spec, proof=None, unit='smodels'):
         if any(not re.fullmatch(r"-extra=a=\d+|-macsave=0", f) for f in extra):
             raise ValueError(f"{source}: unexpected Ninja function range flags")
         game = compile_c(unit, kits[spec["compiler"]], asm=False, flags=("-" + mode, *extra))
+    elif recipe == "sdk-asm-routine-range":
+        # a run of functions cut from SHC's assembly of the whole file, so
+        # each one compiles as it does there: calls to the file's static
+        # functions outside the run and the shared addressing of its statics
+        # stay as the file has them. the run keeps the data sections named
+        # in tables, and imports what it calls outside itself
+        sdk_source = Path(source)
+        kits = {"r03": Path("tools/shc-v5.1r03"), "r31": Path("tools/shc-v5.0r31"),
+                "r32": link.R32}
+        flags = tuple(entry["flags"])
+        if (sdk_source.parent != Path("sdk/ninja") or sdk_source.suffix != ".c"
+                or any(not re.fullmatch(r"-speed|-size|-macsave=0|-double=float|-extra=a=\d+", f)
+                       for f in flags)):
+            raise ValueError(f"{source}: invalid routine range recipe")
+        copy = root / sdk_source.name
+        copy.write_bytes(sdk_source.read_bytes())
+        asm = compile_c(copy, kits[spec["compiler"]], flags=flags,
+                        includes="sdk/include,sdk,src,build/gen/sdk,build/gen/src")
+        text = asm.read_text(encoding="latin-1")
+        functions = list(re.finditer(r"(?m)^(\w+):[ \t]*; function: (\w+)[^\n]*$", text))
+        names = [m[2] for m in functions]
+        first, last = entry["function_range"]
+        if names.count(first) != 1 or names.count(last) != 1 or names.index(first) > names.index(last):
+            raise ValueError(f"{source}: routine range is missing or ambiguous")
+        i, j = names.index(first), names.index(last)
+        start = functions[i].start()
+        stop = re.compile(r"(?m)^[ \t]*\.(?:SECTION|END)\b")
+        end = stop.search(text, functions[j].start()).start()
+        if j + 1 < len(functions):
+            end = min(end, functions[j + 1].start())
+        code = text[start:end]
+        # an alignment before the next function belongs to it
+        code = re.sub(r"(?m)^[ \t]*\.ALIGN[ \t]+\d+[ \t]*\n\Z", "", code)
+        header = re.search(r"(?m)^[ \t]*\.SECTION[ \t]+P,CODE,[^\n]*\n", text[:start])
+        if header is None:
+            raise ValueError(f"{source}: routine range outside section P")
+        tables = select_sdk_tables(text, tuple(entry.get("tables", ())))
+        tables = tables[:tables.rindex("          .END")]
+        # static functions outside the run, and statics in a data section it
+        # doesn't keep, which the file names by label
+        statics = {m[1]: m[2] for m in functions if not m[1].startswith("_")}
+        statics.update(re.findall(r"(?m)^(L\d+):[ \t]*; static: (\w+)", text))
+        kept = {m[1] for m in functions[i:j + 1]} | set(re.findall(r"(?m)^(\w+):", tables))
+        def rename(m):
+            label = m[0]
+            if label in statics and label not in kept:
+                return "_" + statics[label]
+            return label
+        code = re.sub(r"\bL\d+\b", rename, code)
+        body = code + "\n" + tables
+        defined = set(re.findall(r"(?m)^(\w+):", body))
+        used = set(re.findall(r"\b[_A-Za-z]\w*\b", re.sub(r";[^\n]*", "", code)))
+        locals_missing = {u for u in used if re.fullmatch(r"L\d+", u)} - defined
+        if locals_missing:
+            raise ValueError(f"{source}: routine range uses outside labels {sorted(locals_missing)}")
+        exported = set(re.findall(r"(?m)^[ \t]*\.EXPORT[ \t]+(\w+)", text))
+        declared = re.findall(r"(?m)^[ \t]*\.(?:EXPORT|IMPORT)[ \t]+(\w+)", tables)
+        lines = [f"          .EXPORT     {n}\n" for n in sorted(exported & defined - set(declared))]
+        lines += [f"          .IMPORT     {n}\n" for n in sorted(
+            u for u in used if u.startswith("_") and u not in defined and u not in declared)]
+        out = root / (first + "_routines.src")
+        out.write_bytes(("".join(lines) + header[0] + body + "          .END\n").encode("latin-1"))
+        shc_code_alignment(out)
+        game = assemble_model_render(out)
     elif recipe == "kamui-r31-native-bmp-helpers":
         if source != "sdk/ninja/kmutil_workaround_for_sh_lnk.c":
             raise ValueError(f"{source}: expected Kamui framebuffer conversions")
@@ -6584,11 +6722,18 @@ def build(root, spec, proof=None, unit='smodels'):
         def routine(name):
             i = next(i for i, m in enumerate(functions) if m[2] == name)
             return text[functions[i].start():functions[i+1].start()]
-        tables = select_sdk_tables(text, ("C", "D"))
-        tables = tables[:tables.rindex("          .END")]
-        code = ("          .SECTION    FBPAIR,CODE,ALIGN=32\n          .RES.W 11\n"
-                + routine("fb_list_insert") + routine("fb_list_remove")
-                + "          .SECTION    FBSORT,CODE,ALIGN=32\n" + routine("fb_list_sort")
+        # the file's data and the list routines before fb_move come with
+        # kmiFBreset's run, an sdk-asm-routine-range entry
+        labels = {m[1]: m[2] for m in functions}
+        def outside(name):
+            # fb_list_sort's calls of the list routines, now in that run
+            body = routine(name)
+            for label in ("fb_list_insert", "fb_list_remove"):
+                own = next(k for k, v in labels.items() if v == label)
+                body = re.sub(rf"\b{own}\b", "_" + label, body)
+            return body
+        tables = "          .IMPORT     _fb_list_insert\n          .IMPORT     _fb_list_remove\n"
+        code = ("          .SECTION    FBSORT,CODE,ALIGN=32\n" + outside("fb_list_sort")
                 + "          .SECTION    FBVQ,CODE,ALIGN=32\n          .RES.W 12\n"
                 + routine("fb_vq_remove"))
         out = root / "framebuffer_lists.src"
@@ -7317,7 +7462,7 @@ def build(root, spec, proof=None, unit='smodels'):
         game = compile_data(root, source, recipe == "fonts")
     inventory_exports = {}
     if recipe is not None:
-        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"runtime-r03-float-wrappers", "kamui-r03-opb-masks", "kamui-r03-system-metrics", "kamui-r03-driver-helpers", "kamui-r03-dma-init-tail", "ninja-r03-camera-setup", "ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
+        if recipe not in EXTRA_SDK_ROUTES and recipe not in {"runtime-r03-float-wrappers", "kamui-r03-opb-masks", "kamui-r03-system-metrics", "kamui-r03-driver-helpers", "kamui-r03-dma-init-tail", "ninja-r03-camera-setup", "ninja-r03-print-debug", "ninja-r03-km-pointer-prefix", "ninja-r03-km-parameter-headers", "ninja-r03-km-texture-number", "ninja-r03-km-cached-texture", "ninja-r03-km-intensity-headers", "ninja-r03-km-color-modes", "ninja-r03-km-tail-setters", "ninja-r10-lights-trim", "ninja-r10-lights-trim-native", "ninja-r03-lights-native-tail", "ninja-r32-asm", "ninja-r03-asm", "ninja-r03-sdk-model", "ninja-r03-point-loops", "ninja-r03-model-render-sections", "ninja-r03-clip-four", "ninja-r32-motion-angle-block", "ninja-r32-motion-step-zero", "ninja-r10-lights", "ninja-r10-lights-prefix", "ninja-r03-camera-matrix", "ninja-r03-native-400", "ninja-r03-native-0", "ninja-r03-line2d-native", "ninja-r04-polygon", "texture-names-r03", "fog-editor-r03-layout", "fog-editor-r03-whole", "kamui-r03", "kamui-r31", "ninja-unit-matrix", "ninja-global-declarations", "ninja-function-range", "sdk-asm-routine-range", "kamui-r31-native-bmp-helpers", "kamui-r31-framebuffer-lists", "kamui-r31-surface-flip", "kamui-r31-vtx-all", "shinobi-r03-fiber", "shinobi-r03-timer", "shinobi-r03-driver-slices", "shinobi-r03-gdctl-tail", "shinobi-r03-settings-code", "shinobi-r03-vmsapi-us-bss", "shinobi-r03-native-0", "shinobi-r03-pstm", "shinobi-r03-gdfs-main", "shinobi-r03-gdfs-handle-reader", "shinobi-r03-mpapi-phases", "shinobi-r03-maple-info", "ninja-r03-pvm-reader-prefix", "sofdec-r03-audio-messages", "sofdec-r03-native", "runtime-us-setjmp", "shinobi-us-low-kcfg", "shinobi-src", "runtime-src", "game-src", "ninja-src", "shinobi-overlay-r26", "shinobi-vmsapi-r03-server", "shinobi-vmsphys-r03-size", "shinobi-vmscmd-r03-size", "kamui-r31-interrupt-prefix", "kamui-r31-texture-prefix", "kamui-r31-texture-suffix", "generated-r03-data", "fonts", "r03-cdata"}:
             raise ValueError(f"{source}: unknown compiler recipe {recipe!r}")
         actual = section_table(game)
         if {n: v[0] for n, v in actual.items()} != {n: v[1] for n, v in entry["sections"].items()}:

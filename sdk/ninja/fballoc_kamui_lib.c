@@ -216,9 +216,18 @@ KMSTATUS kmiFBreset(void)
         next = block->next;
         fb_block_drop(block);
     }
+#ifdef SA_US
+    /* the US build runs this loop once at least, without the bound test
+     * before it, and SHC then doesn't unroll it */
+    i = 0;
+    do {
+        fb_blocks[i].flags = 0;
+    } while (++i < BLOCKS);
+#else
     for (i = 0; i < BLOCKS; i++) {
         fb_blocks[i].flags = 0;
     }
+#endif
     fb_banks[0].used = NULL;
     fb_banks[0].used_tail = NULL;
     fb_banks[0].free = NULL;
