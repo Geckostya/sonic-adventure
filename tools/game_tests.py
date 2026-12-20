@@ -126,6 +126,25 @@ def sdk_archive(coverage, jobs):
     return archive
 
 
+def fakes_archive(coverage):
+    """engine/tests/game/fakes/'s stand-ins for the console's libraries, Ninja's matrices among them, in one archive
+    the link reads ahead of the SDK's. A test that defines one of a fake's functions defines every function of its
+    file, or none"""
+    variant = 'coverage' if coverage else 'plain'
+    archive = OUT / variant / 'fakes.a'
+    objects = []
+    for source in sorted((TESTS / 'fakes').glob('*.c')):
+        target = OUT / variant / 'fakes' / source.with_suffix('.o').name
+        error = compile_object(source.relative_to(ROOT), target, [*GAME_FLAGS, '-Werror'])
+        if error:
+            raise SystemExit(f'{source}:\n{error}')
+        objects.append(target)
+    if not newer(archive, objects):
+        archive.unlink(missing_ok=True)
+        run([TOOL['llvm-ar'], 'rcs', archive, *objects]).check_returncode()
+    return archive
+
+
 def host_objects(coverage):
     """check.c, host.c and play math's reference, compiled for every test"""
     variant = 'coverage' if coverage else 'plain'
@@ -136,7 +155,7 @@ def host_objects(coverage):
         if error:
             raise SystemExit(f'{source}:\n{error}')
         objects.append(target)
-    return objects
+    return [*objects, fakes_archive(coverage)]
 
 
 def classify(source, flags):
@@ -290,6 +309,11 @@ def coverage_report(programs, profiles, all_sources):
           + (f', html: {(OUT / "coverage/html/index.html").relative_to(ROOT)}' if show.returncode == 0 else ''))
 
 
+def test_files():
+    """the tests: the game's sources' under src/ and modules/, and the fakes' own under self/"""
+    return sorted(test for part in ('src', 'modules', 'self') for test in (TESTS / part).glob('**/*.c'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('tests', nargs='*')
@@ -301,8 +325,7 @@ def main():
     args = parser.parse_args()
     if not shutil.which(CC):
         raise SystemExit(f'{CC} is not on PATH')
-    tests = sorted(TESTS.glob('**/*.c'))
-    tests = [t for t in tests if t.parent != TESTS]  # check.c and host.c are the runner's
+    tests = test_files()
     if args.tests:
         tests = [t for t in tests if any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
     if not tests:

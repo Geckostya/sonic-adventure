@@ -163,8 +163,7 @@ def main():
     parser.add_argument('--lines', type=parse_lines, help='only mutants on these lines, A-B')
     parser.add_argument('--seed', type=int, default=1)
     args = parser.parse_args()
-    tests = [t for t in sorted(game_tests.TESTS.glob('**/*.c')) if t.parent != game_tests.TESTS
-             and any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
+    tests = [t for t in game_tests.test_files() if any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
     if not tests:
         raise SystemExit('no tests')
     archive = game_tests.sdk_archive(False, args.jobs or 8)
