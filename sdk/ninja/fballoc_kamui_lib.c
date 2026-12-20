@@ -150,11 +150,19 @@ KMSTATUS kmiFBgetfreememEx(KMINT32 *bank0, KMINT32 *bank1);
 static KMINT32 fb_place_mipmap(struct fb_block *block, KMDWORD size,
                                KMSURFACEDESC *surface);
 static KMINT32 fb_find_pair(KMINT32 size, KMSURFACEDESC *surface);
-static KMSTATUS fb_check_free(KMINT32 bank, KMINT32 offset, KMINT32 size);
+/* the US library takes fb_check_free's and fb_alloc_frame's bank as a short,
+ * as the other functions', and sign-extends it on entry (EXTS.W at 0x8c664006
+ * and 0x8c6643b6) */
+#ifdef SA_US
+#define FB_BANK short
+#else
+#define FB_BANK KMINT32
+#endif
+static KMSTATUS fb_check_free(FB_BANK bank, KMINT32 offset, KMINT32 size);
 static KMSTATUS fb_alloc_at(short bank, KMINT32 offset, KMINT32 size,
                             KMSURFACEDESC *surface, KMBOOLEAN paired,
                             KMBOOLEAN live);
-static KMSTATUS fb_alloc_frame(KMINT32 bank, KMINT32 size, void *owner,
+static KMSTATUS fb_alloc_frame(FB_BANK bank, KMINT32 size, void *owner,
                                short kind);
 static KMSTATUS fb_alloc_texture(short bank, KMINT32 size,
                                  KMSURFACEDESC *surface);
@@ -1050,7 +1058,7 @@ static KMINT32 fb_find_pair(KMINT32 size, KMSURFACEDESC *surface)
 
 /* KMSTATUS_SUCCESS when one free block in bank holds the size bytes from
  * offset, and else KMSTATUS_NOT_ENOUGH_MEMORY */
-static KMSTATUS fb_check_free(KMINT32 bank, KMINT32 offset, KMINT32 size)
+static KMSTATUS fb_check_free(FB_BANK bank, KMINT32 offset, KMINT32 size)
 {
     struct fb_block *block;
     struct fb_block *found;
@@ -1243,7 +1251,7 @@ static KMSTATUS fb_alloc_at(short bank, KMINT32 offset, KMINT32 size,
  * kind and BLOCK_LIVE. the result is KMSTATUS_NOT_ENOUGH_MEMORY when no free
  * block holds the bytes or no block record is left, and else
  * KMSTATUS_SUCCESS */
-static KMSTATUS fb_alloc_frame(KMINT32 bank, KMINT32 size, void *owner,
+static KMSTATUS fb_alloc_frame(FB_BANK bank, KMINT32 size, void *owner,
                                short kind)
 {
     struct fb_block *block;
