@@ -562,6 +562,22 @@ void Scene::sprite(const sa_sprite &s, uint32_t texture, uint32_t view)
     placed(there, texture);
 }
 
+/* a screen draw whose texture coordinates all lie from 0 to 1 takes the
+ * texture once, as a 2D panel's tile does. above 640 by 480 a pixel at its
+ * edge samples past the last texel's center, and a repeat there blends in
+ * the texture's far edge, a line along each seam between tiles. at 640 by
+ * 480 the console's pixels sample the texels' centers and show none. such a
+ * draw clamps instead. u and v hold count coordinates each */
+static uint32_t screen_clamp(const float *u, const float *v, int count)
+{
+    for (int i = 0; i < count; i++) {
+        if (!(u[i] >= 0.0F && u[i] <= 1.0F && v[i] >= 0.0F && v[i] <= 1.0F)) {
+            return 0;
+        }
+    }
+    return SAMPLE_CLAMP_U | SAMPLE_CLAMP_V;
+}
+
 void Scene::placed(const sa_sprite &s, uint32_t texture)
 {
     const float *w = s.object_to_world;
@@ -612,6 +628,7 @@ void Scene::placed(const sa_sprite &s, uint32_t texture)
     float screen_z = 1.0F > -s.bias ? 1.0F : -s.bias;
     if (screen) {
         state.flags |= BATCH_SCREEN;
+        state.sample |= screen_clamp(u, t, 2);
     }
     if (facing) {
         /* Ninja sends a facing sprite whole, or drops it where its z lies
@@ -716,6 +733,17 @@ void Scene::placed(const sa_triangles &t, const sa_point *points,
     if (t.form == SA_TRIANGLES_LINES) {
         lines(t, points, state);
         return;
+    }
+    if (screen && tex != 0) {
+        uint32_t count = sa_triangles_points(t.form, t.count);
+        bool inside = true;
+
+        for (uint32_t i = 0; i < count && inside; i++) {
+            inside = screen_clamp(points[i].uv, points[i].uv + 1, 1) != 0;
+        }
+        if (inside) {
+            state.sample |= SAMPLE_CLAMP_U | SAMPLE_CLAMP_V;
+        }
     }
     for (uint32_t i = 0; i < t.count; i++) {
         uint32_t corner[3];
