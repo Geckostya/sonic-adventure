@@ -139,15 +139,21 @@ def try_mutant(test, source, mutant, archive, hosts, scratch):
         target = shadow / source.relative_to(ROOT / base)
         target.parent.mkdir(parents=True)
         target.write_text(mutated)
-        try:
-            program = game_tests.build(test, False, archive, hosts, shadow=shadow, directory=directory / 'out')
-        except Exception:
-            return 'invalid', line, change
-        try:
-            result = subprocess.run([str(program)], capture_output=True, timeout=60)
-        except subprocess.TimeoutExpired:
-            return 'killed', line, change
-        return ('killed' if result.returncode else 'survived'), line, change
+        built = False
+        for release in game_tests.RELEASES:
+            try:
+                program = game_tests.build(test, False, archive, hosts, shadow=shadow,
+                                           directory=directory / release, release=release)
+            except Exception:
+                continue
+            built = True
+            try:
+                result = subprocess.run([str(program)], capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                return 'killed', line, change
+            if result.returncode:
+                return 'killed', line, change
+        return ('survived' if built else 'invalid'), line, change
 
 
 def parse_lines(text):

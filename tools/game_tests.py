@@ -47,6 +47,9 @@ GAME_FLAGS = ['-std=gnu17', '-g', '-O0', '-fno-strict-aliasing', '-fwrapv', '-fn
               *(['-include', 'engine/tests/windows.h'] if WINDOWS else []),
               '-Iengine/include', '-Iengine/tests/game', '-Iengine/numeric', '-Isrc', '-Imodules', '-I.',
               '-idirafter', 'sdk/include']
+# the releases each test builds for: the reference's code, as the PC game builds it, and the US release's, each
+# #ifdef SA_US's first side. A test reads SA_US where the two differ
+RELEASES = {'jp': [], 'us': ['-DSA_US']}
 COVERAGE_FLAGS = ['-fprofile-instr-generate', '-fcoverage-mapping']
 HOST_FLAGS = ['-std=gnu17', '-g', '-O1', '-Wall', '-Wextra', '-Iengine/tests/game', '-Iengine/numeric']
 
@@ -185,15 +188,16 @@ def stubs_source(names, kinds):
     return '\n'.join(lines) + '\n'
 
 
-def build(test, coverage, archive, hosts, shadow=None, directory=None):
+def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp'):
     """the test's program, or raise with the compiler's or linker's words. A shadow directory's sources come ahead of
-    the game's, as a mutant's do; directory is where the program goes"""
+    the game's, as a mutant's do; directory is where the program goes. release is a key of RELEASES"""
     variant = 'coverage' if coverage else 'plain'
     relative = test.relative_to(TESTS).with_suffix('')
-    directory = directory or OUT / variant / 'tests' / relative
+    directory = directory or OUT / variant / release / 'tests' / relative
     obj = directory / 'test.o'
     program = directory / ('test' + EXE)
-    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *(COVERAGE_FLAGS if coverage else [])]
+    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release],
+             *(COVERAGE_FLAGS if coverage else [])]
     error = compile_object(test.relative_to(ROOT), obj, flags)
     if error:
         raise RuntimeError(error)
@@ -230,7 +234,7 @@ def cases(program):
 def run_case(program, case, profiles):
     env = dict(os.environ)
     if profiles:
-        env['LLVM_PROFILE_FILE'] = str(profiles / f'{program.parent.name}-{case}-%p.profraw')
+        env['LLVM_PROFILE_FILE'] = str(profiles / f'{program.parent.name}-{case}-%p-%m.profraw')
     started = time.monotonic()
     try:
         result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=120, env=env)
@@ -322,6 +326,8 @@ def main():
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
     parser.add_argument('-k', dest='pattern', help='only the cases whose name holds this')
     parser.add_argument('-v', '--verbose', action='store_true')
+    parser.add_argument('--release', choices=sorted(RELEASES), action='append',
+                        help='build for this release alone; both by default')
     args = parser.parse_args()
     if not shutil.which(CC):
         raise SystemExit(f'{CC} is not on PATH')
@@ -341,11 +347,13 @@ def main():
     programs = []
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        builds = {pool.submit(build, test, args.coverage, archive, hosts): test for test in tests}
+        releases = args.release or list(RELEASES)
+        builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release): (test, release)
+                  for test in tests for release in releases}
         runs = []
         for future in concurrent.futures.as_completed(builds):
-            test = builds[future]
-            name = test.relative_to(TESTS).with_suffix('').as_posix()
+            test, release = builds[future]
+            name = f"{release}:{test.relative_to(TESTS).with_suffix('').as_posix()}"
             try:
                 program = future.result()
                 programs.append(program)
