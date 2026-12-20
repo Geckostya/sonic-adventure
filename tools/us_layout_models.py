@@ -6649,9 +6649,10 @@ def build(root, spec, proof=None, unit='smodels'):
         kits = {"r03": Path("tools/shc-v5.1r03"), "r31": Path("tools/shc-v5.0r31"),
                 "r32": link.R32}
         flags = tuple(entry["flags"])
-        # US-exclusive Shinobi C lives under the version, where the JP
-        # Makefile's discovery of sdk/ doesn't find it
-        if (sdk_source.parent not in (Path("sdk/ninja"), Path("sdk/shinobi"), Path("sdk/sofdec"), Path("versions/us/shinobi")) or sdk_source.suffix != ".c"
+        # US-exclusive Shinobi C, and US builds of parts of SDK files, live
+        # under the version, where the JP Makefile's discovery of sdk/
+        # doesn't find them
+        if (sdk_source.parent not in (Path("sdk/ninja"), Path("sdk/shinobi"), Path("sdk/sofdec"), Path("versions/us/ninja"), Path("versions/us/shinobi")) or sdk_source.suffix != ".c"
                 or any(not re.fullmatch(r"-speed|-size|-macsave=0|-noloop|-double=float|-extra=a=\d+", f)
                        for f in flags)):
             raise ValueError(f"{source}: invalid routine range recipe")
@@ -6693,6 +6694,12 @@ def build(root, spec, proof=None, unit='smodels'):
             raise ValueError(f"{source}: routine range outside section P")
         tables = select_sdk_tables(text, tuple(entry.get("tables", ())))
         tables = tables[:tables.rindex("          .END")]
+        # R31 and R32 declare data ALIGN=8 under -fpu=single; a table the
+        # US placed on a word boundary only, as kmframe's constants, says 4
+        def word_aligned(m):
+            place = entry["sections"].get(m[2])
+            return m[1] + ("4" if place and place[0] % 8 else "8")
+        tables = re.sub(r"(?m)^([ \t]*\.SECTION[ \t]+(\w+),DATA,ALIGN=)8\b", word_aligned, tables)
         # static functions outside the run, and statics in a data section it
         # doesn't keep, which the file names by label
         statics = {m[1]: m[2] for m in functions if not m[1].startswith("_")}

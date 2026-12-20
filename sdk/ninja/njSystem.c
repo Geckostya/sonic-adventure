@@ -11,6 +11,9 @@
 #endif
 
 #include "ninja/njkamui.h"
+#ifdef SA_US
+#include "ninja/njstatus_us.h"
+#endif
 
 /* the video chip's sync status. SYNC_VERTICAL is set while a vertical sync
  * lasts */
@@ -1493,3 +1496,42 @@ void njSetBorderColor(Uint32 color)
      * 1ST_READ.BIN); with a KMPACKEDARGB local, 12 of 12 words differ */
     kmSetBorderColor(*(KMPACKEDARGB *)&color);
 }
+
+#ifdef SA_US
+/* new in the US library, which builds it as an object of its own after
+ * njSetBorderColor's */
+void us_nj_system_status_8c605c54(US_NJS_SYSTEM_STATUS *status)
+{
+    KMISYSTEMMETRICS metrics;
+
+    kmfGetInternalSystemMetrics(&metrics);
+    status->itp_limit = metrics.NativeParams[0].NativeITPLimit;
+    status->itp_used = metrics.NativeParams[0].NativeLastITPCurrent;
+    if (status->itp_peak < status->itp_used) {
+        status->itp_peak = metrics.NativeParams[0].NativeLastITPCurrent;
+    }
+    njMemCopy(status->vertex_buffer_size, metrics.InternalVertexBufSize,
+              sizeof(status->vertex_buffer_size));
+    njMemCopy(status->vertex_buffer_max, metrics.MaxVertexBufSize,
+              sizeof(status->vertex_buffer_max));
+    status->ta_time = (Float)metrics.LastTATime * 1.28F;
+    status->render_time = (Float)metrics.LastRenderTime * 1.28F;
+    us_nj_frame_buffer_8c88f82c = metrics.FBParams.FBStartAddr[0] | 0xa5000000;
+    us_nj_frame_buffer_8c88f830 = metrics.FBParams.FBStartAddr[1] | 0xa5000000;
+    status->vertex_used[KM_OPAQUE_POLYGON] =
+        (char *)_nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_POLYGON] -
+        (char *)_nj_us_opaque_ptr_;
+    status->vertex_used[KM_OPAQUE_MODIFIER] =
+        (char *)_nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_MODIFIER] -
+        (char *)_nj_us_opaque_mod_ptr_;
+    status->vertex_used[KM_TRANS_POLYGON] =
+        (char *)_nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] -
+        (char *)_nj_us_trans_ptr_;
+    status->vertex_used[KM_TRANS_MODIFIER] =
+        (char *)_nj_vertex_buffer_.pCurrentPtr[KM_TRANS_MODIFIER] -
+        (char *)_nj_us_trans_mod_ptr_;
+    status->vertex_used[KM_PUNCHTHROUGH_POLYGON] =
+        (char *)_nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] -
+        (char *)_nj_us_punch_ptr_;
+}
+#endif

@@ -2,6 +2,11 @@
 #include <kamui.h>
 #include <sg_xpt.h>
 
+/* the US build keeps kmCreateFrameBufferSurface's constants after it and
+ * starts kmiGetDisplayData on the next 32-byte line, as SHC does for a
+ * function alone in its object. versions/us/ninja's kmframe_surface.c and
+ * kmframe_display.c build each function so, leaving out the other */
+#ifndef US_KMFRAME_DISPLAY_ONLY
 /* the kmiSystemConfig request kmCreateFrameBufferSurface fills next, 0 or 1 */
 static KMINT32 next_request = 0;
 
@@ -71,6 +76,9 @@ KMSTATUS kmCreateFrameBufferSurface(PKMSURFACEDESC pSurfaceDesc, KMINT32 nWidth,
     return KMSTATUS_SUCCESS;
 }
 
+#endif /* US_KMFRAME_DISPLAY_ONLY */
+
+#ifndef US_KMFRAME_SURFACE_ONLY
 void kmiGetDisplayData(KMDWORD bpp, KMDWORD strip_buffer, KMDWORD height)
 {
     KMDWORD pixel_bits[6] = {16, 16, 16, 16, 24, 32};
@@ -108,3 +116,4 @@ void kmiGetDisplayData(KMDWORD bpp, KMDWORD strip_buffer, KMDWORD height)
                                         kmiSystemConfig.height *
                                         kmiSystemConfig.bytes_per_pixel;
 }
+#endif /* US_KMFRAME_SURFACE_ONLY */
