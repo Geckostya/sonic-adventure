@@ -183,11 +183,12 @@ SITES = {
          '#endif\n'),
     ],
     # a hook stands at the main loop's frame's end and after its wait, at a
-    # stage's start, and at each stage step's end
+    # stage's start, and at each stage step's end. main.c holds the loop twice,
+    # in the US main and in JP's
     'src/main.c': [
         ('        frame_wait();\n    }\n    {\n',
          '        native_hook_frame_end();\n        frame_wait();\n        native_hook_frame_waited();\n'
-         '    }\n    {\n'),
+         '    }\n    {\n', 2),
     ],
     'src/stage/stage.c': [
         ('static void stage_start(void)\n{\n', 'static void stage_start(void)\n{\n    native_hook_stage_start();\n'),
@@ -196,8 +197,8 @@ SITES = {
          '        if (!native_stage_load_keeps_fade()) {\n            fade_from_black();\n        }\n'
          '        load_textures(character_current);\n'),
         # the stage's loop steps it at two places
-        ('        stage_run_step();\n#ifdef NONMATCHING\n        present_step();\n',
-         '        stage_run_step();\n        native_hook_stage_step();\n#ifdef NONMATCHING\n        present_step();\n',
+        ('        stage_run_step();\n#ifdef SA_US\n',
+         '        stage_run_step();\n        native_hook_stage_step();\n#ifdef SA_US\n',
          2),
     ],
     # texture_load_pvm writes each texture's address into its texlist's
@@ -207,12 +208,13 @@ SITES = {
         'NJS_TEXNAME e102hit_textures[17]', 'struct sprite_frame hit_flash_frames[17]',
         'struct sprite_frame hit_spark_frames[5]')],
     # a hook stands round each sound call, which bare.c defines by the
-    # game's name: the game's own takes its name after native_real_
+    # game's name: the game's own takes its name after native_real_. the slot
+    # controls return SOUND_DONE, void without SA_US, as the host builds them
     'src/sound/sound.c': [(f'{kind} {name}(', f'{kind} native_real_{name}(') for kind, name in (
         ('int', 'sound_play'), ('int', 'sound_play_at'), ('int', 'sound_play_held'), ('int', 'sound_play_for'),
         ('int', 'sound_play_at_for'), ('int', 'sound_play_around'), ('void', 'sound_stop'), ('void', 'sound_stop_id'),
-        ('void', 'sound_set_volume'), ('void', 'sound_set_pan'), ('void', 'sound_set_pitch'), ('void', 'sound_mute'),
-        ('void', 'sound_unmute'))],
+        ('SOUND_DONE', 'sound_set_volume'), ('SOUND_DONE', 'sound_set_pan'), ('SOUND_DONE', 'sound_set_pitch'),
+        ('SOUND_DONE', 'sound_mute'), ('SOUND_DONE', 'sound_unmute'))],
     # and round each load of a file, and one at each piece of music or voice
     # the game asks for, and at each PVM's load
     'src/sound/stream.c': [

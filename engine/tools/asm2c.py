@@ -298,6 +298,9 @@ def instruction(unit, program, op, args):
         return ';'
     if op == 'MOV' or op in ('MOV.B', 'MOV.W', 'MOV.L'):
         return move(unit, program, op, args)
+    # MOVCA.L allocates the cache line and stores R0 there, as MOV.L does
+    if op == 'MOVCA.L':
+        return move(unit, program, 'MOV.L', args)
     if op in ('FMOV', 'FMOV.S'):
         return fmove(unit, program, op, args)
     if op in BINARY:

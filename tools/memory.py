@@ -422,6 +422,11 @@ def code_only(text, path):
     return re.sub(rf'{LITERAL.pattern}|["\']', blank, text, flags=re.S)
 
 
+def host_code(path):
+    """The C at path as csource.code() gives it, as the host builds it, with
+    csource.host()"""
+    return csource.host(csource.code(path))
+
 def conditions(text, path):
     """The conditionals each line of text lies in, in line order, where text
     is the C at path as csource.code() or code_only() gives it. Each line's
@@ -466,7 +471,7 @@ def body(path, definition):
     line of the body less its indent: from the line past the one that opens
     the body, {, to the first that closes it, } at the line's start. A
     function the file doesn't define so once fails, naming path."""
-    text = csource.code(path)
+    text = host_code(path)
     held, lines = conditions(text, path), text.split('\n')
     opened = [number + 2 for number in range(len(lines) - 1) if (lines[number], lines[number + 1]) == (definition, '{')]
     end = next((number for number in range(opened[0], len(lines)) if lines[number] == '}'), None) if opened else None
@@ -495,7 +500,7 @@ def calls(path, function, pattern):
     So does a call inside any conditional but the file's include guard, as
     the contract doesn't tell a conditional's sides apart. calls() fails
     too where code_only() or conditions() fails on path."""
-    text, found = csource.code(path), []
+    text, found = host_code(path), []
     held = conditions(text, path)
     for call in re.finditer(rf'\b{function}\s*\(', code_only(text, path)):
         match = re.compile(rf'{function}\({pattern}\)').match(text, call.start())
@@ -520,7 +525,7 @@ def definitions(path):
     - is the file's only #define or #undef of that name.
 
     definitions() fails where conditions() fails on path."""
-    text = csource.code(path)
+    text = host_code(path)
     held, found, names = conditions(text, path), {}, []
     for number, line in enumerate(text.split('\n')):
         names += re.findall(r'^\s*#\s*(?:define|undef)\s+(\w+)', line)
@@ -647,7 +652,7 @@ def cases(function):
       past a label its gotos reach;
     - writes a variable a read takes in another form, or outside the
       switch's cases."""
-    text = csource.code(LOADER_C)
+    text = host_code(LOADER_C)
     code = code_only(text, LOADER_C)
     name = function.split('(')[0].split()[-1]
     body = re.search(rf'^{re.escape(function)}\n\{{\n(.*?)^\}}', code, re.M | re.S)
@@ -773,7 +778,7 @@ def recorded_demos():
     in a conditional fails, naming its line. So does one with a row, or
     anything between rows, in another form. recorded_demos() fails too
     where code_only() or conditions() fails on demo.c."""
-    text = code_only(csource.code(DEMO_C), DEMO_C)
+    text = code_only(host_code(DEMO_C), DEMO_C)
     table = re.search(r'\bdemos\[\w*\]\s*=\s*\{(.*?)\};', text, re.S)
     if table is None:
         fail(f'{DEMO_C}: holds no demos[] for the memory contract to read')
@@ -806,7 +811,7 @@ def stage_events():
     either table in a conditional fails, naming its line. So does one with
     a row, or anything between rows, in another form. stage_events() fails
     too where code_only() or conditions() fails on stage.c."""
-    text, found = code_only(csource.code(STAGE_C), STAGE_C), []
+    text, found = code_only(host_code(STAGE_C), STAGE_C), []
     held = conditions(text, STAGE_C)
     for name in ('entry_events', 'clear_events'):
         table = re.search(rf'\b{name}\[\]\s*=\s*\{{(.*?)\}};', text, re.S)
@@ -922,7 +927,7 @@ def contract(images):
     if textures != sorted(CAST):
         fail(f"{CAST_C}: cast_load reads {', '.join(textures) or 'nothing'}, where the memory contract gives the "
              f"sizes of {', '.join(sorted(CAST))}")
-    text = csource.code(TEXTURE_C)
+    text = host_code(TEXTURE_C)
     room_lines = [(line.strip(), held) for line, held in zip(text.split('\n'), conditions(text, TEXTURE_C))
                   if re.match(r'\s*#\s*(?:define|undef)\s+FILE_ROOM\b', line)]
     if [line for line, held in room_lines if held == ('#ifdef NONMATCHING',)] != [ROOM_DEFINITION] or any(

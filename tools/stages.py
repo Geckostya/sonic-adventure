@@ -9,7 +9,7 @@ what 1ST_READ.BIN's path_lists point at.
 
 from pathlib import Path
 
-from csource import macro_directives, parse
+from csource import host, macro_directives, parse
 from images import CONFIG, FIRST, images
 from tables import PLACE, rows
 from tool import content, fail
@@ -104,7 +104,7 @@ def stages():
     numbers = {name: int(macro[1][0]) for _, name, macro in macro_directives(content(STAGE_HEADER).decode())
                if name.startswith('STAGE_') and macro is not None and macro[0] is None and len(macro[1]) == 1
                and macro[1][0].isdigit()}
-    loader = parse(content(STAGE_LOADER).decode())
+    loader = parse(host(content(STAGE_LOADER).decode()))
     body = next((block for block in loader.blocks if block.closing is not None
                  and [token.text for token in block.head if token.kind != 'comment'] == STAGE_READER), None)
     if body is None:

@@ -786,6 +786,33 @@ def scan(text, start, end):
     return WORD.finditer(text, start, start + len(text[start:end].rstrip()))
 
 
+def host(text):
+    """text, C, as the host builds it, which defines no SA_US: an #ifdef
+    SA_US's first group, an #ifndef SA_US's #else group, and their
+    directives become empty lines, so each line keeps its number"""
+    lines, stack = text.split('\n'), []
+    for number, line in enumerate(lines):
+        directive = re.match(r'\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b\s*(.*?)\s*$', line)
+        word, rest = directive.groups() if directive else (None, None)
+        if word in ('if', 'ifdef', 'ifndef'):
+            us = rest == 'SA_US' and word in ('ifdef', 'ifndef')
+            stack.append([us, word == 'ifdef'])
+            if us:
+                lines[number] = ''
+                continue
+        elif word in ('else', 'elif') and stack and stack[-1][0]:
+            stack[-1][1] = not stack[-1][1]
+            lines[number] = ''
+            continue
+        elif word == 'endif' and stack:
+            if stack.pop()[0]:
+                lines[number] = ''
+            continue
+        if any(us and dropped for us, dropped in stack):
+            lines[number] = ''
+    return '\n'.join(lines)
+
+
 def code(path, compiler=None):
     """The C text of the file at path, with each comment blank but for its
     line ends and line splices. Each token keeps its line and column, and
