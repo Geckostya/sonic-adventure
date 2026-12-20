@@ -1,0 +1,17 @@
+# mutants that don't change what the code does, so no test can kill them: tools/game_mutate.py counts them apart.
+# path:line  change  # why
+
+# src/path/curve.c: align only ever holds 1, 2 or 4
+src/path/curve.c:44  2 -> 3  # align < 3 holds just where align < 2 does
+src/path/curve.c:44  < -> <=  # sets align to 2 where it is 2 already
+src/path/curve.c:73  4 -> 5  # align < 5 holds just where align < 4 does
+src/path/curve.c:73  < -> <=  # sets align to 4 where it is 4 already
+# path_curve_sample's locals: arrays one larger, and the redundant first zeroing
+src/path/curve.c:124  1 -> 2  # a larger offsets array
+src/path/curve.c:128  4 -> 5  # a larger weight array
+src/path/curve.c:133  0 -> 1  # records is set to 0 again before it is read
+src/path/curve.c:137  4 -> 5  # a larger part_to array
+src/path/curve.c:138  4 -> 5  # a larger rest_to array
+src/path/curve.c:184  < -> <=  # the extra field is format's terminating nul, which no case samples
+src/path/curve.c:240  < -> <=  # a distance of 0 returns stops[0] either way
+src/path/curve.c:252  > -> >=  # the span the run stops in has a length above 0, so its stops differ

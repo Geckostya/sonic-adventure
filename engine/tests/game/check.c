@@ -214,3 +214,16 @@ int main(int argc, char **argv)
     printf("%d passed\n", count);
     return 0;
 }
+
+void game_fpu_round_zero(void)
+{
+    unsigned int csr = __builtin_ia32_stmxcsr();
+    csr |= (3U << 13) | (1U << 15);
+    csr &= ~(1U << 6);
+    __builtin_ia32_ldmxcsr(csr);
+}
+
+void game_fpu_nearest(void)
+{
+    __builtin_ia32_ldmxcsr(0x1f80U);
+}

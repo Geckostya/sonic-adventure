@@ -6,11 +6,8 @@
 
 #include "xmtrx.h"
 
-NJS_MATRIX *_nj_current_matrix_ptr_;
-NJS_MATRIX *_nj_base_matrix_ptr_;
-Sint32 _max_stack_size_;
-Sint32 _stack_size_;
-Int _nj_matrix_flag_;
+/* the stack's pointers and sizes are the SDK's own, sdk/ninja/njGlobal.c's,
+ * which a source's other Ninja globals bring in anyway */
 NJS_MATRIX host_xmtrx = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 NJS_MATRIX *host_matrix(NJS_MATRIX *m)

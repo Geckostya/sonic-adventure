@@ -20,6 +20,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,11 +47,20 @@ GAME_FLAGS = ['-std=gnu17', '-g', '-O0', '-fno-strict-aliasing', '-fwrapv', '-fn
               '-DNONMATCHING', '-DGAME_TEST', '-include', 'engine/native/prelude.h',
               *(['-include', 'engine/tests/windows.h'] if WINDOWS else []),
               '-Iengine/include', '-Iengine/tests/game', '-Iengine/numeric', '-Isrc', '-Imodules', '-I.',
+              # the zero bodies of the data a source includes from the disc, as make stub-includes writes them,
+              # and the port's headers some sources include
+              '-Ibuild/stub/src', '-Ibuild/stub/modules', '-Iengine/dc', '-Iengine', '-Iengine/sa1',
+              # the SDK's math.h, which the native build reads, defines INFINITY; the host's does too. gnu89, as the
+              # native build compiles, lets a source call a function it declares later
+              '-include', 'math.h', '-Wno-error=implicit-function-declaration',
               '-idirafter', 'sdk/include']
 # the releases each test builds for: the reference's code, as the PC game builds it, and the US release's, each
 # #ifdef SA_US's first side. A test reads SA_US where the two differ
 RELEASES = {'jp': [], 'us': ['-DSA_US']}
 COVERAGE_FLAGS = ['-fprofile-instr-generate', '-fcoverage-mapping']
+# AddressSanitizer on the test and the game source it includes: an access out of an array or a freed block fails
+# the case, where it would pass unseen. the SDK, the fakes and the host's objects stay plain
+ASAN_FLAGS = ['-fsanitize=address', '-fno-omit-frame-pointer']
 HOST_FLAGS = ['-std=gnu17', '-g', '-O1', '-Wall', '-Wextra', '-Iengine/tests/game', '-Iengine/numeric']
 
 UNDEFINED = (re.compile(r'undefined symbol: (\S+)'), re.compile(r"undefined reference to [`'](\S+?)'"))
@@ -188,22 +198,30 @@ def stubs_source(names, kinds):
     return '\n'.join(lines) + '\n'
 
 
-def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp'):
+TEST_FLAGS = re.compile(r'^/\* game-test-flags: (.*?) \*/$', re.M)
+
+
+def test_flags(test):
+    """the flags a test's own comment, `/* game-test-flags: ... */`, adds for its build"""
+    return [flag for found in TEST_FLAGS.findall(test.read_text()) for flag in shlex.split(found)]
+
+
+def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp', asan=False):
     """the test's program, or raise with the compiler's or linker's words. A shadow directory's sources come ahead of
     the game's, as a mutant's do; directory is where the program goes. release is a key of RELEASES"""
-    variant = 'coverage' if coverage else 'plain'
+    variant = ('coverage' if coverage else 'plain') + ('-asan' if asan else '')
     relative = test.relative_to(TESTS).with_suffix('')
     directory = directory or OUT / variant / release / 'tests' / relative
     obj = directory / 'test.o'
     program = directory / ('test' + EXE)
-    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release],
-             *(COVERAGE_FLAGS if coverage else [])]
+    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release], *test_flags(test),
+             *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else [])]
     error = compile_object(test.relative_to(ROOT), obj, flags)
     if error:
         raise RuntimeError(error)
     if newer(program, [obj, archive, *hosts]):
         return program
-    link = [CC, *(COVERAGE_FLAGS if coverage else []), '-o', program, obj, *hosts]
+    link = [CC, *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else []), '-o', program, obj, *hosts]
     libraries = [archive, '-lm'] if not WINDOWS else [archive]
     stubs_c = directory / 'stubs.c'
     stubs_c.write_text(stubs_source([], {}))
@@ -323,6 +341,7 @@ def main():
     parser.add_argument('tests', nargs='*')
     parser.add_argument('--coverage', action='store_true')
     parser.add_argument('--all-sources', action='store_true')
+    parser.add_argument('--asan', action='store_true', help='build with AddressSanitizer')
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
     parser.add_argument('-k', dest='pattern', help='only the cases whose name holds this')
     parser.add_argument('-v', '--verbose', action='store_true')
@@ -348,7 +367,7 @@ def main():
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         releases = args.release or list(RELEASES)
-        builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release): (test, release)
+        builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release, asan=args.asan): (test, release)
                   for test in tests for release in releases}
         runs = []
         for future in concurrent.futures.as_completed(builds):

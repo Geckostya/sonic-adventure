@@ -121,5 +121,11 @@ void *host_map(unsigned long address, size_t size);
 /* bit patterns, which -ffast-math can't hide */
 unsigned int float_bits_of(float value);
 float float_of_bits(unsigned int bits);
+/* the game's floating-point mode, as play's runner sets it: round toward
+ * zero and flush a denormal result. game_fpu_round_zero sets it and
+ * game_fpu_nearest puts back the host's, rounding to nearest. a case runs in
+ * its own process, so one that sets it need not put it back */
+void game_fpu_round_zero(void);
+void game_fpu_nearest(void);
 
 #endif

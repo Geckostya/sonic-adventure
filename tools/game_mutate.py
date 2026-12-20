@@ -5,12 +5,16 @@ For each test under engine/tests/game, the tool takes each game source the test 
 its functions' code, one change each: a comparison's operator (< to <=, == to !=, ...), an arithmetic, bitwise or
 logical operator (+ to -, & to |, && to ||), a logical not dropped, or an integer constant plus one. It builds the
 test with each mutant ahead of the game's source, as tools/game_tests.py builds it, and runs every case. A mutant is
-killed where a case fails or crashes, survives where every case passes, and doesn't count where it doesn't build.
+killed where a case fails or crashes, survives where every case passes, and doesn't count where it doesn't build. A
+survivor runs again built with AddressSanitizer, which kills one that reads or writes out of bounds.
 
     python3 tools/game_mutate.py [-j N] [--max N] [--lines A-B] TEST ...
 
 It prints each survivor by file, line and change, and the score, killed over killed and survived. Code in a
 `#ifdef NONMATCHING` block's matching arm isn't mutated: the host never compiles it.
+
+A mutant no test can kill, since it doesn't change what the code does, is listed in engine/tests/game/equivalent.txt
+as `path:line  change  # why`, one a line. Those count apart, as equivalent, and not in the score.
 """
 
 import argparse
@@ -27,6 +31,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import game_tests  # noqa: E402
 
 ROOT = game_tests.ROOT
+EQUIVALENT = ROOT / 'engine/tests/game/equivalent.txt'
+
+
+def equivalent_mutants():
+    """{(path, line, change)} for the mutants equivalent.txt lists"""
+    found = set()
+    if not EQUIVALENT.exists():
+        return found
+    for entry in EQUIVALENT.read_text().splitlines():
+        entry = entry.split('#', 1)[0].strip()
+        if not entry:
+            continue
+        where, change = entry.split(None, 1)
+        path, line = where.rsplit(':', 1)
+        found.add((path, int(line), ' '.join(change.split())))
+    return found
 TOKEN = re.compile(r'''
     (?P<comment>/\*.*?\*/|//[^\n]*)
   | (?P<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')
@@ -140,19 +160,25 @@ def try_mutant(test, source, mutant, archive, hosts, scratch):
         target.parent.mkdir(parents=True)
         target.write_text(mutated)
         built = False
-        for release in game_tests.RELEASES:
-            try:
-                program = game_tests.build(test, False, archive, hosts, shadow=shadow,
-                                           directory=directory / release, release=release)
-            except Exception:
-                continue
-            built = True
-            try:
-                result = subprocess.run([str(program)], capture_output=True, timeout=60)
-            except subprocess.TimeoutExpired:
-                return 'killed', line, change
-            if result.returncode:
-                return 'killed', line, change
+        # plain first, then a survivor again under AddressSanitizer, which kills a mutant that only reads or
+        # writes out of bounds
+        for asan in (False, True):
+            if asan and not built:
+                break
+            for release in game_tests.RELEASES:
+                try:
+                    program = game_tests.build(test, False, archive, hosts, shadow=shadow,
+                                               directory=directory / (release + ('-asan' if asan else '')),
+                                               release=release, asan=asan)
+                except Exception:
+                    continue
+                built = True
+                try:
+                    result = subprocess.run([str(program)], capture_output=True, timeout=60)
+                except subprocess.TimeoutExpired:
+                    return 'killed', line, change
+                if result.returncode:
+                    return 'killed', line, change
         return ('survived' if built else 'invalid'), line, change
 
 
@@ -177,6 +203,7 @@ def main():
     scratch = game_tests.OUT / 'mutants'
     scratch.mkdir(parents=True, exist_ok=True)
     failed = False
+    equivalent = equivalent_mutants()
     for test in tests:
         for source in included_sources(test):
             found = mutants(source.read_text())
@@ -184,7 +211,7 @@ def main():
                 found = [m for m in found if args.lines[0] <= m[3] <= args.lines[1]]
             if args.max and len(found) > args.max:
                 found = sorted(random.Random(args.seed).sample(found, args.max))
-            counts = {'killed': 0, 'survived': 0, 'invalid': 0}
+            counts = {'killed': 0, 'survived': 0, 'invalid': 0, 'equivalent': 0}
             survivors = []
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
                 futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch) for m in found]
@@ -194,12 +221,16 @@ def main():
                     if outcome == 'survived':
                         survivors.append((line, change))
             name = source.relative_to(ROOT).as_posix()
+            kept = [(line, change) for line, change in survivors if (name, line, change) not in equivalent]
+            counts['equivalent'] = len(survivors) - len(kept)
+            counts['survived'] -= counts['equivalent']
+            survivors = kept
             for line, change in sorted(survivors):
                 print(f'survived  {name}:{line}  {change}')
             scored = counts['killed'] + counts['survived']
             score = 100 * counts['killed'] / scored if scored else 100.0
             print(f'{name}: {counts["killed"]} killed, {counts["survived"]} survived, {counts["invalid"]} '
-                  f"don't build: {score:.1f}%")
+                  f"don't build, {counts['equivalent']} equivalent: {score:.1f}%")
             failed |= bool(survivors)
     shutil.rmtree(scratch, ignore_errors=True)
     return 0
