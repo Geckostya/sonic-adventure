@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Build and run the game's functional tests, engine/tests/game/**/*.c.
+
+Each test includes one of the game's sources whole and engine/tests/game/check.h.
+The tool compiles it for the host by the flags the engine's host tests use, links it
+with check.c, host.c, play math's reference and an archive of the SDK's C, and gives
+every name the link still lacks a stub: a function that returns 0 and counts its
+calls, or 64 KB of zeros for data. Each case then runs in a process of its own.
+
+    python3 tools/game_tests.py [--coverage] [-j N] [-k PATTERN] [TEST ...]
+
+TEST is a test's path or a part of one. --coverage builds with clang's source-based
+coverage and writes build/game-tests/coverage.txt, the lines, branches and functions
+of every game source the tests reach, and coverage.json, and with --all-sources lists
+the sources no test includes at 0.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / 'engine/tests/game'
+OUT = ROOT / 'build/game-tests'
+WINDOWS = sys.platform in ('win32', 'cygwin', 'msys') or os.environ.get('MSYSTEM')
+EXE = '.exe' if WINDOWS else ''
+
+CC = os.environ.get('GAME_TEST_CC', 'clang')
+TOOL = {name: os.environ.get('GAME_TEST_' + name.upper().replace('-', '_'), name)
+        for name in ('llvm-ar', 'llvm-nm', 'llvm-profdata', 'llvm-cov')}
+
+# engine/tests/animal.c's flags (tests/test_animal.py), without -Werror: the game's sources
+# warn on the host in ways the ports allow
+GAME_FLAGS = ['-std=gnu17', '-g', '-O0', '-fno-strict-aliasing', '-fwrapv', '-fno-common',
+              '-Wall', '-Wextra', '-Wno-pointer-to-int-cast', '-Wno-int-to-pointer-cast',
+              '-Wno-unused-variable', '-Wno-unused-parameter', '-Wno-unused-function',
+              '-Wno-unused-but-set-variable', '-Wno-missing-field-initializers', '-Wno-sign-compare',
+              '-Wno-incompatible-library-redeclaration', '-Wno-int-conversion',
+              '-DNONMATCHING', '-DGAME_TEST', '-include', 'engine/native/prelude.h',
+              *(['-include', 'engine/tests/windows.h'] if WINDOWS else []),
+              '-Iengine/include', '-Iengine/tests/game', '-Iengine/numeric', '-Isrc', '-Imodules', '-I.',
+              '-idirafter', 'sdk/include']
+COVERAGE_FLAGS = ['-fprofile-instr-generate', '-fcoverage-mapping']
+HOST_FLAGS = ['-std=gnu17', '-g', '-O1', '-Wall', '-Wextra', '-Iengine/tests/game', '-Iengine/numeric']
+
+UNDEFINED = (re.compile(r'undefined symbol: (\S+)'), re.compile(r"undefined reference to [`'](\S+?)'"))
+DECLARE = re.compile(r'^declare\b.*?@"?([\w.$]+)"?\(', re.M)
+EXTERNAL = re.compile(r'^@"?([\w.$]+)"? = external\b', re.M)
+
+
+def run(command, **kwargs):
+    return subprocess.run([str(part) for part in command], cwd=ROOT, text=True, capture_output=True, **kwargs)
+
+
+def newer(target, sources):
+    """target exists and no source is newer"""
+    if not target.exists():
+        return False
+    stamp = target.stat().st_mtime
+    return all(Path(source).stat().st_mtime <= stamp for source in sources)
+
+
+def depends(depfile):
+    """the files a compile's -MD file names"""
+    if not depfile.exists():
+        return []
+    text = depfile.read_text().replace('\\\n', ' ')
+    _, _, names = text.partition(': ')
+    return [name for name in names.split() if Path(ROOT / name).exists() or Path(name).exists()]
+
+
+def compile_object(source, target, flags):
+    """compile source to target unless it and each header it read are older. None where it compiles, or the error"""
+    depfile = target.with_suffix('.d')
+    if newer(target, [source, *depends(depfile)]):
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    result = run([CC, *flags, '-MD', '-MF', depfile, '-c', '-o', target, source])
+    return None if result.returncode == 0 else result.stderr
+
+
+# the host's C library and runtime, which the SDK's runtime and heap define again for the console. An object of the
+# SDK's that defines one stays out of the archive, so the host's C library keeps working under the test
+HOST_NAMES = re.compile(r'(_?(mem|str)[a-z0-9]*|[a-z]*printf|[a-z]*scanf|puts|abort|exit|_?atexit|qsort|bsearch'
+                        r'|malloc|calloc|realloc|free|rand|srand|abs|labs|ato[if]|strto[a-z]*|setjmp|longjmp'
+                        r'|(a?sin|a?cos|a?tan|atan2|sqrt|floor|ceil|pow|log|log10|exp|fmod|ldexp|frexp|modf|fabs)f?'
+                        r'|_?main|__main|_?start|__chkstk|___chkstk_ms|_alloca)')
+
+
+def shadows_host(obj):
+    """obj defines a name of the host's C library or runtime"""
+    result = run([TOOL['llvm-nm'], '--defined-only', '-g', '-j', obj])
+    return any(HOST_NAMES.fullmatch(name) for name in result.stdout.split())
+
+
+def sdk_archive(coverage, jobs):
+    """the SDK's C, every source that compiles for the host, in one archive. A test links only the members it calls"""
+    variant = 'coverage' if coverage else 'plain'
+    archive = OUT / variant / 'sdk.a'
+    sources = sorted(ROOT.glob('sdk/**/*.c'))
+    directory = OUT / variant / 'sdk'
+    flags = [*GAME_FLAGS, '-w']
+    built = []
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        futures = {}
+        for source in sources:
+            target = directory / source.relative_to(ROOT).with_suffix('.o')
+            futures[pool.submit(compile_object, source.relative_to(ROOT), target, flags)] = (source, target)
+        for future, (source, target) in futures.items():
+            if future.result() is None and not shadows_host(target):
+                built.append(target)
+    listing = OUT / variant / 'sdk-built.txt'
+    text = ''.join(f'{t.relative_to(OUT).as_posix()}\n' for t in built)
+    same = listing.exists() and listing.read_text() == text
+    listing.write_text(text)
+    if not same or not newer(archive, built):
+        archive.unlink(missing_ok=True)
+        run([TOOL['llvm-ar'], 'rcs', archive, *built]).check_returncode()
+    return archive
+
+
+def host_objects(coverage):
+    """check.c, host.c and play math's reference, compiled for every test"""
+    variant = 'coverage' if coverage else 'plain'
+    objects = []
+    for source in ('engine/tests/game/check.c', 'engine/tests/game/host.c', 'engine/numeric/math.c'):
+        target = OUT / variant / 'host' / Path(source).with_suffix('.o').name
+        error = compile_object(source, target, HOST_FLAGS)
+        if error:
+            raise SystemExit(f'{source}:\n{error}')
+        objects.append(target)
+    return objects
+
+
+def classify(source, flags):
+    """{name: 'function' or 'data'} for each name the source declares and doesn't define, from its LLVM IR"""
+    result = run([CC, *flags, '-S', '-emit-llvm', '-o', '-', source])
+    if result.returncode:
+        return {}
+    kinds = {name: 'data' for name in EXTERNAL.findall(result.stdout)}
+    kinds.update({name: 'function' for name in DECLARE.findall(result.stdout)})
+    return kinds
+
+
+def stubs_source(names, kinds):
+    lines = ['/* stubs tools/game_tests.py writes for the names the link lacks */',
+             'const char *const game_stub_names[] = {']
+    functions = [name for name in names if kinds.get(name) == 'function']
+    data = [name for name in names if kinds.get(name) != 'function']
+    lines += [f'    "{name}",' for name in functions] + ['    0,', '};']
+    lines.append(f'long long game_stub_counts[{len(functions) + 1}];')
+    lines.append(f'const int game_stub_total = {len(functions)};')
+    for index, name in enumerate(functions):
+        directive = (f'.def {name}; .scl 2; .type 32; .endef\\n' if WINDOWS else f'.type {name}, @function\\n')
+        lines.append(f'__asm__(".text\\n.globl {name}\\n{directive}.p2align 4\\n{name}:\\n'
+                     f'incq game_stub_counts+{8 * index}(%rip)\\nxorl %eax, %eax\\nxorps %xmm0, %xmm0\\nret\\n");')
+    for name in data:
+        lines.append(f'__attribute__((aligned(64))) char {name}[65536];')
+    return '\n'.join(lines) + '\n'
+
+
+def build(test, coverage, archive, hosts, shadow=None, directory=None):
+    """the test's program, or raise with the compiler's or linker's words. A shadow directory's sources come ahead of
+    the game's, as a mutant's do; directory is where the program goes"""
+    variant = 'coverage' if coverage else 'plain'
+    relative = test.relative_to(TESTS).with_suffix('')
+    directory = directory or OUT / variant / 'tests' / relative
+    obj = directory / 'test.o'
+    program = directory / ('test' + EXE)
+    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *(COVERAGE_FLAGS if coverage else [])]
+    error = compile_object(test.relative_to(ROOT), obj, flags)
+    if error:
+        raise RuntimeError(error)
+    if newer(program, [obj, archive, *hosts]):
+        return program
+    link = [CC, *(COVERAGE_FLAGS if coverage else []), '-o', program, obj, *hosts]
+    libraries = [archive, '-lm'] if not WINDOWS else [archive]
+    stubs_c = directory / 'stubs.c'
+    stubs_c.write_text(stubs_source([], {}))
+    stubs_o = directory / 'stubs.o'
+    run([CC, '-c', '-o', stubs_o, stubs_c]).check_returncode()
+    result = run([*link, stubs_o, *libraries, '-Wl,--error-limit=0' if WINDOWS else '-Wl,--no-demangle'])
+    if result.returncode:
+        names = sorted({name for pattern in UNDEFINED for name in pattern.findall(result.stdout + result.stderr)})
+        if not names:
+            raise RuntimeError(result.stdout + result.stderr)
+        kinds = classify(test.relative_to(ROOT), flags)
+        stubs_c.write_text(stubs_source(names, kinds))
+        run([CC, '-c', '-o', stubs_o, stubs_c]).check_returncode()
+        result = run([*link, stubs_o, *libraries])
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+    return program
+
+
+def cases(program):
+    env = dict(os.environ, LLVM_PROFILE_FILE=str(program.parent / 'list.profraw'))
+    result = subprocess.run([str(program), '--list'], capture_output=True, text=True, timeout=60, env=env)
+    if result.returncode:
+        raise RuntimeError(f'--list failed: {result.stderr}')
+    return result.stdout.split()
+
+
+def run_case(program, case, profiles):
+    env = dict(os.environ)
+    if profiles:
+        env['LLVM_PROFILE_FILE'] = str(profiles / f'{program.parent.name}-{case}-%p.profraw')
+    started = time.monotonic()
+    try:
+        result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=120, env=env)
+        output = (result.stdout + result.stderr).strip()
+        code = result.returncode
+    except subprocess.TimeoutExpired:
+        output, code = 'timed out after 120 s', -1
+    return case, code, output, time.monotonic() - started
+
+
+def source_name(filename):
+    """a coverage file name relative to the root, whether the tools wrote it C:/... or /c/..."""
+    name = filename.replace('\\', '/')
+    drive = re.match(r'([A-Za-z]):/', name)
+    root = ROOT.as_posix()
+    if drive and root.startswith('/'):
+        name = f'/{drive.group(1).lower()}/{name[3:]}'
+    elif not drive and re.match(r'[A-Za-z]:/', root):
+        mounted = re.match(r'/([a-z])/', name)
+        if mounted:
+            name = f'{mounted.group(1).upper()}:/{name[3:]}'
+    if name.lower().startswith(root.lower() + '/'):
+        return name[len(root) + 1:]
+    return name
+
+
+def coverage_report(programs, profiles, all_sources):
+    raws = sorted(profiles.glob('*.profraw'))
+    if not raws:
+        print('no profiles to report')
+        return
+    merged = OUT / 'coverage' / 'merged.profdata'
+    run([TOOL['llvm-profdata'], 'merge', '-sparse', '-o', merged, *raws]).check_returncode()
+    objects = []
+    for program in programs:
+        objects += ['-object', program]
+    objects[0:1] = []  # the first program is positional
+    ignore = r'(engine|sdk|build)[/\\]|[/\\]include[/\\]|\.h$'
+    export = run([TOOL['llvm-cov'], 'export', '-summary-only', f'-instr-profile={merged}',
+                  f'-ignore-filename-regex={ignore}', *objects])
+    export.check_returncode()
+    files = {}
+    for entry in json.loads(export.stdout)['data'][0]['files']:
+        name = source_name(entry['filename'])
+        files[name] = entry['summary']
+    if all_sources:
+        for source in sorted(ROOT.glob('src/**/*.c')):
+            name = source.relative_to(ROOT).as_posix()
+            if name not in files:
+                lines = sum(1 for _ in source.open(errors='replace'))
+                files[name] = {'lines': {'count': None, 'covered': 0, 'raw': lines}}
+    rows = []
+    total = {'lines': [0, 0], 'branches': [0, 0], 'functions': [0, 0]}
+    for name in sorted(files):
+        summary = files[name]
+        cells = []
+        for kind in ('lines', 'branches', 'functions'):
+            part = summary.get(kind, {})
+            count, covered = part.get('count'), part.get('covered', 0)
+            if count:
+                total[kind][0] += covered
+                total[kind][1] += count
+                cells.append(f'{covered:>6}/{count:<6} {100 * covered / count:6.1f}%')
+            else:
+                cells.append(f'{"-":>21}')
+        rows.append(f'{name:<48} ' + '  '.join(cells))
+    header = f'{"source":<48} {"lines":^21}  {"branches":^21}  {"functions":^21}'
+    totals = '  '.join(f'{c:>6}/{n:<6} {100 * c / n if n else 0:6.1f}%' for c, n in total.values())
+    text = '\n'.join([header, *rows, f'{"total":<48} {totals}']) + '\n'
+    (OUT / 'coverage.txt').write_text(text)
+    (OUT / 'coverage.json').write_text(json.dumps(files, indent=1))
+    show = run([TOOL['llvm-cov'], 'show', '-format=html', f'-output-dir={OUT / "coverage" / "html"}',
+                f'-instr-profile={merged}', f'-ignore-filename-regex={ignore}', '-show-branches=count', *objects])
+    print(text if len(rows) < 80 else '\n'.join([header, f'{"total":<48} {totals}']))
+    print(f'coverage: {(OUT / "coverage.txt").relative_to(ROOT)}'
+          + (f', html: {(OUT / "coverage/html/index.html").relative_to(ROOT)}' if show.returncode == 0 else ''))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('tests', nargs='*')
+    parser.add_argument('--coverage', action='store_true')
+    parser.add_argument('--all-sources', action='store_true')
+    parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
+    parser.add_argument('-k', dest='pattern', help='only the cases whose name holds this')
+    parser.add_argument('-v', '--verbose', action='store_true')
+    args = parser.parse_args()
+    if not shutil.which(CC):
+        raise SystemExit(f'{CC} is not on PATH')
+    tests = sorted(TESTS.glob('**/*.c'))
+    tests = [t for t in tests if t.parent != TESTS]  # check.c and host.c are the runner's
+    if args.tests:
+        tests = [t for t in tests if any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
+    if not tests:
+        raise SystemExit('no tests')
+    archive = sdk_archive(args.coverage, args.jobs)
+    hosts = host_objects(args.coverage)
+    profiles = None
+    if args.coverage:
+        profiles = OUT / 'coverage' / 'profiles'
+        shutil.rmtree(profiles, ignore_errors=True)
+        profiles.mkdir(parents=True)
+    failed = []
+    programs = []
+    passed = 0
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        builds = {pool.submit(build, test, args.coverage, archive, hosts): test for test in tests}
+        runs = []
+        for future in concurrent.futures.as_completed(builds):
+            test = builds[future]
+            name = test.relative_to(TESTS).with_suffix('').as_posix()
+            try:
+                program = future.result()
+                programs.append(program)
+                for case in cases(program):
+                    if args.pattern and args.pattern not in case:
+                        continue
+                    runs.append((name, pool.submit(run_case, program, case, profiles)))
+            except Exception as error:  # a test that doesn't build fails as a whole
+                failed.append(f'{name}: does not build\n{error}')
+        for name, future in runs:
+            case, code, output, seconds = future.result()
+            if code == 0:
+                passed += 1
+                if args.verbose:
+                    print(f'  ok    {name}::{case} ({seconds:.2f} s)')
+            else:
+                failed.append(f'{name}::{case} (exit {code})\n{output}')
+    for failure in failed:
+        print('FAIL  ' + failure)
+    print(f'game tests: {passed} passed, {len(failed)} failed, {len(tests)} test files')
+    if args.coverage:
+        coverage_report(sorted(programs), profiles, args.all_sources)
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
