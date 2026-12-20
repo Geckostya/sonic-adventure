@@ -6649,7 +6649,9 @@ def build(root, spec, proof=None, unit='smodels'):
         kits = {"r03": Path("tools/shc-v5.1r03"), "r31": Path("tools/shc-v5.0r31"),
                 "r32": link.R32}
         flags = tuple(entry["flags"])
-        if (sdk_source.parent not in (Path("sdk/ninja"), Path("sdk/shinobi"), Path("sdk/sofdec")) or sdk_source.suffix != ".c"
+        # US-exclusive Shinobi C lives under the version, where the JP
+        # Makefile's discovery of sdk/ doesn't find it
+        if (sdk_source.parent not in (Path("sdk/ninja"), Path("sdk/shinobi"), Path("sdk/sofdec"), Path("versions/us/shinobi")) or sdk_source.suffix != ".c"
                 or any(not re.fullmatch(r"-speed|-size|-macsave=0|-noloop|-double=float|-extra=a=\d+", f)
                        for f in flags)):
             raise ValueError(f"{source}: invalid routine range recipe")

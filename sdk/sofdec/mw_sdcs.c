@@ -122,6 +122,22 @@ SDE_ERR us_sdPstmSetFxCh(SDPSTM handle, Sint32 ch, Sint32 fxch, Sint32 lev);
 SDE_ERR us_sdPstmSetFxLev(SDPSTM handle, Sint32 ch, Sint32 lev);
 SDE_ERR us_sdPstmSetPitch(SDPSTM handle, Sint32 ch, Sint32 pitch,
                           Sint32 fade_time);
+/* the US release's own copies of the stream port calls Sofdec's sound
+ * interface makes, which pass their arguments on to the driver's; the names
+ * are placeholders */
+SDE_ERR us_sdPstmClosePort(SDPSTM handle);
+SDE_ERR us_sdPstmGetCurAdr(SDPSTM handle, const Sint8 target_ch,
+                           Sint32 *cur_smp_adr);
+SDE_ERR us_sdPstmGetStat(SDPSTM handle, const Sint8 target_ch,
+                         SDS_PSTM_STAT *pstm_stat);
+SDE_ERR us_sdPstmOpenPortMw(SDPSTM *handle, const Sint8 use_ch, ...);
+SDE_ERR us_sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
+                        const Sint32 fade_time);
+#define sdPstmClosePort us_sdPstmClosePort
+#define sdPstmGetCurAdr us_sdPstmGetCurAdr
+#define sdPstmGetStat us_sdPstmGetStat
+#define sdPstmOpenPort us_sdPstmOpenPortMw
+#define sdPstmSetPan us_sdPstmSetPan
 /* new US driver calls: read the memory block transfer mode, and copy size
  * bytes from src to sound memory offset dst */
 SDE_ERR us_sdMemBlkGetTransferMode(Sint32 *mode);
