@@ -267,6 +267,13 @@ void mpdrv_get_version(Sint32 *major, Sint32 *minor);
  * goes after nopcount NOPs. a NOP counts as port A */
 Sint32 mpdrv_setcmd(Sint32 device, Uint8 command, const void *data,
                     Sint32 count, const void *extra, Sint32 extra_count);
+#ifdef SA_US
+/* the US driver's mpdrv_setcmd for a command outside the device's queue: no
+ * queued check and no sequence number */
+Sint32 mpdrv_setcmd_direct(Sint32 device, Uint8 command, const void *data,
+                           Sint32 count, const void *extra,
+                           Sint32 extra_count);
+#endif
 
 /* commands, each queued for the next frame through mpdrv_setcmd, whose result
  * each returns. each takes the semaphore around it, or returns -2 when the

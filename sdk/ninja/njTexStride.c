@@ -147,8 +147,13 @@ void njFrameBufferBmp(char *bmp, char *buffer)
                  * byte 3, which is the next pixel's byte 0. the frame's top
                  * right pixel is the last in bmp, so its first byte lands one
                  * past the pixels, and bmp needs a byte to spare (MOV #57,R0
-                 * at 0x8c65aee4 in 1ST_READ.BIN) */
+                 * at 0x8c65aee4 in 1ST_READ.BIN). the US library stores it
+                 * in byte 0 (ADD #54 at 0x8c608b80 in its 1ST_READ.BIN) */
+#ifdef SA_US
+                PIXEL(bmp, width, x, y)[0] = *src++;
+#else
                 PIXEL(bmp, width, x, y)[3] = *src++;
+#endif
                 PIXEL(bmp, width, x, y)[1] = *src++;
                 PIXEL(bmp, width, x, y)[2] = *src++;
             }
@@ -158,8 +163,12 @@ void njFrameBufferBmp(char *bmp, char *buffer)
         for (y = height - 1; y >= 0; y--) {
             for (x = 0; x < width; x++) {
                 /* @bug memory: as in the RGB888 copy (MOV #57,R0 at
-                 * 0x8c65af24 in 1ST_READ.BIN) */
+                 * 0x8c65af24 in 1ST_READ.BIN), and fixed in the US library */
+#ifdef SA_US
+                PIXEL(bmp, width, x, y)[0] = *src++;
+#else
                 PIXEL(bmp, width, x, y)[3] = *src++;
+#endif
                 PIXEL(bmp, width, x, y)[1] = *src++;
                 PIXEL(bmp, width, x, y)[2] = *src++;
                 src++;

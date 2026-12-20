@@ -24,8 +24,8 @@
 #include "system/util.h"
 
 #ifdef SA_US
-/* the US aura reads the play time itself (stage/stage.h) */
-extern int play_time;
+/* the US aura reads the timer's step count itself (stage/stage.h) */
+extern int time_steps;
 #endif
 
 #define TEXT_1_LENGTH 8
@@ -1567,7 +1567,9 @@ void aura_draw(struct task_work *work, struct task_motion *motion,
         action.motion = record->anim.blend->motion;
     }
 #ifdef SA_US
-    phase = (Float)(play_time & 0x7f);
+    /* the US release pulses the aura by time_steps (0x8c0b510c in
+     * 1ST_READ.BIN), the count of steps the timer ran */
+    phase = (Float)(time_steps & 0x7f);
 #else
     phase = (Float)(play_time_get() & 0x7f);
 #endif

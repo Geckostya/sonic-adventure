@@ -103,15 +103,8 @@
 #include "system/task.h"
 #include "system/texture.h"
 
-#ifdef SA_US
-/* Keep the US release's separately linked Ninja exit call distinct. */
-extern void us_njExitTexture(void);
-#define RELEASE_REGULAR_FOR_MODE texture_release_characters
-#define RELEASE_CHARACTERS_FOR_MODE us_njExitTexture
-#else
 #define RELEASE_REGULAR_FOR_MODE texture_release_regular
 #define RELEASE_CHARACTERS_FOR_MODE texture_release_characters
-#endif
 
 #include "system/thread.h"
 #include "system/timer.h"

@@ -127,5 +127,10 @@ void bitmap_show_pages_until_b(char **pages);
 /* TRUE from bitmap_show_pages or bitmap_show_pages_until_b until its
  * thread ends, and FALSE otherwise */
 Bool bitmap_pages_active(void);
+#ifdef SA_US
+/* new in the US release: bitmap_show_pages for pages whose first entry is
+ * the language to print them in, cast to a pointer */
+void bitmap_show_pages_language(char **pages);
+#endif
 
 #endif

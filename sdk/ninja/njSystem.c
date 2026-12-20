@@ -16,6 +16,10 @@
  * lasts */
 #define SYNC_STATUS (*(volatile Uint32 *)0xa05f810c)
 #define SYNC_VERTICAL 0x2000
+#ifdef SA_US
+/* the line the video chip scans, counted from 0 */
+#define SYNC_LINE 0x1ff
+#endif
 /* the video output's control. setting VIDEO_BLANK blanks the picture */
 #define VIDEO_CONTROL (*(volatile Uint32 *)0xa05f80e8)
 #define VIDEO_BLANK 8
@@ -180,11 +184,12 @@ void njBlank(void *arg)
 }
 
 #ifdef SA_US
-/* wait for a vertical sync to begin: once the one under way has ended, the
- * next */
+/* wait for the scan to reach line 0 and leave it: SYNC_STATUS's low bits
+ * hold the line the video chip scans (the mask 0x1ff at 0x8c604618 in
+ * 1ST_READ.BIN) */
 void waitVsync(void)
 {
-    Uint32 mask = SYNC_VERTICAL;
+    Uint32 mask = SYNC_LINE;
     volatile Uint32 *status = &SYNC_STATUS;
 
     while (*status & mask) {
@@ -247,8 +252,8 @@ void njSetVideoMode(Uint32 cable)
     set_imask(imask);
 }
 
-/* set the video output for a cable through syG2Read and syG2Write. nothing
- * in the US release calls it; its name is unknown */
+/* set the video output for a cable through syG2Read and syG2Write, as
+ * njChangeSystem does for a TV. its name is unknown */
 void njUsSetVideoModeG2(Uint32 cable)
 {
     Uint32 mode;
@@ -451,6 +456,11 @@ void njChangeSystem(Int mode, Int frame, Int count)
     } else {
         cable = syCblCheckCable();
         waitVsync();
+#ifdef SA_US
+        /* the US library's njChangeSystem sets a TV's cable through the G2
+         * bus's calls (BSR at 0x8c604a7c in 1ST_READ.BIN) */
+#define njSetVideoMode njUsSetVideoModeG2
+#endif
         switch (cable) {
         case SYE_CBL_CABLE_RGB:
             njSetVideoMode(SYE_CBL_CABLE_RGB << CABLE_SHIFT);
@@ -465,6 +475,9 @@ void njChangeSystem(Int mode, Int frame, Int count)
             njSetVideoMode(SYE_CBL_CABLE_VBS << CABLE_SHIFT);
             break;
         }
+#ifdef SA_US
+#undef njSetVideoMode
+#endif
     }
     if (mode & NJD_DSP_ANTI) {
         _nj_screen_.w *= 2.0F;

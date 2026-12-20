@@ -98,6 +98,20 @@ KMINT32 kmiCopyToFrameBuffer(KMDWORD offset, KMDWORD *src, KMDWORD size)
         mask == 0) {
         kmiPurgeMemory((KMDWORD)src, size);
         dma_size = size & ~(CACHE_LINE - 1);
+#ifdef SA_US
+        /* the US library makes the request only for a size of 32 or more,
+         * and otherwise clears frame_dma (BT at 0x8c653520 in 1ST_READ.BIN):
+         * the uninitialized read below is fixed there */
+        if (dma_size != 0) {
+            while (kmiDMAtoTARequest(offset + TA_VIEW_64BIT, src, dma_size,
+                                     DMA_SECOND_QUEUE | DMA_SOURCE_UP,
+                                     &handle) == DMA_QUEUE_FULL) {
+            }
+            kmiDeviceExtension.frame_dma = *handle;
+        } else {
+            kmiDeviceExtension.frame_dma = 0;
+        }
+#else
         while (kmiDMAtoTARequest(offset + TA_VIEW_64BIT, src, dma_size,
                                  DMA_SECOND_QUEUE | DMA_SOURCE_UP,
                                  &handle) == DMA_QUEUE_FULL) {
@@ -116,6 +130,7 @@ KMINT32 kmiCopyToFrameBuffer(KMDWORD offset, KMDWORD *src, KMDWORD size)
         }
 #else
         kmiDeviceExtension.frame_dma = *handle;
+#endif
 #endif
         if (size & (CACHE_LINE - 1)) {
             offset += dma_size;

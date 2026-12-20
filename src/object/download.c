@@ -1380,7 +1380,7 @@ static void download_item_step(struct task *task)
                         message_pages[0] = (char *)language;
                         message_pages[1] = messages[id];
                         message_pages[2] = NULL;
-                        bitmap_show_pages(message_pages);
+                        bitmap_show_pages_language(message_pages);
                     }
 #else
                     if (messages_loaded[id]) {
@@ -1691,11 +1691,12 @@ static void mission_clear_step(struct task *task)
                 message_pages[1] = messages[language * LANGUAGE_MESSAGES +
                                             MESSAGE_CLEARED];
                 message_pages[2] = NULL;
+                bitmap_show_pages_language(message_pages);
 #else
                 message_pages[0] = messages[MESSAGE_CLEARED];
                 message_pages[1] = NULL;
-#endif
                 bitmap_show_pages(message_pages);
+#endif
             }
             task_kill(task);
             return;

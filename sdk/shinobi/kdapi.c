@@ -246,7 +246,8 @@ static void start_gun_dma(void)
         MP_REG[1] = table;
         MP_REG[6] = 1;
         func = KDD_FUNC_CONTROLLER;
-        mpdrv_setcmd(port * 6, 9, &func, 1, NULL, 0);
+        /* outside the device's queue (0x8c64617c in 1ST_READ.BIN) */
+        mpdrv_setcmd_direct(port * 6, 9, &func, 1, NULL, 0);
         kdgGunSent = kdgGunReq;
     }
 }

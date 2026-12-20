@@ -531,16 +531,17 @@ void story_step(void)
     if (playable_notice_active()) {
         return;
     }
+    /* the US release drops this test: the story steps while bitmap pages
+     * show (event_in_control's call follows playable_notice_active's at
+     * 0x8c09022c in 1ST_READ.BIN) */
+#ifndef SA_US
     if (bitmap_pages_active()) {
         return;
     }
-    /* the US release drops this test: the story steps while an event has
-     * control too */
-#ifndef SA_US
+#endif
     if (event_in_control()) {
         return;
     }
-#endif
     /* @hack redundant: the store of STORY_NO_WAIT in an else, which puts it
      * through R3 (0x8c095442, 0x8c095444); without it, the store goes through
      * R2 and 2 of 181 words differ */
