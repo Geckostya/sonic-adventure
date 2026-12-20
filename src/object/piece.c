@@ -88,6 +88,26 @@ static void piece_step(struct task *task);
 static void piece_destroy(struct task *task);
 static void blink_draw(struct task *task);
 
+/* the US release builds the piece and the blink as two objects: US_PART 1
+ * is the piece, and 2 the blink. a build of no US_PART builds both */
+#ifdef US_PART
+#define PIECE_PART US_PART
+#else
+#define PIECE_PART 0
+#endif
+/* the piece's object holds all the data. the US blink's reads what it draws
+ * from there, at the addresses the US image gives the piece's statics */
+#if PIECE_PART == 2
+extern NJS_SPRITE blink_sprite;
+extern Uint32 blink_speed;
+extern Sint32 blink_pulse;
+extern Float blink_size;
+extern Uint32 blink_drop_phase;
+extern Float blink_alpha;
+extern Float blink_red;
+extern Float blink_green;
+extern Float blink_blue;
+#else
 static NJS_TEXNAME eme_kiran_textures[] = {
     {TEXT_1, 0, 0},
     {TEXT_2, 0, 0},
@@ -158,14 +178,8 @@ static Float blink_red = 0.0F;
 static Float blink_green = 0.0F;
 static Float blink_blue = 0.0F;
 #endif
+#endif /* PIECE_PART == 2 */
 
-/* the US release builds the piece and the blink as two objects: US_PART 1
- * is the piece, and 2 the blink. a build of no US_PART builds both */
-#ifdef US_PART
-#define PIECE_PART US_PART
-#else
-#define PIECE_PART 0
-#endif
 #if PIECE_PART != 2
 
 /* a glint draws at the scale in its scl.x, frames 1 to 3 on its first

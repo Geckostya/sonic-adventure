@@ -1196,6 +1196,24 @@ static void multi_line_up(struct task_work *work)
         }
     }
 }
+#endif /* SA_US */
+
+#ifdef SA_US
+/* the US release keeps only this much of the set editor: a task whose step
+ * does nothing, and so holds no task, and the calls that create and open it */
+struct task_work *editor_work;
+
+#ifndef NONMATCHING
+static void editor_step(struct task *task)
+{
+}
+#endif
+
+Bool placement_editing(struct task *task)
+{
+    return FALSE;
+}
+#endif
 
 #ifdef NONMATCHING
 /* this side leaves the set editor out of the ports, for 1ST_READ.BIN's
@@ -1224,4 +1242,3 @@ int editor_request_open(void)
     return 0;
 }
 #endif
-#endif /* SA_US */
