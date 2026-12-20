@@ -586,7 +586,13 @@ void buDisableServer(void);
 /* the boot ROM's console record. kbCfgIni makes it ready, and every caller
  * passes 0 for which. kbCfgGetId returns the record's address, and the console
  * settings start 16 bytes in */
+#ifdef SA_US
+/* the US release's also takes two bytes of the record from flash memory,
+ * and returns the boot ROM's result, 0 when the record is ready */
+Sint32 kbCfgIni(Sint32 which);
+#else
 void kbCfgIni(Sint32 which);
+#endif
 void *kbCfgGetId(void);
 
 /* the boot ROM's flash memory services, on its partitions, 0 to 4.

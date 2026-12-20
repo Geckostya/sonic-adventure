@@ -10,8 +10,6 @@
  * ID record from the boot ROM */
 #define CFG_LANGUAGE (*(char *)0x8c00007d)
 #include <string.h>
-/* US-only (0x8c603b84): 0 when flash holds a valid console ID record */
-Sint32 us_flash_id_8c603b84(Sint32 which);
 static char *get_id(void);
 static Sint32 check_id(Uint8 *id);
 Sint32 syCfgGetBroadcast(Sint32 *broadcast);
@@ -179,7 +177,7 @@ Sint32 syCfgGetConsoleId(void *buf)
     if (buf == NULL) {
         return 0;
     }
-    result = us_flash_id_8c603b84(0);
+    result = kbCfgIni(0);
     id = kbCfgGetId();
     /* the US build keeps id in a frame slot */
     if (0) {
@@ -198,7 +196,7 @@ static char *get_id(void)
 {
     Sint32 result;
 
-    result = us_flash_id_8c603b84(0);
+    result = kbCfgIni(0);
     if (result != 0) {
         return NULL;
     }
