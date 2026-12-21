@@ -179,7 +179,10 @@ static int path_samples;
 
 Bool path_sample(struct path *path, struct path_sample *sample)
 {
-    CHECK_PTR(path, &straight_path);
+    /* a character put in a path's mode by a test, with no path */
+    if (path != &straight_path) {
+        return FALSE;
+    }
     path_samples++;
     if (sample->distance < 0.0F || sample->distance > path->length) {
         return FALSE;

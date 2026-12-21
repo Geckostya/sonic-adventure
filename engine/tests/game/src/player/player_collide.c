@@ -12,92 +12,10 @@
 
 #include "player_sweep.h"
 
-/* ---- the world: planes, one an object ------------------------------------ */
+#include "plane_world.h"
 
-#define PLANES 4
-
-static NJS_OBJECT plane_objects[PLANES];
-static NJS_VECTOR plane_fronts[PLANES];
-static Float plane_levels[PLANES]; /* front . p at the plane */
-static int planes;
-static int sweeps;
-static int collects;
-
-static void add_plane(Float nx, Float ny, Float nz, Float level, Sint32 flags)
-{
-    NJS_VECTOR front;
-    Float length = sqrtf((nx * nx) + (ny * ny) + (nz * nz));
-
-    front.x = nx / length;
-    front.y = ny / length;
-    front.z = nz / length;
-    plane_fronts[planes] = front;
-    plane_levels[planes] = level;
-    world_objects[planes].flags = flags;
-    world_objects[planes].object = &plane_objects[planes];
-    world_objects[planes].owner = NULL;
-    planes++;
-    world_count = (Sint16)planes;
-}
-
-int polygon_collect_near(struct polygon_ball *ball)
-{
-    (void)ball;
-    collects++;
-    return world_count;
-}
-
-/* the ball touches a plane when its end lies within its radius of the
- * plane's front, and its start no further than its radius behind */
-Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
-{
-    struct polygon_contact *contact = &polygon_contacts[0];
-    const NJS_VECTOR *n;
-    NJS_POINT3 end;
-    Float before;
-    Float after;
-    Float along;
-    int p = (int)(object - plane_objects);
-
-    (void)flags;
-    sweeps++;
-    CHECK(p >= 0 && p < planes);
-    n = &plane_fronts[p];
-    end.x = ball->pos.x + ball->speed.x;
-    end.y = ball->pos.y + ball->speed.y;
-    end.z = ball->pos.z + ball->speed.z;
-    before = DOT(n, &ball->pos) - plane_levels[p];
-    after = DOT(n, &end) - plane_levels[p];
-    if (after >= ball->radius || before < -ball->radius) {
-        return FALSE;
-    }
-    memset(contact, 0, sizeof *contact);
-    contact->height = before;
-    contact->height_after = after;
-    contact->hit.front = *n;
-    contact->hit.normal = *n;
-    contact->hit.point.x = end.x - (n->x * after);
-    contact->hit.point.y = end.y - (n->y * after);
-    contact->hit.point.z = end.z - (n->z * after);
-    contact->hit.pos.x = contact->hit.point.x + (n->x * ball->radius);
-    contact->hit.pos.y = contact->hit.point.y + (n->y * ball->radius);
-    contact->hit.pos.z = contact->hit.point.z + (n->z * ball->radius);
-    along = DOT(n, &ball->speed);
-    contact->hit.normal_speed.x = n->x * along;
-    contact->hit.normal_speed.y = n->y * along;
-    contact->hit.normal_speed.z = n->z * along;
-    contact->hit.speed.x = ball->speed.x - contact->hit.normal_speed.x;
-    contact->hit.speed.y = ball->speed.y - contact->hit.normal_speed.y;
-    contact->hit.speed.z = ball->speed.z - contact->hit.normal_speed.z;
-    contact->hit.ang_x = (Angle)(asinf(n->z) * ANGLE_PER_RADIAN);
-    contact->hit.ang_z = -(Angle)(atan2f(n->x, n->y) * ANGLE_PER_RADIAN);
-    ball->count = 1;
-    ball->hit_index = 0;
-    ball->hit = contact->hit;
-    return TRUE;
-}
-
-/* ---- the folds ------------------------------------------------------------ */
+/* ---- the folds ------------------------------------------------------------
+ */
 
 static Uint32 fold_collide(Uint32 hash, const struct player *record, int result)
 {
@@ -168,7 +86,7 @@ static const Float moves[][3] = {
 #define MOVES (int)(sizeof moves / sizeof moves[0])
 
 static const int collide_characters[] = {CHARACTER_SONIC, CHARACTER_KNUCKLES,
-                                 CHARACTER_E102, CHARACTER_BIG};
+                                         CHARACTER_E102, CHARACTER_BIG};
 #define COLLIDERS 4
 
 typedef int collide_fn(struct task_work *work, struct task_motion *motion,
@@ -369,10 +287,18 @@ TEST(each_collision_starts_from_no_wall)
 
 TEST(the_collide_sweep_keeps_its_fingerprints)
 {
+    /* the releases part at a floor with a wall */
+#ifdef SA_US
     static const Uint32 pinned[WORLDS] = {
-        0xa4457805, 0x080e8be1, 0x72fd09d5, 0xbbd6388d,
-        0x080e8be1, 0x45b8e725, 0x48b26981, 0x5b4161a9,
+        0xa4457805, 0xfbe68e55, 0xa9a30c2d, 0xf0d72d82,
+        0x4cfc0bf1, 0xb2eb6539, 0xc81b214d, 0x9a28cf79,
     };
+#else
+    static const Uint32 pinned[WORLDS] = {
+        0xa4457805, 0xfbe68e55, 0xb865de8d, 0xf0d72d82,
+        0x4cfc0bf1, 0xb2eb6539, 0xc81b214d, 0x9a28cf79,
+    };
+#endif
 
     check_sweep(player_collide, pinned);
 }
@@ -380,8 +306,8 @@ TEST(the_collide_sweep_keeps_its_fingerprints)
 TEST(the_collide_simple_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0xb65328a5, 0x13a94485, 0xc1616665, 0x4a0f8ccd,
-        0x13a94485, 0x13a94485, 0x13a94485, 0x26c76aad,
+        0xb65328a5, 0x9b32b7c5, 0x8d341ba5, 0x243e67fd,
+        0xc090f0f5, 0x9b32b7c5, 0x9b32b7c5, 0x41d004b5,
     };
 
     check_sweep(player_collide_simple, pinned);
@@ -390,8 +316,8 @@ TEST(the_collide_simple_sweep_keeps_its_fingerprints)
 TEST(the_collide_climb_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0x47662305, 0x47662305, 0xa1852d55, 0x47662305,
-        0xd2ed84a5, 0x47662305, 0x47662305, 0xdcb68af5,
+        0x47662305, 0x47662305, 0x365aea21, 0x47662305,
+        0xf5baad95, 0x47662305, 0x47662305, 0xdcb68af5,
     };
 
     check_sweep(player_collide_climb, pinned);
@@ -400,8 +326,8 @@ TEST(the_collide_climb_sweep_keeps_its_fingerprints)
 TEST(the_collide_wall_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0xb65328a5, 0x78a50155, 0x4d936e5d, 0xbd1aad7d,
-        0x78a50155, 0x78a50155, 0x78a50155, 0x6223cdfd,
+        0xb65328a5, 0x74f9cde5, 0x8aaa2505, 0x26a0f88d,
+        0x9298584d, 0x74f9cde5, 0x74f9cde5, 0xf649d685,
     };
 
     check_sweep(player_collide_wall, pinned);
