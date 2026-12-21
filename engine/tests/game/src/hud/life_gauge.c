@@ -126,6 +126,10 @@ TEST(create_a_child)
     life_gauge_create_child(30, 40, 1, &parent);
     CHECK_FLOAT(work.pos.x, 30.0F);
     CHECK_FLOAT(work.pos.y, 40.0F);
+    /* any x over 0 places it, 1 the least */
+    life_gauge_create_child(1, 2, 1, &parent);
+    CHECK_FLOAT(work.pos.x, 1.0F);
+    CHECK_FLOAT(work.pos.y, 2.0F);
 }
 
 /* ---- the steps ------------------------------------------------------------- */

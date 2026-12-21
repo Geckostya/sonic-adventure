@@ -373,3 +373,19 @@ src/collision/collision.c:2130  1 -> 2  # a corner's y: a turn about y never rea
 src/collision/collision.c:2133  2 -> 3  # a corner's y: a turn about y never reads it, and the loop sets every y again
 src/collision/collision.c:465  1 -> 2  # the third dome pops to the base, and the last pop of 1 then fails at depth 1: the same depth and matrix
 src/collision/collision.c:1382  < -> <=  # gap is under 0 wherever the side check gets here: the shapes overlap
+src/hud/board.c:72  > -> >=  # at SCORE_MAX both keep the same value
+src/hud/boss_name.c:215  1 -> 2  # a larger calloc: the second record goes unread
+src/hud/boss_name.c:219  1 -> 2  # a byte more for the copy, never read
+src/hud/boss_name.c:223  < -> <=  # writes one letter past the calloc'd letters, into the host heap, and nothing reads it
+src/hud/boss_name.c:232  <= -> <  # '|' is square 63 by the letters' sum, which is LETTER_NONE: the same square either way
+src/hud/life_gauge.c:152  256 -> 257  # (28 - i) * 257 / 64 floors to (28 - i) * 4 for every i from 1 to 27
+src/hud/life_gauge.c:172  256 -> 257  # (16 - i) * 257 / 64 floors to (16 - i) * 4 for every i from 1 to 15
+src/hud/life_gauge.c:204  < -> <=  # equal, both pick the same value
+src/hud/life_gauge.c:212  > -> >=  # equal, both pick the same value
+src/hud/life_gauge.c:217  < -> <=  # equal, both pick the same value
+src/hud/menu.c:308  0xff000000 -> 0xff000001  # the | 0xffffff sets bit 0 again
+src/hud/menu.c:320  0xff000000 -> 0xff000001  # the | 0xffffff sets bit 0 again
+src/hud/menu.c:364  < -> <=  # writes two bytes past the list, into us_allowed, which menu_show then sets
+src/hud/menu.c:369  < -> <=  # writes one byte past the list, past the work's end on the host heap, and nothing reads it
+src/hud/menu.c:469  * -> /  # times or over 1.0F alike
+src/hud/menu.c:470  * -> /  # times or over 1.0F alike

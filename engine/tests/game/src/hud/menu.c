@@ -231,6 +231,7 @@ static void setup(void)
     menu.count = 5;
     menu.cancel = 4;
     menu.draw = NULL;
+    menu.items = items;
     CHECK_PTR(menu_create(), &the_task);
     work = &the_work;
 }
@@ -312,6 +313,10 @@ TEST(the_program_cursor_wraps)
     pad.press = PDD_DGT_KD;
     program_select_step();
     CHECK_INT(program_cursor, 1);
+    program_select_step();
+    CHECK_INT(program_cursor, 0);
+    /* X held alone moves nothing */
+    pad.press = 0;
     program_select_step();
     CHECK_INT(program_cursor, 0);
     /* up wins over down */
@@ -632,6 +637,30 @@ TEST(the_cursor_skips_disabled_items)
     CHECK_INT(work->cursor, 0);
 }
 
+/* a step from next to an end reaches it, both ways */
+TEST(the_cursor_reaches_each_end_from_next_to_it)
+{
+    setup();
+    open_choosing(1, NULL);
+    press(PDD_DGT_KL);
+    CHECK_INT(work->cursor, 0);
+    open_choosing(3, NULL);
+    press(PDD_DGT_KR);
+    CHECK_INT(work->cursor, 4);
+    CHECK_INT(sound_count, 1);
+}
+
+/* the skip reaches the last item past a disabled one before it */
+TEST(the_cursor_skips_to_the_last_item)
+{
+    Sint8 off[] = {3, -1};
+
+    setup();
+    open_choosing(2, off);
+    press(PDD_DGT_KR);
+    CHECK_INT(work->cursor, 4);
+}
+
 TEST(a_cursor_with_nothing_past_it_stays)
 {
     Sint8 off[] = {0, 1, 3, 4, -1};
@@ -810,6 +839,41 @@ TEST(a_blocked_move_lets_a_choice_through)
     CHECK_INT(work->cursor, 0);
 }
 
+/* at the last item, a move past it is blocked and A chooses */
+TEST(a_blocked_move_at_the_last_item_lets_a_choice_through)
+{
+    setup();
+    open_choosing(4, NULL);
+    press(PDD_DGT_KR | PDD_DGT_TA);
+    CHECK_INT(work->mode, MENU_CHOSEN);
+    CHECK_INT(work->cursor, 4);
+}
+
+/* showing a menu or popping one up starts its idle count and blink over */
+TEST(each_new_menu_starts_idle_and_blink_at_0)
+{
+    setup();
+    open_choosing(0, NULL);
+    menu_set_idle(77);
+    work->blink = 0x1234;
+    menu_show(&menu, 1, NULL);
+    CHECK_INT(menu_get_idle(), 0);
+    CHECK_INT(work->blink, 0);
+    menu_set_idle(77);
+    menu_popup(&menu, 1, NULL);
+    CHECK_INT(menu_get_idle(), 0);
+#ifdef SA_US
+    menu_set_idle(77);
+    work->blink = 0x1234;
+    menu_show_allowing(&menu, 1, NULL, 2);
+    CHECK_INT(menu_get_idle(), 0);
+    CHECK_INT(work->blink, 0);
+    menu_set_idle(77);
+    menu_popup_allowing(&menu, 1, NULL, 2);
+    CHECK_INT(menu_get_idle(), 0);
+#endif
+}
+
 TEST(the_idle_count_runs_until_a_move_and_stops_at_7fff)
 {
     setup();
@@ -879,6 +943,10 @@ TEST(the_cursor_blinks_between_its_kinds_color_and_red)
     work->blink = 0x8000 - BLINK_STEP;
     step();
     CHECK_INT(work->cursor_color, COLUMN_ITEM_COLOR);
+    /* and at cos 0 a column's is all red too */
+    work->blink = -BLINK_STEP;
+    step();
+    CHECK_INT(work->cursor_color, CURSOR_ITEM_COLOR);
     /* outside choosing it is red */
     work->mode = MENU_CHOSEN;
     step();
@@ -1027,6 +1095,76 @@ TEST(a_column_menu_draws_its_own_plates_and_cursor)
     CHECK_PTR(quads[15].texlist, &menu_column_texlist);
     CHECK_INT(quads[15].color, 0x80000000 | CURSOR_ORANGE);
     CHECK_FLOAT(quads[15].x, 320.0F - 20.0F);
+}
+
+/* items off the menu's middle both ways, each placed by the scales */
+static const struct menu_item spread_items[5] = {{-40.0F, 10.0F, 3},
+                                                 {-20.0F, -30.0F, 4},
+                                                 {0.0F, 20.0F, 5},
+                                                 {20.0F, -30.0F, 6},
+                                                 {40.0F, 50.0F, 7}};
+
+static void draw_spread(int kind)
+{
+    setup();
+    menu.kind = (Sint8)kind;
+    menu.items = spread_items;
+    open_choosing(3, NULL);
+    step();
+    work->scale_x = 0.5F;
+    work->scale_y = 2.0F;
+    work->tint = 0xffffffff;
+    work->alpha = 0x80;
+    work->pulse = 1.0F;
+    work->cursor_color = 0x8000ff00;
+    work->item_color = 0x400000ff;
+    draw();
+    CHECK_INT(quad_count, 5 * 3 + 1);
+}
+
+TEST(a_row_menus_items_and_cursor_sit_where_the_scales_put_them)
+{
+    int i;
+
+    draw_spread(MENU_ROW);
+    for (i = 0; i < 5; i++) {
+        Float x = 320.0F + (spread_items[i].x * 0.5F);
+        Float y = 240.0F + (spread_items[i].y * 2.0F);
+
+        CHECK_FLOAT(quads[i * 3].x, x);
+        CHECK_FLOAT(quads[i * 3].y, y);
+        CHECK_FLOAT(quads[(i * 3) + 2].x, x);
+        CHECK_FLOAT(quads[(i * 3) + 2].y, y);
+    }
+    CHECK_FLOAT(quads[15].x, 330.0F);
+    CHECK_FLOAT(quads[15].y, 180.0F);
+    CHECK_FLOAT(quads[15].z, 90.0F);
+}
+
+TEST(a_column_menus_items_and_cursor_sit_where_the_scales_put_them)
+{
+    int i;
+
+    draw_spread(MENU_COLUMN);
+    for (i = 0; i < 5; i++) {
+        Float x = 320.0F + (spread_items[i].x * 0.5F);
+        Float y = 240.0F + (spread_items[i].y * 2.0F);
+        Float scale = i == 3 ? CURSOR_SCALE : 1.0F;
+        Uint32 color = i == 3 ? 0x8000ff00 : 0x400000ff;
+
+        CHECK_FLOAT(quads[i * 3].x, x);
+        CHECK_FLOAT(quads[i * 3].y, y);
+        CHECK_FLOAT(quads[i * 3].sx, 0.5F * 0.5F * scale);
+        CHECK_FLOAT(quads[i * 3].sy, 0.25F * 2.0F * scale);
+        CHECK_INT(quads[i * 3].color, color);
+        /* the rim keeps the plate's alpha, in white */
+        CHECK_INT(quads[(i * 3) + 1].color, (color & 0xff000000) | 0xffffff);
+        CHECK_FLOAT(quads[(i * 3) + 1].sx, 0.5F * 0.5F * scale * 1.0460432F);
+        CHECK_FLOAT(quads[(i * 3) + 1].sy, 0.25F * 2.0F * scale * 1.1770245F);
+    }
+    CHECK_FLOAT(quads[15].x, 330.0F);
+    CHECK_FLOAT(quads[15].y, 180.0F);
+    CHECK_FLOAT(quads[15].z, 90.0F);
 }
 
 TEST(a_disabled_item_is_faint_and_halves_the_cursor)
@@ -1225,6 +1363,44 @@ TEST(us_the_third_kind_counts_rows_double)
         press(PDD_DGT_KR);
         CHECK_INT(work->cursor, 0);
     }
+    menu.items = items;
+}
+
+/* exactly 5 off is no step any way, nothing pressed moves nothing, and of
+ * two as near, the first listed wins */
+TEST(us_the_third_kind_needs_more_than_5_and_keeps_the_first_of_a_tie)
+{
+    static const struct menu_item edge[5] = {{0.0F, 0.0F, 0},
+                                             {-5.0F, 0.0F, 1},
+                                             {5.0F, 0.0F, 2},
+                                             {0.0F, -5.0F, 3},
+                                             {0.0F, 5.0F, 4}};
+    static const struct menu_item tie[3] = {{0.0F, 0.0F, 0},
+                                            {20.0F, -10.0F, 1},
+                                            {20.0F, 10.0F, 2}};
+    static const Uint32 ways[4] = {PDD_DGT_KL, PDD_DGT_KR, PDD_DGT_KU,
+                                   PDD_DGT_KD};
+    int i;
+
+    setup();
+    menu.kind = MENU_US_KIND_2;
+    menu.items = edge;
+    menu.count = 5;
+    menu.cancel = 0;
+    for (i = 0; i < 4; i++) {
+        open_choosing(0, NULL);
+        press(ways[i]);
+        CHECK_INT(work->cursor, 0);
+        CHECK_INT(sound_count, 0);
+    }
+    open_choosing(0, NULL);
+    press(0);
+    CHECK_INT(work->cursor, 0);
+    menu.items = tie;
+    menu.count = 3;
+    open_choosing(0, NULL);
+    press(PDD_DGT_KR);
+    CHECK_INT(work->cursor, 1);
     menu.items = items;
 }
 

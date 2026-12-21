@@ -314,6 +314,17 @@ TEST(a_space_clicks_nothing_and_draws_nothing)
     CHECK_PTR(draws[1].tanim, &NAME->letters[2]);
 }
 
+/* each letter's own click is for itself, not the one before it: spaces at
+ * the end click nothing, after two letters that each clicked */
+TEST(trailing_spaces_click_nothing)
+{
+    setup();
+    stage_act_now = STAGE_ACT(STAGE_CHAOS4, 0);
+    boss_name_create("AB  ", 100, 50, 0);
+    steps_to(5);
+    CHECK_INT(click_count, 2);
+}
+
 /* ---- the hold and the fade --------------------------------------------------- */
 
 TEST(the_whole_name_holds_120_steps)
@@ -367,6 +378,38 @@ TEST(the_fade_takes_30_steps_and_frees_the_name)
     CHECK_INT(frees, 2);
     CHECK_PTR(freed[0], text);
     CHECK_PTR(freed[1], letters);
+}
+
+/* the fade ends on the step that leaves the name clear, not after it:
+ * from just one step's worth, at exactly 0 */
+TEST(a_fade_that_reaches_exactly_clear_ends_there)
+{
+    setup();
+    boss_name_create("EGG", 5, 6, 0);
+    steps_to(3);
+    task.step(&task);
+    work.mode = BOSS_NAME_FADE;
+    boss_name_color.a = 1.0F / FADE_STEPS;
+    draw_count = 0;
+    task.step(&task);
+    CHECK_FLOAT(boss_name_color.a, 0.0F);
+    CHECK_PTR(killed, &task);
+    CHECK_INT(draw_count, 0);
+}
+
+/* and a hair over one step's worth leaves one more step drawn */
+TEST(a_fade_short_of_clear_draws_on)
+{
+    setup();
+    boss_name_create("EGG", 5, 6, 0);
+    steps_to(3);
+    task.step(&task);
+    work.mode = BOSS_NAME_FADE;
+    boss_name_color.a = (1.0F / FADE_STEPS) + 0.001F;
+    draw_count = 0;
+    task.step(&task);
+    CHECK(killed == NULL);
+    CHECK_INT(draw_count, 3);
 }
 
 TEST(the_next_name_starts_opaque)
