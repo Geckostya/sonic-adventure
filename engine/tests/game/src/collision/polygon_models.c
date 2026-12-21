@@ -2027,3 +2027,178 @@ TEST(the_sweep_leaves_the_matrix)
     njGetMatrix(&after);
     CHECK(memcmp(before, after, sizeof before) == 0);
 }
+
+/* ---- the levels of the world's objects near a point ---------------------------- */
+
+static Float listed[4];
+static int lists;
+
+/* the world's near objects are those the test puts in world_objects */
+void world_list_near(Float x, Float y, Float z, Float radius)
+{
+    listed[0] = x;
+    listed[1] = y;
+    listed[2] = z;
+    listed[3] = radius;
+    lists++;
+}
+
+static NJS_MODEL level_models[4];
+static NJS_OBJECT levels[4];
+
+/* world object i, a square at level, its flags 0x10 + i */
+static void near_level(int i, Float level)
+{
+    level_models[i] = model;
+    levels[i] = object;
+    levels[i].model = &level_models[i];
+    levels[i].evalflags = NJD_EVAL_UNIT_ANG | NJD_EVAL_UNIT_SCL;
+    levels[i].pos[1] = level;
+    world_objects[i].object = &levels[i];
+    world_objects[i].flags = 0x10 + i;
+    world_count = (Sint16)(i + 1);
+}
+
+static Float above;
+static Float below;
+static Angle angles[4];
+
+static void levels_at(Float x, Float y, Float z, Float radius)
+{
+    NJS_POINT3 pos;
+
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    angles[0] = angles[1] = angles[2] = angles[3] = 0x777;
+    above = below = 777.0F;
+    polygon_find_near_levels(&pos, radius, &above, &angles[0], &angles[1],
+                             &below, &angles[2], &angles[3]);
+}
+
+static void levels_setup(void)
+{
+    int which;
+
+    model_setup();
+    which = meshset(NJD_MESHSET_TRIMESH);
+    square(which, 0.0F);
+    memset(world_objects, 0, sizeof world_objects);
+    world_count = 0;
+    lists = 0;
+}
+
+TEST(the_nearest_level_above_and_below_among_the_objects)
+{
+    levels_setup();
+    near_level(0, 20.0F);
+    near_level(1, -3.0F);
+    near_level(2, 4.0F);
+    near_level(3, -1.0F);
+    levels_at(1.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_INT(lists, 1);
+    CHECK_FLOAT(listed[0], 1.0F);
+    CHECK_FLOAT(listed[1], 2.0F);
+    CHECK_FLOAT(listed[2], 1.0F);
+    CHECK_FLOAT(listed[3], 50.0F);
+    CHECK_FLOAT(above, 4.0F);
+    CHECK_FLOAT(below, -1.0F);
+    CHECK_INT(angles[0], 0);
+    CHECK_INT(angles[1], 0);
+    CHECK_INT(angles[2], 0);
+    CHECK_INT(angles[3], 0);
+}
+
+TEST(each_object_gives_only_its_own_nearest)
+{
+    /* each object's model has surfaces at 0 and 4. at 2.5, the first's
+     * nearest is its 4, and not its 0 under the point, so below comes from
+     * the second's -6 */
+    levels_setup();
+    square(0, 4.0F);
+    near_level(0, 0.0F);
+    near_level(1, -10.0F);
+    levels_at(1.0F, 2.5F, 1.0F, 50.0F);
+    CHECK_FLOAT(above, 4.0F);
+    CHECK_FLOAT(below, -6.0F);
+}
+
+TEST(a_level_at_the_point_is_below_it)
+{
+    levels_setup();
+    near_level(0, 2.0F);
+    levels_at(1.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_FLOAT(below, 2.0F);
+    CHECK_FLOAT(above, 2.0F - 100000.0F);
+}
+
+TEST(no_level_on_a_side_ends_past_the_point_the_wrong_way)
+{
+    levels_setup();
+    levels_at(1.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_FLOAT(above, 2.0F - 100000.0F);
+    CHECK_FLOAT(below, 2.0F + 100000.0F);
+    CHECK_INT(angles[0], 0x777);
+    CHECK_INT(angles[1], 0x777);
+    CHECK_INT(angles[2], 0x777);
+    CHECK_INT(angles[3], 0x777);
+    near_level(0, 5.0F);
+    levels_at(1.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_FLOAT(above, 5.0F);
+    CHECK_FLOAT(below, 2.0F + 100000.0F);
+    near_level(0, -5.0F);
+    levels_at(1.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_FLOAT(above, 2.0F - 100000.0F);
+    CHECK_FLOAT(below, -5.0F);
+    /* an object off to the side gives nothing */
+    levels_at(30.0F, 2.0F, 1.0F, 50.0F);
+    CHECK_FLOAT(below, 2.0F + 100000.0F);
+}
+
+TEST(the_levels_angles_come_with_them)
+{
+    int i;
+
+    levels_setup();
+    near_level(0, 5.0F);
+    near_level(1, -5.0F);
+    levels[0].evalflags = NJD_EVAL_UNIT_SCL;
+    levels[0].ang[2] = 0x800;
+    levels[1].evalflags = NJD_EVAL_UNIT_SCL;
+    levels[1].ang[0] = 0x400;
+    levels_at(0.0F, 0.0F, 0.0F, 50.0F);
+    CHECK_INT(angles[0], 0);
+    CHECK_INT(angles[1], 0x800);
+    CHECK_INT(angles[2], 0x400);
+    CHECK_INT(angles[3], 0);
+    CHECK_NEAR(above, 5.0F, 0.001F);
+    CHECK_NEAR(below, -5.0F, 0.001F);
+    /* without the pointers for them */
+    {
+        NJS_POINT3 pos = {0.0F, 0.0F, 0.0F};
+
+        for (i = 0; i < 4; i++) {
+            angles[i] = 0x777;
+        }
+        polygon_find_near_levels(&pos, 50.0F, &above, NULL, NULL, &below,
+                                 NULL, NULL);
+        CHECK_NEAR(above, 5.0F, 0.001F);
+        CHECK_NEAR(below, -5.0F, 0.001F);
+    }
+}
+
+TEST(a_later_level_no_nearer_keeps_the_first)
+{
+    levels_setup();
+    near_level(0, 5.0F);
+    near_level(1, 5.0F);
+    levels[1].evalflags = NJD_EVAL_UNIT_SCL;
+    levels[1].ang[2] = 0x10;
+    near_level(2, -5.0F);
+    near_level(3, -5.0F);
+    levels[3].evalflags = NJD_EVAL_UNIT_SCL;
+    levels[3].ang[0] = 0x10;
+    levels_at(0.0F, 0.0F, 0.0F, 50.0F);
+    CHECK_INT(angles[1], 0);
+    CHECK_INT(angles[2], 0);
+}
