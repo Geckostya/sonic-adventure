@@ -1,0 +1,114 @@
+/* src/player/big.c's tests: Big started by the step, and each
+ * mode run from the ground and the air under scripts of the pad in a world
+ * of a floor and a wall, with player.c's own moves and collisions under
+ * it. the runs are character_run.h's */
+#include "check.h"
+
+/* player.c's actions and welds, which read the character's models, give
+ * way to character_run.h's stand-ins */
+#define player_anim_step player_anim_step_models
+#define player_update_welds player_update_welds_models
+#include "player/player.c"
+#undef player_anim_step
+#undef player_update_welds
+void player_anim_step(struct player_anim *anim);
+void player_update_welds(struct task_work *work, struct task_motion *motion,
+                         struct player *record);
+#include "player/big.c"
+
+#include "player_fakes.h"
+#include "player_sweep.h"
+#include "plane_world.h"
+#include "character_run.h"
+
+#define MODES (BIG_EDIT + 1)
+
+/* the actions, given motions before any test runs */
+__attribute__((constructor)) static void big_actions_fill(void)
+{
+    actions_fill(big_actions,
+                 (int)(sizeof big_actions / sizeof big_actions[0]));
+}
+
+TEST(the_start_readies_the_character_standing)
+{
+    struct player *record = character_start(big_step, CHARACTER_BIG);
+
+    CHECK(record != NULL);
+    CHECK_INT(work.mode, BIG_STAND);
+    CHECK_INT(PLAYER_VARS(&work)->character, CHARACTER_BIG);
+    CHECK(record->anim.actions == big_actions);
+    CHECK(work.collision != NULL);
+    CHECK(player_task.destructor != NULL);
+    CHECK(player_task.draw != NULL);
+}
+
+TEST(left_alone_standing_it_stays_on_the_floor)
+{
+    CHECK_INT(character_after(big_step, CHARACTER_BIG, 0, 30), BIG_STAND);
+    CHECK_FLOAT(work.pos.y, 0.0F);
+    CHECK(work.flags & PLAYER_ON_LAND);
+}
+
+TEST(jump_pressed_standing_it_leaves_the_floor_upward)
+{
+    struct player *record = motion.record;
+
+    character_after(big_step, CHARACTER_BIG, 2, 1);
+    record = motion.record;
+    CHECK(record->speed.y > 0.0F);
+    CHECK_INT(work.flags & PLAYER_ON_LAND, 0);
+}
+
+TEST(the_stick_ahead_standing_it_walks_ahead)
+{
+    character_after(big_step, CHARACTER_BIG, 1, 10);
+    CHECK_INT(work.mode, BIG_WALK);
+    CHECK(motion.record->speed.x > 0.0F);
+}
+
+/* each mode from the ground and the air under every script, its steps
+ * folded: one fingerprint a mode */
+TEST(each_mode_keeps_its_fingerprint)
+{
+#ifdef SA_US
+    static const Uint32 pinned[MODES - 1] = {
+        0x5b6e9991, 0xc8078661, 0xd7c4cc38, 0x67420ac8, 0x2674b991, 0xcd8903e9,
+        0x02f88c12, 0xff724ea1, 0x778b6b5d, 0x6637c0b6, 0xd7e0f7f0, 0x1ecf1c64,
+        0xdbacb3cc, 0xce598e99, 0x1ecf1c64, 0xc5c4299b, 0x1ecf1c64, 0xc5c4299b,
+        0x24adead0, 0xc5c4299b, 0xd4655fa6, 0x890c15c7, 0x6356f67f, 0x53601436,
+        0x5cc8d752, 0x6637c0b6, 0x06311905, 0x24adead0, 0x5bf9ac1d, 0x5bf9ac1d,
+        0xc5c4299b, 0xa976ffa1, 0x5db8e139, 0xc5c4299b, 0x331e4bf1, 0x331e4bf1,
+        0xe9dad462, 0xa224b83c, 0x9eac4819, 0xece18539, 0xf15b9484, 0xc5c4299b,
+        0xada6973e, 0xd4164d77, 0xe6829d14, 0xa1113b99, 0xc5c4299b, 0xd7e0f7f0,
+        0xdb5be6b9, 0x24adead0, 0x0c59a719, 0xc5c4299b, 0xf4cc65fd, 0x69afc495,
+        0x7b009499,
+    };
+#else
+    static const Uint32 pinned[MODES - 1] = {
+        0xd8f8f276, 0x8fd6b866, 0xba26718e, 0x3aedd207, 0x31e09b02, 0x890df7ca,
+        0x6fca6bbf, 0x674a32fe, 0x5882452a, 0xd8f0e905, 0x9882f66b, 0x20950cf3,
+        0x7e1992af, 0xce598e99, 0x236dc1da, 0xfee03244, 0x20950cf3, 0xfee03244,
+        0xdabf422f, 0xfee03244, 0xf3e81199, 0x35c91078, 0xc6c7766e, 0xc5721919,
+        0xd6642a4d, 0xd8f0e905, 0x542fa832, 0xdabf422f, 0xec02f11a, 0xec02f11a,
+        0xfee03244, 0xa976ffa1, 0x5db8e139, 0xfee03244, 0x331e4bf1, 0x331e4bf1,
+        0xe9dad462, 0xa224b83c, 0x9eac4819, 0x48a51454, 0xf15b9484, 0xfee03244,
+        0xada6973e, 0xd4164d77, 0xe6829d14, 0xa1113b99, 0xfee03244, 0x9882f66b,
+        0x24310c9c, 0xdabf422f, 0x0c59a719, 0xfee03244, 0xf4cc65fd, 0x69afc495,
+        0x7b009499,
+    };
+#endif
+    Uint32 got[MODES - 1];
+    Bool same = TRUE;
+    int i;
+
+    character_sweep(big_step, CHARACTER_BIG, MODES, got);
+    for (i = 0; i < MODES - 1; i++) {
+        if (got[i] != pinned[i]) {
+            printf("mode %d: 0x%08x, pinned 0x%08x\n", i + 1, (unsigned)got[i],
+                   (unsigned)pinned[i]);
+            same = FALSE;
+        }
+    }
+    CHECK_INT(same, TRUE);
+}

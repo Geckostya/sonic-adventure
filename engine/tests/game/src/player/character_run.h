@@ -55,9 +55,9 @@ void collision_init(struct task *task, const struct collision_shape *from,
     collision_inits++;
     memset(&collision, 0, sizeof collision);
     memset(shapes, 0, sizeof shapes);
-    memcpy(shapes, from, sizeof shapes[0] * (count < 2 ? count : 2));
+    memcpy(shapes, from, sizeof shapes[0] * (count < 8 ? count : 8));
     collision.shapes = shapes;
-    collision.count = count < 2 ? count : 2;
+    collision.count = count < 8 ? count : 8;
     collision.kind = kind;
     collision.owner = task;
     task->work->collision = &collision;
@@ -228,6 +228,24 @@ static Uint32 character_run(step_fn *step, int character, int modes, int mode,
         hash = fold(hash, (Float)record->anim.action);
     }
     return hash;
+}
+
+/* started, then stepped standing under a script for steps: the mode it
+ * ends in */
+static int character_after(step_fn *step, int character, int script,
+                           int steps)
+{
+    struct player *record = character_start(step, character);
+    int i;
+
+    prop_setup(record);
+    record->held = NULL;
+    work.flags |= PLAYER_ON_LAND;
+    for (i = 0; i < steps; i++) {
+        script_step(script, i);
+        step(&player_task);
+    }
+    return work.mode;
 }
 
 /* fingerprint every mode from 1, each from the ground and the air under

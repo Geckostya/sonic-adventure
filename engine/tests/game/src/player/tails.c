@@ -1,0 +1,116 @@
+/* src/player/tails.c's tests: Tails started by the step, and each
+ * mode run from the ground and the air under scripts of the pad in a world
+ * of a floor and a wall, with player.c's own moves and collisions under
+ * it. the runs are character_run.h's */
+#include "check.h"
+
+/* player.c's actions and welds, which read the character's models, give
+ * way to character_run.h's stand-ins */
+#define player_anim_step player_anim_step_models
+#define player_update_welds player_update_welds_models
+#include "player/player.c"
+#undef player_anim_step
+#undef player_update_welds
+void player_anim_step(struct player_anim *anim);
+void player_update_welds(struct task_work *work, struct task_motion *motion,
+                         struct player *record);
+#include "player/tails.c"
+
+#include "player_fakes.h"
+#include "player_sweep.h"
+#include "plane_world.h"
+#include "character_run.h"
+
+#define MODES (TAILS_EDIT + 1)
+
+/* the actions, given motions before any test runs */
+__attribute__((constructor)) static void tails_actions_fill(void)
+{
+    actions_fill(tails_actions,
+                 (int)(sizeof tails_actions / sizeof tails_actions[0]));
+}
+
+TEST(the_start_readies_the_character_standing)
+{
+    struct player *record = character_start(tails_step, CHARACTER_TAILS);
+
+    CHECK(record != NULL);
+    CHECK_INT(work.mode, TAILS_STAND);
+    CHECK_INT(PLAYER_VARS(&work)->character, CHARACTER_TAILS);
+    CHECK(record->anim.actions == tails_actions);
+    CHECK(work.collision != NULL);
+    CHECK(player_task.destructor != NULL);
+    CHECK(player_task.draw != NULL);
+}
+
+TEST(left_alone_standing_it_stays_on_the_floor)
+{
+    CHECK_INT(character_after(tails_step, CHARACTER_TAILS, 0, 30), TAILS_STAND);
+    CHECK_FLOAT(work.pos.y, 0.0F);
+    CHECK(work.flags & PLAYER_ON_LAND);
+}
+
+TEST(jump_pressed_standing_it_leaves_the_floor_upward)
+{
+    struct player *record = motion.record;
+
+    character_after(tails_step, CHARACTER_TAILS, 2, 1);
+    record = motion.record;
+    CHECK(record->speed.y > 0.0F);
+    CHECK_INT(work.flags & PLAYER_ON_LAND, 0);
+}
+
+TEST(the_stick_ahead_standing_it_walks_ahead)
+{
+    character_after(tails_step, CHARACTER_TAILS, 1, 10);
+    CHECK_INT(work.mode, TAILS_WALK);
+    CHECK(motion.record->speed.x > 0.0F);
+}
+
+/* each mode from the ground and the air under every script, its steps
+ * folded: one fingerprint a mode */
+TEST(each_mode_keeps_its_fingerprint)
+{
+#ifdef SA_US
+    static const Uint32 pinned[MODES - 1] = {
+        0x139d9540, 0x7667ad84, 0xdb6761b4, 0xb7722a77, 0x188028b5, 0x959a93b2,
+        0xa9d3ff07, 0x989b0ca3, 0xf20dfea3, 0x8adb0b8a, 0x9ebd0eb2, 0x47bb6c37,
+        0xd8b528cf, 0x516e0db9, 0x5a5a77c6, 0x3b3a54db, 0x6439771b, 0xb083ee19,
+        0xb6fcd74b, 0xaab1b50f, 0x42a27392, 0xaab1b50f, 0x3b3a54db, 0xaab1b50f,
+        0x9ebd0eb2, 0xaab1b50f, 0x33d062cd, 0xc8d130c4, 0xf12c0da7, 0x12c121ab,
+        0x305dd6ff, 0x47bb6c37, 0x03e3921b, 0x9ebd0eb2, 0x9ebd0eb2, 0xe25a5337,
+        0xe25a5337, 0x9e09738c, 0x9e09738c, 0xb258df7e, 0xc140c5ff, 0xaab1b50f,
+        0xb3d78019, 0x7fd40a39, 0xc8e132af, 0x48cb72c1, 0x39b2c469, 0x0f728d97,
+        0x0fc09c19, 0x82df16cf, 0x66d2e9dd, 0x493e4775, 0xe9ae2d73, 0x0235cbb7,
+        0xab6388c4, 0x6529296c, 0x9821dbb1, 0xaab1b50f, 0x2886e7c3, 0x1857f2ba,
+        0x788ce699, 0xdf53a419, 0x4c9c5499,
+    };
+#else
+    static const Uint32 pinned[MODES - 1] = {
+        0x24acb6e2, 0x5c22aa06, 0x2e8b505b, 0x572239e0, 0x86fe1901, 0xc60f4e18,
+        0x0ac307c8, 0x07e9a69c, 0xcfecbde0, 0x694ba408, 0xa90d0fcc, 0xd0bd457d,
+        0x5b539443, 0x6ea7559b, 0x98d1242b, 0x6a18cc25, 0x0cec04d9, 0xb083ee19,
+        0xbcadbb9d, 0xb14ce7c3, 0xac15979d, 0xb14ce7c3, 0x6a18cc25, 0xb14ce7c3,
+        0xa90d0fcc, 0xb14ce7c3, 0x905c078b, 0x3b6a7f3a, 0x98126615, 0x4c91ccc4,
+        0x803b82e0, 0xd0bd457d, 0x74866f69, 0xa90d0fcc, 0xa90d0fcc, 0x245b71e8,
+        0x245b71e8, 0xbf6b10a7, 0xbf6b10a7, 0x9e0926a9, 0x1d8e544b, 0xb14ce7c3,
+        0xb3d78019, 0x7fd40a39, 0xc8e132af, 0x48cb72c1, 0x39b2c469, 0xbd3a9792,
+        0x0fc09c19, 0x266d36f6, 0x5f591494, 0x48667c74, 0xdf9735df, 0xb8832a36,
+        0xab6388c4, 0x6529296c, 0xbecccaeb, 0xb14ce7c3, 0x2886e7c3, 0x1857f2ba,
+        0x788ce699, 0xdf53a419, 0x4c9c5499,
+    };
+#endif
+    Uint32 got[MODES - 1];
+    Bool same = TRUE;
+    int i;
+
+    character_sweep(tails_step, CHARACTER_TAILS, MODES, got);
+    for (i = 0; i < MODES - 1; i++) {
+        if (got[i] != pinned[i]) {
+            printf("mode %d: 0x%08x, pinned 0x%08x\n", i + 1, (unsigned)got[i],
+                   (unsigned)pinned[i]);
+            same = FALSE;
+        }
+    }
+    CHECK_INT(same, TRUE);
+}

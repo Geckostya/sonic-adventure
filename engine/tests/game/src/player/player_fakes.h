@@ -218,7 +218,7 @@ static struct task player_task;
 static struct task_work work;
 static struct task_motion motion;
 static struct collision_work collision;
-static struct collision_shape shapes[2];
+static struct collision_shape shapes[8];
 static struct event_work event;
 
 static void reset(void)
