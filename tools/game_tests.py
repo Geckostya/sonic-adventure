@@ -206,6 +206,36 @@ def test_flags(test):
     return [flag for found in TEST_FLAGS.findall(test.read_text()) for flag in shlex.split(found)]
 
 
+def console_sources(test, shadow, directory):
+    """a directory of the sources the test includes that the native slice builds with some guards at their matching
+    side, engine/tools/marks.py's CONSOLE, each as that pass leaves it, or None where the test includes none. A
+    shadow's mutant takes the source's place. Each copy keeps the source's name and lines, for the compiler's words
+    and the coverage"""
+    sys.path.insert(0, str(ROOT / 'engine/tools'))
+    import marks  # noqa: E402
+
+    text = test.read_text()
+    out = directory / 'console'
+    used = False
+    for path in marks.CONSOLE:
+        relative = Path(*Path(path).parts[1:])
+        if f'#include "{relative.as_posix()}"' not in text:
+            continue
+        mutant = Path(shadow) / relative if shadow else None
+        source = mutant if mutant and mutant.exists() else ROOT / path
+        try:
+            body = f'#line 1 "{path}"\n' + marks.console(path, source.read_text())
+        except SystemExit as error:
+            # a mutant of a guard's first line, which the slice doesn't build: no program
+            raise RuntimeError(str(error)) from None
+        target = out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or target.read_text() != body:
+            target.write_text(body)
+        used = True
+    return out if used else None
+
+
 def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp', asan=False):
     """the test's program, or raise with the compiler's or linker's words. A shadow directory's sources come ahead of
     the game's, as a mutant's do; directory is where the program goes. release is a key of RELEASES"""
@@ -214,7 +244,8 @@ def build(test, coverage, archive, hosts, shadow=None, directory=None, release='
     directory = directory or OUT / variant / release / 'tests' / relative
     obj = directory / 'test.o'
     program = directory / ('test' + EXE)
-    flags = [*(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release], *test_flags(test),
+    console = console_sources(test, shadow, directory)
+    flags = [*(['-I', console] if console else []), *(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release], *test_flags(test),
              *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else [])]
     error = compile_object(test.relative_to(ROOT), obj, flags)
     if error:
