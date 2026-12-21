@@ -10,18 +10,7 @@
 
 #include "player_fakes.h"
 
-static struct task_work camera;
-
-Float njDistanceP2PL(NJS_POINT3 *p, NJS_PLANE *pl, NJS_POINT3 *cp)
-{
-    Float over = ((p->x - pl->px) * pl->vx) + ((p->y - pl->py) * pl->vy) +
-                 ((p->z - pl->pz) * pl->vz);
-
-    cp->x = p->x - (over * pl->vx);
-    cp->y = p->y - (over * pl->vy);
-    cp->z = p->z - (over * pl->vz);
-    return over;
-}
+#include "player_sweep.h"
 
 /* ---- the world: planes, one an object ------------------------------------ */
 
@@ -108,26 +97,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     return TRUE;
 }
 
-/* ---- the folds ------------------------------------------------------------
- */
-
-static Uint32 fold(Uint32 hash, Float value)
-{
-    long long q = llrintf(value * 10000.0F);
-    int i;
-
-    for (i = 0; i < 8; i++) {
-        hash ^= (Uint32)(q & 0xff);
-        hash *= 16777619U;
-        q >>= 8;
-    }
-    return hash;
-}
-
-static Uint32 fold_vector(Uint32 hash, const NJS_VECTOR *v)
-{
-    return fold(fold(fold(hash, v->x), v->y), v->z);
-}
+/* ---- the folds ------------------------------------------------------------ */
 
 static Uint32 fold_collide(Uint32 hash, const struct player *record, int result)
 {
@@ -197,9 +167,9 @@ static const Float moves[][3] = {
 };
 #define MOVES (int)(sizeof moves / sizeof moves[0])
 
-static const int characters[] = {CHARACTER_SONIC, CHARACTER_KNUCKLES,
+static const int collide_characters[] = {CHARACTER_SONIC, CHARACTER_KNUCKLES,
                                  CHARACTER_E102, CHARACTER_BIG};
-#define CHARACTERS 4
+#define COLLIDERS 4
 
 typedef int collide_fn(struct task_work *work, struct task_motion *motion,
                        struct player *record);
@@ -261,7 +231,7 @@ static void sweep(collide_fn *fn, Uint32 *out)
         Uint32 hash = 2166136261U;
         int c;
 
-        for (c = 0; c < CHARACTERS; c++) {
+        for (c = 0; c < COLLIDERS; c++) {
             int h;
 
             for (h = 0; h < HEIGHTS; h++) {
@@ -270,10 +240,26 @@ static void sweep(collide_fn *fn, Uint32 *out)
                 for (m = 0; m < MOVES; m++) {
                     int g;
 
-                    for (g = 0; g < 8; g++) {
+                    for (g = 0; g < 32; g++) {
                         struct player *record = collide_start(
-                            w, characters[c], heights[h], m, g & 1,
+                            w, collide_characters[c], heights[h], m, g & 1,
                             (g & 2) ? 0x4000 : 0, (g & 4) != 0);
+
+                        /* rolled up, along a path, or on the pinball
+                         * table */
+                        switch (g >> 3) {
+                        case 1:
+                            work.flags |= PLAYER_BALL;
+                            break;
+                        case 2:
+                            on_path(&work, record);
+                            record->last_flags |= PLAYER_ON_PATH;
+                            break;
+                        case 3:
+                            stage_act = STAGE_ACT(STAGE_CASINO, 2);
+                            work.flags |= PLAYER_BALL;
+                            break;
+                        }
                         int result = fn(&work, &motion, record);
 
                         hash = fold_collide(hash, record, result);
@@ -377,8 +363,8 @@ TEST(each_collision_starts_from_no_wall)
 TEST(the_collide_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0x5d4f4ac5, 0xd2f1ebd5, 0x0771feb8, 0x8f2e58d1,
-        0xd2f1ebd5, 0x822c3a69, 0xeb407695, 0x7976cc49,
+        0xa4457805, 0x080e8be1, 0x72fd09d5, 0xbbd6388d,
+        0x080e8be1, 0x45b8e725, 0x48b26981, 0x5b4161a9,
     };
 
     check_sweep(player_collide, pinned);
@@ -387,8 +373,8 @@ TEST(the_collide_sweep_keeps_its_fingerprints)
 TEST(the_collide_simple_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0x940fe1f5, 0x0c827f2d, 0x867aa115, 0xea81d8ad,
-        0x0c827f2d, 0x0c827f2d, 0x0c827f2d, 0xc1bcad85,
+        0xb65328a5, 0x13a94485, 0xc1616665, 0x4a0f8ccd,
+        0x13a94485, 0x13a94485, 0x13a94485, 0x26c76aad,
     };
 
     check_sweep(player_collide_simple, pinned);
@@ -397,8 +383,8 @@ TEST(the_collide_simple_sweep_keeps_its_fingerprints)
 TEST(the_collide_climb_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0xdb7fd015, 0xdb7fd015, 0x886ad435, 0xdb7fd015,
-        0x726675b5, 0xdb7fd015, 0xdb7fd015, 0x814053b5,
+        0x47662305, 0x47662305, 0xa1852d55, 0x47662305,
+        0xd2ed84a5, 0x47662305, 0x47662305, 0xdcb68af5,
     };
 
     check_sweep(player_collide_climb, pinned);
@@ -407,8 +393,8 @@ TEST(the_collide_climb_sweep_keeps_its_fingerprints)
 TEST(the_collide_wall_sweep_keeps_its_fingerprints)
 {
     static const Uint32 pinned[WORLDS] = {
-        0x940fe1f5, 0x6d473f35, 0xf1ab1c31, 0xd7df7fbd,
-        0x6d473f35, 0x6d473f35, 0x6d473f35, 0xca99a26d,
+        0xb65328a5, 0x78a50155, 0x4d936e5d, 0xbd1aad7d,
+        0x78a50155, 0x78a50155, 0x78a50155, 0x6223cdfd,
     };
 
     check_sweep(player_collide_wall, pinned);
