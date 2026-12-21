@@ -1,0 +1,892 @@
+/* src/player/player.c's tests of the accelerations each mode works out:
+ * every one swept across speeds that cross each of the character's
+ * thresholds, ground levels, sticks, ground flags and headings, for three
+ * characters. each sweep folds what the step leaves into one fingerprint a
+ * speed, pinned below, so any change to a branch or a constant shows at the
+ * speed it touches. the sense of the main ones is checked by hand too */
+#include "check.h"
+
+#include "player/player.c"
+
+#include "player_fakes.h"
+
+static struct task_work camera;
+
+/* Ninja's: the point of the plane nearest p, and how far p lies over it */
+Float njDistanceP2PL(NJS_POINT3 *p, NJS_PLANE *pl, NJS_POINT3 *cp)
+{
+    Float over = ((p->x - pl->px) * pl->vx) + ((p->y - pl->py) * pl->vy) +
+                 ((p->z - pl->pz) * pl->vz);
+
+    cp->x = p->x - (over * pl->vx);
+    cp->y = p->y - (over * pl->vy);
+    cp->z = p->z - (over * pl->vz);
+    return over;
+}
+
+/* what every case touches at its side: a medium thing it can push */
+static struct task touched_task;
+static struct task_work touched_work;
+static struct task_motion touched_motion;
+static struct collision_work touched_collision;
+
+/* the folds of the quantized values, FNV-1a over their 64 bits */
+static Uint32 fold(Uint32 hash, Float value)
+{
+    long long q = llrintf(value * 100000.0F);
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        hash ^= (Uint32)(q & 0xff);
+        hash *= 16777619U;
+        q >>= 8;
+    }
+    return hash;
+}
+
+static Uint32 fold_vector(Uint32 hash, const NJS_VECTOR *v)
+{
+    return fold(fold(fold(hash, v->x), v->y), v->z);
+}
+
+static Uint32 fold_step(Uint32 hash, const struct player *record)
+{
+    hash = fold_vector(hash, &record->accel);
+    hash = fold_vector(hash, &record->speed);
+    hash = fold_vector(hash, &record->nudge);
+    hash = fold_vector(hash, &motion.speed);
+    hash = fold_vector(hash, &motion.accel);
+    hash = fold(hash, motion.drive);
+    hash = fold(hash, motion.slip);
+    hash = fold(hash, (Float)(Uint16)motion.aim.x);
+    hash = fold(hash, (Float)(Uint16)motion.aim.y);
+    hash = fold(hash, (Float)(Uint16)motion.aim.z);
+    hash = fold(hash, (Float)(Uint16)work.ang.x);
+    hash = fold(hash, (Float)(Uint16)work.ang.y);
+    hash = fold(hash, (Float)(Uint16)work.ang.z);
+    hash = fold_vector(hash, &work.pos);
+    hash = fold(hash, (Float)work.flags);
+    hash = fold_vector(hash, &touched_work.pos);
+    hash = fold_vector(hash, &touched_motion.speed);
+    hash = fold_vector(hash, &touched_motion.accel);
+    return hash;
+}
+
+/* the speeds ahead each sweep takes, past and on each threshold of the
+ * characters: the trot, run, sprint, top and full speeds, and 1.16 */
+static const Float speeds[] = {
+    -2.0F, -0.5F, 0.0F, 0.184F, 0.3F, 0.46F, 0.8F, 0.925F, 1.16F,
+    1.2F,  1.39F, 1.6F, 2.3F,   2.5F, 3.0F,  3.4F, 5.09F,  6.0F,
+};
+#define SPEEDS (int)(sizeof speeds / sizeof speeds[0])
+
+static const Float levels[] = {
+    -0.5F, -0.4F, -0.35F, -0.3F, -0.2F, -0.1F,  0.0F,  0.05F,
+    0.1F,  0.3F,  0.5F,   0.6F,  0.7F,  0.705F, 0.71F, 0.8F,
+    0.87F, 0.9F,  0.94F,  0.95F, 0.96F, 0.97F,  1.0F,
+};
+#define LEVELS (int)(sizeof levels / sizeof levels[0])
+
+/* the stick: let go, or at a turn from the heading and a stroke */
+static const struct {
+    Bool on;
+    Angle turn;
+    Float stroke;
+} sticks[] = {
+    {FALSE, 0, 0.0F},      {TRUE, 0, 1.0F},
+    {TRUE, 0, 0.6F},       {TRUE, 0, 0.3F},
+    {TRUE, 0x0800, 0.95F}, {TRUE, 0x1800, 0.8F},
+    {TRUE, 0x3000, 1.0F},  {TRUE, (Angle)0x8000, 0.8F},
+};
+#define STICKS (int)(sizeof sticks / sizeof sticks[0])
+
+static const Sint32 grounds[] = {0, WORLD_GRIP_LEAST, 0x800000};
+#define GROUNDS (int)(sizeof grounds / sizeof grounds[0])
+
+static const int characters[] = {CHARACTER_SONIC, CHARACTER_AMY, CHARACTER_BIG};
+#define CHARACTERS 3
+
+typedef void accel_fn(struct task_work *work, struct task_motion *motion,
+                      struct player *record);
+
+/* the player as each case starts: on the ground, heading ang, with the
+ * speeds the case gives */
+static struct player *sweep_start(int character, Float speed, Float level,
+                                  int stick, Sint32 ground, Angle ang,
+                                  Float side)
+{
+    struct player *record;
+
+    reset();
+    camera.ang.x = 0x0400;
+    camera.ang.y = 0x1000;
+    camera_work = &camera;
+    world_gravity.x = 0.0F;
+    world_gravity.y = -1.0F;
+    world_gravity.z = 0.0F;
+    record = start(0, character);
+    work.flags = PLAYER_ON_LAND;
+    work.ang.y = ang;
+    record->speed.x = speed;
+    record->speed.y = side * -0.5F;
+    record->speed.z = side;
+    record->level = level;
+    record->ground_flags = ground;
+    record->ground_normal.y = 1.0F;
+    record->contact->normal.x = 0.6F * (1.0F - level);
+    record->contact->normal.y = level;
+    record->contact->normal.z = 0.1F;
+    motion.speed.x = speed;
+    motion.speed.y = side * -0.5F;
+    motion.speed.z = side;
+    motion.accel.x = 0.01F;
+    motion.accel.y = 0.02F;
+    motion.accel.z = 0.03F;
+    memset(&touched_task, 0, sizeof touched_task);
+    memset(&touched_work, 0, sizeof touched_work);
+    memset(&touched_motion, 0, sizeof touched_motion);
+    memset(&touched_collision, 0, sizeof touched_collision);
+    touched_task.work = &touched_work;
+    touched_task.motion = &touched_motion;
+    touched_work.id = CARRY_KIND_MEDIUM;
+    touched_work.flags = CARRY_HOLDABLE;
+    touched_work.collision = &touched_collision;
+    touched_collision.owner = &touched_task;
+    collision.flags = COLLISION_HIT | COLLISION_HIT_SIDE;
+    collision.hit = &touched_collision;
+    record->ground_normal.x = 0.3F * (1.0F - level);
+    record->ground_normal.y = level;
+    if (sticks[stick].on) {
+        pad_sticks[0].ang = (Angle)(ang + sticks[stick].turn);
+        pad_sticks[0].stroke = sticks[stick].stroke;
+    }
+    return record;
+}
+
+/* fold fn's step for every case at each character and speed, into
+ * out[character * SPEEDS + speed] */
+static void sweep(accel_fn *fn, Uint32 *out)
+{
+    static const Angle angs[] = {0, 0x2400};
+    static const Float sides[] = {0.0F, 0.7F};
+    int c;
+    int s;
+
+    for (c = 0; c < CHARACTERS; c++) {
+        for (s = 0; s < SPEEDS; s++) {
+            Uint32 hash = 2166136261U;
+            int l;
+
+            for (l = 0; l < LEVELS; l++) {
+                int k;
+
+                for (k = 0; k < STICKS; k++) {
+                    int g;
+
+                    for (g = 0; g < GROUNDS; g++) {
+                        int a;
+
+                        for (a = 0; a < 4; a++) {
+                            struct player *record = sweep_start(
+                                characters[c], speeds[s], levels[l], k,
+                                grounds[g], angs[a & 1], sides[a >> 1]);
+
+                            fn(&work, &motion, record);
+                            hash = fold_step(hash, record);
+                        }
+                    }
+                }
+            }
+            out[(c * SPEEDS) + s] = hash;
+        }
+    }
+}
+
+static __attribute__((unused)) void print_sweep(const char *name, accel_fn *fn)
+{
+    Uint32 got[CHARACTERS * SPEEDS];
+    int i;
+
+    sweep(fn, got);
+    printf("%s:", name);
+    for (i = 0; i < CHARACTERS * SPEEDS; i++) {
+        printf(" 0x%08x,", (unsigned)got[i]);
+    }
+    printf("\n");
+}
+
+static void check_sweep(accel_fn *fn, const Uint32 *pinned)
+{
+    Uint32 got[CHARACTERS * SPEEDS];
+    int i;
+
+    sweep(fn, got);
+    for (i = 0; i < CHARACTERS * SPEEDS; i++) {
+        if (got[i] != pinned[i]) {
+            printf("character %d at speed %g: 0x%08x, pinned 0x%08x\n",
+                   characters[i / SPEEDS], (double)speeds[i % SPEEDS],
+                   (unsigned)got[i], (unsigned)pinned[i]);
+        }
+        CHECK_INT(got[i], pinned[i]);
+    }
+}
+
+/* ---- the sense of the ground and the air, by hand -------------------------- */
+
+/* Sonic on level ground, heading along x, with no accel of the motion's */
+static struct player *level_start(Float speed)
+{
+    struct player *record = sweep_start(CHARACTER_SONIC, speed, 1.0F, 0, 0,
+                                        0, 0.0F);
+
+    motion.accel.x = motion.accel.y = motion.accel.z = 0.0F;
+    record->contact->normal.x = 0.0F;
+    record->contact->normal.y = 1.0F;
+    record->contact->normal.z = 0.0F;
+    record->ground_normal.x = 0.0F;
+    collision.hit = NULL;
+    return record;
+}
+
+TEST(standing_still_on_level_ground_the_grip_holds_the_player)
+{
+    struct player *record = level_start(0.0F);
+
+    player_accel_ground(&work, &motion, record);
+    CHECK(record->accel.x == 0.0F);
+    CHECK(record->accel.z == 0.0F);
+    /* gravity, as the player faces: straight down */
+    CHECK_NEAR(record->accel.y, -0.08F, 1e-6F);
+    CHECK(motion.drive == 0.0F);
+}
+
+TEST(let_go_on_level_ground_the_drag_slows_the_player)
+{
+    struct player *record = level_start(1.0F);
+
+    player_accel_ground(&work, &motion, record);
+    /* the drag, with the resistance of the speed below top speed none */
+    CHECK_NEAR(record->accel.x, -0.06F, 1e-6F);
+    record = level_start(-1.0F);
+    player_accel_ground(&work, &motion, record);
+    /* backward, the drag pushes ahead, and the resistance pulls back */
+    CHECK_NEAR(record->accel.x, 0.06F + (-0.008F * -1.0F), 1e-6F);
+}
+
+TEST(the_stick_ahead_speeds_the_player_up_by_its_ground_accel)
+{
+    struct player *record = level_start(0.0F);
+
+    pad_sticks[0].stroke = 1.0F;
+    player_accel_ground(&work, &motion, record);
+    CHECK_NEAR(record->accel.x, 0.05F, 1e-6F);
+    CHECK_NEAR(motion.drive, 0.05F, 1e-6F);
+    CHECK_INT(motion.aim.y, 0);
+    /* a light push from still, under 0.4 of the trot speed, still counts */
+    record = level_start(0.1F);
+    pad_sticks[0].stroke = 0.3F;
+    player_accel_ground(&work, &motion, record);
+    CHECK_NEAR(motion.drive, 0.3F * 0.05F, 1e-6F);
+    /* but not once at a trot */
+    record = level_start(0.3F);
+    pad_sticks[0].stroke = 0.3F;
+    player_accel_ground(&work, &motion, record);
+    CHECK(motion.drive == 0.0F);
+}
+
+/* a stick far off the heading from still turns the player on the spot,
+ * with no push */
+TEST(from_still_a_stick_off_the_heading_turns_without_a_push)
+{
+    struct player *record = level_start(0.0F);
+
+    pad_sticks[0].stroke = 1.0F;
+    pad_sticks[0].ang = 0x3000;
+    player_accel_ground(&work, &motion, record);
+    CHECK(motion.drive == 0.0F);
+    CHECK_INT(motion.aim.y, 0x3000);
+    CHECK(work.ang.y != 0);
+}
+
+/* past top speed on level ground, pushed, the resistance grows by 1.7 */
+TEST(past_top_speed_the_resistance_grows)
+{
+    struct player *record = level_start(4.0F);
+
+    pad_sticks[0].stroke = 1.0F;
+    player_accel_ground(&work, &motion, record);
+    CHECK_NEAR(record->accel.x,
+               (1.7F * (-0.008F * (4.0F - 3.0F))) + (0.4F * 0.05F), 1e-6F);
+}
+
+/* the ground's mode moves to its own for clinging and level ground, and
+ * for an event's */
+TEST(the_ground_hands_cling_level_and_event_ground_on)
+{
+    struct player *record = level_start(1.0F);
+    Uint32 hashes[3];
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        record = level_start(1.0F);
+        if (i == 0) {
+            record->ground_flags = WORLD_CLING;
+        } else if (i == 1) {
+            record->ground_flags = WORLD_NO_SLOPE;
+        } else {
+            work.flags |= PLAYER_EVENT_DRIVEN;
+        }
+        player_accel_ground(&work, &motion, record);
+        hashes[i] = fold_step(2166136261U, record);
+    }
+    record = level_start(1.0F);
+    record->ground_flags = WORLD_CLING;
+    player_accel_cling(&work, &motion, record);
+    CHECK_INT(fold_step(2166136261U, record), hashes[0]);
+    record = level_start(1.0F);
+    record->ground_flags = WORLD_NO_SLOPE;
+    player_accel_level(&work, &motion, record);
+    CHECK_INT(fold_step(2166136261U, record), hashes[1]);
+    record = level_start(1.0F);
+    work.flags |= PLAYER_EVENT_DRIVEN;
+    player_accel_ground_event(&work, &motion, record);
+    CHECK_INT(fold_step(2166136261U, record), hashes[2]);
+}
+
+TEST(in_the_air_let_go_the_aim_is_the_heading)
+{
+    struct player *record = level_start(1.0F);
+
+    work.flags = 0;
+    work.ang.y = 0x1234;
+    motion.aim.y = 0;
+    player_accel_air(&work, &motion, record);
+    CHECK_INT(motion.aim.y, 0x1234);
+    /* gravity and the air's resistance alone */
+    CHECK_NEAR(record->accel.x, -0.028F, 1e-6F);
+}
+
+TEST(in_the_air_the_stick_steers_brakes_or_turns)
+{
+    struct player *record = level_start(1.0F);
+
+    work.flags = 0;
+    pad_sticks[0].stroke = 1.0F;
+    player_accel_air(&work, &motion, record);
+    CHECK_NEAR(record->accel.x, -0.028F + 0.031F, 1e-6F);
+    /* falling, it steers twice as hard */
+    record = level_start(1.0F);
+    work.flags = 0;
+    motion.speed.y = -1.0F;
+    pad_sticks[0].stroke = 1.0F;
+    player_accel_air(&work, &motion, record);
+    CHECK_NEAR(record->accel.x, -0.028F + 0.062F, 1e-6F);
+    /* fast, the stick pulled back brakes */
+    record = level_start(2.0F);
+    work.flags = 0;
+    pad_sticks[0].stroke = 0.5F;
+    pad_sticks[0].ang = (Angle)0x8000;
+    player_accel_air(&work, &motion, record);
+    CHECK_NEAR(record->accel.x, (-0.028F * 2.0F) + (-0.17F * 0.5F), 1e-6F);
+    /* slow, off the heading, it only turns */
+    record = level_start(1.0F);
+    work.flags = 0;
+    pad_sticks[0].stroke = 1.0F;
+    pad_sticks[0].ang = 0x2000;
+    player_accel_air(&work, &motion, record);
+    CHECK_NEAR(record->accel.x, -0.028F, 1e-6F);
+    CHECK_INT(motion.aim.y, 0x2000);
+}
+
+/* ---- the sweeps, pinned: one fingerprint for each character, Sonic, Amy
+ * and Big, at each speed ------------------------------------------------- */
+
+TEST(the_ground_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x082de771, 0xaecc4979, 0x26d7e37c, 0xe6fdbf49, 0xb2066b69, 0x965d406f,
+        0x8f93cd3f, 0x35d4cde6, 0xade2c342, 0xfa0c71f8, 0x9f66727c, 0xf59d4563,
+        0x9dfd5844, 0xc089d472, 0x21909a4c, 0x9892f265, 0x5cedcc71, 0x5c1d366e,
+        0xc1bf99d9, 0x80f457ad, 0x5ba80b38, 0x7a4a3cc3, 0x9fdcf2b4, 0xa94b052c,
+        0x2c11b2a8, 0x5e86e945, 0x56db8c14, 0x03ed862e, 0xa45b5ead, 0xfaf593ef,
+        0x48a2933b, 0x923d4b80, 0x723b5f69, 0xa56291ef, 0x4f88e725, 0xb43c2562,
+        0xc941cbeb, 0x98b0bf7d, 0xa9cb5399, 0x6b1e0687, 0x28bae88b, 0x7d946624,
+        0xc7d3f7f8, 0xe93919b1, 0x1171e653, 0x93c3672d, 0xb9eafed9, 0xf19f7b5e,
+        0x9132f5aa, 0x4a4cebc8, 0xeb3090b9, 0xacbcff30, 0xdada3670, 0xbc391571,
+    };
+
+    check_sweep(player_accel_ground, pinned);
+}
+
+TEST(the_air_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xb5a509c4, 0xc1a7c2dc, 0x361a5f5f, 0x943cb0fb, 0x64b76780, 0xd62badfc,
+        0x3ffe081f, 0x002f9872, 0x429ca793, 0xe1848930, 0x7ae52a64, 0x0f732277,
+        0x466c1da2, 0xc28c4bd7, 0xf0ae553b, 0xf4ddef48, 0xbe649379, 0x284753c8,
+        0xaf6d2144, 0x0e096f3c, 0x4c0f055f, 0x8157cf7b, 0x87156ee0, 0x4a8547bc,
+        0x6ddee53f, 0x7fb10692, 0x5722fc33, 0x26d18250, 0xdc26c544, 0xcdac8b97,
+        0x7bd88fc2, 0xe33ec837, 0x09d7425b, 0x7bfa0548, 0xab52ec59, 0x641e8c48,
+        0xc526d4dc, 0xdadfd1d0, 0xa617d233, 0x28ba8b53, 0xa4a131f8, 0xded5f418,
+        0x2c82d2bf, 0x2b33ab6e, 0xd63931d3, 0x1a6aaef4, 0x6551a91c, 0x9467e997,
+        0x5b443dc2, 0xcf720c6b, 0x3893652f, 0x337e0d3c, 0xb9cb4129, 0xf7dcdeac,
+    };
+
+    check_sweep(player_accel_air, pinned);
+}
+
+TEST(the_push_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xe0729ba1, 0x82fcefd5, 0xf85bd89d, 0x0ecca425, 0x121b73a5, 0x33836dc5,
+        0xfbdb69d1, 0x91e8eb15, 0xf48513bd, 0x2c9119d9, 0x9ab757e1, 0x069ee0ed,
+        0x0ef0dd49, 0xf7e72c7d, 0x0e0484c9, 0x88e8bc21, 0xfbc5df11, 0x77d70935,
+        0xc4c2e661, 0x57faa419, 0x88cef3c1, 0x2b7fa891, 0x4879d825, 0x120728c1,
+        0x8d0c74ad, 0x77c2622d, 0xab8a7949, 0xbb33ea5d, 0xb9700485, 0x97f0f6a5,
+        0x6a094cb5, 0xee5d4689, 0xe8b4e95d, 0xcf38cdf9, 0x9dc83659, 0xb49e7f29,
+        0x92ae7fb9, 0x1d2ccd89, 0x3d9effd5, 0x6d150e35, 0x39b0a609, 0xd4c10de1,
+        0x260ca1f9, 0x1630b6c9, 0x6cbfbd49, 0x8daa8879, 0x1c570475, 0xbb5f2665,
+        0xff8cafc5, 0xc41b32b9, 0xbdbd3f1d, 0x44cd7041, 0x63e5a9e9, 0x86dca23d,
+    };
+
+    check_sweep(player_accel_push, pinned);
+}
+
+TEST(the_fly_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xe0d81ef1, 0x7e070201, 0x97825ddd, 0x8a8ad315, 0x0f3fb589, 0xc0cb262d,
+        0xb971ae5d, 0x30510039, 0x5622a745, 0x76008895, 0x40046681, 0x4ee539ac,
+        0x9910a59c, 0xe7a660a0, 0xf4c71504, 0x438cdef1, 0x3f567949, 0xc59beea9,
+        0x9742c3f1, 0x14193281, 0xb61ee89d, 0xeb7234d5, 0xb5d5f189, 0x3546fd0d,
+        0xce0a60fd, 0x73797899, 0x1623bba5, 0x2a434715, 0xdd9f2141, 0x3e73c22c,
+        0x6beb58fc, 0x374f5180, 0x2eadef44, 0x15b0bed1, 0x716555e9, 0xe3d0d1a9,
+        0x047db6f5, 0x03a33a59, 0x5f5fd22d, 0x450862ed, 0xb7ca29bd, 0xeb3c3375,
+        0x622928f1, 0x500d2239, 0x52175d79, 0x79addefd, 0xdbce4a91, 0x07081d24,
+        0xc72dbdf4, 0xf01600bc, 0x50dca688, 0x2ef22609, 0xb5a99695, 0xa2a99359,
+    };
+
+    check_sweep(player_accel_fly, pinned);
+}
+
+TEST(the_drive_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x5d2349d9, 0x94c39879, 0x50360101, 0x4cf0f941, 0xbe1fa219, 0x3dc074e1,
+        0x547b0da9, 0xbb201931, 0x2fca2245, 0xe5b425b5, 0xc47758c9, 0x850b0999,
+        0x9ee240ad, 0x92c3d0f5, 0x237064fd, 0x37753875, 0x54e20411, 0x38ef8845,
+        0xd3ff4b7d, 0x0437f645, 0x7a489235, 0xf55edfb5, 0x029469ad, 0x2b57debd,
+        0x8f9c1ed5, 0x33e272bd, 0x69fe2a21, 0x18d0afd1, 0x17d7c18d, 0xfdc1ea15,
+        0x797ea481, 0xcc179431, 0xda1c96f1, 0xd159d8d9, 0x27432afd, 0xa1ab4a51,
+        0xe10a535d, 0x8b5ef545, 0xb2b8f6c5, 0x0e8abf1d, 0x8c78ca2d, 0xf8a451f1,
+        0xe9c98e19, 0x53227d39, 0xd95f5a41, 0xdee4d741, 0x2ee0e6d1, 0x4ab4fafd,
+        0xeb333d35, 0x712ead7d, 0xd2306eed, 0x04d031dd, 0xfc8fd429, 0x12cfeaa5,
+    };
+
+    check_sweep(player_accel_drive, pinned);
+}
+
+TEST(the_glide_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x5fe1a2cd, 0xc05b82e1, 0x3d04fe31, 0x3cba28b1, 0xa5c87cb9, 0x4b1e4e3d,
+        0x4f7507f5, 0xf9afe391, 0xccfbaa79, 0xb9584d3d, 0x9f667d45, 0x0eeffcd5,
+        0xa249eb61, 0x297b8715, 0x18a74481, 0xb426f189, 0x052884c9, 0xf55087d9,
+        0xcdb1c5e5, 0x01ae7775, 0x4ad8a4ad, 0x6b06c25d, 0x7e5e7f19, 0x2f3a7715,
+        0x250dcff9, 0x261c6c89, 0x0956eb31, 0x6f87d86d, 0x3cded7a5, 0x389c85c5,
+        0x19c86619, 0x8fb38e65, 0xb51cf861, 0xbfc48b2d, 0x5c8cc525, 0xbb189a8d,
+        0xfad0a2ad, 0xc767a625, 0xb14084cd, 0x986c702d, 0x2b443651, 0xb121025d,
+        0xabd6c45d, 0x4089a645, 0xe48e2a79, 0x642e279d, 0x6acdd2d9, 0xafdab19d,
+        0xbfe83f09, 0x189167a9, 0xe27e5c19, 0x49b44cc1, 0x4300f4ad, 0x9e04dd79,
+    };
+
+    check_sweep(player_accel_glide, pinned);
+}
+
+TEST(the_climb_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+    };
+
+    check_sweep(player_accel_climb, pinned);
+}
+
+TEST(the_wall_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x48735826, 0x22ce23b9, 0x3347124a, 0x5f7018fe, 0x43bea67d, 0x77757c0b,
+        0x524e7769, 0x1533e53a, 0x5e6b2f0b, 0xe17ca937, 0x289ccee2, 0x41560e1a,
+        0x1fd79a9a, 0x90cd5123, 0xac2947df, 0x4af06372, 0xa2a9eafa, 0xf85f668a,
+        0x1fd7e443, 0xc5747854, 0x5a66e67a, 0x046ac357, 0xe97816d0, 0x014be112,
+        0xb4af7778, 0x0ad6705b, 0xf8b0595e, 0x469000ba, 0x792aded7, 0xb00e5e5f,
+        0x1792c047, 0x351cf3d2, 0xd902b71a, 0x5989ffd7, 0x78ddf13b, 0xfbf11ed7,
+        0xdb6ef6ae, 0x30c7071d, 0x08dd39b6, 0x597251e2, 0x48311771, 0x479a27fb,
+        0xa9ab4c2d, 0xd3dd77e6, 0xfc11cc2f, 0xfc1557a7, 0x2ad7ac26, 0xdd1f7572,
+        0x2b7d39fa, 0x9c27201b, 0xa737ef17, 0x5c0de446, 0x5fe7ec32, 0xdb4322d2,
+    };
+
+    check_sweep(player_accel_wall, pinned);
+}
+
+TEST(the_wall_idle_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x78ce2b85, 0xc2ea0b75, 0xf1e5a0a5, 0x31146e05, 0xb5c03f25, 0xba6e6f55,
+        0x7c1a9b35, 0xb3253e85, 0xc4a64055, 0x7bc87b95, 0x8431d8c5, 0x81dc3c45,
+        0x0a836cc5, 0x1819d9b5, 0x616c00f5, 0x564f74a5, 0xb00750c5, 0x2445d305,
+        0x6fe03b45, 0x0723ea95, 0xde686485, 0xee394cc5, 0x286e8ae5, 0x942634d5,
+        0xa4081e15, 0x2a082d85, 0x0a083db5, 0x89d833d5, 0x47930fc5, 0x3ec71485,
+        0xa82fd6c5, 0xf0d15155, 0x15255c35, 0xfc0ff4a5, 0x141cf985, 0x2d799205,
+        0x450c2505, 0x11a188c5, 0x43ed9f85, 0xd4454cc5, 0xf4e751a5, 0xa9a96785,
+        0xaa9e77c5, 0x30fc0cc5, 0x2091daa5, 0xdc8e4565, 0x6da9e405, 0x48720f85,
+        0x0c73f8f5, 0x40c50845, 0x980306a5, 0xfdbc5855, 0xa0907ac5, 0x8cab9ab5,
+    };
+
+    check_sweep(player_accel_wall_idle, pinned);
+}
+
+TEST(the_board_air_sweep_keeps_its_fingerprints)
+{
+#ifdef SA_US
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xe4d6c38d, 0x962eb981, 0x19fa8855, 0x687330f9, 0xeb384395, 0x515ffaed,
+        0x522d20c5, 0x6ad62645, 0xa8c68921, 0x9e49a469, 0xd1662721, 0xd04fa798,
+        0x0452d8bc, 0x3aaba44c, 0xd271227f, 0x52b22d6c, 0x0a25733a, 0x44f7cdbb,
+        0x4ea9ce4d, 0xfdffdfe1, 0xfe0efb95, 0xa1b34e59, 0xb92804f5, 0xff75b00d,
+        0x24e58845, 0x28f6ad05, 0xb1f6ed01, 0xc48baa89, 0x694cb661, 0x92f31558,
+        0x3d7003dc, 0x069ae9cc, 0x1285b43f, 0x1bd5c30c, 0x980b215a, 0x475c0b5b,
+        0xee868979, 0xcc31e52d, 0xae14c0f5, 0x91230541, 0x94d3928d, 0x2c438775,
+        0x827898c1, 0x3f220245, 0x92517975, 0xbdbd07c1, 0xca00a841, 0x7abc3fac,
+        0x1cdcccb0, 0x7e26a690, 0x18c5ac3b, 0x4308f5d0, 0xd6a3964a, 0x789fdbf7,
+    };
+#else
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xa15342d5, 0xabb93ad9, 0xde599b1d, 0xa1fcf1d1, 0x90c5247d, 0x765a7145,
+        0x522d20c5, 0x6ad62645, 0xa8c68921, 0x9e49a469, 0xd1662721, 0xd04fa798,
+        0x0452d8bc, 0x3aaba44c, 0xd271227f, 0x52b22d6c, 0x0a25733a, 0x44f7cdbb,
+        0x3f1469d5, 0xfa42c119, 0x6eb48dfd, 0x850789f1, 0x8b6b141d, 0xeff250e5,
+        0x24e58845, 0x28f6ad05, 0xb1f6ed01, 0xc48baa89, 0x694cb661, 0x92f31558,
+        0x3d7003dc, 0x069ae9cc, 0x1285b43f, 0x1bd5c30c, 0x980b215a, 0x475c0b5b,
+        0xe5511aa1, 0x61ca5b85, 0x81b2795d, 0x72ed7ac9, 0xe8f94085, 0x2c438775,
+        0x827898c1, 0x3f220245, 0x92517975, 0xbdbd07c1, 0xca00a841, 0x7abc3fac,
+        0x1cdcccb0, 0x7e26a690, 0x18c5ac3b, 0x4308f5d0, 0xd6a3964a, 0x789fdbf7,
+    };
+#endif
+
+    check_sweep(player_accel_board_air, pinned);
+}
+
+TEST(the_board_trick_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xb1d6372c, 0xec7b4251, 0x243584d1, 0xc10144f7, 0x316cee6a, 0xd3ed853a,
+        0xb29a5185, 0x8ce8605f, 0x85b80a67, 0xf4147f5b, 0xeb4581cf, 0x05190be0,
+        0x50c92a30, 0x30537c68, 0x00dda3ef, 0xf14f0cf8, 0x54ad58da, 0x6ed52277,
+        0x08c74f68, 0x56b9dc95, 0xd117465d, 0x1aba440b, 0xa037eca6, 0xf218794e,
+        0x152c91e9, 0x6a44e3d3, 0x704f2fb3, 0x14c5913f, 0xb45e48e3, 0xde46248c,
+        0xa2bdce14, 0x55753014, 0xf2de5363, 0x1bbe77e4, 0xc9694c1e, 0x0ad3a0c3,
+        0xbbb61ffc, 0x708686d9, 0x9cc259e1, 0x7dbe78bf, 0x762dd872, 0x4db16892,
+        0xbb02c7bd, 0xaa035acf, 0x1528bb6f, 0x316274fb, 0xfae1dc1f, 0xee9944d8,
+        0xa25afc38, 0xb09e0b78, 0xd556b32f, 0x1c0cf078, 0x1faa200a, 0xfe473e5f,
+    };
+
+    check_sweep(player_accel_board_trick, pinned);
+}
+
+TEST(the_board_brake_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xb89ff5e9, 0xfe5d4ef3, 0xce3b3ad4, 0x7cf192a6, 0x561aead6, 0xdca76eea,
+        0x898ad578, 0x32ead21a, 0x62dcb4f1, 0x1447c482, 0xbe77371b, 0x07113ddc,
+        0x40a2650b, 0xc85dab67, 0x15742e64, 0x1fd4499f, 0x85980eb3, 0x8d24e058,
+        0x73d53d6a, 0xd1468384, 0x93c2ce29, 0x2c0dd6d7, 0xbc700707, 0x7e20cacd,
+        0x08634093, 0x684807b5, 0x0978382e, 0xb266705b, 0xd2f1573c, 0x2db17c9b,
+        0xa728387a, 0xa89b0b7c, 0x9bdf0310, 0x9e803af8, 0x512cadca, 0xab25124b,
+        0xf44d7b51, 0x5d7e11ac, 0xa395596c, 0x60f1e4fc, 0xf7216f74, 0x8ff00f48,
+        0xde5d2112, 0xa42bec48, 0x6f43d20f, 0x7aafac80, 0x0439d2c5, 0xc9a4abaa,
+        0xf0254711, 0x9b1f466d, 0x05fadab1, 0xe2a99125, 0x613d676d, 0x44b923be,
+    };
+
+    check_sweep(player_accel_board_brake, pinned);
+}
+
+TEST(the_brake_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x865f6519, 0x4eb8e71c, 0xeb307094, 0xcdbfc206, 0x7dd1bbaa, 0x2e559715,
+        0x1f4969e2, 0x24597d2a, 0x6b0119bf, 0xdac8ebfc, 0xfcb60ae8, 0xa3e7ea5c,
+        0xc4a277b0, 0x8dabe78f, 0x0e160588, 0xac06e53e, 0xd9065112, 0xee8e7c05,
+        0x2a27f111, 0x40c56afc, 0x93f8500c, 0xa0fbd43e, 0x64dd8dce, 0x32451525,
+        0x032cac3a, 0x75375292, 0x7c515ccf, 0xb4d0f4c4, 0xe678d12c, 0xc4a65314,
+        0x008294e8, 0x50a29ae3, 0x23f577ec, 0x1befe926, 0x854e317a, 0xe07bb611,
+        0xa6cd48e5, 0x4483913c, 0x0729e014, 0x5c9d2896, 0xc702cb86, 0xff8f3bbd,
+        0x6889b116, 0x9d40619a, 0x68490d3f, 0x89ef5ba0, 0x54f8398c, 0xb35e3b24,
+        0x38845f80, 0x553eb1b7, 0xcbaa6274, 0x35411aee, 0x04e8aa1a, 0x772a9a79,
+    };
+
+    check_sweep(player_accel_brake, pinned);
+}
+
+TEST(the_launched_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x20358f45, 0xc82ca045, 0xa6d21d45, 0x48d45205, 0xbb84db05, 0x301b6285,
+        0x6677a445, 0xce8085c5, 0xad9d9e85, 0xdc2d87c5, 0x13d35185, 0x4e184785,
+        0x9c6f6eb5, 0x0b5b5f25, 0x8e2bb3e5, 0x4f80f2e5, 0x389a31e5, 0xfb3fbd65,
+        0xc5f29335, 0x355b3775, 0x8851f305, 0x69d54175, 0x553deb75, 0x1b989095,
+        0xcc2f6a55, 0xad89ea45, 0xc76b1ab5, 0xa72660f5, 0x3f2e8ca5, 0xe321e785,
+        0x62b29ba5, 0x5f47bc85, 0x931eb2e5, 0x4664db05, 0xb6f8b715, 0x7d7c7a75,
+        0x51e5a145, 0xd7aa48c5, 0xc82cd1c5, 0x09dbb0a5, 0x14e8cb45, 0xd1896c45,
+        0x3b9f1d25, 0xb82e1c85, 0xdfd48325, 0x3c148d65, 0xdf40a665, 0xdbd8d4c5,
+        0x32fd8065, 0x13e2bda5, 0x1818c525, 0x07ebc725, 0x3d3ee4e5, 0xa72806a5,
+    };
+
+    check_sweep(player_accel_launched, pinned);
+}
+
+TEST(the_roll_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x43c02f05, 0xd0cda965, 0x06b83b65, 0xd0e1fb25, 0x5eef4b25, 0x36aea265,
+        0xd6421285, 0xa63e1b05, 0x21a2df65, 0x74ee2a65, 0xe268fb25, 0xacb4e2e5,
+        0xfa391c85, 0xd8d02b25, 0xcc095c85, 0x96ebe505, 0xf5131be5, 0xe4664185,
+        0xd9855585, 0x4d5a8e25, 0x5b7d29e5, 0x2673eae5, 0x9964e1e5, 0x1bdde9a5,
+        0x01903685, 0xc5b90085, 0x0e8e8a25, 0x2103e065, 0x3c94b5a5, 0x1d90f965,
+        0x320fabc5, 0x65ab47a5, 0xcbf0aec5, 0x12216fc5, 0xd79cc665, 0x96b79fc5,
+        0xf0122845, 0x28483825, 0x9c78eee5, 0x831e50e5, 0xaf1822c5, 0x79b45785,
+        0x34c2ba65, 0x85fdb9e5, 0xf3f849e5, 0x0cc48085, 0xd0201085, 0x711a3f45,
+        0x3832f725, 0x85658485, 0x484c5265, 0xfbbfce65, 0x917e6ec5, 0xfbfb68c5,
+    };
+
+    check_sweep(player_accel_roll, pinned);
+}
+
+TEST(the_gravity_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xba043025, 0x0fb944a5, 0xae6ab625, 0x0048ca25, 0xe2d4a525, 0xa82258a5,
+        0x26727625, 0x21d33065, 0x1e067f25, 0x6b562fa5, 0xd2ca7c25, 0x84bba525,
+        0x355d2e25, 0x20273365, 0x49788da5, 0xa5105365, 0x613424e5, 0xf3b5e5e5,
+        0x881d4725, 0x187991a5, 0xac748265, 0xfdf70e25, 0x87f6aa25, 0x54511025,
+        0xdc59e125, 0x1e0b6625, 0x92e004e5, 0xd94c08a5, 0xaf93c8a5, 0xaad719e5,
+        0x3d691be5, 0xbd181525, 0xc0c544a5, 0x116eaa65, 0x87b82ba5, 0xf450a2a5,
+        0x528ecce5, 0xa093e425, 0x11f2a6e5, 0xcdb47a25, 0xdcc47425, 0xc5d740e5,
+        0x989315a5, 0x2e71d4a5, 0xac5bff65, 0x25919865, 0xee0204a5, 0x2f77aa25,
+        0xc0f71525, 0x942d18e5, 0xbcf97c25, 0x2a102625, 0xa3cf52e5, 0x2f3f8ee5,
+    };
+
+    check_sweep(player_accel_gravity, pinned);
+}
+
+TEST(the_slope_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x7148a951, 0xb619dee5, 0x571d2fdd, 0xbb10a85d, 0x4716603d, 0xee75cbb5,
+        0x6fb52009, 0x45d33db1, 0xdd751315, 0x8fb0c0ad, 0x39791f3d, 0xeb282759,
+        0x625b2905, 0x6d7ad821, 0x37292fe1, 0xf52a9f45, 0x419b8f69, 0x37f2bba9,
+        0xb4e9bb41, 0x07e834e9, 0x13e89891, 0x3efa9f2d, 0x849807e1, 0x637dfbe9,
+        0xb28e0441, 0x7c420c55, 0x1887a205, 0x9b0cd419, 0x531643dd, 0x9a7222b5,
+        0xeb559379, 0x4f2f485d, 0x3c1ec7b9, 0x00e63851, 0x7cdfbe19, 0x57a4b0d1,
+        0x2e438305, 0x3dece975, 0xe8339a41, 0xe47c50e5, 0x008e81c5, 0x51d16315,
+        0x4426a715, 0x00180a35, 0xd3543665, 0x2c0a6ef5, 0x88606235, 0xc69026b5,
+        0xa6430845, 0x46a6aea5, 0xb14aac85, 0x04961b35, 0xa9f048f5, 0x181631e5,
+    };
+
+    check_sweep(player_accel_slope, pinned);
+}
+
+TEST(the_turn_upright_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+        0x2649fc85, 0x73627945, 0x39ec3605, 0x9c6a9bc5, 0x57f97b45, 0x8ab71645,
+        0xd6628445, 0xb13fc1c5, 0x5a649785, 0x9cffe5c5, 0xbe82d085, 0x5f9b5f45,
+        0x31168ec5, 0xfccd4fc5, 0x87be0585, 0x8d721a85, 0x0ca3b785, 0xaba5c985,
+    };
+
+    check_sweep(player_turn_upright, pinned);
+}
+
+TEST(the_turn_to_wall_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x60334ea5, 0xd42cee85, 0xf6217265, 0xa02b2895, 0x60108005, 0xaef5a535,
+        0x63e41605, 0x580d79f5, 0xe85677a5, 0x3307bc05, 0xb55c7295, 0x87956375,
+        0x90dd9855, 0xa9d40285, 0x1999ad15, 0x2d9885a5, 0xfc77df05, 0xaba5c985,
+        0x60334ea5, 0xd42cee85, 0xf6217265, 0xa02b2895, 0x60108005, 0xaef5a535,
+        0x63e41605, 0x580d79f5, 0xe85677a5, 0x3307bc05, 0xb55c7295, 0x87956375,
+        0x90dd9855, 0xa9d40285, 0x1999ad15, 0x2d9885a5, 0xfc77df05, 0xaba5c985,
+        0x60334ea5, 0xd42cee85, 0xf6217265, 0xa02b2895, 0x60108005, 0xaef5a535,
+        0x63e41605, 0x580d79f5, 0xe85677a5, 0x3307bc05, 0xb55c7295, 0x87956375,
+        0x90dd9855, 0xa9d40285, 0x1999ad15, 0x2d9885a5, 0xfc77df05, 0xaba5c985,
+    };
+
+    check_sweep(player_turn_to_wall, pinned);
+}
+
+TEST(the_turn_to_stick_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+    };
+
+    check_sweep(player_turn_to_stick, pinned);
+}
+
+TEST(the_turn_to_target_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+        0x7e36edd1, 0xc63ebed9, 0x0194c561, 0xe5be9d71, 0xe81a56f9, 0x6faaac71,
+        0x9b037575, 0xf21ef905, 0xcce1ed09, 0x30e984ad, 0x628421d5, 0x29e3a4dd,
+        0xd04b3ed5, 0xafd04ad1, 0x24832d31, 0xae693969, 0xf93bf921, 0xd0732875,
+    };
+
+    check_sweep(player_turn_to_target, pinned);
+}
+
+TEST(the_apply_accel_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xc1e7f4a5, 0xd1afd955, 0x8d862f55, 0x88c128bd, 0x377645a5, 0xf9b82835,
+        0x53d37245, 0x4c1cb4f5, 0x2f2b3095, 0x1d4376c5, 0x9faeb525, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0x47b6f5a5, 0x47934455,
+        0xc1e7f4a5, 0xd1afd955, 0x8d862f55, 0x88c128bd, 0x377645a5, 0xf9b82835,
+        0x53d37245, 0x4c1cb4f5, 0x2f2b3095, 0x1d4376c5, 0x9faeb525, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0x47b6f5a5, 0x47934455,
+        0xc1e7f4a5, 0xd1afd955, 0x8d862f55, 0x88c128bd, 0xc393f945, 0xf9b82835,
+        0x53d37245, 0x4c1cb4f5, 0x2f2b3095, 0x1d4376c5, 0x9faeb525, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0x877ad3a5, 0xf2992675,
+    };
+
+    check_sweep(player_apply_accel, pinned);
+}
+
+TEST(the_apply_push_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xc2c49165, 0x814fd705, 0x4a9194e5, 0x160813c5, 0xde77d705, 0x581d4ca5,
+        0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45,
+        0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45, 0x9981cf45,
+        0x814fd705, 0x814fd705, 0x4a9194e5, 0x160813c5, 0xde77d705, 0x581d4ca5,
+        0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5,
+        0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5, 0x4929e3c5,
+        0xeb9df5e5, 0xeb9df5e5, 0x4a9194e5, 0x160813c5, 0xfea0a945, 0xfea0a945,
+        0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945,
+        0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945, 0xfea0a945,
+    };
+
+    check_sweep(player_apply_push, pinned);
+}
+
+TEST(the_apply_climb_accel_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+        0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5, 0x231ab8c5,
+    };
+
+    check_sweep(player_apply_climb_accel, pinned);
+}
+
+TEST(the_apply_glide_accel_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0xa6ebaa45, 0xa6ebaa45, 0xa6ebaa45, 0xc6c56995, 0xccd535b5, 0x63cdefc5,
+        0x6f4280c5, 0xf8afea55, 0x04736845, 0xf30ceae5, 0xf14ec985, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0xe16ad315, 0xe16ad315,
+        0xa6ebaa45, 0xa6ebaa45, 0xa6ebaa45, 0xc6c56995, 0xccd535b5, 0x63cdefc5,
+        0x6f4280c5, 0xf8afea55, 0x04736845, 0xf30ceae5, 0xf14ec985, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0xe16ad315, 0xe16ad315,
+        0xa6ebaa45, 0xa6ebaa45, 0xa6ebaa45, 0xc6c56995, 0xccd535b5, 0x63cdefc5,
+        0x6f4280c5, 0xf8afea55, 0x04736845, 0xf30ceae5, 0xf14ec985, 0x7398d6b5,
+        0x028017c5, 0x7c554e45, 0xf1af63a5, 0x56a48945, 0xe16ad315, 0xe16ad315,
+    };
+
+    check_sweep(player_apply_glide_accel, pinned);
+}
+
+TEST(the_take_speed_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+    };
+
+    check_sweep(player_take_speed, pinned);
+}
+
+TEST(the_take_push_speed_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x2129e9c5, 0x03417885, 0xb438ef35, 0xc0fd2435, 0x726e9ad5, 0x78abac25,
+        0x8cfa8145, 0x2f038c35, 0x2e9cb275, 0x8cfdd145, 0xa9bc0af5, 0x472cc925,
+        0x15c96c65, 0x9e40f095, 0x919dc425, 0xbadf49a5, 0x0483f595, 0xb65c8325,
+        0x2129e9c5, 0x03417885, 0xb438ef35, 0xc0fd2435, 0x726e9ad5, 0x78abac25,
+        0x8cfa8145, 0x2f038c35, 0x2e9cb275, 0x8cfdd145, 0xa9bc0af5, 0x472cc925,
+        0x15c96c65, 0x9e40f095, 0x919dc425, 0xbadf49a5, 0x0483f595, 0xb65c8325,
+        0x2129e9c5, 0x03417885, 0xb438ef35, 0xc0fd2435, 0x726e9ad5, 0x78abac25,
+        0x8cfa8145, 0x2f038c35, 0x2e9cb275, 0x8cfdd145, 0xa9bc0af5, 0x472cc925,
+        0x15c96c65, 0x9e40f095, 0x919dc425, 0xbadf49a5, 0x0483f595, 0xb65c8325,
+    };
+
+    check_sweep(player_take_push_speed, pinned);
+}
+
+TEST(the_take_wall_speed_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * SPEEDS] = {
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+        0x1b93a425, 0x4e41f3c5, 0x4594ec95, 0xcec385f5, 0x8d186bd5, 0xd69091e5,
+        0x69e84425, 0xa4197e35, 0xca79db55, 0x693c6405, 0xb0156355, 0xbbec22a5,
+        0x94ab8cc5, 0x4183f9f5, 0xc8fbb765, 0xdd6293c5, 0xa58f72b5, 0x6545b0c5,
+    };
+
+    check_sweep(player_take_wall_speed, pinned);
+}
