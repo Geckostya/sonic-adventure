@@ -292,3 +292,84 @@ src/hud/hud.c:733  > -> >=  # a combo equal to COMBO_MOST is clamped to itself
 src/hud/hud.c:923  60 -> 61  # any minute puts seconds past 10 at either factor; only minute 0 starts the beeps
 src/hud/hud.c:1162  < -> <=  # a bonus of 0 is set to 0
 src/hud/hud.c:3880  > -> >=  # a value equal to max is clamped to itself
+src/collision/collision.c:480  * -> /  # z, set and never read (a register hack)
+src/collision/collision.c:680  > -> >=  # a distance equal to the reach sets the reach to itself
+src/collision/collision.c:3794  > -> >=  # which equal to the count returns 0 on the next test anyway
+src/collision/collision.c:3810  0 -> 1  # the address of a shape in the array is never NULL
+src/collision/collision.c:3845  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3860  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3875  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3941  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:2015  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2015  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2015  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2018  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2018  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2019  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2019  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2020  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2020  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2026  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2026  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2027  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2027  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2028  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2028  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2075  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2075  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2076  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2076  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2077  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2077  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2083  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2083  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2084  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2084  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2085  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2085  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:1629  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:1809  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2008  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2009  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2065  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2066  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2104  4 -> 5  # an array one longer, its last never touched
+src/collision/collision.c:2105  4 -> 5  # an array one longer, its last never touched
+src/collision/collision.c:2127  0 -> 1  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:2130  1 -> 2  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:2133  2 -> 3  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:465  1 -> 2  # the third dome pops to the base, and the last pop of 1 then fails at depth 1: the same depth and matrix
+src/collision/collision.c:1382  < -> <=  # gap is under 0 wherever the side check gets here: the shapes overlap
