@@ -28,7 +28,9 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine/tools'))
 import game_tests  # noqa: E402
+import marks  # noqa: E402
 
 ROOT = game_tests.ROOT
 EQUIVALENT = ROOT / 'engine/tests/game/equivalent.txt'
@@ -66,7 +68,8 @@ OPERAND_END = {'name', 'number', 'string'}
 
 def preprocessor_lines(text):
     """{line number: active} for the lines the host compiles: the matching arm of `#ifdef NONMATCHING` is inactive,
-    as is every directive's own line"""
+    as are the first arm of `#if 0`, which engine/tools/marks.py's CONSOLE guards become, and every directive's own
+    line"""
     inactive = set()
     stack = []
     lines = text.split('\n')
@@ -80,20 +83,27 @@ def preprocessor_lines(text):
             if not words:
                 continue
             if words[0] in ('if', 'ifdef', 'ifndef'):
-                stack.append([words[0] == 'ifdef' and words[1:2] == ['NONMATCHING'], 'port'])
+                guard = ('nonmatching' if words[0] == 'ifdef' and words[1:2] == ['NONMATCHING']
+                         else 'zero' if words == ['if', '0'] else None)
+                stack.append([guard, 'port'])
             elif words[0] == 'else' and stack:
                 stack[-1][1] = 'else'
             elif words[0] == 'endif' and stack:
                 stack.pop()
             continue
-        if any(nonmatching and arm == 'else' for nonmatching, arm in stack):
+        if any((guard == 'nonmatching' and arm == 'else') or (guard == 'zero' and arm == 'port')
+               for guard, arm in stack):
             inactive.add(number)
     return inactive
 
 
-def mutants(text):
-    """(offset, length, replacement, description) for each mutant of text's function bodies"""
-    inactive = preprocessor_lines(text)
+def mutants(text, path=None):
+    """(offset, length, replacement, description) for each mutant of text's function bodies. path, the source's
+    relative to the tree, takes CONSOLE's guards at their matching side, as the host does"""
+    lines = text
+    if path in marks.CONSOLE:
+        lines = marks.console(path, text)
+    inactive = preprocessor_lines(lines)
     found = []
     depth = 0
     in_function = False
@@ -210,7 +220,7 @@ def main():
     equivalent = equivalent_mutants()
     for test in tests:
         for source in included_sources(test):
-            found = mutants(source.read_text())
+            found = mutants(source.read_text(), source.relative_to(game_tests.ROOT).as_posix())
             if args.lines:
                 found = [m for m in found if args.lines[0] <= m[3] <= args.lines[1]]
             if args.max and len(found) > args.max:
