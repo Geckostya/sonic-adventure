@@ -234,3 +234,61 @@ src/camera/modes.c:834  0 -> 1  # player_motion[1] in place of [0] matters only 
 src/camera/modes.c:1413  0 -> 1  # pitch < 1 in place of pitch < 0 differs only at pitch 0, where both arms give 0
 src/camera/modes.c:2177  0 -> 1  # i > 1 in place of i > 0 differs only at i 1, where i - 1 is the 0 the other arm gives
 src/camera/modes.c:2200  0 -> 1  # i > 1 in place of i > 0 differs only at i 1, where i - 1 is the 0 the other arm gives
+src/collision/collision.c:3279  & -> |  # collide_target's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3279  == -> !=  # collide_target's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3281  & -> |  # every case of collide_target's rectangle arm only breaks, as its default does
+src/collision/collision.c:3421  & -> |  # collide_object's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3421  == -> !=  # collide_object's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3423  & -> |  # every case of collide_object's rectangle arm only breaks, as its default does
+src/collision/collision.c:3590  0 -> 1  # the njMemCopy that never runs copies 0 bytes when it does
+src/collision/collision.c:3632  - -> +  # the extra outer passes start j at i + 1, past the last enemy, and run nothing
+src/collision/collision.c:3632  < -> <=  # the extra outer pass starts j at i + 1, past the last enemy, and runs nothing
+src/collision/collision.c:3656  - -> +  # the extra outer passes start j at i + 1, past the last object, and run nothing
+src/collision/collision.c:3656  < -> <=  # the extra outer pass starts j at i + 1, past the last object, and runs nothing
+src/hud/hud.c:2109  1 -> 2  # a times array one longer than the code reads
+src/hud/hud.c:3426  1 -> 2  # a scores array one longer than the code reads
+src/hud/hud.c:2116  > -> >=  # the skip sets wait to SKIP_WAIT, which a wait of SKIP_WAIT already is
+src/hud/hud.c:2117  > -> >=  # TRIAL_SAVE sets its own wait of 60 before anything reads the skip's
+src/hud/hud.c:2223  < -> <=  # swapping equal times leaves them as they were
+src/hud/hud.c:2229  > -> >=  # swapping equal times leaves them as they were
+src/hud/hud.c:2480  += -> -=  # the mission, run in the same step, writes its cleared over the tally's score
+src/hud/hud.c:2765  += -> -=  # the mission, run in the same step, writes its cleared over the tally's score
+src/hud/hud.c:1742  150 -> 151  # the minigame's SHOW sets timer to 150 and ends on ++timer > 150 at once; 151 ends it the same step
+src/hud/hud.c:1599  0 -> 1  # score_mission sets timer again before any step reads it
+src/hud/hud.c:2556  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2567  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2578  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3001  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3012  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3023  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3255  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3266  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3277  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2494  * -> /  # dividing by -1 flips the sign as multiplying does
+src/hud/hud.c:2597  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:3044  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:3299  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:2598  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3045  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3300  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3044  7 -> 8  # the act's count holds wait at 60, and 60 & 8 is not 0 either
+src/hud/hud.c:2667  1000000 -> 1000001  # rings is a Sint16, far below either
+src/hud/hud.c:2707  == -> !=  # act_draw_bonus2_big draws just as act_draw_bonus2 does
+src/hud/hud.c:2979  == -> !=  # act_draw_bonus2_big draws just as act_draw_bonus2 does
+src/hud/hud.c:2477  < -> <=  # in MOLE_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3154  < -> <=  # in BOARD_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3433  < -> <=  # in SHOOT_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3625  < -> <=  # in CART_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3433  > -> >=  # SHOOT_INIT's wait is 0 from the task's new work, never above 10
+src/hud/hud.c:3187  3 -> 4  # the record tests only that the rank is 0
+src/hud/hud.c:3471  < -> <=  # the read of a fourth score is overwritten by the run's before any use
+src/hud/hud.c:3476  < -> <=  # swapping equal scores leaves them as they were
+src/hud/hud.c:2910  < -> <=  # an E-102 time equal to the saved one writes the same minutes, seconds and frames
+src/hud/hud.c:2915  > -> >=  # a time equal to the saved one writes the same minutes, seconds and frames
+src/hud/hud.c:2922  < -> <=  # rings equal to the saved count write the same count
+src/hud/hud.c:3435  += -> -=  # sky chase never sets total, so the skip adds or takes 0 from a score it never reads
+src/hud/hud.c:536  > -> >=  # a value equal to the limit is clamped to itself
+src/hud/hud.c:733  > -> >=  # a combo equal to COMBO_MOST is clamped to itself
+src/hud/hud.c:923  60 -> 61  # any minute puts seconds past 10 at either factor; only minute 0 starts the beeps
+src/hud/hud.c:1162  < -> <=  # a bonus of 0 is set to 0
+src/hud/hud.c:3880  > -> >=  # a value equal to max is clamped to itself
