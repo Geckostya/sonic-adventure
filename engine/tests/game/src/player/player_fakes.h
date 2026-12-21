@@ -116,6 +116,19 @@ Angle angle_distance(Angle from, Angle to)
     return distance;
 }
 
+int vector_angle(NJS_VECTOR *v1, NJS_VECTOR *v2, NJS_VECTOR *normal)
+{
+    NJS_VECTOR cross;
+    int angle;
+
+    angle = (int)(acosf(njInnerProduct(v1, v2)) * ANGLE_PER_RADIAN);
+    njOuterProduct(v1, v2, &cross);
+    if (normal != NULL && njInnerProduct(normal, &cross) < 0.0F) {
+        angle = 0x10000 - angle;
+    }
+    return angle;
+}
+
 /* the hit's normal each collision_get_hit_normal gives, or none */
 static NJS_VECTOR hit_normal;
 static Bool hit_normal_found;

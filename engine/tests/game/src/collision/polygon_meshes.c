@@ -1218,6 +1218,7 @@ TEST(a_ball_falling_onto_a_mesh_floor)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1242,6 +1243,7 @@ TEST(a_sweep_needs_a_radius_and_the_objects_mesh)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     build(1, NJD_MESHSET_TRIMESH, 0);
@@ -1280,6 +1282,7 @@ TEST(a_mesh_sweep_reads_only_the_near_triangles)
     struct collision_mesh *mesh;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1297,6 +1300,7 @@ TEST(a_mesh_ball_steps_half_its_radius_and_ends_where_its_speed_does)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1334,6 +1338,7 @@ TEST(a_mesh_sweeps_hit_is_the_nearest_and_its_points_averaged)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3, 0);
     triangle_of(0, 0.0F, -0.8F, 0.0F, 0.0F, -0.8F, 10.0F, 10.0F, -0.8F, 0.0F);
     triangle_of(0, 0.0F, 0.5F, 0.0F, 0.0F, 0.5F, 10.0F, 10.0F, 0.5F, 0.0F);
@@ -1390,6 +1395,7 @@ TEST(a_mesh_slope_touches_against_its_plane)
         Float pz = (t[0][2] + t[1][2] + t[2][2]) / 3.0F;
 
         world_setup();
+    drawn_triangles = 0;
         object = build(0, NJD_MESHSET_3, 0);
         triangle_of(0, t[0][0], t[0][1], t[0][2], t[1][0], t[1][1], t[1][2],
                     t[2][0], t[2][1], t[2][2]);
@@ -1424,6 +1430,7 @@ TEST(a_one_sided_mesh_surface_puts_the_ball_on_its_front)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3, 0);
     triangle_of(0, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 10.0F, 10.0F, 0.0F, 0.0F);
     collision_mesh_update();
@@ -1441,6 +1448,7 @@ TEST(a_two_sided_mesh_surface_turns_to_the_ball)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3 | 1, 0);
     built[0].mats[1].attrflags = NJD_FLAG_DOUBLE_SIDE;
     triangle_of(0, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 10.0F, 10.0F, 0.0F, 0.0F);
@@ -1458,6 +1466,7 @@ TEST(a_two_sided_mesh_surface_turns_to_the_ball)
     expect_touch(&polygon_contacts[0].hit, corner, up, up, 2.0F);
     /* the other material's flag counts for nothing */
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3 | 1, 0);
     built[0].mats[0].attrflags = NJD_FLAG_DOUBLE_SIDE;
     built[0].mats[1].attrflags = ~NJD_FLAG_DOUBLE_SIDE;
@@ -1475,6 +1484,7 @@ TEST(sixteen_mesh_touches_end_the_sweep_and_leave_a_matrix_pushed)
     int i;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3, 0);
     for (i = 0; i < 20; i++) {
         Float y = -0.1F * i;
@@ -1493,6 +1503,7 @@ TEST(sixteen_mesh_touches_end_the_sweep_and_leave_a_matrix_pushed)
     CHECK_INT(drawn_triangles, 16);
     /* fifteen don't */
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3, 0);
     for (i = 0; i < 15; i++) {
         Float y = -0.1F * i;
@@ -1506,12 +1517,12 @@ TEST(sixteen_mesh_touches_end_the_sweep_and_leave_a_matrix_pushed)
     CHECK_INT(ball.count, 15);
     CHECK_STR(printed, "");
     CHECK_INT(_stack_size_, 1);
-    CHECK_INT(drawn_triangles, 31);
+    CHECK_INT(drawn_triangles, 15);
     /* nor without the debug */
     debug_hidden = -1;
     CHECK_INT(sweep_at(object, 1.0F, 0.0F, 1.0F, 5.0F, 0.0F, 0.0F, 0.0F),
               TRUE);
-    CHECK_INT(drawn_triangles, 31);
+    CHECK_INT(drawn_triangles, 15);
 }
 
 /* while debugging, the touched triangle is drawn a unit along its front */
@@ -1520,6 +1531,7 @@ TEST(a_debugged_touch_draws_the_triangle_off_its_face)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_3, 0);
     triangle_of(0, 0.0F, 2.0F, 0.0F, 0.0F, 2.0F, 10.0F, 10.0F, 2.0F, 0.0F);
     collision_mesh_update();
@@ -1558,6 +1570,7 @@ static Bool ray_from(Float x, Float y, Float z, Float dx, Float dy, Float dz,
 TEST(a_ray_down_meets_a_floor)
 {
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH, WORLD_SOLID | WORLD_WATER);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1589,6 +1602,7 @@ TEST(a_ray_down_meets_a_floor)
 TEST(a_rays_length_reaches_its_hit_and_is_kept_from_0_01_to_400)
 {
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1615,6 +1629,7 @@ TEST(a_rays_length_reaches_its_hit_and_is_kept_from_0_01_to_400)
 TEST(a_ray_meets_only_a_one_sided_surfaces_front)
 {
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1631,6 +1646,7 @@ TEST(a_ray_meets_only_a_one_sided_surfaces_front)
 TEST(a_ray_meets_a_two_sided_surface_from_behind)
 {
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH | 1, 3);
     built[0].mats[1].attrflags = NJD_FLAG_DOUBLE_SIDE;
     square_of(0, 0.0F);
@@ -1662,6 +1678,7 @@ TEST(a_ray_takes_the_nearest_meeting_in_any_order)
         int i;
 
         world_setup();
+    drawn_triangles = 0;
         for (i = 0; i < 3; i++) {
             build(i, NJD_MESHSET_TRIMESH, 0x10 << i);
             square_of(i, levels[order][i]);
@@ -1677,6 +1694,7 @@ TEST(a_ray_takes_the_nearest_meeting_in_any_order)
         }
         /* one object's mesh, two levels */
         world_setup();
+    drawn_triangles = 0;
         build(0, NJD_MESHSET_TRIMESH, 0);
         for (i = 0; i < 3; i++) {
             square_of(0, levels[order][i]);
@@ -1690,6 +1708,7 @@ TEST(a_ray_takes_the_nearest_meeting_in_any_order)
 TEST(a_ray_reads_only_the_meshes_of_the_listed_objects)
 {
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH, 1);
     square_of(0, 0.0F);
     build(1, NJD_MESHSET_TRIMESH, 2);
@@ -1730,6 +1749,7 @@ TEST(a_ray_meets_a_slope_where_it_crosses_its_plane)
         Float along;
 
         world_setup();
+    drawn_triangles = 0;
         build(0, NJD_MESHSET_3, 0);
         triangle_of(0, t[0][0], t[0][1], t[0][2], t[1][0], t[1][1], t[1][2],
                     t[2][0], t[2][1], t[2][2]);
@@ -1822,6 +1842,7 @@ TEST(a_segment_down_crosses_a_floor)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, WORLD_SOLID);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1850,6 +1871,7 @@ TEST(a_segment_crosses_from_its_start_to_its_end_only)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1878,6 +1900,7 @@ TEST(a_segment_down_an_edge_or_the_seam_of_a_strip_crosses_nothing)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -1903,6 +1926,7 @@ TEST(a_segment_takes_the_nearest_crossing_of_a_mesh)
         int i;
 
         world_setup();
+    drawn_triangles = 0;
         object = build(0, NJD_MESHSET_TRIMESH, 0);
         for (i = 0; i < 3; i++) {
             square_of(0, levels[order][i]);
@@ -1921,6 +1945,7 @@ TEST(a_segment_takes_the_first_listed_object_it_crosses)
     NJS_OBJECT *high;
 
     world_setup();
+    drawn_triangles = 0;
     low = build(0, NJD_MESHSET_TRIMESH, 1);
     square_of(0, 0.0F);
     high = build(1, NJD_MESHSET_TRIMESH, 2);
@@ -1946,6 +1971,7 @@ TEST(a_segments_first_object_is_tried_first_with_the_querys_flags)
     NJS_OBJECT *high;
 
     world_setup();
+    drawn_triangles = 0;
     low = build(0, NJD_MESHSET_TRIMESH, 1);
     square_of(0, 0.0F);
     high = build(1, NJD_MESHSET_TRIMESH, 2);
@@ -1981,6 +2007,7 @@ TEST(an_owned_object_is_tried_only_within_its_models_reach)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -2022,6 +2049,7 @@ TEST(linking_the_pools_hands_both_whole_to_the_engine)
     NJS_OBJECT *object;
 
     world_setup();
+    drawn_triangles = 0;
     object = build(0, NJD_MESHSET_TRIMESH, 0);
     square_of(0, 0.0F);
     collision_mesh_update();
@@ -2089,6 +2117,7 @@ TEST(the_heights_near_a_point_are_never_found)
     struct height_query query;
 
     world_setup();
+    drawn_triangles = 0;
     build(0, NJD_MESHSET_TRIMESH, WORLD_SOLID);
     square_of(0, 0.0F);
     collision_mesh_update();

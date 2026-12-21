@@ -13,6 +13,11 @@ survivor runs again built with AddressSanitizer, which kills one that reads or w
 It prints each survivor by file, line and change, and the score, killed over killed and survived. Code in a
 `#ifdef NONMATCHING` block's matching arm isn't mutated: the host never compiles it.
 
+Each test first runs with its sources unchanged, all its cases in one process, which is quick. Where that fails, a
+case leans on the fresh state a process starts with, and each mutant runs each case in a process of its own, as
+tools/game_tests.py runs them. Where that fails too, every mutant would count as killed: the tool gives that test no
+score.
+
 A mutant no test can kill, since it doesn't change what the code does, is listed in engine/tests/game/equivalent.txt
 as `path:line  change  # why`, one a line. Those count apart, as equivalent, and not in the score.
 """
@@ -158,7 +163,7 @@ def included_sources(test):
     return sources
 
 
-def try_mutant(test, source, mutant, archive, hosts, scratch):
+def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False):
     offset, length, replacement, line, change = mutant
     text = source.read_text()
     mutated = text[:offset] + replacement + text[offset + length:]
@@ -187,12 +192,29 @@ def try_mutant(test, source, mutant, archive, hosts, scratch):
                         return 'invalid', line, change
                     continue
                 built = True
+                if not apart:
+                    try:
+                        result = subprocess.run([str(program)], capture_output=True, timeout=60)
+                    except subprocess.TimeoutExpired:
+                        return 'killed', line, change
+                    if result.returncode:
+                        return 'killed', line, change
+                    continue
+                # each case in a process of its own, as game_tests.py runs them: a case may lean on the fresh
+                # state a process starts with
                 try:
-                    result = subprocess.run([str(program)], capture_output=True, timeout=60)
+                    listed = subprocess.run([str(program), '--list'], capture_output=True, text=True, timeout=60)
                 except subprocess.TimeoutExpired:
                     return 'killed', line, change
-                if result.returncode:
+                if listed.returncode:
                     return 'killed', line, change
+                for case in listed.stdout.split():
+                    try:
+                        result = subprocess.run([str(program), case], capture_output=True, timeout=60)
+                    except subprocess.TimeoutExpired:
+                        return 'killed', line, change
+                    if result.returncode:
+                        return 'killed', line, change
         return ('survived' if built else 'invalid'), line, change
 
 
@@ -225,10 +247,22 @@ def main():
                 found = [m for m in found if args.lines[0] <= m[3] <= args.lines[1]]
             if args.max and len(found) > args.max:
                 found = sorted(random.Random(args.seed).sample(found, args.max))
+            # the source as it is, which must pass, or every mutant would count as killed: all the cases in one
+            # process where that passes, as it is quicker, else each in its own
+            apart = False
+            control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch)
+            if control != 'survived':
+                apart = True
+                control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, True)
+            if control != 'survived':
+                print(f'{test.relative_to(ROOT).as_posix()}: fails with {source.relative_to(ROOT).as_posix()} '
+                      'unchanged: no score')
+                failed = True
+                continue
             counts = {'killed': 0, 'survived': 0, 'invalid': 0, 'equivalent': 0}
             survivors = []
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-                futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch) for m in found]
+                futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch, apart) for m in found]
                 for future in futures:
                     outcome, line, change = future.result()
                     counts[outcome] += 1
