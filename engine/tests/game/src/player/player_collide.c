@@ -108,7 +108,8 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     return TRUE;
 }
 
-/* ---- the folds ------------------------------------------------------------ */
+/* ---- the folds ------------------------------------------------------------
+ */
 
 static Uint32 fold(Uint32 hash, Float value)
 {
@@ -146,7 +147,8 @@ static Uint32 fold_collide(Uint32 hash, const struct player *record, int result)
     return hash;
 }
 
-/* ---- the worlds and the starts -------------------------------------------- */
+/* ---- the worlds and the starts --------------------------------------------
+ */
 
 #define WORLDS 8
 
@@ -189,8 +191,8 @@ static const Float heights[] = {0.0F, 0.3F, 2.0F, 9.0F, -0.4F};
 #define HEIGHTS (int)(sizeof heights / sizeof heights[0])
 
 static const Float moves[][3] = {
-    {0.0F, 0.0F, 0.0F},  {1.0F, 0.0F, 0.0F},   {0.0F, -2.0F, 0.0F},
-    {2.0F, -1.0F, 0.5F}, {6.0F, 0.0F, 0.0F},   {0.0F, 3.0F, 0.0F},
+    {0.0F, 0.0F, 0.0F},  {1.0F, 0.0F, 0.0F},    {0.0F, -2.0F, 0.0F},
+    {2.0F, -1.0F, 0.5F}, {6.0F, 0.0F, 0.0F},    {0.0F, 3.0F, 0.0F},
     {0.5F, 0.0F, 5.0F},  {-3.0F, -0.5F, -1.0F}, {16.0F, 0.0F, 0.0F},
 };
 #define MOVES (int)(sizeof moves / sizeof moves[0])
@@ -202,8 +204,14 @@ static const int characters[] = {CHARACTER_SONIC, CHARACTER_KNUCKLES,
 typedef int collide_fn(struct task_work *work, struct task_motion *motion,
                        struct player *record);
 
+/* what a pushed player touched: a sphere wider than its own, pushing every
+ * group, facing it along -x */
+static struct collision_work touched;
+static struct collision_shape touched_shapes[1];
+
 static struct player *collide_start(int w, int character, Float height,
-                                    int move, Bool grounded, Angle ang)
+                                    int move, Bool grounded, Angle ang,
+                                    Bool pushed)
 {
     struct player *record;
 
@@ -225,6 +233,22 @@ static struct player *collide_start(int w, int character, Float height,
     motion.speed.y = moves[move][1];
     motion.speed.z = moves[move][2];
     record->speed = motion.speed;
+    memset(&touched, 0, sizeof touched);
+    memset(touched_shapes, 0, sizeof touched_shapes);
+    if (pushed) {
+        touched_shapes[0].flags = SHAPE_SPHERE;
+        touched_shapes[0].push = PUSH_ALL;
+        touched_shapes[0].radius = 20.0F;
+        touched.shapes = touched_shapes;
+        touched.count = 1;
+        collision.flags = COLLISION_PUSHED | COLLISION_HIT_SIDE;
+        collision.hit = &touched;
+        collision.hit_shape = 0;
+        shapes[0].radius = 3.0F;
+        hit_normal.x = -1.0F;
+        hit_normal.y = 0.0F;
+        hit_normal.z = 0.2F;
+    }
     return record;
 }
 
@@ -246,10 +270,10 @@ static void sweep(collide_fn *fn, Uint32 *out)
                 for (m = 0; m < MOVES; m++) {
                     int g;
 
-                    for (g = 0; g < 4; g++) {
+                    for (g = 0; g < 8; g++) {
                         struct player *record = collide_start(
                             w, characters[c], heights[h], m, g & 1,
-                            (g & 2) ? 0x4000 : 0);
+                            (g & 2) ? 0x4000 : 0, (g & 4) != 0);
                         int result = fn(&work, &motion, record);
 
                         hash = fold_collide(hash, record, result);
@@ -281,49 +305,111 @@ static __attribute__((unused)) void check_sweep(collide_fn *fn,
     Uint32 got[WORLDS];
     int i;
 
+    Bool same = TRUE;
+
     sweep(fn, got);
     for (i = 0; i < WORLDS; i++) {
         if (got[i] != pinned[i]) {
             printf("world %d: 0x%08x, pinned 0x%08x\n", i, (unsigned)got[i],
                    (unsigned)pinned[i]);
+            same = FALSE;
         }
-        CHECK_INT(got[i], pinned[i]);
     }
+    CHECK_INT(same, TRUE);
 }
 
-TEST(zz_dump)
+/* ---- by hand ------------------------------------------------------------- */
+
+/* with nothing near, the player moves by its speed, off the ground, and the
+ * world is never swept */
+TEST(with_nothing_near_the_player_just_moves)
 {
-    print_sweep("collide", player_collide);
-    print_sweep("collide_simple", player_collide_simple);
-    print_sweep("collide_climb", player_collide_climb);
-    print_sweep("collide_wall", player_collide_wall);
+    struct player *record =
+        collide_start(0, CHARACTER_SONIC, 0.0F, 3, TRUE, 0, FALSE);
+
+    sweeps = 0;
+    CHECK_INT(player_collide(&work, &motion, record), 0);
+    CHECK_FLOAT(work.pos.x, 3.0F);
+    CHECK_FLOAT(work.pos.y, -1.0F);
+    CHECK_FLOAT(work.pos.z, 1.0F);
+    CHECK_INT(work.flags & PLAYER_ON_LAND, 0);
+    CHECK_INT(sweeps, 0);
+    CHECK(record->ground_task == NULL);
+    CHECK(record->ground_object == NULL);
 }
 
-TEST(zz_probe)
+/* water holds up only E-102: anyone else falls through it untested */
+TEST(water_is_ground_only_for_e102)
 {
-    static const struct { int w; Float h; int m; Bool g; } cases[] = {
-        {1, 2.0F, 2, FALSE}, {1, 0.0F, 1, TRUE}, {2, 0.0F, 4, TRUE},
-        {0, 0.0F, 1, TRUE}, {3, 0.0F, 1, TRUE}, {6, 2.0F, 2, FALSE},
-        {7, 0.3F, 6, FALSE}, {1, 0.0F, 5, TRUE},
+    struct player *record =
+        collide_start(6, CHARACTER_SONIC, 2.0F, 2, FALSE, 0, FALSE);
+
+    sweeps = 0;
+    player_collide(&work, &motion, record);
+    CHECK_INT(sweeps, 0);
+    CHECK_FLOAT(work.pos.y, 0.0F);
+    CHECK_INT(work.flags & PLAYER_ON_LAND, 0);
+    record = collide_start(6, CHARACTER_E102, 2.0F, 2, FALSE, 0, FALSE);
+    sweeps = 0;
+    player_collide(&work, &motion, record);
+    CHECK(sweeps > 0);
+    CHECK_INT(work.flags & PLAYER_ON_LAND, PLAYER_ON_LAND);
+}
+
+/* each step clears the wall's normal and moves the ground's flags to the
+ * last ones */
+TEST(each_collision_starts_from_no_wall)
+{
+    struct player *record =
+        collide_start(0, CHARACTER_SONIC, 0.0F, 0, TRUE, 0, FALSE);
+
+    record->wall_normal.x = 5.0F;
+    record->ground_flags = WORLD_NO_SLOPE;
+    player_collide(&work, &motion, record);
+    CHECK(record->wall_normal.x == 0.0F);
+    CHECK_INT(record->last_ground_flags, WORLD_NO_SLOPE);
+    CHECK_INT(record->ground_flags, 0);
+}
+
+/* ---- the sweeps, pinned: one fingerprint a world
+ * ----------------------------- */
+
+TEST(the_collide_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[WORLDS] = {
+        0x5d4f4ac5, 0xd2f1ebd5, 0x0771feb8, 0x8f2e58d1,
+        0xd2f1ebd5, 0x822c3a69, 0xeb407695, 0x7976cc49,
     };
-    int i;
 
-    for (i = 0; i < 8; i++) {
-        struct player *record = collide_start(cases[i].w, CHARACTER_SONIC,
-                                              cases[i].h, cases[i].m,
-                                              cases[i].g, 0);
-        int result = player_collide(&work, &motion, record);
+    check_sweep(player_collide, pinned);
+}
 
-        printf("w%d h%g m%d g%d: result %x flags %x pos %g %g %g speed %g %g %g rspeed %g %g %g gn %g %g %g wall %g %g %g sweeps %d\n",
-               cases[i].w, (double)cases[i].h, cases[i].m, cases[i].g, result,
-               (unsigned)work.flags, (double)work.pos.x, (double)work.pos.y,
-               (double)work.pos.z, (double)motion.speed.x,
-               (double)motion.speed.y, (double)motion.speed.z,
-               (double)record->speed.x, (double)record->speed.y,
-               (double)record->speed.z, (double)record->ground_normal.x,
-               (double)record->ground_normal.y, (double)record->ground_normal.z,
-               (double)record->wall_normal.x, (double)record->wall_normal.y,
-               (double)record->wall_normal.z, sweeps);
-        sweeps = 0;
-    }
+TEST(the_collide_simple_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[WORLDS] = {
+        0x940fe1f5, 0x0c827f2d, 0x867aa115, 0xea81d8ad,
+        0x0c827f2d, 0x0c827f2d, 0x0c827f2d, 0xc1bcad85,
+    };
+
+    check_sweep(player_collide_simple, pinned);
+}
+
+TEST(the_collide_climb_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[WORLDS] = {
+        0xdb7fd015, 0xdb7fd015, 0x886ad435, 0xdb7fd015,
+        0x726675b5, 0xdb7fd015, 0xdb7fd015, 0x814053b5,
+    };
+
+    check_sweep(player_collide_climb, pinned);
+}
+
+TEST(the_collide_wall_sweep_keeps_its_fingerprints)
+{
+    static const Uint32 pinned[WORLDS] = {
+        0x940fe1f5, 0x6d473f35, 0xf1ab1c31, 0xd7df7fbd,
+        0x6d473f35, 0x6d473f35, 0x6d473f35, 0xca99a26d,
+    };
+
+    check_sweep(player_collide_wall, pinned);
 }
