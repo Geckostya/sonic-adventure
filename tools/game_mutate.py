@@ -171,6 +171,10 @@ def try_mutant(test, source, mutant, archive, hosts, scratch):
                                                directory=directory / (release + ('-asan' if asan else '')),
                                                release=release, asan=asan)
                 except Exception:
+                    if not asan:
+                        # a mutant that breaks either release's build is no program at all, though the other
+                        # release, without the code, builds
+                        return 'invalid', line, change
                     continue
                 built = True
                 try:
