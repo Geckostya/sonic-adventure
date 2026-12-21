@@ -134,6 +134,11 @@ static struct player *sweep_start(int character, Float speed, Float level,
     motion.speed.x = speed;
     motion.speed.y = side * -0.5F;
     motion.speed.z = side;
+    /* an accel already worked out, which the apply steps take: against the
+     * speed, and stopping it from below 0.1 */
+    record->accel.x = (speed > 0.0F ? -0.09F : 0.09F) - (speed * 0.01F);
+    record->accel.y = -0.08F;
+    record->accel.z = (side * 0.2F) - 0.03F;
     motion.accel.x = 0.01F;
     motion.accel.y = 0.02F;
     motion.accel.z = 0.03F;

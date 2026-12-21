@@ -301,6 +301,13 @@ static __attribute__((unused)) void check_sweep(collide_fn *fn,
             same = FALSE;
         }
     }
+    if (!same) {
+        printf("all:");
+        for (i = 0; i < WORLDS; i++) {
+            printf(" 0x%08x,", (unsigned)got[i]);
+        }
+        printf("\n");
+    }
     CHECK_INT(same, TRUE);
 }
 
