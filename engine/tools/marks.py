@@ -145,6 +145,18 @@ SITES = {
         # heap twice its room, which stubs.py's heap_arena holds
         ('#define HEAP_SIZE 0x90000', '#define HEAP_SIZE 0x120000'),
     ],
+    # the US disc's Final Egg lists a 98th kind, O ITEMBOXAIR, after the
+    # reference's 97, and its sets place it. the list's count, from the
+    # disc's data, keeps the reference's to the first 97
+    'modules/stg10/object_list.c': [
+        ('#include "object/item_box.h"\n',
+         '#include "object/item_box.h"\n#include "object/item_box_air.h"\n'),
+        ('static struct object_kind final_object_kinds[97] = {',
+         'static struct object_kind final_object_kinds[98] = {'),
+        ('    {VALUE_385, VALUE_386, VALUE_387, VALUE_388, NULL, final_clear_trigger_step,\n     TEXT_97},\n};\n',
+         '    {VALUE_385, VALUE_386, VALUE_387, VALUE_388, NULL, final_clear_trigger_step,\n     TEXT_97},\n'
+         '    {0x0a, 0x03, 0, 0.0F, NULL, item_box_air_step, "O ITEMBOXAIR"},\n};\n'),
+    ],
     # the adapter keys a flake's first draw to the flake, though the player's
     # step makes it
     'modules/stg08/snow_trail.c': [
