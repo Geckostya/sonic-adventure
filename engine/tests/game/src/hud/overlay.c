@@ -488,6 +488,25 @@ static int steps_to_one(void)
     return n;
 }
 
+/* a scale that lands on exactly 1 ends its stage then */
+TEST(a_scale_landing_on_exactly_1_ends_its_stage)
+{
+    make_card();
+    step();
+    WORK(&card_task)->scale_x = 0.75F;
+    step();
+    CHECK_FLOAT(WORK(&card_task)->scale_x, 0.8F);
+    WORK(&card_task)->scale_x = 1.0F - 0.05F;
+    CHECK_FLOAT(WORK(&card_task)->scale_x + 0.05F, 1.0F);
+    step();
+    CHECK_FLOAT(WORK(&card_task)->scale_x, 1.0F);
+    CHECK_INT(WORK(&card_task)->mode, CARD_GROW);
+    WORK(&card_task)->scale_y = 1.0F - 0.05F;
+    step();
+    CHECK_FLOAT(WORK(&card_task)->scale_y, 1.0F);
+    CHECK_INT(WORK(&card_task)->mode, CARD_HOLD);
+}
+
 TEST(the_card_widens_then_grows)
 {
     int n = steps_to_one();
@@ -746,11 +765,26 @@ static void check_white(const struct drawn *d, enum pause_part part, Float x,
                  pause_sprites[part].col[1]);
 }
 
+/* the back's two colors, which the host's stubbed data leaves at 0: apart
+ * in every channel, so each row's share shows */
+static void back_colors_set(void)
+{
+    pause_back_colors[0].a = 0x40;
+    pause_back_colors[0].r = 0x10;
+    pause_back_colors[0].g = 0xc0;
+    pause_back_colors[0].b = 0x22;
+    pause_back_colors[1].a = 0xf0;
+    pause_back_colors[1].r = 0xd0;
+    pause_back_colors[1].g = 0x08;
+    pause_back_colors[1].b = 0x9a;
+}
+
 TEST(the_back_is_16_by_12_tiles_in_its_rows_colors)
 {
     int row;
     int column;
 
+    back_colors_set();
     pause_draw_no_choices();
     CHECK_INT(drawn_count, BACK_DRAWS + 1);
     for (row = 0; row < BACK_ROWS; row++) {
@@ -793,6 +827,7 @@ TEST(the_back_is_16_by_12_tiles_in_its_rows_colors)
 
 TEST(the_back_runs_from_the_first_color_to_the_second)
 {
+    back_colors_set();
     pause_draw_no_choices();
     CHECK_INT(drawn[TILE_DRAWS].vtx[0].col, bits(pause_back_colors[0]));
     CHECK_INT(drawn[BACK_DRAWS - (2 * TILE_DRAWS)].vtx[1].col,

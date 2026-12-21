@@ -389,3 +389,11 @@ src/hud/menu.c:364  < -> <=  # writes two bytes past the list, into us_allowed, 
 src/hud/menu.c:369  < -> <=  # writes one byte past the list, past the work's end on the host heap, and nothing reads it
 src/hud/menu.c:469  * -> /  # times or over 1.0F alike
 src/hud/menu.c:470  * -> /  # times or over 1.0F alike
+src/hud/overlay.c:974  4 -> 5  # an array a corner longer, never read past 4
+src/hud/overlay.c:992  4 -> 5  # an array a color longer, never read past 4
+src/hud/overlay.c:1043  4 -> 5  # an array a color longer, never read past 4
+src/hud/overlay.c:1072  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1082  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1092  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1102  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1114  2 -> 3  # the shadows' two colors are the same black
