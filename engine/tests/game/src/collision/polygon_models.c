@@ -373,6 +373,54 @@ TEST(a_triangle_facing_down_gives_a_normal_down)
     CHECK_INT((Uint16)query.below.ang_z, 0x8000);
 }
 
+/* only an object turning nothing and scaling nothing skips its matrix: one
+ * that turns nothing but scales is scaled */
+TEST(an_object_that_turns_nothing_but_scales_is_scaled)
+{
+    model_setup();
+    square(meshset(NJD_MESHSET_TRIMESH), -3.0F);
+    object.evalflags = NJD_EVAL_UNIT_ANG;
+    object.pos[1] = 10.0F;
+    object.scl[1] = 2.0F;
+    CHECK_INT(heights_at(1.0F, 20.0F, 1.0F), TRUE);
+    CHECK_NEAR(query.below.level, 4.0F, 0.0001F);
+}
+
+/* of two levels alike, the first found stays, below and above */
+TEST(a_later_level_alike_keeps_the_first)
+{
+    int order;
+
+    for (order = 0; order < 2; order++) {
+        int which;
+        int k;
+
+        model_setup();
+        which = meshset(NJD_MESHSET_3);
+        for (k = 0; k < 2; k++) {
+            int slots[3];
+
+            if (k == order) {
+                slots[0] = point(0.0F, 0.0F, 0.0F);
+                slots[1] = point(0.0F, 0.0F, 10.0F);
+                slots[2] = point(10.0F, 0.0F, 0.0F);
+            } else {
+                /* y = x / 2 - 1, 0 at x = 2 */
+                slots[0] = point(0.0F, -1.0F, 0.0F);
+                slots[1] = point(0.0F, -1.0F, 10.0F);
+                slots[2] = point(10.0F, 4.0F, 0.0F);
+            }
+            polygon(which, 3, slots);
+        }
+        CHECK_INT(heights_at(2.0F, 5.0F, 2.0F), TRUE);
+        CHECK_FLOAT(query.below.level, 0.0F);
+        CHECK_INT(query.below.normal.x == 0.0F, order == 0);
+        CHECK_INT(heights_at(2.0F, -5.0F, 2.0F), TRUE);
+        CHECK_FLOAT(query.above.level, 0.0F);
+        CHECK_INT(query.above.normal.x == 0.0F, order == 0);
+    }
+}
+
 /* ---- every kind of meshset --------------------------------------------------- */
 
 TEST(a_quads_two_triangles_cover_it)
@@ -506,29 +554,48 @@ TEST(a_meshset_of_n_reads_each_polygons_count)
 
 TEST(a_strip_past_1024_points_is_cut_short_and_warns)
 {
+    /* as the model has it, moved by its position, or through the matrix */
+    static const Uint32 flags[] = {
+        NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_ANG | NJD_EVAL_UNIT_SCL,
+        NJD_EVAL_UNIT_ANG | NJD_EVAL_UNIT_SCL, 0};
     static Sint16 big[1 + 1030];
-    int which;
-    int i;
+    int f;
 
-    model_setup();
-    which = meshset(NJD_MESHSET_TRIMESH);
-    point(0.0F, 0.0F, 0.0F);
-    point(0.0F, 0.0F, 10.0F);
-    point(10.0F, 0.0F, 0.0F);
-    big[0] = 1030;
-    for (i = 0; i < 1030; i++) {
-        big[1 + i] = (Sint16)(i < 3 ? i : 2);
+    for (f = 0; f < 3; f++) {
+        int count;
+
+        for (count = 1024; count <= 1030; count += 6) {
+            int which;
+            int i;
+
+            model_setup();
+            object.evalflags = flags[f];
+            which = meshset(NJD_MESHSET_TRIMESH);
+            point(0.0F, 0.0F, 0.0F);
+            point(0.0F, 0.0F, 10.0F);
+            point(10.0F, 0.0F, 0.0F);
+            big[0] = (Sint16)count;
+            for (i = 0; i < count; i++) {
+                big[1 + i] = (Sint16)(i < 3 ? i : 2);
+            }
+            meshsets[which].meshes = big;
+            meshsets[which].nbMesh = 1;
+            debug_hidden = 0;
+            CHECK_INT(heights_at(1.0F, 1.0F, 1.0F), TRUE);
+            CHECK_STR(printed,
+                      count > 1024 ? "20012:WARNING: STRIP buf is FULL" : "");
+            /* not while the debug display hides */
+            debug_hidden = -1;
+            printed[0] = '\0';
+            heights_at(1.0F, 1.0F, 1.0F);
+            CHECK_STR(printed, "");
+            /* nor while it shows at 1 */
+            debug_hidden = 1;
+            heights_at(1.0F, 1.0F, 1.0F);
+            CHECK_STR(printed,
+                      count > 1024 ? "20012:WARNING: STRIP buf is FULL" : "");
+        }
     }
-    meshsets[which].meshes = big;
-    meshsets[which].nbMesh = 1;
-    debug_hidden = 0;
-    CHECK_INT(heights_at(1.0F, 1.0F, 1.0F), TRUE);
-    CHECK_STR(printed, "20012:WARNING: STRIP buf is FULL");
-    /* not while the debug display hides */
-    debug_hidden = -1;
-    printed[0] = '\0';
-    heights_at(1.0F, 1.0F, 1.0F);
-    CHECK_STR(printed, "");
 }
 
 /* ---- the object's place ------------------------------------------------------- */
@@ -1026,6 +1093,8 @@ TEST(a_strips_windings_and_each_kind)
 /* a long thin triangle, its far corner at (20, 0, 0) in slot far of its
  * three: a point over its narrow end lies beyond the reach of its longest
  * edge from that corner alone */
+static Float thin_at[3];
+
 static void thin_triangle(int far)
 {
     static const Float corners[3][3] = {
@@ -1040,17 +1109,21 @@ static void thin_triangle(int far)
     for (i = 0; i < 3; i++) {
         const Float *c = corners[orders[far][i]];
 
-        slots[i] = point(c[0], c[1], c[2]);
+        slots[i] = point(c[0] + thin_at[0], c[1] + thin_at[1],
+                         c[2] + thin_at[2]);
     }
     polygon(which, 3, slots);
 }
 
-TEST(each_corner_must_lie_within_the_reach)
+static void each_corner_reach(Float ax, Float ay, Float az)
 {
     int far;
     Float longest2 = 20.0F * 20.0F + 1.0F;
     Float h;
 
+    thin_at[0] = ax;
+    thin_at[1] = ay;
+    thin_at[2] = az;
     for (far = 0; far < 3; far++) {
         /* 19.9 across and 0.5 along z from the far corner: just past the
          * longest edge's reach, just within it, then within by the radius
@@ -1058,13 +1131,13 @@ TEST(each_corner_must_lie_within_the_reach)
         h = sqrtf(longest2 - (19.9F * 19.9F) - 0.25F);
         thin_triangle(far);
         memset(&line, 0, sizeof line);
-        line.pos.x = 0.1F;
-        line.pos.z = 0.5F;
-        line.pos.y = h + 0.01F;
+        line.pos.x = ax + 0.1F;
+        line.pos.z = az + 0.5F;
+        line.pos.y = ay + h + 0.01F;
         CHECK_INT(polygon_find_nearest_height(&line, &object, 0), FALSE);
-        line.pos.y = h - 0.01F;
+        line.pos.y = ay + h - 0.01F;
         CHECK_INT(polygon_find_nearest_height(&line, &object, 0), TRUE);
-        line.pos.y = 5.0F;
+        line.pos.y = ay + 5.0F;
         line.radius = sqrtf(25.0F - h * h) - 0.01F;
         CHECK_INT(polygon_find_nearest_height(&line, &object, 0), FALSE);
         line.radius += 0.02F;
@@ -1079,6 +1152,18 @@ TEST(each_corner_must_lie_within_the_reach)
         line.speed.y = sqrtf(25.0F - h * h) + 0.01F;
         CHECK_INT(polygon_find_nearest_height(&line, &object, 0), TRUE);
     }
+}
+
+TEST(each_corner_must_lie_within_the_reach)
+{
+    each_corner_reach(0.0F, 0.0F, 0.0F);
+}
+
+/* the same away from the origin, where each edge's sides count */
+TEST(each_corner_must_lie_within_the_reach_of_a_moved_triangle)
+{
+    each_corner_reach(100.0F, 30.0F, 100.0F);
+    each_corner_reach(-100.0F, -30.0F, -100.0F);
 }
 
 TEST(the_reach_is_the_longest_edges)
@@ -1130,6 +1215,68 @@ TEST(a_moved_object_for_the_nearest)
     object.ang[2] = 0x1000;
     CHECK_INT(nearest_at(5.0F, 10.0F, 0.0F), TRUE);
     CHECK_NEAR(line.level, 5.0F * tanf(6.283185F / 16.0F), 0.01F);
+}
+
+/* each of an object's turns is its own: about y the floor still faces y,
+ * about x or z it stands upright */
+TEST(a_turned_objects_nearest_turns_by_each_angle)
+{
+    int t;
+    Float low;
+    Float high;
+
+    for (t = 0; t < 3; t++) {
+        model_setup();
+        square(meshset(NJD_MESHSET_TRIMESH), -3.0F);
+        object.evalflags = NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_SCL;
+        object.ang[t] = 0x4000;
+        object.scl[0] = 7.0F;
+        CHECK_INT(nearest_at(0.5F, 0.5F, 0.5F), t == 1);
+        if (t == 1) {
+            CHECK_NEAR(line.level, -3.0F, 0.0001F);
+        }
+    }
+    /* tilted a sixteenth about x, the floor rises along z */
+    model_setup();
+    square(meshset(NJD_MESHSET_TRIMESH), 0.0F);
+    object.evalflags = NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_SCL;
+    object.ang[0] = 0x1000;
+    CHECK_INT(nearest_at(0.0F, 10.0F, 5.0F), TRUE);
+    high = line.level;
+    CHECK_INT(nearest_at(0.0F, 10.0F, -5.0F), TRUE);
+    low = line.level;
+    CHECK_NEAR(njAbs(high - low), 10.0F * tanf(6.283185F / 16.0F), 0.01F);
+    CHECK_NEAR(high + low, 0.0F, 0.001F);
+}
+
+/* each polygon of a meshset of triangles or quads is read in turn */
+TEST(the_nearest_of_each_polygon_of_a_meshset)
+{
+    static const Uint16 kinds[] = {NJD_MESHSET_3, NJD_MESHSET_4};
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        int which;
+        int f;
+
+        model_setup();
+        which = meshset(kinds[k]);
+        for (f = 0; f < 3; f++) {
+            Float x = f * 30.0F;
+            int corners[4];
+
+            corners[0] = point(x, (Float)f, 0.0F);
+            corners[1] = point(x, (Float)f, 10.0F);
+            corners[2] = point(x + 10.0F, (Float)f, 0.0F);
+            corners[3] = point(x + 10.0F, (Float)f, 10.0F);
+            polygon(which, k == 0 ? 3 : 4, corners);
+        }
+        for (f = 0; f < 3; f++) {
+            CHECK_INT(nearest_at(f * 30.0F + 2.0F, 9.0F, 2.0F), TRUE);
+            CHECK_FLOAT(line.level, (Float)f);
+            CHECK_INT(nearest_at(f * 30.0F + 8.0F, 9.0F, 8.0F), k == 1);
+        }
+    }
 }
 
 TEST(the_nearest_leaves_the_matrix)
@@ -1431,6 +1578,239 @@ TEST(a_moved_objects_sides)
     object.ang[1] = 0x4000;
     CHECK_INT(sides_at(0.0F, 0.0F, 0.0F, WORLD_HUGE), TRUE);
     CHECK_NEAR(sides.sides[SIDE_MINUS_Z].level, -3.0F, 0.001F);
+}
+
+/* a triangle across z, slanted along x and y, (0, 0), (10, 0) and (0, 10)
+ * across, at dz along it */
+static void slanted_z(int which, Float dz)
+{
+    int slots[3];
+
+    slots[0] = point(0.0F, 0.0F, 50.0F + dz);
+    slots[1] = point(10.0F, 0.0F, 52.0F + dz);
+    slots[2] = point(0.0F, 10.0F, 54.0F + dz);
+    polygon(which, 3, slots);
+}
+
+static void check_turned(const struct surface *side, NJS_VECTOR normal)
+{
+    CHECK_NEAR(side->normal.x, normal.x, 0.0001F);
+    CHECK_NEAR(side->normal.y, normal.y, 0.0001F);
+    CHECK_NEAR(side->normal.z, normal.z, 0.0001F);
+    CHECK_INT(side->ang_z,
+              -(Angle)(atan2f(normal.x, normal.y) * ANGLE_PER_RADIAN));
+    CHECK_INT(side->ang_x, (Angle)(asinf(normal.z) * ANGLE_PER_RADIAN));
+}
+
+TEST(a_slanted_side_along_z_and_its_angles)
+{
+    /* the plane z = 50 + x / 5 + 2y / 5, its unit normal (-1, -2, 5) / sqrt 30
+     * by the corners' winding */
+    NJS_VECTOR normal = {-0.18257419F, -0.36514837F, 0.91287093F};
+
+    model_setup();
+    slanted_z(meshset(NJD_MESHSET_3), 0.0F);
+    CHECK_INT(sides_at(2.0F, 2.0F, 0.0F, WORLD_HUGE), TRUE);
+    CHECK_INT(sides.sides[SIDE_PLUS_Z].found, TRUE);
+    CHECK_NEAR(sides.sides[SIDE_PLUS_Z].level, 51.2F, 0.0001F);
+    check_turned(&sides.sides[SIDE_PLUS_Z], normal);
+    CHECK_INT(sides.sides[SIDE_MINUS_Z].found, FALSE);
+    CHECK_INT(sides_at(2.0F, 2.0F, 100.0F, WORLD_HUGE), TRUE);
+    CHECK_INT(sides.sides[SIDE_MINUS_Z].found, TRUE);
+    CHECK_NEAR(sides.sides[SIDE_MINUS_Z].level, 51.2F, 0.0001F);
+    check_turned(&sides.sides[SIDE_MINUS_Z], normal);
+    CHECK_INT(sides.sides[SIDE_PLUS_Z].found, FALSE);
+}
+
+/* a point past any one edge, looking along z, is beside the triangle: and
+ * along x and y it lies beside it too */
+TEST(a_point_past_any_edge_along_z_has_no_side)
+{
+    static const Float past[3][2] = {{3.0F, -1.0F}, {6.0F, 6.0F},
+                                     {-1.0F, 3.0F}};
+    int e;
+
+    model_setup();
+    slanted_z(meshset(NJD_MESHSET_3), 0.0F);
+    for (e = 0; e < 3; e++) {
+        CHECK_INT(sides_at(past[e][0], past[e][1], 0.0F, WORLD_HUGE), FALSE);
+        CHECK_INT(sides.sides[SIDE_PLUS_Z].found, FALSE);
+    }
+}
+
+/* of two sides at the same level, the first found stays */
+TEST(a_later_side_along_z_at_the_same_level_keeps_the_first)
+{
+    NJS_VECTOR flat = {0.0F, 0.0F, 1.0F};
+    NJS_VECTOR slant = {0.4472136F, 0.0F, -0.8944272F};
+    int order;
+
+    for (order = 0; order < 2; order++) {
+        int which;
+        int k;
+
+        model_setup();
+        which = meshset(NJD_MESHSET_3);
+        for (k = 0; k < 2; k++) {
+            int slots[3];
+
+            if (k == order) {
+                /* z = 50 */
+                slots[0] = point(0.0F, 0.0F, 50.0F);
+                slots[1] = point(10.0F, 0.0F, 50.0F);
+                slots[2] = point(0.0F, 10.0F, 50.0F);
+            } else {
+                /* z = 49 + x / 2, 50 at x = 2 */
+                slots[0] = point(0.0F, 0.0F, 49.0F);
+                slots[1] = point(0.0F, 10.0F, 49.0F);
+                slots[2] = point(10.0F, 0.0F, 54.0F);
+            }
+            polygon(which, 3, slots);
+        }
+        CHECK_INT(sides_at(2.0F, 2.0F, 0.0F, WORLD_HUGE), TRUE);
+        CHECK_FLOAT(sides.sides[SIDE_PLUS_Z].level, 50.0F);
+        check_turned(&sides.sides[SIDE_PLUS_Z], order == 0 ? flat : slant);
+        CHECK_INT(sides_at(2.0F, 2.0F, 100.0F, WORLD_HUGE), TRUE);
+        CHECK_FLOAT(sides.sides[SIDE_MINUS_Z].level, 50.0F);
+        check_turned(&sides.sides[SIDE_MINUS_Z], order == 0 ? flat : slant);
+    }
+}
+
+/* the reach to the first corner counts its distance along z, and holds at
+ * the reach exactly: 132 across and 176 down, 220 */
+TEST(the_sides_reach_along_z_and_at_its_end)
+{
+    int slots[3];
+    int which;
+
+    model_setup();
+    which = meshset(NJD_MESHSET_3);
+    slots[0] = point(0.0F, -5.0F, 49.0F);
+    slots[1] = point(0.0F, -5.0F, 51.0F);
+    slots[2] = point(10.0F, -5.0F, 50.0F);
+    polygon(which, 3, slots);
+    CHECK_INT(sides_at(1.0F, 0.0F, 50.0F, WORLD_SMALL), TRUE);
+    CHECK_FLOAT(sides.sides[SIDE_BELOW].level, -5.0F);
+    model_setup();
+    which = meshset(NJD_MESHSET_3);
+    slots[0] = point(132.0F, -176.0F, 0.0F);
+    slots[1] = point(-100.0F, -176.0F, -100.0F);
+    slots[2] = point(-100.0F, -176.0F, 100.0F);
+    polygon(which, 3, slots);
+    CHECK_INT(sides_at(0.0F, 0.0F, 0.0F, WORLD_HUGE), TRUE);
+    CHECK_FLOAT(sides.sides[SIDE_BELOW].level, -176.0F);
+    CHECK_INT(sides_at(0.0F, 0.01F, 0.0F, WORLD_HUGE), FALSE);
+}
+
+/* each of an object's turns is its own: about z, then y, then x */
+TEST(a_turned_objects_sides_turn_by_each_angle)
+{
+    static const Angle turns[3][3] = {
+        {0x4000, 0, 0}, {0, 0x4000, 0}, {0, 0, 0x4000}};
+    int t;
+
+    for (t = 0; t < 3; t++) {
+        NJS_POINT3 at;
+        NJS_POINT3 found;
+
+        model_setup();
+        /* a floor 3 below, as far as x and z reach */
+        square(meshset(NJD_MESHSET_TRIMESH), -3.0F);
+        object.evalflags = NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_SCL;
+        object.ang[0] = turns[t][0];
+        object.ang[1] = turns[t][1];
+        object.ang[2] = turns[t][2];
+        object.scl[0] = 7.0F;
+        /* turned about x, the floor faces z; about z, x; about y, it stays */
+        at.x = t == 2 ? 0.5F : 0.0F;
+        at.y = 0.5F;
+        at.z = t == 0 ? 0.5F : 0.0F;
+        CHECK_INT(sides_at(at.x, at.y, at.z, WORLD_HUGE), TRUE);
+        found.x = sides.sides[SIDE_MINUS_X].found ||
+                  sides.sides[SIDE_PLUS_X].found;
+        found.y = sides.sides[SIDE_BELOW].found ||
+                  sides.sides[SIDE_ABOVE].found;
+        found.z = sides.sides[SIDE_MINUS_Z].found ||
+                  sides.sides[SIDE_PLUS_Z].found;
+        CHECK_INT(found.x != 0.0F, t == 2);
+        CHECK_INT(found.y != 0.0F, t == 1);
+        CHECK_INT(found.z != 0.0F, t == 0);
+    }
+}
+
+/* each polygon of a meshset of triangles or quads is read in turn */
+TEST(sides_of_each_polygon_of_a_meshset)
+{
+    static const Uint16 kinds[] = {NJD_MESHSET_3, NJD_MESHSET_4};
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        int count = k == 0 ? 3 : 4;
+        int which;
+        int f;
+
+        model_setup();
+        which = meshset(kinds[k]);
+        for (f = 0; f < 3; f++) {
+            Float x = f * 30.0F;
+            int corners[4];
+
+            corners[0] = point(x, (Float)f, 0.0F);
+            corners[1] = point(x, (Float)f, 10.0F);
+            corners[2] = point(x + 10.0F, (Float)f, 0.0F);
+            corners[3] = point(x + 10.0F, (Float)f, 10.0F);
+            polygon(which, count, corners);
+        }
+        for (f = 0; f < 3; f++) {
+            CHECK_INT(sides_at(f * 30.0F + 2.0F, 9.0F, 2.0F, WORLD_HUGE), TRUE);
+            CHECK_FLOAT(sides.sides[SIDE_BELOW].level, (Float)f);
+            /* a quad's second triangle, a triangle's none */
+            CHECK_INT(sides_at(f * 30.0F + 8.0F, 9.0F, 8.0F, WORLD_HUGE),
+                      k == 1);
+        }
+    }
+}
+
+/* a point on an edge is inside, whichever way the triangle winds: one
+ * edge's side is 0 there, the other two of a sign */
+TEST(a_point_on_an_edge_is_inside_either_winding)
+{
+    static const int windings[2][3] = {{0, 1, 2}, {0, 2, 1}};
+    static const Float on[3][2] = {{5.0F, 0.0F}, {5.0F, 5.0F}, {0.0F, 5.0F}};
+    int w;
+
+    for (w = 0; w < 2; w++) {
+        int e;
+
+        for (e = 0; e < 3; e++) {
+            const Float c[3][2] = {{0.0F, 0.0F}, {10.0F, 0.0F}, {0.0F, 10.0F}};
+            int slots[3];
+            int i;
+
+            /* along y */
+            model_setup();
+            for (i = 0; i < 3; i++) {
+                const Float *k = c[windings[w][i]];
+
+                slots[i] = point(k[0], -2.0F, k[1]);
+            }
+            polygon(meshset(NJD_MESHSET_3), 3, slots);
+            CHECK_INT(heights_at(on[e][0], 1.0F, on[e][1]), TRUE);
+            CHECK_FLOAT(query.below.level, -2.0F);
+            CHECK_INT(nearest_at(on[e][0], 1.0F, on[e][1]), TRUE);
+            CHECK_FLOAT(line.level, -2.0F);
+            /* along z */
+            model_setup();
+            for (i = 0; i < 3; i++) {
+                const Float *k = c[windings[w][i]];
+
+                slots[i] = point(k[0], k[1], 50.0F);
+            }
+            polygon(meshset(NJD_MESHSET_3), 3, slots);
+            CHECK_INT(sides_at(on[e][0], on[e][1], 0.0F, WORLD_HUGE), TRUE);
+            CHECK_FLOAT(sides.sides[SIDE_PLUS_Z].level, 50.0F);
+        }
+    }
 }
 
 TEST(the_sides_leave_the_matrix)
@@ -2006,6 +2386,16 @@ TEST(each_node_of_the_tree_is_placed_by_its_own_flags)
     branches[0].ang[0] = 0x4000;
     CHECK_INT(sweep_from(50.0F, 0.5F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F), TRUE);
     CHECK_NEAR(polygon_contacts[0].hit.front.y, 0.0F, 0.001F);
+    /* stood up about x, then turned an eighth about y */
+    CHECK_NEAR(njAbs(polygon_contacts[0].hit.front.x), 0.70710678F, 0.001F);
+    CHECK_NEAR(njAbs(polygon_contacts[0].hit.front.z), 0.70710678F, 0.001F);
+    /* a child with no unit flags is placed by all three */
+    tree_setup();
+    object.child = &branches[0];
+    branches[0].evalflags = 0;
+    CHECK_INT(sweep_from(1.0F, 10.5F, 1.0F, 1.0F, 0.0F, 0.0F, 0.0F), TRUE);
+    CHECK_INT(ball.count, 1);
+    CHECK_POINT(polygon_contacts[0].hit.point, 1.0F, 10.0F, 1.0F);
 }
 
 TEST(the_sweep_leaves_the_matrix)
