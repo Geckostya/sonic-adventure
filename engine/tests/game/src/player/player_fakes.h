@@ -116,6 +116,62 @@ Angle angle_distance(Angle from, Angle to)
     return distance;
 }
 
+/* the line where two planes meet, through the point of it nearest the first
+ * plane's point, and 0; parallel planes give 1 and leave the line. as
+ * camera.c's tests take it */
+Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
+{
+    NJS_VECTOR d, u;
+    Float s;
+
+    d.x = pl1->vy * pl2->vz - pl1->vz * pl2->vy;
+    d.y = pl1->vz * pl2->vx - pl1->vx * pl2->vz;
+    d.z = pl1->vx * pl2->vy - pl1->vy * pl2->vx;
+    if (d.x == 0.0F && d.y == 0.0F && d.z == 0.0F) {
+        return 1.0F;
+    }
+    u.x = d.y * pl1->vz - d.z * pl1->vy;
+    u.y = d.z * pl1->vx - d.x * pl1->vz;
+    u.z = d.x * pl1->vy - d.y * pl1->vx;
+    s = (pl2->vx * (pl2->px - pl1->px) + pl2->vy * (pl2->py - pl1->py) +
+         pl2->vz * (pl2->pz - pl1->pz)) /
+        (pl2->vx * u.x + pl2->vy * u.y + pl2->vz * u.z);
+    l->px = pl1->px + s * u.x;
+    l->py = pl1->py + s * u.y;
+    l->pz = pl1->pz + s * u.z;
+    l->vx = d.x;
+    l->vy = d.y;
+    l->vz = d.z;
+    return 0.0F;
+}
+
+/* a turn by ang about the unit axis v, acting on a point ahead of what the
+ * matrix held, right-handed as the fakes' njRotateX to Z turn */
+void njRotate(NJS_MATRIX *m, NJS_VECTOR *v, Angle ang)
+{
+    NJS_MATRIX by;
+    Float s = njSin(ang);
+    Float c = njCos(ang);
+    Float t = 1.0F - c;
+    Float x = v->x;
+    Float y = v->y;
+    Float z = v->z;
+
+    memset(by, 0, sizeof by);
+    /* column j holds where the j-th axis goes */
+    by[0] = (t * x * x) + c;
+    by[1] = (t * x * y) + (s * z);
+    by[2] = (t * x * z) - (s * y);
+    by[4] = (t * x * y) - (s * z);
+    by[5] = (t * y * y) + c;
+    by[6] = (t * y * z) + (s * x);
+    by[8] = (t * x * z) + (s * y);
+    by[9] = (t * y * z) - (s * x);
+    by[10] = (t * z * z) + c;
+    by[15] = 1.0F;
+    njMultiMatrix(m, &by);
+}
+
 int vector_angle(NJS_VECTOR *v1, NJS_VECTOR *v2, NJS_VECTOR *normal)
 {
     NJS_VECTOR cross;
