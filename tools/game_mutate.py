@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -163,7 +164,7 @@ def included_sources(test):
     return sources
 
 
-def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False):
+def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False, timeout=60):
     offset, length, replacement, line, change = mutant
     text = source.read_text()
     mutated = text[:offset] + replacement + text[offset + length:]
@@ -194,7 +195,7 @@ def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False):
                 built = True
                 if not apart:
                     try:
-                        result = subprocess.run([str(program)], capture_output=True, timeout=60)
+                        result = subprocess.run([str(program)], capture_output=True, timeout=timeout)
                     except subprocess.TimeoutExpired:
                         return 'killed', line, change
                     if result.returncode:
@@ -203,14 +204,14 @@ def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False):
                 # each case in a process of its own, as game_tests.py runs them: a case may lean on the fresh
                 # state a process starts with
                 try:
-                    listed = subprocess.run([str(program), '--list'], capture_output=True, text=True, timeout=60)
+                    listed = subprocess.run([str(program), '--list'], capture_output=True, text=True, timeout=timeout)
                 except subprocess.TimeoutExpired:
                     return 'killed', line, change
                 if listed.returncode:
                     return 'killed', line, change
                 for case in listed.stdout.split():
                     try:
-                        result = subprocess.run([str(program), case], capture_output=True, timeout=60)
+                        result = subprocess.run([str(program), case], capture_output=True, timeout=timeout)
                     except subprocess.TimeoutExpired:
                         return 'killed', line, change
                     if result.returncode:
@@ -249,11 +250,16 @@ def main():
                 found = sorted(random.Random(args.seed).sample(found, args.max))
             # the source as it is, which must pass, or every mutant would count as killed: all the cases in one
             # process where that passes, as it is quicker, else each in its own
+            # a mutant runs out of time at five times the control's run, and a minute at least: a test that runs
+            # long would otherwise count every mutant as killed under load
             apart = False
-            control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch)
+            began = time.monotonic()
+            control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, timeout=3600)
             if control != 'survived':
                 apart = True
-                control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, True)
+                began = time.monotonic()
+                control, _, _ = try_mutant(test, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, True, 3600)
+            timeout = max(60, 5 * (time.monotonic() - began))
             if control != 'survived':
                 print(f'{test.relative_to(ROOT).as_posix()}: fails with {source.relative_to(ROOT).as_posix()} '
                       'unchanged: no score')
@@ -262,7 +268,7 @@ def main():
             counts = {'killed': 0, 'survived': 0, 'invalid': 0, 'equivalent': 0}
             survivors = []
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-                futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch, apart) for m in found]
+                futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch, apart, timeout) for m in found]
                 for future in futures:
                     outcome, line, change = future.result()
                     counts[outcome] += 1
