@@ -211,12 +211,19 @@ static struct {
     NJS_VECTOR move;
     struct angles ang;
     Float radius;
+    /* what the sweep was asked */
+    NJS_VECTOR asked;
+    struct angles asked_ang;
 } wall;
 
 Bool world_sweep_all_hit(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
                          Float radius)
 {
     wall.radius = radius;
+    wall.asked = *speed;
+    if (ang != NULL) {
+        wall.asked_ang = *ang;
+    }
     if (wall.hit) {
         *speed = wall.move;
         if (ang != NULL) {
@@ -230,12 +237,14 @@ Bool world_sweep_all_hit(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
 static struct polygon_hit hits[4];
 static Bool meets[4];
 static int swept;
+static NJS_VECTOR swept_normal;
 
 Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
 {
     int i = object - objects;
 
     swept++;
+    swept_normal = ball->normal;
     if (meets[i]) {
         ball->hit = hits[i];
     }
@@ -311,6 +320,7 @@ static struct {
     int n;
     Float pri;
     Uint32 attr;
+    Float anchor;
 } sprites[8];
 static struct hud_number numbers[8];
 static int sprite_count, number_count, trees, polygons, untimed;
@@ -330,6 +340,7 @@ void njDrawSprite2D(NJS_SPRITE *sp, Int n, Float pri, Uint32 attr)
     sprites[i].sprite = *sp;
     sprites[i].n = n;
     sprites[i].pri = pri;
+    sprites[i].anchor = port_wide_anchor;
     sprites[i].attr = attr;
 }
 
@@ -925,39 +936,25 @@ TEST(a_dangling_lures_limits_are_where_they_say)
 {
     lure(LURE_DANGLE);
     /* about x: below 0x5800 or past 0xa800 it starts from 0x5800 */
-    CHECK_INT((Sint32)rocked_x(0x57ff, 0),
-              (Sint32)0x5a00a000);
-    CHECK_INT((Sint32)rocked_x(0xa800, 0x8000),
-              (Sint32)0xa6006000);
-    CHECK_INT((Sint32)rocked_x(0xa801, 0x8000),
-              (Sint32)0x5a00a000);
+    CHECK_INT((Sint32)rocked_x(0x57ff, 0), (Sint32)0x5a00a000);
+    CHECK_INT((Sint32)rocked_x(0xa800, 0x8000), (Sint32)0xa6006000);
+    CHECK_INT((Sint32)rocked_x(0xa801, 0x8000), (Sint32)0x5a00a000);
     /* past 0xa000 it turns back */
-    CHECK_INT((Sint32)rocked_x(0xa000, 0x8000),
-              (Sint32)0xa2008000);
-    CHECK_INT((Sint32)rocked_x(0xa001, 0x8000),
-              (Sint32)0x9e016000);
+    CHECK_INT((Sint32)rocked_x(0xa000, 0x8000), (Sint32)0xa2008000);
+    CHECK_INT((Sint32)rocked_x(0xa001, 0x8000), (Sint32)0x9e016000);
     /* an aim of 0x8000 turns up, below it down */
-    CHECK_INT((Sint32)rocked_x(0x7000, 0x8000),
-              (Sint32)0x72008000);
-    CHECK_INT((Sint32)rocked_x(0x7000, 0x7fff),
-              (Sint32)0x6e007fff);
+    CHECK_INT((Sint32)rocked_x(0x7000, 0x8000), (Sint32)0x72008000);
+    CHECK_INT((Sint32)rocked_x(0x7000, 0x7fff), (Sint32)0x6e007fff);
     /* about z: below 0x2800 or past 0x5800 it starts from 0x5800 */
-    CHECK_INT((Sint32)rocked_z(0x27ff, 0x4000),
-              (Sint32)0x57803000);
-    CHECK_INT((Sint32)rocked_z(0x5801, 0x4000),
-              (Sint32)0x57803000);
-    CHECK_INT((Sint32)rocked_z(0x2800, 0),
-              (Sint32)0x28805000);
+    CHECK_INT((Sint32)rocked_z(0x27ff, 0x4000), (Sint32)0x57803000);
+    CHECK_INT((Sint32)rocked_z(0x5801, 0x4000), (Sint32)0x57803000);
+    CHECK_INT((Sint32)rocked_z(0x2800, 0), (Sint32)0x28805000);
     /* past 0x5000 it turns back */
-    CHECK_INT((Sint32)rocked_z(0x5000, 0x4000),
-              (Sint32)0x50804000);
-    CHECK_INT((Sint32)rocked_z(0x5001, 0x4000),
-              (Sint32)0x4f813000);
+    CHECK_INT((Sint32)rocked_z(0x5000, 0x4000), (Sint32)0x50804000);
+    CHECK_INT((Sint32)rocked_z(0x5001, 0x4000), (Sint32)0x4f813000);
     /* an aim of 0x4000 turns up, below it down */
-    CHECK_INT((Sint32)rocked_z(0x4000, 0x4000),
-              (Sint32)0x40804000);
-    CHECK_INT((Sint32)rocked_z(0x4000, 0x3fff),
-              (Sint32)0x3f803fff);
+    CHECK_INT((Sint32)rocked_z(0x4000, 0x4000), (Sint32)0x40804000);
+    CHECK_INT((Sint32)rocked_z(0x4000, 0x3fff), (Sint32)0x3f803fff);
 }
 
 TEST(a_dangling_lure_rocks_between_its_limits)
@@ -1327,7 +1324,127 @@ TEST(hot_shelters_plug_brings_the_lure_back)
     CHECK_INT(fishing_mark_shelter_plug(), FALSE);
 }
 
+/* a step of the lure in mode, from its place */
+static void stepped(int mode)
+{
+    works[0].work.mode = mode;
+    line_steps = 0;
+    fishing_lure_step(big_lure);
+}
+
+TEST(each_mode_moves_the_line_and_the_model)
+{
+    static const int modes[5] = {LURE_FLY, LURE_BACK, LURE_LANDED,
+                                 LURE_IN_WATER, LURE_FISH};
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        lure(modes[i]);
+        works[0].work.pos.y = 30.0F;
+        if (i > 1) {
+            works[0].work.pos.y = -10.0F;
+        }
+        LURE(big_lure)->sway[SWAY_PHASE] = 0;
+        stepped(modes[i]);
+        CHECK_INT(line_steps, 1);
+        CHECK_INT(LURE(big_lure)->sway[SWAY_PHASE], 0x800);
+    }
+}
+
+TEST(the_lure_lands_within_3_of_its_goal)
+{
+    struct task_work *work = lure(LURE_FLY);
+
+    world_objects[1].flags = 0; /* dry */
+    fishing_flags = FISHING_CAMERA;
+    work->pos.x = 0.0F;
+    work->pos.y = 40.0F;
+    motions[0].speed.y = 0.02F; /* which its fall takes */
+    LURE(big_lure)->goal->x = 3.0F;
+    LURE(big_lure)->goal->y = 40.0F;
+    LURE(big_lure)->goal->z = 0.0F;
+    stepped(LURE_FLY);
+    CHECK_FLOAT(work->pos.y, 40.0F);
+    CHECK_INT(work->mode, LURE_FLY); /* 3 itself is out */
+    CHECK_INT(fishing_flags, FISHING_CAMERA);
+    motions[0].speed.y = 0.02F;
+    LURE(big_lure)->goal->x = 2.9F;
+    stepped(LURE_FLY);
+    CHECK_INT(work->mode, LURE_BACK);
+    CHECK_INT(fishing_flags, 0);
+}
+
+TEST(a_landed_lure_starts_level_and_sinks)
+{
+    struct task_work *work = lure(LURE_LANDED);
+
+    work->pos.y = -0.6F;
+    work->ang.x = 5;
+    stepped(LURE_LANDED);
+    CHECK_INT(work->mode, LURE_IN_WATER);
+    CHECK_INT(work->ang.x, 0);
+    CHECK_NEAR(work->pos.y, -0.6F - 0.5001F + (motions[0].speed.y * 4.0F),
+               1e-4F);
+}
+
+TEST(a_field_with_no_prize_shows_nothing)
+{
+    lure(LURE_LANDED);
+    stage_act = STAGE_ACT(STAGE_STATION_SQUARE, 0);
+    player.pos.x = 50.0F;
+    random_value = 30000;
+    fishing_flags = FISHING_CAMERA;
+    stepped(LURE_LANDED);
+    CHECK_INT(shown, 0);
+    CHECK_FLOAT(fishing_cast_pos.x, 0.0F);
+    CHECK_INT(fishing_flags, 0);
+    random_value = 0;
+    stepped(LURE_LANDED);
+    CHECK_INT(shown, ITEM_5RING + 1);
+}
+
+TEST(what_does_not_give_up)
+{
+    lure(LURE_IN_WATER);
+    pad_records[0].l = 12;
+    pad_records[0].r = 200;
+    stepped(LURE_IN_WATER);
+    CHECK_INT(works[0].work.mode, LURE_IN_WATER);
+    pad_records[0].l = pad_records[0].r = 0;
+    stage_act = STAGE_ACT(STAGE_SHELTER, 0); /* with no plug */
+    stepped(LURE_IN_WATER);
+    CHECK_INT(works[0].work.mode, LURE_IN_WATER);
+    stage_act = STAGE_ACT(STAGE_TWINKLE, 0); /* and a plug elsewhere */
+    fishing_flags = FISHING_SHELTER_PLUG;
+    stepped(LURE_IN_WATER);
+    CHECK_INT(works[0].work.mode, LURE_IN_WATER);
+}
+
+TEST(only_a_hooked_fish_lands)
+{
+    lure(LURE_BACK);
+    big_catch = &caught;
+    fishing_lure_home(big_lure);
+    CHECK_INT(overrides, 0);
+    big_catch = NULL;
+    fishing_flags = FISHING_HOOKED;
+    fishing_lure_home(big_lure);
+    CHECK_INT(overrides, 0);
+    CHECK_INT(fishing_flags & FISHING_LANDED, 0);
+}
+
 /* leaving the water */
+
+TEST(a_fish_just_out_of_reach_is_lost)
+{
+    struct task_work *work = lure(LURE_FISH);
+
+    hook(10.0F);
+    work->pos.y = 0.0F;
+    work->pos.x = LURE_CATCH_DISTANCE;
+    fishing_lure_leave_water(big_lure);
+    CHECK_INT(work->mode, LURE_BACK);
+}
 
 TEST(a_lure_leaves_the_water_with_its_fish_or_without)
 {
@@ -1795,8 +1912,8 @@ TEST(the_tension_aims_by_more_of_the_fish)
     /* the weight in 10000ths */
     CHECK_NEAR(aim_of(3000.0F, 0.0F, 0.1F, 0, 0, hooked), 0.3F, 0.0001F);
     /* a pull eases a strain of 0 no further, nor does a free line */
-    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0, 0, hooked | FISHING_PULL),
-               0.1F, 0.0001F);
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0, 0, hooked | FISHING_PULL), 0.1F,
+               0.0001F);
     aim_of(1000.0F, 0.0F, 0.1F, 0, 0, 0);
     CHECK_FLOAT(fishing_strain, 0.0F);
     /* a kick pulls by the speed along the lure's aim */
@@ -1810,8 +1927,7 @@ TEST(the_tension_aims_by_more_of_the_fish)
                0.0001F);
     fishing_fight_steps = 0;
     /* an aim of half takes no help from the buttons, only their strain */
-    CHECK_NEAR(aim_of(5000.0F, 0.0F, 0.0F, 0, JUMP, hooked), 0.5005F,
-               0.0001F);
+    CHECK_NEAR(aim_of(5000.0F, 0.0F, 0.0F, 0, JUMP, hooked), 0.5005F, 0.0001F);
     CHECK_NEAR(aim_of(2500.0F, 0.0F, 0.0F, 0, JUMP, kick), 0.5005F, 0.0001F);
     /* the fish's heading counts from the lure's aim */
     lure(LURE_FISH);
@@ -2059,6 +2175,237 @@ TEST(a_pulling_fish_swims_off_with_the_lure)
     CHECK_FLOAT(work->pos.x, 5.0F);
 }
 
+TEST(a_ceiling_counts_from_the_waters_top)
+{
+    /* the water, the ceiling, and whether it brings the lure out */
+    static const struct {
+        Float water, ceiling;
+        Bool out;
+    } tops[] = {{-4.0F, -3.0F, TRUE},
+                {0.0F, 2.0F, FALSE},
+                {0.0F, -2.0F, FALSE},
+                {0.0F, -1.9F, TRUE}};
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        struct task_work *work = lure(LURE_IN_WATER);
+
+        planes[1].level = tops[i].water;
+        plane(2, tops[i].ceiling, 0);
+        fishing_lure_swim(big_lure);
+        CHECK_INT(work->mode, tops[i].out ? LURE_BACK : LURE_IN_WATER);
+    }
+}
+
+/* the lure swims by its own speed, or the fish's, against a wall and a
+ * floor. only both met, both upright, hold it to a fall three times over */
+TEST(only_two_upright_surfaces_make_it_slide)
+{
+    int pulled, met;
+
+    for (pulled = 0; pulled < 2; pulled++) {
+        for (met = 0; met < 16; met++) {
+            Bool wall_met = met & 1, floor_met = (met & 2) != 0;
+            struct task_work *work = lure(pulled ? LURE_FISH : LURE_IN_WATER);
+            Bool slides = met == 15;
+
+            if (pulled) {
+                hook(1000.0F);
+            }
+            work->pos.y = -25.0F;
+            wall.hit = wall_met;
+            wall.move.x = 1.0F;
+            wall.move.y = -0.5F;
+            wall.move.z = 2.0F;
+            wall.ang.x = met & 4 ? 0x4000 : 0;
+            wall.ang.y = wall.ang.z = 0;
+            memset(hits, 0, sizeof hits);
+            meets[0] = floor_met;
+            hits[0].normal.y = 1.0F;
+            hits[0].ang_x = met & 8 ? 0x4000 : 0;
+            hits[0].speed = wall.move;
+            if (!wall_met && !floor_met) {
+                continue;
+            }
+            fishing_lure_swim(big_lure);
+            CHECK_NEAR(work->pos.x, slides ? 100.0F : 101.0F, 1e-4F);
+            CHECK_NEAR(work->pos.y, slides ? -26.5F : -25.5F, 1e-4F);
+            CHECK_NEAR(work->pos.z, slides ? 0.0F : 2.0F, 1e-4F);
+            /* both sweeps start from level */
+            CHECK_INT(wall.asked_ang.x, 0);
+            CHECK_INT(wall.asked_ang.y, 0);
+            CHECK_INT(wall.asked_ang.z, 0);
+            CHECK_FLOAT(swept_normal.x, 0.0F);
+            CHECK_FLOAT(swept_normal.y, 1.0F);
+            CHECK_FLOAT(swept_normal.z, 0.0F);
+        }
+    }
+}
+
+TEST(a_pulling_fishs_limits_are_where_they_say)
+{
+    struct task_work *work = lure(LURE_FISH);
+    Float top = 0.0F - 5.5F - 0.1F;
+
+    hook(1000.0F);
+    work->pos.y = -7.0F;
+    fish.speed.y = 1.45F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, top);
+    CHECK_FLOAT(motions[0].speed.y, 0.0F);
+    /* a move just to the top is made whole */
+    work->pos.y = -7.0F;
+    fish.speed.y = top + 7.0F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, top);
+    CHECK_FLOAT(motions[0].speed.y, top + 7.0F);
+    /* one just to the bottom is made from the bottom on */
+    work->pos.y = -44.0F;
+    fish.speed.y = -0.5F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, -45.0F);
+    /* of 0.03 or less, it's no move there */
+    work->pos.y = -44.5F;
+    fish.speed.y = -0.03F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, -44.5F);
+    work->pos.y = -44.5F;
+    fish.speed.y = -0.031F;
+    fishing_lure_swim(big_lure);
+    CHECK_NEAR(work->pos.y, -44.531F, 1e-4F);
+    /* between a top and a bottom too close for it, it stays */
+    planes[0].level = -11.0F;
+    work->pos.x = 100.0F;
+    work->pos.y = top;
+    fish.speed.x = 1.0F;
+    fish.speed.y = 0.0F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, top);
+    CHECK_FLOAT(work->pos.x, 100.0F);
+}
+
+TEST(a_fish_is_lost_only_past_its_distance)
+{
+    lure(LURE_FISH);
+    hook(1000.0F);
+    fishing_distance = 300.0F;
+    fishing_lure_swim(big_lure);
+    CHECK_INT(fishing_flags, FISHING_HOOKED);
+    record.upgrades = PLAYER_BIG_POWER_ROD;
+    fishing_distance = 400.0F;
+    fishing_lure_swim(big_lure);
+    CHECK_INT(fishing_flags, FISHING_HOOKED);
+}
+
+TEST(a_pulled_rod_turns_the_reel_not_the_buttons)
+{
+    int pulled;
+
+    for (pulled = 0; pulled < 2; pulled++) {
+        struct task_work *work = lure(LURE_IN_WATER);
+
+        fishing_distance = 100.0F;
+        pad_records[0].on = ACTION;
+        fishing_flags = pulled ? FISHING_PULL : 0;
+        fishing_lure_swim(big_lure);
+        CHECK_NEAR(work->pos.x, pulled ? 100.0F : 99.92F, 0.01F);
+    }
+}
+
+TEST(the_ponds_ceiling_does_not_hold_the_lure)
+{
+    static const struct {
+        int stage, ang_x, ang_z;
+    } slopes[] = {{1, 0, 0x8000}, {1, 1, 0x8000}, {1, 0, 0x8001},
+                  {1, 0, 0},      {0, 0, 0x8000}, {0, 1, 0}};
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        struct task_work *work = lure(LURE_IN_WATER);
+
+        stage_act = slopes[i].stage ? ICECAP_POND : STAGE_ACT(STAGE_TWINKLE, 0);
+        work->pos.y = -25.0F;
+        wall.hit = TRUE;
+        wall.move.y = 0.75F;
+        wall.ang.x = slopes[i].ang_x;
+        wall.ang.z = slopes[i].ang_z;
+        fishing_lure_swim(big_lure);
+        CHECK(motions[0].speed.y < 0.0F);
+        CHECK_FLOAT(work->pos.y,
+                    -25.0F + (i == 0 ? motions[0].speed.y : 0.75F));
+    }
+}
+
+/* the lure from y, by a move the wall gives it */
+static struct task_work *moved(Float y, Float move_y, int wall_ang)
+{
+    struct task_work *work = lure(LURE_IN_WATER);
+
+    work->pos.y = y;
+    wall.hit = TRUE;
+    memset(&wall.move, 0, sizeof wall.move);
+    wall.move.y = move_y;
+    wall.ang.x = wall_ang;
+    fishing_lure_swim(big_lure);
+    return work;
+}
+
+TEST(a_free_lures_limits_are_where_they_say)
+{
+    Float top = 0.0F - 0.5F - 0.1F;
+    struct task_work *work;
+
+    /* just at the top, an upright wall doesn't bring it out yet */
+    work = moved(-2.0F, top + 2.0F, 0x4000);
+    CHECK_INT(work->mode, LURE_IN_WATER);
+    CHECK_FLOAT(work->pos.y, top);
+    work = moved(-49.0F, -0.5F, 0);
+    CHECK_INT(fishing_flags, FISHING_BOTTOM | FISHING_SPLASH);
+    sounds[SE_LURE_BOTTOM] = 0;
+    moved(-49.4F, -0.15F, 0);
+    CHECK_INT(sounds[SE_LURE_BOTTOM], 1);
+    moved(-49.4F, -0.149F, 0);
+    CHECK_INT(sounds[SE_LURE_BOTTOM], 1);
+    CHECK_INT(fishing_flags, FISHING_BOTTOM);
+    work = moved(-49.5F, -0.03F, 0);
+    CHECK_FLOAT(work->pos.y, -49.5F);
+    work = moved(-49.5F, -0.031F, 0);
+    CHECK_NEAR(work->pos.y, -49.531F, 1e-4F);
+}
+
+TEST(a_lure_the_bottom_lifts_out_leaves_the_water)
+{
+    struct task_work *work = lure(LURE_IN_WATER);
+
+    wall.hit = TRUE;
+    memset(&wall.move, 0, sizeof wall.move);
+    planes[0].level = -1.0F; /* its middle at 0.5 under */
+    work->pos.y = -0.9F;
+    fishing_lure_swim(big_lure);
+    CHECK_FLOAT(work->pos.y, -0.5F);
+    CHECK_INT(work->mode, LURE_IN_WATER);
+    planes[0].level = -0.5F;
+    work->pos.y = -0.45F;
+    fishing_lure_swim(big_lure);
+    CHECK_INT(work->mode, LURE_BACK);
+}
+
+TEST(a_free_lures_tension_wavers)
+{
+    Float still;
+
+    lure(LURE_IN_WATER);
+    fishing_tension_aim = 0.0F;
+    fishing_lure_swim(big_lure);
+    still = fishing_tension_aim;
+    lure(LURE_IN_WATER);
+    fishing_tension_aim = 0.0F;
+    random_value = 16384;
+    fishing_lure_swim(big_lure);
+    /* half of 0.1 in the tension's own step, and as much after it */
+    CHECK_NEAR(fishing_tension_aim, still + 0.1F, 1e-5F);
+}
+
 TEST(without_water_the_lure_keeps_the_last_height)
 {
     lure(LURE_IN_WATER);
@@ -2156,7 +2503,127 @@ TEST(a_tasks_surface_counts_within_its_radius)
     CHECK_FLOAT(found.below.height, -48.0F);
 }
 
+TEST(a_surface_by_the_way_along_each_axis)
+{
+    struct task owner = {0};
+    struct task_force force = {0};
+    struct task_work *work = lure(LURE_IN_WATER);
+
+    /* from its middle at z 50, not from the origin's side */
+    world_objects[0].owner = &owner;
+    objects[0].model = &model;
+    objects[0].scl[0] = objects[0].scl[1] = objects[0].scl[2] = 3.0F;
+    model.r = 10.0F;
+    work->pos.z = 40.0F;
+    objects[0].pos[0] = 100.0F;
+    objects[0].pos[2] = 50.0F;
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.below.height, -50.0F);
+    objects[0].pos[2] = 70.0F; /* its radius reaches just there */
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.below.height, -50.0F);
+    objects[0].pos[2] = 71.0F;
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.below.height, -GROUND_FAR);
+
+    /* a task's speed lifts its ceiling as its floor */
+    work->pos.z = 0.0F;
+    objects[0].pos[2] = 0.0F;
+    owner.force = (void *)&force;
+    force.speed.y = 2.0F;
+    planes[0].level = -5.0F;
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.above.height, -3.0F);
+    /* and one it brings to the very point is no ceiling */
+    force.speed.y = -5.0F;
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.above.height, 0.0F);
+}
+
+TEST(the_first_of_two_alike_surfaces_is_kept)
+{
+    struct task_work *work = lure(LURE_IN_WATER);
+
+    world_objects[1].flags = 0;
+    planes[0].ang_x = 1;
+    planes[1].ang_x = 2;
+    plane(2, -50.0F, 0);
+    planes[2].ang_x = 3;
+    plane(3, 0.0F, 0);
+    planes[3].ang_x = 4;
+    find(SKIP_NOTHING);
+    CHECK_INT(found.below.ang_x, 1);
+    CHECK_INT(found.above.ang_x, 2);
+    /* a floor at the very point holds it */
+    planes[0].level = work->pos.y;
+    find(SKIP_NOTHING);
+    CHECK_FLOAT(found.below.height, -10.0F);
+}
+
+TEST(the_water_is_the_one_nearer_to_the_point)
+{
+    /* the point, the water listed first, then the one on its other side,
+     * and which is the nearer: the first where neither is */
+    static const struct {
+        Float at, first, second, nearer;
+    } waters[] = {
+        {-10.0F, -20.0F, 5.0F, -20.0F}, {-10.0F, -20.0F, 0.0F, -20.0F},
+        {-10.0F, -20.0F, -1.0F, -1.0F}, {10.0F, 22.0F, -3.0F, 22.0F},
+        {10.0F, 22.0F, -2.0F, 22.0F},   {10.0F, 22.0F, -1.0F, -1.0F}};
+    struct task_work *work = lure(LURE_IN_WATER);
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        work->pos.y = waters[i].at;
+        plane(0, waters[i].first, WORLD_WATER);
+        plane(1, waters[i].second, WORLD_WATER);
+        find(SKIP_NOTHING);
+        CHECK_FLOAT(found.water.height, waters[i].nearer);
+    }
+}
+
 /* the turns */
+
+/* the model's roll after a step from it, with the lure at 0x3000 about z */
+static int swayed(int roll)
+{
+    works[0].work.ang.z = 0x3000;
+    LURE(big_lure)->sway[SWAY_ROLL] = roll;
+    fishing_lure_sway(big_lure);
+    return LURE(big_lure)->sway[SWAY_ROLL];
+}
+
+TEST(the_sways_limits_are_where_they_say)
+{
+    int limit = NJM_DEG_ANG(355);
+
+    lure(LURE_FLY); /* out of the rod's modes, just */
+    /* opposite, it hangs */
+    CHECK_INT(swayed(0x8000 - 0x3000), 0x5000);
+    CHECK_INT(swayed(0x8001 - 0x3000), 0x5001 + 910);
+    CHECK_INT(swayed(0x7fff - 0x3000), 0x4fff - 910);
+    CHECK_INT(swayed(1000 - 0x3000), 90 - 0x3000);
+    CHECK_INT(swayed(limit - 0x10000 - 0x3000), limit - 0x10000 - 0x3000 + 910);
+    CHECK_INT(swayed(limit + 1 - 0x10000 - 0x3000), -0x3000);
+    /* at a speed of just 0.1 it's still */
+    motions[0].speed.x = 0.1F;
+    CHECK_INT(swayed(0), -910);
+    /* a fish sets each turn, and the bottom */
+    child.ang[0] = child.ang[1] = child.ang[2] = 7;
+    fishing_flags = FISHING_HOOKED;
+    fishing_lure_sway(big_lure);
+    CHECK_NEAR(child.ang[0], 14563, 1);
+    CHECK_INT(child.ang[1], -0x4000);
+    CHECK_INT(child.ang[2], 0);
+    child.ang[0] = child.ang[1] = child.ang[2] = 7;
+    fishing_flags = FISHING_BOTTOM;
+    LURE(big_lure)->sway[SWAY_ROLL] = 5;
+    LURE(big_lure)->sway[SWAY_BOTTOM_Z] = 6;
+    fishing_lure_sway(big_lure);
+    CHECK_INT(child.ang[0], 5);
+    CHECK_INT(child.ang[1], 0);
+    CHECK_INT(child.ang[2], 6);
+}
 
 TEST(the_model_sways_in_the_lure)
 {
@@ -2257,6 +2724,101 @@ TEST(the_lure_pitches_as_it_moves)
     CHECK_INT(pitched(0x100), 0x100);
 }
 
+TEST(the_pitchs_limits_are_where_they_say)
+{
+    /* the aim before the step, the pitch, and both after. moving, the pitch
+     * swings about 0x800 either way with no jump button held */
+    static const struct {
+        int button, aim, from, to, then;
+    } swings[] = {
+        {0, 0, 0x800, 0xa00, 0},
+        {0, 0, 0x801, 0x601, 0xf800},
+        {0, 0, 0x37ff, 0x35ff, 0xf800},
+        {0, 0, 0x3800, 0x3a00, 0},
+        {0, 0x9000, 0xc800, 0xc600, 0x9000},
+        {0, 0x9000, 0xc801, 0xca01, 0x800},
+        {0, 0x9000, 0xf7ff, 0xf9ff, 0x800},
+        {0, 0x9000, 0xf800, 0xf600, 0x9000},
+        {0, 0x7fff, 0, 0x200, 0x7fff},
+        {0, 0x8000, 0x300, 0x100, 0x8000},
+        {JUMP, 0, 0x1400, 0x2000, 0},
+        {JUMP, 0, 0x1401, 0x801, 0xec00},
+        {JUMP, 0x9000, 0xebff, 0xf7ff, 0x1400},
+        {JUMP, 0x9000, 0xec00, 0xe000, 0x9000},
+    };
+    int i;
+
+    lure(LURE_IN_WATER);
+    for (i = 0; i < 2; i++) {
+        /* hooked, and then still */
+        fishing_flags = i == 0 ? FISHING_HOOKED : 0;
+        CHECK_INT(pitched(0x81), 1);
+        CHECK_INT(pitched(0x80), 0);
+        CHECK_INT(pitched(0x8000), 0x7f80);
+        CHECK_INT(pitched(0x8001), 0x8081);
+        CHECK_INT(pitched(0xff7f), 0xffff);
+        CHECK_INT(pitched(0xff80), 0);
+        CHECK_INT(pitched(0xff81), 0);
+    }
+    fishing_flags = FISHING_BOTTOM;
+    CHECK_INT(pitched(0x1780), 0x1800);
+    CHECK_INT(pitched(0x1781), 0x1800);
+    /* below level, as no store leaves it */
+    CHECK_INT(pitched(-0x100), 0xfe80);
+    CHECK_INT(pitched(-0x1781), 0xe800);
+    CHECK_INT(pitched(-0x1700), 0xe880);
+    fishing_flags = 0;
+    motions[0].speed.x = 1.0F;
+    for (i = 0; i < (int)(sizeof swings / sizeof *swings); i++) {
+        pad_records[0].on = swings[i].button;
+        motions[0].aim.x = swings[i].aim;
+        CHECK_INT(pitched(swings[i].from), swings[i].to);
+        CHECK_INT(motions[0].aim.x, swings[i].then);
+    }
+    /* its bearing is from Big, wherever he stands */
+    player.pos.x = 90.0F;
+    player.pos.z = 30.0F;
+    works[0].work.pos.z = 30.0F;
+    pitched(0);
+    CHECK_NEAR(motions[0].aim.y, 0, 1);
+    works[0].work.pos.x = 90.0F;
+    works[0].work.pos.z = 40.0F;
+    pitched(0);
+    CHECK_NEAR(motions[0].aim.y, 0x4000, 1);
+}
+
+TEST(the_turns_limits_are_where_they_say)
+{
+    static const int yaws[][2] = {
+        {0x8000, 0x8000}, {0x8001, 0x8041}, {0x7fff, 0x7fbf}, {0x80, 0x40},
+        {0x7f, 0},        {0xff80, 0xffc0}, {0xff81, 0}};
+    static const int rolls[][2] = {
+        {0x8000, 0x8000}, {0x8001, 0x8081}, {0x7fff, 0x7f7f}, {0x81, 1},
+        {0x80, 0},        {0xff7f, 0xffff}, {0xff80, 0},      {0xff81, 0}};
+    struct task_work *work = lure(LURE_IN_WATER);
+    int i;
+
+    for (i = 0; i < 7; i++) {
+        work->ang.y = yaws[i][0];
+        fishing_lure_yaw(big_lure);
+        CHECK_INT(work->ang.y, yaws[i][1]);
+    }
+    for (i = 0; i < 8; i++) {
+        work->ang.z = rolls[i][0];
+        fishing_lure_roll(big_lure);
+        CHECK_INT(work->ang.z, rolls[i][1]);
+    }
+    /* at the pond, up the line from wherever it lies: the tip at 10, -0.6,
+     * 10 lies 30, 50, 40 off */
+    stage_act = ICECAP_POND;
+    player.pos.x = player.pos.z = 10.0F;
+    work->pos.x = -20.0F;
+    work->pos.y = -50.6F;
+    work->pos.z = -30.0F;
+    fishing_lure_roll(big_lure);
+    CHECK_NEAR(motions[0].aim.z, 0xe000, 1);
+}
+
 TEST(the_lure_turns_toward_its_aim)
 {
     struct task_work *work = lure(LURE_IN_WATER);
@@ -2307,6 +2869,12 @@ TEST(points_of_the_lure_turn_with_it)
 
     hook(1.0F);
     caught_work.pos.x = 50.0F;
+    caught_work.pos.y = 7.0F;
+    caught_work.pos.z = 9.0F;
+    fishing_catch_point(&pos);
+    CHECK_NEAR(pos.y, 8.5F, 0.001F);
+    CHECK_NEAR(pos.z, 9.0F, 0.001F);
+    caught_work.pos.y = caught_work.pos.z = 0.0F;
     fishing_hook_point(&pos);
     CHECK_NEAR(pos.x, 100.6F, 0.001F);
     CHECK_NEAR(pos.y, -10.45F, 0.001F);
@@ -2380,6 +2948,124 @@ TEST(the_lures_camera_follows_a_point_by_it)
     camera_place.pos.x = 1.0F;
     fishing_lure_camera(&tasks[0]);
     CHECK_FLOAT(camera_place.pos.x, 1.0F);
+}
+
+#define CHECK_POINT(at, to_x, to_y, to_z)                                      \
+    do {                                                                       \
+        CHECK_NEAR((at).x, (to_x), 2e-3F);                                     \
+        CHECK_NEAR((at).y, (to_y), 2e-3F);                                     \
+        CHECK_NEAR((at).z, (to_z), 2e-3F);                                     \
+    } while (0)
+
+/* the ways here run along 2, 3, 6, which is 7 long, or 3, 4 across */
+TEST(each_camera_aims_along_every_axis)
+{
+    struct task_work *work = lure(LURE_IN_WATER);
+    NJS_MATRIX before, after;
+
+    player.pos.x = 10.0F;
+    player.pos.y = 5.0F;
+    player.pos.z = 20.0F;
+    camera_place.target.x = -10.0F;
+    camera_place.target.y = -5.0F;
+    camera_place.target.z = -40.0F;
+    fishing_camera_step_point(NULL);
+    CHECK_POINT(camera.target, -10.0F, -5.0F, -40.0F);
+    CHECK_POINT(camera.pos, 10.0F + (100.0F / 7.0F), 25.0F + (150.0F / 7.0F),
+                20.0F + (300.0F / 7.0F));
+
+    work->pos.x = 16.0F;
+    work->pos.z = 28.0F;
+    fishing_target_camera(big_lure);
+    CHECK_POINT(camera_place.target, 28.0F, camera_place.target.y, 44.0F);
+    work->pos.x = 40.0F;
+    work->pos.z = 60.0F;
+    fishing_target_camera(big_lure);
+    CHECK_POINT(camera_place.target, 40.0F, camera_place.target.y, 60.0F);
+    fishing_look_at_lure(big_lure);
+    CHECK_POINT(camera_place.target, 28.0F, 5.0F, 44.0F);
+
+    player.ang.y = 0x8000;
+    njPushMatrix(NULL); /* so that a pop too many shows */
+    njTranslate(NULL, 1.0F, 2.0F, 3.0F);
+    njGetMatrix(&before);
+    fishing_look_at_big(big_lure);
+    njGetMatrix(&after);
+    CHECK_MEM(&after, &before, sizeof after);
+    njPopMatrix(1);
+    CHECK_POINT(camera_place.target, 110.0F, 5.0F, 20.0F);
+}
+
+TEST(the_lures_camera_goes_along_every_axis)
+{
+    struct task_work *work = lure(LURE_IN_WATER);
+    Float far = sqrtf(6400.0F + 100.0F + 3600.0F) / 10.0F;
+    NJS_POINT3 point;
+
+    player.pos.x = 20.0F;
+    player.pos.z = -10.0F;
+    work->pos.z = 50.0F;
+    point.x = 100.0F + (80.0F / far);
+    point.y = -10.0F + (10.0F / far);
+    point.z = 50.0F + (60.0F / far);
+    camera_place.target = point;
+    camera_place.target.z += 4.9F;
+    fishing_lure_camera(big_lure);
+    CHECK_POINT(camera_place.target, point.x, point.y, point.z);
+    camera_place.target.x = point.x - 20.0F;
+    camera_place.target.y = point.y - 30.0F;
+    camera_place.target.z = point.z - 60.0F;
+    fishing_lure_camera(big_lure);
+    CHECK_POINT(camera_place.target, point.x - 20.0F + (20.0F / 7.0F),
+                point.y - 30.0F + (30.0F / 7.0F),
+                point.z - 60.0F + (60.0F / 7.0F));
+}
+
+TEST(the_waters_camera_moves_along_every_axis)
+{
+    NJS_POINT3 from = {1.0F, 2.0F, 3.0F}, to = {11.0F, 22.0F, 33.0F};
+
+    lure(LURE_IN_WATER);
+    fishing_water = -1000.0F;
+    camera_place.pos.x = 10.0F;
+    camera_place.pos.y = 20.0F;
+    camera_place.pos.z = 30.0F;
+    camera_place.target.x = 30.0F;
+    camera_place.target.y = 60.0F;
+    camera_place.target.z = 70.0F; /* 60 apart */
+    camera.pos.x = 40.0F;
+    camera.pos.y = 70.0F;
+    camera.pos.z = 110.0F; /* 70 from the middle, for 120 */
+    fishing_camera_step_lure(NULL);
+    CHECK_POINT(camera.target, 20.0F, 40.0F, 50.0F);
+    CHECK_POINT(camera.pos, 40.0F + (40.0F / 7.0F), 70.0F + (60.0F / 7.0F),
+                110.0F + (120.0F / 7.0F));
+    camera.pos.x = 20.0F + (220.0F / 7.0F); /* 110 from it */
+    camera.pos.y = 40.0F + (330.0F / 7.0F);
+    camera.pos.z = 50.0F + (660.0F / 7.0F);
+    fishing_camera_step_lure(NULL);
+    CHECK_POINT(camera.pos, 20.0F + (240.0F / 7.0F), 40.0F + (360.0F / 7.0F),
+                50.0F + (720.0F / 7.0F));
+
+    fishing_camera_clear(&from, &to);
+    CHECK_POINT(wall.asked, 10.0F, 20.0F, 30.0F);
+    CHECK_POINT(to, 11.0F, 22.0F, 33.0F);
+    wall.hit = TRUE;
+    wall.move.x = 4.0F;
+    wall.move.y = 5.0F;
+    wall.move.z = 6.0F;
+    fishing_camera_clear(&from, &to);
+    CHECK_POINT(to, 5.0F, 7.0F, 9.0F);
+
+    /* just 5 under the water, no wall stops it */
+    memset(&camera_place, 0, sizeof camera_place);
+    camera_place.pos.x = 10.0F;
+    camera_place.target.x = 20.0F;
+    camera.pos.x = 35.0F;
+    camera.pos.y = camera.pos.z = 0.0F;
+    fishing_water = 5.0F;
+    fishing_camera_step_lure(NULL);
+    CHECK_NEAR(camera.pos.x, 35.0F, 1e-3F);
 }
 
 TEST(looking_at_big_or_the_lure)
@@ -2766,6 +3452,7 @@ TEST(a_fight_starts_with_a_banner)
     CHECK_FLOAT(fishing_strain, 0.0F);
     CHECK_INT(music, MUSIC_FISHING);
     CHECK(tasks[0].step == fishing_banner_step);
+    CHECK_INT(made_level, 3);
     work = tasks[0].work;
     fishing_banner_step(&tasks[0]);
     CHECK_FLOAT(work->pos.x, 420.0F);
@@ -2813,6 +3500,8 @@ TEST(a_splash_plays_seven_sprites_and_fades)
     work->ang.y = 5;
     task = fishing_splash_create(big_lure);
     splash = task->work;
+    CHECK_INT(made_level, 2);
+    CHECK_INT(TASK_TIMER(splash), 5);
     CHECK_FLOAT(splash->pos.x, 100.0F);
     CHECK_INT(splash->ang.y, 5);
     fishing_splash_step(task);
@@ -2827,10 +3516,14 @@ TEST(a_splash_plays_seven_sprites_and_fades)
     }
     CHECK_INT(SPLASH_VARS(splash)->frame, 7);
     CHECK_FLOAT(sprites[0].sprite.sx, 0.1F);
+    CHECK_INT(sprites[0].sprite.ang, 0);
+    CHECK_INT(sprites[0].attr,
+              NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
     CHECK_NEAR(tree_at[12], 100.0F, 0.001F);
     CHECK_INT(fishing_flags, FISHING_SPLASH);
     fishing_splash_step(task);
     CHECK_INT(splash->mode, SPLASH_FADE);
+    CHECK_INT(TASK_TIMER(splash), 10);
     CHECK_INT(fishing_flags, 0);
     for (i = 0; i < 10; i++) {
         sprite_count = 0;
@@ -2845,6 +3538,38 @@ TEST(a_splash_plays_seven_sprites_and_fades)
     CHECK(i >= 90 && i <= 101);
     no_tasks = TRUE;
     CHECK_PTR(fishing_splash_create(big_lure), NULL);
+}
+
+TEST(the_banners_ends_are_past_their_marks)
+{
+    fishing_start_fight();
+    fishing_banner_step(&tasks[0]);
+    tasks[0].work->pos.x = 16.0F;
+    fishing_banner_step(&tasks[0]);
+    CHECK_INT(tasks[0].work->mode, BANNER_IN);
+    tasks[0].work->mode = BANNER_OUT;
+    tasks[0].work->pos.x = 16.0F - 420.0F;
+    fishing_banner_step(&tasks[0]);
+    CHECK_INT(tasks[0].work->mode, BANNER_OUT);
+}
+
+TEST(a_splash_ends_at_no_alpha_and_keeps_the_matrix)
+{
+    struct task *task;
+    NJS_MATRIX before, after;
+
+    lure(LURE_IN_WATER);
+    task = fishing_splash_create(big_lure);
+    njPushMatrix(NULL);
+    njTranslate(NULL, 1.0F, 2.0F, 3.0F);
+    njGetMatrix(&before);
+    fishing_splash_draw(task);
+    njGetMatrix(&after);
+    CHECK_MEM(&after, &before, sizeof after);
+    task->work->mode = SPLASH_FADE;
+    SPLASH_VARS(task->work)->alpha = 0.0F;
+    fishing_splash_step(task);
+    CHECK_PTR(killed, task);
 }
 
 /* the prizes, the score and the save */
@@ -2936,6 +3661,100 @@ TEST(a_pens_walls_stop_the_lure)
     CHECK_INT(fishing_pen_sweep(&pos, &speed, &ang, 5.0F), FALSE);
 }
 
+TEST(a_pens_edges_are_where_they_say)
+{
+    NJS_POINT3 pos = {1470.0F, -28.0F, 99.0F};
+    int i;
+
+    stage_act = ICECAP_POND;
+    fishing_cast_pos = fishing_pens[0];
+    fishing_cast_pos.x += 70.0F;
+    for (i = 0; i < 2; i++) {
+        NJS_VECTOR speed = {0.0F, 0.0F, 36.0F};
+        struct angles ang = {0, 0, 0};
+
+        /* 70 itself is out */
+        CHECK_INT(fishing_in_pen(), i);
+        CHECK_INT(fishing_pen_sweep(&pos, &speed, &ang, 5.0F), i);
+        fishing_cast_pos = fishing_pens[0];
+    }
+    pos = fishing_pens[0];
+    for (i = 0; i < 8; i++) {
+        /* to a wall just, and past it by less than the ball's width */
+        Float far = (i & 1 ? 36.0F : 35.0F) * (i & 2 ? -1.0F : 1.0F);
+        NJS_VECTOR speed = {0.0F, 0.0F, 0.0F};
+        struct angles ang = {0, 0, 0};
+
+        *(i & 4 ? &speed.z : &speed.x) = far;
+        CHECK_INT(fishing_pen_sweep(&pos, &speed, &ang, 5.0F), TRUE);
+        CHECK_FLOAT(i & 4 ? speed.z : speed.x, i & 2 ? -35.0F : 35.0F);
+    }
+}
+
+TEST(a_sweeps_contact_is_near_along_each_axis)
+{
+    int axis;
+
+    lure(LURE_IN_WATER);
+    plane(1, 0.0F, 0);
+    meets[0] = meets[1] = TRUE;
+    for (axis = 0; axis < 3; axis++) {
+        NJS_POINT3 pos = {0.0F, 0.0F, 0.0F};
+        NJS_VECTOR speed = {0.0F, 0.0F, 0.0F};
+        struct angles ang = {0, 0, 0};
+
+        memset(hits, 0, sizeof hits);
+        hits[0].normal.y = hits[1].normal.y = 1.0F;
+        hits[1].ang_x = 9;
+        (&pos.x)[axis] = 10.0F;
+        (&hits[0].pos.x)[axis] = 11.0F;
+        (&hits[1].pos.x)[axis] = 5.0F;
+        CHECK_INT(fishing_sweep(&pos, &speed, &ang, 1.0F), TRUE);
+        CHECK_FLOAT((&pos.x)[axis], 11.0F);
+        CHECK_INT(ang.x, 0);
+        CHECK_INT(ang.y, 0);
+        CHECK_INT(ang.z, 0);
+        /* of two as near, the first */
+        (&pos.x)[axis] = 8.0F;
+        CHECK_INT(fishing_sweep(&pos, &speed, &ang, 1.0F), TRUE);
+        CHECK_FLOAT((&pos.x)[axis], 11.0F);
+    }
+}
+
+TEST(a_ceilings_slope_about_each_axis)
+{
+    /* the slope before, the ceiling's normal, and the slope after. a wall
+     * keeps the hit's own */
+    static const struct {
+        int x, z;
+        Float normal_x, normal_y;
+        int to_x, to_z;
+    } slopes[] = {{0, 0, 0.0F, -1.0F, 0, 0x8000},
+                  {0x8000, 0, 0.0F, -1.0F, 0x8000, 0},
+                  {0, 0x8000, 0.5F, -0.866F, 0, 0x8000 + 5461},
+                  {0x8000, 0, 0.5F, -0.866F, 0x8000, -5461},
+                  {0, 0, 1.0F, 0.0F, 0x123, 0x456}};
+    int i;
+
+    lure(LURE_IN_WATER);
+    meets[0] = TRUE;
+    for (i = 0; i < 5; i++) {
+        NJS_POINT3 pos = {0.0F, 0.0F, 0.0F};
+        NJS_VECTOR speed = {0.0F, 9.0F, 0.0F};
+        struct angles ang = {0, 0, 0};
+
+        ang.x = slopes[i].x;
+        ang.z = slopes[i].z;
+        hits[0].normal.x = slopes[i].normal_x;
+        hits[0].normal.y = slopes[i].normal_y;
+        hits[0].ang_x = 0x123;
+        hits[0].ang_z = 0x456;
+        CHECK_INT(fishing_sweep(&pos, &speed, &ang, 1.0F), TRUE);
+        CHECK_INT(ang.x, slopes[i].to_x);
+        CHECK_NEAR(ang.z, slopes[i].to_z, i == 2 || i == 3 ? 1 : 0);
+    }
+}
+
 TEST(a_sweep_takes_the_nearest_contact_but_no_water)
 {
     NJS_POINT3 pos = {0.0F, 0.0F, 0.0F};
@@ -3006,6 +3825,11 @@ TEST(a_catch_adds_to_the_score)
     CHECK_INT(fishing_score, 1900);
     CHECK_INT(biggest_fish, 1000);
     CHECK_INT(biggest_fish_kind, 3);
+    fishing_score_catch(1000.0F, 9); /* as heavy, and later */
+    CHECK_INT(biggest_fish_kind, 3);
+    fishing_score = 99990;
+    fishing_score_catch(1.0F, 9);
+    CHECK_INT(fishing_score, 99990);
     fishing_score = 99000;
     fishing_score_catch(1001.0F, 5);
     CHECK_INT(fishing_score, 99990);
@@ -3034,6 +3858,19 @@ TEST(a_catch_shows_its_weight_and_leaves)
     CHECK_FLOAT(numbers[0].pos.x, 460.0F);
     CHECK_FLOAT(numbers[0].pos.y, 24.0F);
     CHECK_FLOAT(port_wide_anchor, 0.0F);
+    CHECK_FLOAT(sprites[0].pri, HUD_DEPTH - 0.018F);
+    CHECK_FLOAT(sprites[0].anchor, WIDE_RIGHT);
+    CHECK_INT(numbers[0].flags, NUMBER_SCALED | NUMBER_CLAMPED);
+    CHECK_INT(numbers[0].place, NUMBER_LEFT | NUMBER_TOP | NUMBER_DEPTH);
+    CHECK_INT(numbers[0].unk_02, 0);
+    CHECK_INT(numbers[0].color, 0xffc0c0c0);
+    /* the pivot goes from the right edge to the left as it shrinks */
+    work->scl.x = 1.25F;
+    fishing_catch_draw(&tasks[0]);
+    CHECK_NEAR(sprites[1].anchor, (WIDE_RIGHT * 0.25F) + (WIDE_LEFT * 0.75F),
+               1e-4F);
+    work->scl.x = 2.0F;
+    sprite_count = 1;
     frame_step = 1;
     fishing_catch_draw(&tasks[0]);
     CHECK_INT(sprite_count, 1);
@@ -3107,7 +3944,9 @@ TEST(the_frogs_catch_speaks_and_saves)
         CHECK_INT(saves[1].biggest_fish[stages[i].row].weight, 200 + i);
         CHECK_INT(saves[1].biggest_fish[stages[i].row].kind, FISH_FROG);
         CHECK_INT(saves[0].fishing_scores[stages[i].row][0], 0);
+        biggest_fish_kind = 5;
         fishing_reset();
+        CHECK_INT(biggest_fish_kind, 0);
         CHECK_INT(fishing_score, 0);
         CHECK_INT(biggest_fish, 0);
         CHECK_INT(fishing_record_weight, 200 + i);
@@ -3132,6 +3971,17 @@ TEST(the_save_keeps_the_best_three)
     CHECK_INT(best[0], 70);
     CHECK_INT(best[1], 70);
     CHECK_INT(best[2], 60);
+    fishing_save_score(save, 1, 50);
+    fishing_save_score(save, 1, 60);
+    fishing_save_score(save, 1, 70);
+    fishing_save_score(save, 1, 80);
+    CHECK_INT(save->fishing_scores[1][0], 80);
+    CHECK_INT(save->fishing_scores[1][1], 70);
+    CHECK_INT(save->fishing_scores[1][2], 60);
+    fishing_save_score(save, 1, 75);
+    CHECK_INT(save->fishing_scores[1][1], 75);
+    CHECK_INT(save->fishing_scores[1][2], 70);
+    memset(save->fishing_scores[1], 0, sizeof save->fishing_scores[1]);
     fishing_save_score(save, 2, 10);
     CHECK_INT(best[2], 60);
     CHECK_INT(save->fishing_scores[1][2], 0);

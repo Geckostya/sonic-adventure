@@ -624,3 +624,41 @@ src/animal/animal.c:1697  < -> <=  # the least set to the least
 src/animal/animal.c:1700  < -> <=  # the least set to the least
 src/animal/animal.c:1703  < -> <=  # the least set to the least
 src/animal/animal.c:1745  1 -> 2  # room to spare
+
+# src/player/fishing.c: bounds set to their own value, and code no input reaches
+src/player/fishing.c:2251  &= -> |=  # the flags are cleared again below
+src/player/fishing.c:2359  0 -> 1  # every prize is a kind past 1, or -1
+src/player/fishing.c:2359  > -> >=  # every prize is a kind past 1, or -1
+src/player/fishing.c:2420  0 -> 1  # unreached: the stage is Hot Shelter
+src/player/fishing.c:2543  > -> >=  # the size set to the size
+src/player/fishing.c:2546  > -> >=  # the size set to the size
+src/player/fishing.c:2686  > -> >=  # the size set to the size
+src/player/fishing.c:2689  > -> >=  # the size set to the size
+src/player/fishing.c:2828  < -> <=  # 5 degrees off, the step lands on it too
+src/player/fishing.c:2873  <= -> <  # 0 set to 0
+src/player/fishing.c:2889  > -> >=  # the most set to the most
+src/player/fishing.c:2895  0xe800 -> 0xe801  # the least set to the least
+src/player/fishing.c:2895  < -> <=  # the least set to the least
+src/player/fishing.c:2910  <= -> <  # 0 set to 0
+src/player/fishing.c:2915  0 -> 1  # the action button alone reels as none
+src/player/fishing.c:2916  & -> |  # the action button alone reels as none
+src/player/fishing.c:2916  0 -> 1  # the action button alone reels as none
+src/player/fishing.c:3005  0x80 -> 0x81  # 0x80 off, the step lands on it too
+src/player/fishing.c:3005  < -> <=  # 0x80 off, the step lands on it too
+src/player/fishing.c:3005  > -> >=  # 0x80 off, the step lands on it too
+src/player/fishing.c:3133  < -> <=  # 30 out set to 30 out
+src/player/fishing.c:3279  < -> <=  # a move of 20 cut to 20
+src/player/fishing.c:3289  < -> <=  # the height set to itself
+src/player/fishing.c:3474  > -> >=  # the least set to itself
+src/player/fishing.c:3504  > -> >=  # no draw is just a sum of the chances
+src/player/fishing.c:3633  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3634  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3635  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3733  > -> >=  # the most set to the most
+src/player/fishing.c:3881  0 -> 1  # unreached
+src/player/fishing.c:3897  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3905  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3910  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3914  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3918  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3921  < -> <=  # a score alike, put above or below its like
