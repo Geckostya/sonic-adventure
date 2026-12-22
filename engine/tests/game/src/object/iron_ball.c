@@ -31,6 +31,7 @@ static struct task_block {
 /* the root task's collision record: root isn't one of the blocks */
 static struct collision_work root_record;
 static int made, destroyed;
+static int room; /* how many more tasks there's memory for */
 static NJS_OBJECT world_object;
 static NJS_MODEL joint_model;
 static Bool editing, leaving;
@@ -40,8 +41,12 @@ static Uint16 stage_act;
 struct task *task_create_child(Uint16 flags, void (*step)(struct task *task),
                                struct task *parent)
 {
-    struct task_block *block = &blocks[made++];
+    struct task_block *block;
 
+    if (room-- <= 0) {
+        return NULL;
+    }
+    block = &blocks[made++];
     CHECK(made <= TASKS);
     CHECK_INT(flags, TASK_WORK);
     memset(block, 0, sizeof *block);
@@ -106,10 +111,10 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
                     Uint8 kind, int unused, Uint8 count)
 {
     CHECK_INT(kind, COLLISION_OBJECT);
+    CHECK_INT(unused, 1);
     CHECK_INT(count, 1);
-    task->work->collision = task == &root
-                                ? &root_record
-                                : &((struct task_block *)task)->record;
+    task->work->collision =
+        task == &root ? &root_record : &((struct task_block *)task)->record;
     task->work->collision->shapes = (struct collision_shape *)shapes;
 }
 
@@ -177,6 +182,31 @@ static void draw_note(const void *what)
     njCalcVector(NULL, &z, &draw->z);
 }
 
+void draw_attr_clear(Uint32 set, Uint32 flags)
+{
+    CHECK_INT(set, 0);
+    CHECK_INT(flags, NJD_FLAG_IGNORE_SPECULAR);
+}
+
+/* the set editor's notes, in order */
+static struct {
+    Int at;
+    const char *text;
+} notes[16];
+static int note_count;
+
+void njPrintC(Int at, const char *text)
+{
+    notes[note_count & 15].at = at;
+    notes[note_count++ & 15].text = text;
+}
+
+static void check_note(int i, int column, int row, const char *text)
+{
+    CHECK_INT(notes[i].at, NJM_LOCATION(column, row));
+    CHECK_STR(notes[i].text, text);
+}
+
 void draw_tree(NJS_OBJECT *object)
 {
     draw_note(object);
@@ -219,6 +249,11 @@ static int sounds, last_sound;
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
+    CHECK_INT(volume, 0);
+    if (se == SE_THUD) {
+        CHECK_INT(id, 0);
+        CHECK_INT(priority, 0);
+    }
     last_sound = se;
     sounds++;
     return 0;
@@ -282,6 +317,8 @@ static void setup(void)
     iron_ball_joint_object.model = &joint_model;
     joint_model.r = 5.0F;
     made = destroyed = registers = added = removed = freed = kills = 0;
+    room = TASKS;
+    note_count = 0;
     reflects = draws = shadows = probes = sounds = dust_count = 0;
     editing = leaving = FALSE;
     material = 0.0F;
@@ -394,6 +431,29 @@ TEST(a_joint_of_one_arm)
     CHECK_INT(count_children(root.child), 3);
 }
 
+TEST(no_room_for_the_arms)
+{
+    setup();
+    room = 0;
+    iron_ball_init(&root);
+    CHECK_PTR(root.child, NULL);
+    CHECK_PTR(root.step, iron_ball_step);
+    setup();
+    room = 1;
+    root_work.ang.y = 0x100;
+    iron_ball_init(&root);
+    CHECK_INT(count_children(&root), 1);
+    CHECK_INT(root.child->work->ang.y, 0x100);
+    /* and the set editor, with none to add to */
+    setup();
+    editing = TRUE;
+    room = 0;
+    iron_ball_init(&root);
+    root.step(&root);
+    CHECK_PTR(root.child, NULL);
+    CHECK_INT(room, -2);
+}
+
 TEST(a_joint_rides)
 {
     setup_joint(0.0F, 20.0F, 1111.0F, 0);
@@ -407,15 +467,19 @@ TEST(a_joint_rides)
     CHECK_FLOAT(near_range, 25.0F);
     TASK_TIMER(&root_work) = 0x4000;
     root_work.ang.x = 3;
+    root_work.ang.y = 5;
     root_work.ang.z = 4;
+    root_work.pos.x = 101.0F;
+    root_work.pos.z = 12.0F;
     is_near = 0;
     root.step(&root);
     CHECK_NEAR(root_work.pos.y, 70.0F, 0.001F);
     CHECK_INT(root_work.flags, 0x10);
-    CHECK_FLOAT(world_object.pos[0], 100.0F);
+    CHECK_FLOAT(world_object.pos[0], 101.0F);
     CHECK_NEAR(world_object.pos[1], 70.0F, 0.001F);
-    CHECK_FLOAT(world_object.pos[2], 10.0F);
+    CHECK_FLOAT(world_object.pos[2], 12.0F);
     CHECK_INT(world_object.ang[0], 3);
+    CHECK_INT(world_object.ang[1], 5);
     CHECK_INT(world_object.ang[2], 4);
     TASK_TIMER(&root_work) = 0xc000;
     root.step(&root);
@@ -585,7 +649,39 @@ TEST(the_set_editor_follows_a_joints_settings)
     root_work.scl.z = 0.0F;
     root.step(&root);
     CHECK_INT(count_children(&root), 2);
-    CHECK_INT((root.child->work->ang.y - arm->work->ang.y) & 0xffff, 0x8000);
+    CHECK_INT(root.child->work->ang.y - arm->work->ang.y, 0x8000);
+}
+
+TEST(the_set_editors_notes_on_a_joint)
+{
+    static const struct {
+        Float digits;
+        const char *chain, *shadow, *balls;
+    } cases[] = {{2000.0F, "ON", "LITE", "TWO"},
+                 {2111.0F, "OFF", "OFF", "ONE"},
+                 {2090.0F, "ON", "HEAVY", "TWO"}};
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        setup();
+        editing = TRUE;
+        root_work.scl.z = cases[i].digits;
+        iron_ball_init(&root);
+        TASK_TIMER(&root_work) = 0;
+        root.step(&root);
+        CHECK_INT(TASK_TIMER(&root_work), 0x500);
+        CHECK_INT(note_count, 10);
+        check_note(0, 17, 17, "-> ROTATION Y SPEED");
+        check_note(1, 17, 19, "-> ARM LENGTH");
+        check_note(2, 17, 20, "-> Y TRANS RANGE");
+        check_note(3, 17, 21, "-> 1000 Y TRANS SPEED");
+        check_note(4, 21, 22, "100 CHANE");
+        check_note(5, 22, 23, "10 SHADOW");
+        check_note(6, 23, 24, "1 IRONBALL");
+        check_note(7, 34, 22, cases[i].chain);
+        check_note(8, 34, 23, cases[i].shadow);
+        check_note(9, 34, 24, cases[i].balls);
+    }
 }
 
 /* a jg at 50, rising range at rise a step */
@@ -663,11 +759,28 @@ TEST(a_jg_rises_and_drops)
     CHECK_INT(root_work.mode, JG_DOWN);
     steps(1);
     CHECK_INT(root_work.mode, JG_RISE);
+    CHECK_INT(TASK_TIMER(&root_work), 0);
     steps(1);
     CHECK_FLOAT(root_work.pos.y, 57.0F);
     leaving = TRUE;
     steps(1);
     CHECK_FLOAT(root_work.pos.y, 57.0F);
+}
+
+/* a drop that ends just on the ground has landed */
+TEST(a_jg_lands_exactly)
+{
+    volatile Float speed;
+
+    setup_jg(30.0F, 7.0F);
+    root_work.mode = JG_DROP;
+    TASK_TIMER(&root_work) = 20;
+    speed = 20 * JG_FALL;
+    LIFT(&root_work) = speed;
+    steps(1);
+    CHECK_INT(root_work.mode, JG_DOWN);
+    CHECK_INT(TASK_TIMER(&root_work), 0);
+    CHECK_INT(sounds, 1);
 }
 
 TEST(a_jgs_drop_has_a_top_speed)
@@ -705,6 +818,8 @@ TEST(a_landing_throws_a_ring_of_dust)
         CHECK_NEAR(dusts[i].speed.z, dz / 6.0F, 0.001F);
         CHECK_NEAR(dusts[i].speed.y, 0.25F, 0.001F);
         CHECK_INT(place, (i * (i + 1) / 2) & 15);
+        CHECK_NEAR(dx, 12.0F * njSin(place * 0x1000), 0.0005F);
+        CHECK_NEAR(dz, 12.0F * njCos(place * 0x1000), 0.0005F);
         seen |= 1 << place;
     }
     CHECK_INT(seen, 0xffff);
@@ -728,7 +843,9 @@ TEST(a_jg_follows_moving_ground)
     CHECK_INT(probes, 2);
     CHECK_FLOAT(root_work.pos.y, 50.0F);
     /* far from the camera it doesn't look */
-    camera.pos.x = -300.1F;
+    camera.pos.x = -300.0F;
+    camera.pos.y = 50.0F;
+    camera.pos.z = 10.0F;
     steps(9);
     CHECK_INT(probes, 2);
     camera.pos.x = 100.0F;
@@ -786,6 +903,29 @@ TEST(a_jg_flies_off)
     CHECK_INT(kills, 1);
 }
 
+/* its way at an eighth of a turn, and a bounce as it just meets the
+ * ground */
+TEST(a_jg_flies_and_bounces)
+{
+    int i;
+    Float y;
+
+    for (i = 0; i < 2; i++) {
+        setup_jg(0.0F, 0.0F);
+        root.step = iron_ball_jg_fly;
+        root_work.mode = JG_FLY;
+        root_work.submode = 5;
+        root_work.ang.x = 0x2000;
+        TASK_TIMER(&root_work) = 9;
+        FLIGHT(&root_work).y = -1.0F;
+        JG(&root_work)->ground = i == 0 ? 0.0F : y;
+        steps(1);
+        check_point(&root_work.pos, 101.4142F, 48.88F, 11.4142F);
+        CHECK_NEAR(FLIGHT(&root_work).y, i == 0 ? -1.12F : 0.896F, 0.0001F);
+        y = root_work.pos.y;
+    }
+}
+
 TEST(a_jg_draws_with_its_shadow)
 {
     setup_jg(0.0F, 0.0F);
@@ -816,6 +956,12 @@ TEST(the_set_editor_shows_a_jgs_rise)
     steps(1);
     CHECK_INT(registers, 0);
     CHECK_FLOAT(JG(&root_work)->ground, 60.0F);
+    CHECK_INT(note_count, 5);
+    check_note(0, 17, 17, "-> ROTATION Y");
+    check_note(1, 17, 18, "=1:Ground Move");
+    check_note(2, 17, 19, "-> Y TRANS RANGE");
+    check_note(3, 17, 20, "-> Y TRANS SPEED");
+    check_note(4, 17, 22, "Be Sure To Land");
     CHECK_INT(draws, 3);
     CHECK_PTR(drawn[0].what, &marker_cylinder_object);
     check_point(&drawn[0].at, 100.0F, 80.0F, 10.0F);

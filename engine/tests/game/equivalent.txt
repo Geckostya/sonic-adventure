@@ -911,3 +911,13 @@ src/enemy/sai.c:334  > -> >=  # a signed byte never gets there
 src/enemy/sai.c:343  < -> <=  # set to the bound it equals
 src/enemy/sai.c:390  > -> >=  # set to the bound it equals
 src/enemy/sai.c:703  + -> -  # the point is dropped
+
+# src/object/iron_ball.c: bounds set to themselves, and a dropped value
+src/object/iron_ball.c:246  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:249  < -> <=  # set to the bound it equals
+src/object/iron_ball.c:253  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:256  0x10000 -> 0x10001  # set to the bound it equals
+src/object/iron_ball.c:256  < -> <=  # set to the bound it equals
+src/object/iron_ball.c:416  0 -> 1  # dropped
+src/object/iron_ball.c:651  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:822  0x10000 -> 0x10001  # divides the same by any count above 1
