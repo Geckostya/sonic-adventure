@@ -372,7 +372,10 @@ def coverage_report(programs, profiles, all_sources):
         print('no profiles to report')
         return
     merged = OUT / 'coverage' / 'merged.profdata'
-    run([TOOL['llvm-profdata'], 'merge', '-sparse', '-o', merged, *raws]).check_returncode()
+    # a list in a file: more profiles than a command line holds. relative, as MSYS2 turns no paths inside it
+    listed = OUT / 'coverage' / 'profiles.txt'
+    listed.write_text('\n'.join(os.path.relpath(raw, ROOT) for raw in raws) + '\n')
+    run([TOOL['llvm-profdata'], 'merge', '-sparse', '-o', merged, f'--input-files={listed}']).check_returncode()
     objects = []
     for program in programs:
         objects += ['-object', program]
