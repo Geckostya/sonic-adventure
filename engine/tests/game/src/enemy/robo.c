@@ -67,16 +67,6 @@ void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
     draw_note(sprite, (Float)n);
 }
 
-static NJS_MOTION_LINK linked;
-static Float link_ratio;
-
-void draw_action_link(NJS_ACTION_LINK *link, Float ratio)
-{
-    linked = *link->motionlink;
-    link_ratio = ratio;
-    draw_note(link->object, ratio);
-}
-
 static NJS_MATERIAL grabber_materials[5];
 static NJS_OBJECT action_object;
 static NJS_MOTION action_motion;

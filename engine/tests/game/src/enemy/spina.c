@@ -25,18 +25,6 @@ int play_time_get(void)
     return time_now;
 }
 
-/* the lines drawn */
-static struct {
-    NJS_POINT3 from, to;
-} lines[64];
-static int line_count;
-
-void draw_line_v(NJS_POINT3 *from, NJS_POINT3 *to)
-{
-    lines[line_count % 64].from = *from;
-    lines[line_count++ % 64].to = *to;
-}
-
 void draw_line(Float x1, Float y1, Float z1, Float x2, Float y2, Float z2)
 {
     NJS_POINT3 from, to;

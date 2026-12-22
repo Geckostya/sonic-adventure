@@ -360,6 +360,29 @@ void draw_action(NJS_ACTION *action, Float frame)
     draw_note(action, frame);
 }
 
+/* the last blend drawn, noted by its object and ratio */
+static NJS_MOTION_LINK linked;
+static Float link_ratio;
+
+void draw_action_link(NJS_ACTION_LINK *link, Float ratio)
+{
+    linked = *link->motionlink;
+    link_ratio = ratio;
+    draw_note(link->object, ratio);
+}
+
+/* the lines drawn */
+static struct {
+    NJS_POINT3 from, to;
+} lines[64];
+static int line_count;
+
+void draw_line_v(NJS_POINT3 *from, NJS_POINT3 *to)
+{
+    lines[line_count % 64].from = *from;
+    lines[line_count++ % 64].to = *to;
+}
+
 void njSimpleDrawObject(NJS_OBJECT *object)
 {
     draw_note(object, 0.0F);
@@ -606,7 +629,7 @@ static void world_setup(void)
     sides[SIDE_BELOW].level = -FAR_OFF;
     floor_y = 0.0F;
     recorded = other_count = destroys = child_destroys = stops = 0;
-    flame_count = 0;
+    flame_count = line_count = 0;
     destroyed = NULL;
     registered = NULL;
     made = kills = leaves = registers = shadows = draws = 0;

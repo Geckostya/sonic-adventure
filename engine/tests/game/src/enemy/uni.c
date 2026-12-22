@@ -18,13 +18,13 @@ static int test_rand(void)
 
 #include "src/enemy/enemies.h"
 
-static Bool stage_runs, second_picture;
+static Bool held, second_picture;
 static struct task *released;
 static NJS_MODEL ball;
 
 Bool stage_paused(void)
 {
-    return stage_runs;
+    return held;
 }
 
 int present_drawing(const struct task *task)
@@ -35,17 +35,6 @@ int present_drawing(const struct task *task)
 void lockon_release(struct task *task)
 {
     released = task;
-}
-
-static struct {
-    NJS_POINT3 from, to;
-} lines[64];
-static int line_count;
-
-void draw_line_v(NJS_POINT3 *from, NJS_POINT3 *to)
-{
-    lines[line_count % 64].from = *from;
-    lines[line_count++ % 64].to = *to;
 }
 
 typedef void (*start_fn)(struct task *task);
@@ -72,8 +61,7 @@ static void start(int kind)
     world_setup();
     data_setup();
     released = NULL;
-    stage_runs = second_picture = FALSE;
-    line_count = 0;
+    held = second_picture = FALSE;
     camera.pos.z = 100.0F;
     work.ang.z = 5;
     kinds[kind](&self);
@@ -673,7 +661,7 @@ TEST(a_fireballs_flames)
 }
 
 #ifdef SA_US
-/* the US release draws the shadows in the draws, while the stage runs */
+/* the US release draws the shadows in the draws, while the game is paused */
 TEST(the_shadows_draw)
 {
     int kind;
@@ -682,7 +670,7 @@ TEST(the_shadows_draw)
         struct surface *under;
 
         start(kind);
-        stage_runs = TRUE;
+        held = TRUE;
         place(&SPIKE->pos, 100.0F, 200.0F, 300.0F);
         SPIKE->ang.x = SPIKE->ang.z = 0;
         SPIKE->ang.y = 0x4000;
@@ -720,7 +708,7 @@ TEST(the_shadows_draw)
         draws = 0;
         self.draw(&self);
         CHECK_INT(draws, 2);
-        stage_runs = FALSE;
+        held = FALSE;
         draws = 0;
         self.draw(&self);
         CHECK_INT(draws, 1);
