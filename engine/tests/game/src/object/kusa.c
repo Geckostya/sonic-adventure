@@ -193,8 +193,9 @@ TEST(cut_it_drops_its_item_and_leaves)
     CHECK_LOG("step children;");
     CHECK_INT(plain_draws, 2);
     CHECK_INT(registers, 0);
+    WORK->mode = KUSA_INIT;
     waiting();
-    WORK->mode = KUSA_WAIT;
+    touched_by = 1 << CHARACTER_AMY;
     pick = 0;
     kusa_step(SELF);
     CHECK_LOG("used;sound 33;leaves;step children;");
