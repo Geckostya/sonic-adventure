@@ -212,3 +212,77 @@ TEST(the_editor_goes_out_and_back_only_while_open)
     CHECK_FLOAT(editor.scl.z, 2.5F);
     CHECK_INT(editor.ang.y, -0x8000);
 }
+
+/* a different number in each field, from base */
+static void fill(struct task_work *work, int base)
+{
+    work->pos.x = (Float)base;
+    work->pos.y = (Float)(base + 1);
+    work->pos.z = (Float)(base + 2);
+    work->ang.x = base + 3;
+    work->ang.y = base + 4;
+    work->ang.z = base + 5;
+    work->scl.x = (Float)(base + 6);
+    work->scl.y = (Float)(base + 7);
+    work->scl.z = (Float)(base + 8);
+}
+
+static void check_filled(struct task_work *work, int base)
+{
+    CHECK_FLOAT(work->pos.x, (Float)base);
+    CHECK_FLOAT(work->pos.y, (Float)(base + 1));
+    CHECK_FLOAT(work->pos.z, (Float)(base + 2));
+    CHECK_INT(work->ang.x, base + 3);
+    CHECK_INT(work->ang.y, base + 4);
+    CHECK_INT(work->ang.z, base + 5);
+}
+
+static void check_place(volatile struct snapshot_place *place, int base)
+{
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        CHECK_FLOAT(place->pos[i], (Float)(base + i));
+        CHECK_INT(place->ang[i], base + 3 + i);
+    }
+}
+
+TEST(every_field_goes_out_and_back)
+{
+    int i;
+
+    setup();
+    fill(&camera, 1000);
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        tasks[i].work = &works[i];
+        fill(&works[i], 10 * (i + 1));
+    }
+    host_take_snapshot();
+    check_place(&snapshot_out.camera, 1000);
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        check_place(&snapshot_out.players[i], 10 * (i + 1));
+    }
+    snapshot_in = snapshot_out;
+    memset(works, 0, sizeof works);
+    memset(&camera, 0, sizeof camera);
+    serve(HOST_RESTORE_SNAPSHOT);
+    check_filled(&camera, 1000);
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        check_filled(&works[i], 10 * (i + 1));
+    }
+    memset(tasks, 0, sizeof tasks); /* nobody there: all zeros */
+    memset((void *)&snapshot_out.players, 0xff, sizeof snapshot_out.players);
+    host_take_snapshot();
+    for (i = 0; i < 6 * PLAYER_COUNT; i++) {
+        CHECK_INT(((volatile Sint32 *)&snapshot_out.players)[i], 0);
+    }
+    edit_mode = 1;
+    fill(&editor, 500);
+    serve(HOST_SAVE_EDITOR);
+    memset(&editor, 0, sizeof editor);
+    serve(HOST_RESTORE_EDITOR);
+    check_filled(&editor, 500);
+    CHECK_FLOAT(editor.scl.x, 506.0F);
+    CHECK_FLOAT(editor.scl.y, 507.0F);
+    CHECK_FLOAT(editor.scl.z, 508.0F);
+}
