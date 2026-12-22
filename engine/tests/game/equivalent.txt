@@ -960,3 +960,16 @@ src/object/ring.c:819  < -> <=  # set to the bound it equals
 
 # src/object/rocket.c: a step that never blinks
 src/object/rocket.c:787  > -> >=  # step 30 isn't a fourth step
+
+# src/object/level_item.c: ties, and what the next line sets again
+src/object/level_item.c:580  != -> ==  # the branch is empty
+src/object/level_item.c:587  0 -> 1  # byte 0 is the flags', set by the caller right after
+src/object/level_item.c:745  < -> <=  # at the half both arms give 1
+src/object/level_item.c:762  < -> <=  # at the half the fade is 1 already
+src/object/level_item.c:800  < -> <=  # the frame past the last is the first fade, set again right after
+src/object/level_item.c:808  < -> <=  # at 6 both arms give 0
+src/object/level_item.c:811  > -> >=  # at the end's start both arms give 0
+src/object/level_item.c:877  < -> <=  # no rand gives just a tenth
+src/object/level_item.c:916  0 -> 1  # the first wave is at 0 and -1 from the start
+src/object/level_item.c:940  > -> >=  # four is set to four
+src/object/level_item.c:952  < -> <=  # the half is the arm before

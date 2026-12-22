@@ -18,6 +18,8 @@ static int test_rand(void)
 
 #include "fakes/xmtrx.h"
 
+#define DEPTH 4 /* of the matrix stack in each case */
+
 static NJS_MATRIX stack[8];
 static struct task task;
 static struct task_work work, player;
@@ -55,6 +57,29 @@ void task_step_children(struct task *parent)
     child_steps++;
 }
 
+/* the set editor's notes */
+static struct {
+    Int at;
+    const char *text;
+} notes[4];
+static int note_count;
+
+void njPrintC(Int at, const char *text)
+{
+    notes[note_count & 3].at = at;
+    notes[note_count++ & 3].text = text;
+}
+
+static int presents;
+
+void present_read(struct task *owner, void *block, Uint32 bytes)
+{
+    CHECK_PTR(owner, &task);
+    CHECK_PTR(block, extra.item);
+    CHECK_INT(bytes, sizeof(struct level_item));
+    presents++;
+}
+
 void *heap_alloc(int size)
 {
     void *block = malloc((size_t)size);
@@ -76,6 +101,7 @@ void collision_init(struct task *owner, const struct collision_shape *shapes,
 {
     CHECK_PTR(shapes, level_item_shape);
     CHECK_INT(kind, COLLISION_OBJECT);
+    CHECK_INT(unused, 1);
     CHECK_INT(count, 1);
     owner->work->collision = &record;
 }
@@ -119,6 +145,7 @@ struct player *player_get(Uint8 slot)
 
 void player_event_run(Uint8 slot, Float x, Float z)
 {
+    CHECK_INT(slot, 0);
     CHECK_FLOAT(x, 100.0F);
     CHECK_FLOAT(z, 10.0F);
     runs++;
@@ -126,6 +153,7 @@ void player_event_run(Uint8 slot, Float x, Float z)
 
 void player_event_end(Uint8 slot)
 {
+    CHECK_INT(slot, 0);
     CHECK_INT(starts, 0);
     ends++;
 }
@@ -156,18 +184,23 @@ void bitmap_show_pages(char **pages)
 int sound_play(int se, int id, int priority, int volume)
 {
     CHECK_INT(se, SE_ITEM);
+    CHECK_INT(id, 0);
+    CHECK_INT(priority, 0);
+    CHECK_INT(volume, 0);
     sounds++;
     return 0;
 }
 
 void player_set_look_point(Uint8 slot, NJS_POINT3 *pos)
 {
+    CHECK_INT(slot, 0);
     CHECK_PTR(pos, &extra.item->pos);
     look_sets++;
 }
 
 void player_clear_look(Uint8 slot)
 {
+    CHECK_INT(slot, 0);
     look_clears++;
 }
 
@@ -298,7 +331,11 @@ static void setup(int kind, int who, int where)
     look_clears = time_now = glints = random_count = 0;
     big_lure_count = 0;
     alpha_now = green_now = blue_now = 0.0F;
+    note_count = presents = 0;
     njInitMatrix(stack, 8, 0);
+    while (_stack_size_ < DEPTH) {
+        njPushMatrix(NULL);
+    }
 }
 
 static void steps(int count)
@@ -571,6 +608,7 @@ TEST(an_upgrade_is_taken)
         CHECK_INT(runs, 0);
         CHECK_NEAR(extra.item->wave_frames[1], 10.25F, 0.001F);
         CHECK_NEAR(extra.item->wave_frames[2], 20.25F, 0.001F);
+        check_point(&extra.item->pos, 100.0F, 20.0F, 10.0F);
         steps(89);
         CHECK_INT(runs, 89);
         CHECK_INT(starts, 0);
@@ -635,6 +673,48 @@ TEST(a_lure_is_taken)
     big_lure_count = 4;
     steps(91);
     CHECK_INT(big_lure_count, 4);
+}
+
+/* the first of the lures counts as one: its hint, its floor's blue and its
+ * waves' textures */
+TEST(the_first_lure_is_a_lure)
+{
+    setup_taken(LEVEL_ITEM_LURE, CHARACTER_BIG, STAGE_ICECAP);
+    extra.item->kind = LEVEL_ITEM_LURE;
+    time_now = 27;
+    steps(91);
+    CHECK_INT(pages_shown, 1);
+    CHECK_PTR(pages_given, level_item_lure_pages[0]);
+    CHECK_INT(wave_material.attr_texId, level_item_wave_textures[1][1]);
+    extra.item->time = TAKE_STEPS;
+    draws = 0;
+    task.draw(&task);
+    CHECK_FLOAT(drawn[3].blue, 1.0F);
+    CHECK_FLOAT(drawn[3].green, 0.0F);
+}
+
+/* the light and the waves show a texture for two steps of the clock */
+TEST(the_textures_go_by_the_clock)
+{
+    int i;
+
+    for (i = 0; i < 40; i++) {
+        setup(LEVEL_ITEM_LIGHT_SHOES, CHARACTER_SONIC, STAGE_STATION_SQUARE);
+        player.pos.x = 9999.0F;
+        steps(1);
+        time_now = i;
+        steps(1);
+        CHECK_INT(light_material.attr_texId,
+                  level_item_light_textures[i / 2 % 8]);
+        work.mode = LEVEL_ITEM_TAKEN;
+        steps(1);
+        CHECK_INT(wave_material.attr_texId,
+                  level_item_wave_textures[0][i / 2 % 4]);
+        extra.item->kind = LEVEL_ITEM_LURE + 1;
+        steps(1);
+        CHECK_INT(wave_material.attr_texId,
+                  level_item_wave_textures[1][i / 2 % 4]);
+    }
 }
 
 TEST(a_stand_that_only_hints)
@@ -731,11 +811,18 @@ TEST(the_sparks)
         CHECK_NEAR((Float)spark->spin.y, i & 1 ? -546.0F : 728.0F, 1.0F);
         CHECK_NEAR(spark->rate, i & 1 ? 1.0F : 0.5F, 0.001F);
     }
+    /* just a half doesn't turn one round */
+    random_count = 6;
+    random_next = 0;
+    randoms[1] = (int)(0.5F * unit);
+    level_item_init_sparks();
+    CHECK_NEAR((Float)extra.item->sparks[0].spin.y, 728.0F, 1.0F);
     extra.item->sparks[2].spin.x = 7;
     random_count = 0;
     steps(3);
     CHECK_NEAR((Float)extra.item->sparks[1].ang.y, -546.0F * 3.0F, 3.0F);
     CHECK_NEAR(extra.item->sparks[1].frame, 3.0F, 0.001F);
+    CHECK_NEAR(extra.item->sparks[0].frame, 1.5F, 0.001F);
     CHECK_NEAR((Float)extra.item->sparks[2].ang.x, 16384.0F + 21.0F, 1.0F);
 }
 
@@ -760,7 +847,7 @@ TEST(the_ancient_light_draws_its_glow_and_sparks)
     check_point(&drawn[4].at, 108.0F, 20.0F, 10.0F);
     CHECK_FLOAT(drawn[4].frame, 2.0F);
     check_point(&drawn[5].at, 100.0F, 12.0F, 10.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(a_stand_draws_with_its_item)
@@ -770,7 +857,9 @@ TEST(a_stand_draws_with_its_item)
     draws = 0;
     work.ang.y = 0x4000;
     extra.item->ang.y = 0x8000;
+    presents = 0;
     task.draw(&task);
+    CHECK_INT(presents, 1);
     CHECK_INT(draws, 3);
     check_point(&drawn[0].at, 100.0F, 20.0F, 10.0F);
     check_point(&drawn[0].z, 1.0F, 0.0F, 0.0F);
@@ -790,7 +879,13 @@ TEST(a_stand_draws_with_its_item)
     extra.item->kind = LEVEL_ITEM_COUNT; /* the lure past the last */
     task.draw(&task);
     CHECK_INT(draws, 7);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
+    /* one without its record yet */
+    task.destructor(&task);
+    in_view = FALSE;
+    presents = 0;
+    task.draw(&task);
+    CHECK_INT(presents, 0);
 }
 
 /* the waves and the floor over the take, with fade the share the time
@@ -824,6 +919,11 @@ TEST(a_taken_item_draws_in_its_waves)
         CHECK_FLOAT(drawn[3].alpha, 0.0F);
         CHECK_FLOAT(drawn[3].green, 0.0F);
         CHECK_FLOAT(alpha_now, 0.0F);
+        extra.item->time = 75;
+        draws = 0;
+        task.draw(&task);
+        CHECK_NEAR(drawn[0].alpha, (75.0F / 90.0F) - 1.0F, 0.001F);
+        CHECK_FLOAT(drawn[3].alpha, 0.0F);
         extra.item->time = 135; /* the floor fades with them now */
         draws = 0;
         task.draw(&task);
@@ -835,7 +935,7 @@ TEST(a_taken_item_draws_in_its_waves)
         CHECK_FLOAT(drawn[3].alpha, -1.0F);
         CHECK_FLOAT(drawn[3].green, kind == 0 ? 1.0F : 0.0F);
         CHECK_FLOAT(drawn[3].blue, kind == 0 ? 0.0F : 1.0F);
-        CHECK_INT(_stack_size_, 1);
+        CHECK_INT(_stack_size_, DEPTH);
     }
 }
 
@@ -848,7 +948,11 @@ TEST(the_set_editor_shows_the_item)
     CHECK_INT(work.mode, LEVEL_ITEM_WAIT);
     CHECK_PTR(work.collision, NULL);
     CHECK_INT(draws, 3);
-    CHECK_INT(stub_calls("njPrintC"), 2);
+    CHECK_INT(note_count, 2);
+    CHECK_INT(notes[0].at, NJM_LOCATION(17, 19));
+    CHECK_STR(notes[0].text, "-> ITEM NUMBER");
+    CHECK_INT(notes[1].at, NJM_LOCATION(20, 20));
+    CHECK_STR(notes[1].text, level_item_names[LEVEL_ITEM_JET_ANKLET]);
     work.scl.x = (Float)LEVEL_ITEM_RHYTHM_BROOCH; /* not found here */
     work.ang.y = 9;
     steps(1);
