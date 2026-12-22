@@ -89,6 +89,8 @@ TEST(positions_run_between_keys_and_round_the_end)
     for (factors = 2; factors <= 3; factors++) {
         setup();
         data2[0].p[0] = data3[0].p[0] = keys;
+        data2[0].nb[0] = data2[0].nb[1] = 3;
+        data3[0].nb[0] = data3[0].nb[1] = 3;
         if (factors == 3) {
             scaled();
         }
@@ -137,6 +139,39 @@ TEST(each_axis_of_an_angle_and_a_scale)
     data3[0].p[2] = grow;
     pose_action(NULL, &action, 1.0F, 0, NULL);
     check_posed(0, 1.0F, 1.0F, 1.0F, 2.0F, 3.0F, 4.0F);
+}
+
+/* every axis its own, between two keys and on the node, against the same
+ * turn made by hand */
+TEST(every_axis_turns_by_its_own_angle)
+{
+    static NJS_MKEY_A keys[2] = {{0, {0x1000, 0x2000, 0x3000}},
+                                 {9, {0x1900, 0x0e00, 0x5d00}}};
+    int factors, keyed;
+
+    for (factors = 2; factors <= 3; factors++) {
+        for (keyed = 0; keyed < 2; keyed++) {
+            NJS_MATRIX matrix;
+            NJS_POINT3 want = {1.0F, 2.0F, 3.0F};
+
+            setup();
+            if (factors == 3) {
+                scaled();
+            }
+            nodes[0].ang[0] = 0x1300;
+            nodes[0].ang[1] = 0x1a00;
+            nodes[0].ang[2] = 0x3f00;
+            if (keyed) {
+                data2[0].p[1] = data3[0].p[1] = keys;
+                data2[0].nb[1] = data3[0].nb[1] = 2;
+            }
+            pose_action(NULL, &action, 3.0F, 0, NULL);
+            njUnitMatrix(&matrix);
+            njRotateXYZ(&matrix, 0x1300, 0x1a00, 0x3f00);
+            njCalcPoint(&matrix, &want, &want);
+            check_posed(0, 1.0F, 2.0F, 3.0F, want.x, want.y, want.z);
+        }
+    }
 }
 
 TEST(a_factor_without_keys_takes_the_nodes_own)
@@ -277,6 +312,39 @@ TEST(a_players_axes_draw_at_each_node)
     work.ang.z = 0x4000;
     pose_draw_player(&work, &player, actions);
     CHECK_NEAR(lines[2].y, 131.0F, 0.01F);
+}
+
+TEST(a_player_turns_all_three_ways)
+{
+    NJS_MATRIX matrix;
+    NJS_POINT3 want = {1.0F, 0.0F, 0.0F};
+    int one;
+
+    for (one = 0; one < 2; one++) {
+        setup_player();
+        work.ang.x = 0x1300;
+        work.ang.y = 0x2a00;
+        work.ang.z = 0x0700;
+        njUnitMatrix(&matrix);
+        njTranslate(&matrix, 0.0F, 20.0F, 0.0F);
+        njRotateZ(&matrix, 0x0700);
+        njRotateX(&matrix, 0x1300);
+        njRotateY(&matrix, NJM_DEG_ANG(180) - 0x2a00);
+        want.x = 1.0F;
+        want.y = want.z = 0.0F;
+        njCalcPoint(&matrix, &want, &want);
+        njPushMatrix(NULL);
+        njPushMatrix(NULL);
+        if (one) {
+            pose_draw_player_node(&work, &player, actions, 0);
+        } else {
+            pose_draw_player(&work, &player, actions);
+        }
+        CHECK_NEAR(lines[0].x, want.x, 0.01F);
+        CHECK_NEAR(lines[0].y, want.y, 0.01F);
+        CHECK_NEAR(lines[0].z, want.z, 0.01F);
+        CHECK_INT(_stack_size_, 3);
+    }
 }
 
 TEST(a_players_axes_draw_at_one_node)

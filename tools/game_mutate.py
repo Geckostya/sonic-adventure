@@ -11,7 +11,7 @@ survivor runs again built with AddressSanitizer, which kills one that reads or w
     python3 tools/game_mutate.py [-j N] [--max N] [--lines A-B] TEST ...
 
 It prints each survivor by file, line and change, and the score, killed over killed and survived. Code in a
-`#ifdef NONMATCHING` block's matching arm isn't mutated: the host never compiles it.
+`#ifdef NONMATCHING` block's matching arm, or under `#ifdef DREAMCAST`, isn't mutated: the host never compiles it.
 
 Each test first runs with its sources unchanged, all its cases in one process, which is quick. Where that fails, a
 case leans on the fresh state a process starts with, and each mutant runs each case in a process of its own, as
@@ -74,8 +74,8 @@ OPERAND_END = {'name', 'number', 'string'}
 
 def preprocessor_lines(text):
     """{line number: active} for the lines the host compiles: the matching arm of `#ifdef NONMATCHING` is inactive,
-    as are the first arm of `#if 0`, which engine/tools/marks.py's CONSOLE guards become, and every directive's own
-    line"""
+    as are the first arm of `#ifdef DREAMCAST`, which no host defines, and of `#if 0`, which engine/tools/marks.py's
+    CONSOLE guards become, and every directive's own line"""
     inactive = set()
     stack = []
     lines = text.split('\n')
@@ -90,7 +90,8 @@ def preprocessor_lines(text):
                 continue
             if words[0] in ('if', 'ifdef', 'ifndef'):
                 guard = ('nonmatching' if words[0] == 'ifdef' and words[1:2] == ['NONMATCHING']
-                         else 'zero' if words == ['if', '0'] else None)
+                         else 'zero' if words == ['if', '0'] or (words[0] == 'ifdef' and words[1:2] == ['DREAMCAST'])
+                         else None)
                 stack.append([guard, 'port'])
             elif words[0] == 'else' and stack:
                 stack[-1][1] = 'else'

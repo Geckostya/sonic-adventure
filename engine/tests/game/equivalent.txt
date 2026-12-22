@@ -397,3 +397,21 @@ src/hud/overlay.c:1082  2 -> 3  # the shadows' two colors are the same black
 src/hud/overlay.c:1092  2 -> 3  # the shadows' two colors are the same black
 src/hud/overlay.c:1102  2 -> 3  # the shadows' two colors are the same black
 src/hud/overlay.c:1114  2 -> 3  # the shadows' two colors are the same black
+
+# src/draw/quad.c: a clamp to the value it compares with
+src/draw/quad.c:44  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:46  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:79  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:81  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:84  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:86  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:89  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:91  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:94  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:96  > -> >=  # the bound itself is held to the bound
+
+# src/draw/pose.c
+src/draw/pose.c:99  < -> <=  # a sixth factor and a fifth both reach the case that hangs
+src/draw/pose.c:338  < -> <=  # pose_count never passes POSE_NODES
+src/draw/pose.c:356  > -> >=  # POSE_NODES is held to POSE_NODES
+src/draw/pose.c:387  > -> >=  # POSE_NODES is held to POSE_NODES

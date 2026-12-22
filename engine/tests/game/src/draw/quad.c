@@ -152,3 +152,39 @@ TEST(uv_and_depth_are_clamped)
         CHECK_FLOAT(drawn[3].z, depths[i][1]);
     }
 }
+
+TEST(any_angle_and_any_part)
+{
+    struct quad quad = setup();
+    Float sine = njSin(0x1500);
+    Float cosine = njCos(0x1500);
+    int i;
+
+    for (i = 0; i < 2; i++) { /* the second draw keeps nothing of the first */
+        quad.uv[0].x = 0.125F + ((Float)i * 0.0625F);
+        quad.uv[0].y = 0.25F + ((Float)i * 0.0625F);
+        quad.uv[1].x = 0.5F + ((Float)i * 0.0625F);
+        quad.uv[1].y = 0.75F + ((Float)i * 0.0625F);
+        quad.center[0] = 0.25F;
+        quad.center[1] = 0.75F;
+        quad.flags = NJD_SPRITE_ANGLE;
+        quad.ang = 0x1500;
+        quad_draw(&quad);
+        check_corner(0, 100.0F + (cosine * -5.0F) - (sine * -30.0F),
+                     200.0F + (sine * -5.0F) + (cosine * -30.0F));
+        check_corner(1, 100.0F + (cosine * -5.0F) - (sine * 10.0F),
+                     200.0F + (sine * -5.0F) + (cosine * 10.0F));
+        check_corner(2, 100.0F + (cosine * 15.0F) - (sine * -30.0F),
+                     200.0F + (sine * 15.0F) + (cosine * -30.0F));
+        check_corner(3, 100.0F + (cosine * 15.0F) - (sine * 10.0F),
+                     200.0F + (sine * 15.0F) + (cosine * 10.0F));
+        CHECK_FLOAT(drawn[0].u, quad.uv[0].x);
+        CHECK_FLOAT(drawn[1].u, quad.uv[0].x);
+        CHECK_FLOAT(drawn[2].u, quad.uv[1].x);
+        CHECK_FLOAT(drawn[3].u, quad.uv[1].x);
+        CHECK_FLOAT(drawn[0].v, quad.uv[0].y);
+        CHECK_FLOAT(drawn[1].v, quad.uv[1].y);
+        CHECK_FLOAT(drawn[2].v, quad.uv[0].y);
+        CHECK_FLOAT(drawn[3].v, quad.uv[1].y);
+    }
+}
