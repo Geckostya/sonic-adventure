@@ -21,6 +21,23 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+/* asked to hang while he circles a task, to circle while he hangs, or to
+ * hold one as he hangs, he forgets the task he was just given and the next
+ * step reads through NULL. a leap from a task he hung on forgets it too, so
+ * he can't hold one there. an event as he rolls down a slope makes
+ * his speed NaN */
+#define SWEEP_SKIPS(mode, request, situation)                                  \
+    (((mode) >= SONIC_CIRCLE && (mode) <= SONIC_CIRCLE_RIGHT &&                \
+      (request) == PLAYER_MODE_DANGLE) ||                                      \
+     ((mode) >= SONIC_DANGLE && (mode) <= SONIC_DANGLE_CLIMB &&                \
+      ((request) == PLAYER_MODE_CIRCLE || (request) == PLAYER_MODE_HOLD)) ||   \
+     ((mode) == SONIC_DANGLE_LEAP &&                                           \
+      ((situation) == SITUATION_HOLDING ||                                     \
+       (situation) == SITUATION_NEAR_A_TARGET)) ||                             \
+     (((mode) == SONIC_SLOPE_ROLL || (mode) == SONIC_SLOPE_ROLL_FALL) &&       \
+      (situation) == SITUATION_EVENTS))
+#include "character_situations.h"
+
 #define MODES (SONIC_EDIT + 1)
 
 /* his actions, given motions before any test runs */
@@ -142,4 +159,17 @@ TEST(each_mode_keeps_its_fingerprint)
         }
     }
     CHECK_INT(same, TRUE);
+}
+
+/* each request, then each situation of character_situations.h, in every
+ * mode */
+TEST(requests_and_situations_keep_their_fingerprints)
+{
+    static const Uint32 pinned[REQUESTS + SITUATIONS] = {
+#include "src/player/pins/sonic.inc"
+    };
+    static Uint32 got[REQUESTS + SITUATIONS];
+
+    situations_sweep(sonic_step, CHARACTER_SONIC, MODES, SONIC_EDIT, got);
+    CHECK(situations_match(got, pinned));
 }
