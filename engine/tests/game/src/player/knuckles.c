@@ -131,3 +131,514 @@ TEST(requests_and_situations_keep_their_fingerprints)
                      got);
     CHECK(situations_match(got, pinned));
 }
+
+/* ---- the hunt for the master emerald's pieces ---------------------------- */
+
+static int hunter; /* whose game it is. 0 is Sonic */
+static struct task *killed;
+static int clears, stops, restarts, times_drawn, radar_sprites;
+static int radar_sprite;
+static NJS_POINT3 radar_pos, restarted_at;
+static Float radar_scale, radar_alpha, floor_below;
+
+int get_character(void)
+{
+    return hunter;
+}
+
+void task_kill(struct task *task)
+{
+    killed = task;
+}
+
+void stage_clear(void)
+{
+    clears++;
+}
+
+void time_stop(void)
+{
+    stops++;
+}
+
+void restart_save(NJS_POINT3 *pos, struct angles *ang)
+{
+    (void)ang;
+    restarts++;
+    restarted_at = *pos;
+}
+
+Float ground_below(Float x, Float y, Float z, struct angles *slope)
+{
+    (void)x;
+    (void)y;
+    (void)z;
+    (void)slope;
+    return floor_below;
+}
+
+void time_get_whole(Uint8 *minutes, Uint8 *seconds)
+{
+    *minutes = 2;
+    *seconds = 34;
+}
+
+void hud_draw_time(struct hud_layout *layout, int minutes, int seconds)
+{
+    (void)layout;
+    CHECK_INT(minutes, 2);
+    CHECK_INT(seconds, 34);
+    times_drawn++;
+}
+
+void knuckles_draw_radar_sprite(NJS_POINT3 *pos, int sprite, Float scale,
+                                Float alpha)
+{
+    radar_sprites++;
+    radar_sprite = sprite;
+    radar_pos = *pos;
+    radar_scale = scale;
+    radar_alpha = alpha;
+}
+
+/* Knuckles stands in Red Mountain's third act, and the hunt is on */
+static void hunt(void)
+{
+    character_start(knuckles_step, CHARACTER_KNUCKLES);
+    PLAYER_VARS(&work)->character = CHARACTER_KNUCKLES;
+    hunter = CHARACTER_KNUCKLES;
+    stage_act = STAGE_ACT(STAGE_MOUNTAIN, 2);
+    floor_below = -20000.0F;
+    memset(story_flags, 0, sizeof story_flags);
+    memset(&work.pos, 0, sizeof work.pos);
+    demo_playing = FALSE;
+    edit_mode = 0;
+    hud_hidden = 0;
+    debug_hidden = -1;
+    drawn = 1;
+    made = 0;
+    clears = stops = restarts = times_drawn = radar_sprites = 0;
+    killed = NULL;
+    CHECK(knuckles_pick_pieces());
+}
+
+static NJS_POINT3 place(Float x, Float y, Float z)
+{
+    NJS_POINT3 pos;
+
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    return pos;
+}
+
+TEST(a_hunt_picks_a_piece_of_each_group)
+{
+    int i, buried = 0, second = 0;
+
+    hunt();
+    for (i = 0; i < 500; i++) {
+        CHECK(knuckles_pick_pieces());
+        CHECK_INT(knuckles_pieces[0].id & PIECE_GROUP, PIECE_FIRST);
+        CHECK((knuckles_pieces[0].id & 15) < 6);
+        /* none is buried until he can dig */
+        CHECK_INT(knuckles_pieces[1].id & PIECE_GROUP, PIECE_SECOND);
+        CHECK((knuckles_pieces[1].id & 15) < 6);
+        CHECK_INT(knuckles_pieces[2].id & PIECE_GROUP, PIECE_THIRD);
+        CHECK((knuckles_pieces[2].id & 15) < 3);
+    }
+    story_flags[FLAG_KNUCKLES_SHOVEL_CLAWS] = TRUE;
+    for (i = 0; i < 500; i++) {
+        CHECK(knuckles_pick_pieces());
+        CHECK((knuckles_pieces[1].id & 15) < 6);
+        if ((knuckles_pieces[1].id & PIECE_GROUP) == PIECE_BURIED) {
+            buried++;
+        } else {
+            CHECK_INT(knuckles_pieces[1].id & PIECE_GROUP, PIECE_SECOND);
+            second++;
+        }
+    }
+    CHECK(buried > 150);
+    CHECK(second > 150);
+}
+
+TEST(only_knuckles_hunts_and_only_where_pieces_lie)
+{
+    hunt();
+    hunter = CHARACTER_SONIC;
+    CHECK(!knuckles_pick_pieces());
+    CHECK(!knuckles_pieces_picked);
+    hunter = CHARACTER_KNUCKLES;
+    stage_act = STAGE_ACT(STAGE_MOUNTAIN, 0);
+    CHECK(!knuckles_pick_pieces());
+    CHECK(!knuckles_pieces_picked);
+}
+
+TEST(the_mountains_demo_always_picks_the_same)
+{
+    hunt();
+    demo_playing = TRUE;
+    CHECK(knuckles_pick_pieces());
+    CHECK_INT(knuckles_pieces[0].id, 0x13);
+    CHECK_INT(knuckles_pieces[1].id, 0x24);
+    CHECK_INT(knuckles_pieces[2].id, 0x40);
+    demo_playing = FALSE;
+}
+
+TEST(the_nearest_found_piece_is_named)
+{
+    NJS_POINT3 from = place(0.0F, 0.0F, 0.0F);
+    NJS_POINT3 pos = place(7.0F, 7.0F, 7.0F);
+    NJS_POINT3 far_off = place(50.0F, 0.0F, 0.0F);
+    NJS_POINT3 close_by = place(0.0F, 0.0F, 20.0F);
+    Float distance = 1.0F;
+
+    hunt();
+    CHECK(!knuckles_nearest_piece(&from, &pos, &distance));
+    CHECK_FLOAT(pos.x, 7.0F);
+    CHECK_FLOAT(distance, 1.0F);
+    /* only an id's low byte counts, and only the hunt's own three */
+    CHECK(knuckles_find_piece(knuckles_pieces[0].id | 0x500, &far_off));
+    CHECK(!knuckles_find_piece(PIECE_ID_FIRST - 1, &far_off));
+    CHECK(!knuckles_find_piece(PIECE_ID_LAST + 1, &far_off));
+    CHECK(!knuckles_find_piece(PIECE_THIRD | 15, &far_off));
+    CHECK(knuckles_nearest_piece(&from, &pos, &distance));
+    CHECK_FLOAT(distance, 50.0F);
+    CHECK(knuckles_find_piece(knuckles_pieces[2].id, &close_by));
+    CHECK(knuckles_nearest_piece(&from, &pos, &distance));
+    CHECK_FLOAT(distance, 20.0F);
+    CHECK_FLOAT(pos.z, 20.0F);
+    /* a taken one no longer counts, nor can it be found again */
+    CHECK(knuckles_take_piece(knuckles_pieces[2].id, &close_by));
+    CHECK(!knuckles_find_piece(knuckles_pieces[2].id, &close_by));
+    CHECK(knuckles_nearest_piece(&from, &pos, &distance));
+    CHECK_FLOAT(distance, 50.0F);
+    PLAYER_VARS(&work)->character = CHARACTER_SONIC;
+    CHECK(!knuckles_nearest_piece(&from, &pos, &distance));
+}
+
+TEST(a_buried_piece_is_near_within_30)
+{
+    NJS_POINT3 from = place(0.0F, 0.0F, 0.0F);
+    NJS_POINT3 at = place(29.0F, 0.0F, 0.0F);
+
+    hunt();
+    knuckles_pieces[1].id = PIECE_BURIED | 2;
+    CHECK(!knuckles_buried_piece_near(&from));
+    CHECK(knuckles_find_piece(PIECE_BURIED | 2, &at));
+    CHECK(knuckles_buried_piece_near(&from));
+    at.x = 30.0F;
+    CHECK(knuckles_find_piece(PIECE_BURIED | 2, &at));
+    CHECK(!knuckles_buried_piece_near(&from));
+    at.x = 5.0F;
+    CHECK(knuckles_find_piece(PIECE_BURIED | 2, &at));
+    knuckles_pieces[1].id = PIECE_SECOND | 2;
+    CHECK(!knuckles_buried_piece_near(&from));
+}
+
+TEST(a_taken_piece_moves_the_restart_point)
+{
+    NJS_POINT3 found = place(10.0F, 20.0F, 30.0F);
+    NJS_POINT3 mark = place(1.0F, 2.0F, 3.0F);
+    NJS_POINT3 from = place(100.0F, 100.0F, 100.0F);
+    int first, third;
+
+    hunt();
+    first = knuckles_pieces[0].id;
+    third = knuckles_pieces[2].id;
+    CHECK(knuckles_find_piece(first, &found));
+    floor_below = 4.0F;
+    CHECK(knuckles_take_piece(first, &from));
+    CHECK_INT(knuckles_pieces_taken, 1);
+    CHECK_INT(restarts, 1);
+    CHECK_FLOAT(restarted_at.y, 20.0F);
+    CHECK_FLOAT(knuckles_finish_pos.x, 10.0F);
+    CHECK_FLOAT(knuckles_finish_pos.y, 4.0F);
+    /* its glow, its sprite, the time and his voice */
+    CHECK_INT(made, 4);
+    CHECK_FLOAT(made_works[0].pos.x, 100.0F);
+    CHECK_FLOAT(made_works[1].pos.x, 285.0F);
+    CHECK_FLOAT(made_works[1].pos.y, 418.0F);
+    CHECK_INT(made_works[2].ang.x, 2);
+    CHECK_INT(made_works[2].ang.y, 34);
+    CHECK_INT(TASK_TIMER(&made_works[3]), 60);
+    CHECK_INT(made_works[3].ang.x, 1158);
+    CHECK(!knuckles_take_piece(first, &from));
+    CHECK_INT(knuckles_pieces_taken, 1);
+    /* a marked piece restarts him at its mark, set once */
+    CHECK(knuckles_mark_piece(third, &mark));
+    CHECK(!knuckles_mark_piece(third, &from));
+    floor_below = -10000.0F;
+    made = 0;
+    CHECK(knuckles_take_piece(third, &from));
+    CHECK_FLOAT(restarted_at.x, 1.0F);
+    CHECK_FLOAT(knuckles_finish_pos.y, 2.0F);
+    CHECK_FLOAT(made_works[1].pos.x, 285.0F + 70.0F);
+    /* the last piece shows no time, and his voice comes sooner */
+    made = 0;
+    CHECK(knuckles_take_piece(knuckles_pieces[1].id, &from));
+    CHECK_INT(made, 3);
+    CHECK_INT(TASK_TIMER(&made_works[2]), 11);
+    CHECK_INT(made_works[2].ang.x, 1160);
+}
+
+TEST(a_buried_piece_flies_from_him)
+{
+    NJS_POINT3 from = place(100.0F, 100.0F, 100.0F);
+
+    hunt();
+    work.pos.x = 6.0F;
+    knuckles_pieces[1].id = PIECE_BURIED;
+    CHECK(knuckles_take_piece(PIECE_BURIED, &from));
+    CHECK_FLOAT(made_works[0].pos.x, 6.0F);
+}
+
+TEST(no_hunt_takes_no_calls)
+{
+    NJS_POINT3 at = place(0.0F, 0.0F, 0.0F);
+    int id;
+
+    hunt();
+    id = knuckles_pieces[0].id;
+    knuckles_pieces_picked = FALSE;
+    CHECK(!knuckles_find_piece(id, &at));
+    CHECK(!knuckles_mark_piece(id, &at));
+    CHECK(!knuckles_take_piece(id, &at));
+    knuckles_pieces_picked = TRUE;
+    hunter = CHARACTER_SONIC;
+    CHECK(!knuckles_find_piece(id, &at));
+    CHECK(!knuckles_mark_piece(id, &at));
+    CHECK(!knuckles_take_piece(id, &at));
+}
+
+static struct task radar;
+static struct task_work radar_work;
+
+static void radar_begin(void)
+{
+    hunt();
+    memset(&radar, 0, sizeof radar);
+    memset(&radar_work, 0, sizeof radar_work);
+    radar.work = &radar_work;
+    knuckles_radar_start(&radar);
+    CHECK(radar.step == knuckles_radar_step);
+    CHECK_INT(made, 1);
+    CHECK(made_steps[0] == knuckles_icons_step);
+}
+
+/* the sprite the radar shows for the last piece, distance away */
+static int sprite_at(Float distance)
+{
+    NJS_POINT3 pos = place(distance, 0.0F, 0.0F);
+
+    CHECK(knuckles_find_piece(knuckles_pieces[2].id, &pos));
+    radar_sprites = 0;
+    knuckles_radar_step(&radar);
+    CHECK_INT(radar_sprites, 3);
+    CHECK_FLOAT(radar_pos.x, 285.0F + 70.0F);
+    return radar_sprite;
+}
+
+TEST(the_radar_shows_how_near_a_piece_is)
+{
+    radar_begin();
+    knuckles_radar_step(&radar);
+    CHECK_INT(radar_sprites, 3);
+    CHECK_INT(radar_sprite, 2);
+    CHECK_FLOAT(radar_alpha, 0.2F);
+    CHECK_INT(sprite_at(401.0F), 2);
+    CHECK_INT(sprite_at(400.0F), 5);
+    CHECK_FLOAT(radar_alpha, 1.0F);
+    CHECK_INT(sprite_at(300.0F), 5);
+    CHECK_INT(sprite_at(299.0F), 4);
+    CHECK_INT(sprite_at(100.0F), 4);
+    CHECK_INT(sprite_at(99.0F), 1);
+    CHECK_INT(sprite_at(50.0F), 1);
+    CHECK_INT(sprite_at(49.0F), 7);
+    CHECK_INT(sprite_at(30.0F), 7);
+    CHECK_INT(sprite_at(29.0F), 0);
+    hud_hidden = -1;
+    radar_sprites = 0;
+    knuckles_radar_step(&radar);
+    CHECK_INT(radar_sprites, 0);
+}
+
+/* steps from one beep to the next, distance from the piece */
+static int beep_every(Float distance)
+{
+    int i;
+
+    sprite_at(distance);
+    TASK_TIMER(&radar_work) = 0;
+    for (i = 1; i < 200; i++) {
+        heard = 0;
+        knuckles_radar_step(&radar);
+        if (heard != 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+TEST(the_radar_beeps_quicker_nearer)
+{
+    radar_begin();
+    CHECK_INT(beep_every(401.0F), 0);
+    CHECK_INT(beep_every(400.0F), 61);
+    CHECK_INT(beep_every(200.0F), 19);
+    CHECK_INT(beep_every(120.0F), 11);
+    CHECK_INT(beep_every(10.0F), 9);
+    /* the beep swells the sprite, which sinks back */
+    knuckles_radar_step(&radar);
+    CHECK_INT(RADAR_VARS(&radar_work)->pulse[2], 76 - 8 - 5 - 4);
+}
+
+TEST(the_radar_ends_with_the_hunt)
+{
+    radar_begin();
+    edit_mode = 1;
+    knuckles_pieces_picked = FALSE;
+    knuckles_radar_step(&radar);
+    CHECK(killed == NULL);
+    edit_mode = 0;
+    knuckles_radar_step(&radar);
+    CHECK_PTR(killed, &radar);
+    killed = NULL;
+    stage_act = STAGE_ACT(STAGE_MOUNTAIN, 0);
+    knuckles_radar_start(&radar);
+    CHECK_PTR(killed, &radar);
+}
+
+TEST(the_third_piece_stops_the_time_and_clears_the_act)
+{
+    int i;
+
+    radar_begin();
+    knuckles_pieces_taken = 3;
+    knuckles_finish_pos = place(3.0F, 4.0F, 5.0F);
+    knuckles_radar_step(&radar);
+    CHECK_INT(stops, 1);
+    CHECK_INT(work.timer, KNUCKLES_TIMER_HELD);
+    CHECK(radar.step == knuckles_finish_step);
+    for (i = 0; i < 4; i++) {
+        CHECK_INT(work.collision->shapes[i].push, PUSH_FIRM(PUSH_ALL));
+    }
+    for (i = 0; i < FINISH_STEPS; i++) {
+        knuckles_finish_step(&radar);
+        CHECK_INT(clears, 0);
+    }
+    knuckles_finish_step(&radar);
+    CHECK_INT(clears, 1);
+    CHECK_FLOAT(work.pos.y, 4.0F);
+    CHECK(!knuckles_pieces_picked);
+    CHECK_PTR(killed, &radar);
+}
+
+TEST(each_piece_taken_gets_an_icon_in_a_row)
+{
+    struct task icons = {0};
+    struct task_work icons_work;
+    struct task *icon;
+    int i;
+
+    hunt();
+    memset(&icons_work, 0, sizeof icons_work);
+    icons.work = &icons_work;
+    knuckles_icons_step(&icons);
+    CHECK_INT(made, 0);
+    knuckles_pieces_taken = 2;
+    knuckles_icons_step(&icons);
+    CHECK_INT(made, 2);
+    CHECK_FLOAT(made_works[0].scl.x, 588.0F);
+    CHECK_FLOAT(made_works[1].scl.x, 518.0F);
+    CHECK(killed == NULL);
+    knuckles_pieces_taken = 3;
+    knuckles_icons_step(&icons);
+    CHECK_INT(made, 3);
+    CHECK_PTR(killed, &icons);
+    /* it waits, flies in, and settles at its place */
+    icon = &made_tasks[1];
+    for (i = 0; i < 17; i++) {
+        knuckles_icon_step(icon);
+    }
+    CHECK_INT(radar_sprites, 0);
+    knuckles_icon_step(icon);
+    CHECK_INT(radar_sprites, 1);
+    CHECK_FLOAT(radar_pos.x, 688.0F - 15.0F);
+    for (i = 0; i < 300; i++) {
+        knuckles_icon_step(icon);
+    }
+    CHECK_NEAR(radar_pos.x, 518.0F, 0.1F);
+    CHECK_FLOAT(radar_alpha, 1.0F);
+    CHECK_INT(radar_sprite, 3);
+}
+
+TEST(a_taken_sprite_flies_to_the_corner)
+{
+    struct task *sprite;
+    int i;
+
+    hunt();
+    sprite = task_create(TASK_WORK, 6, knuckles_taken_icon_step);
+    sprite->work->pos.x = 285.0F;
+    sprite->work->pos.y = 418.0F;
+    for (i = 0; i < 9; i++) {
+        knuckles_taken_icon_step(sprite);
+    }
+    CHECK_NEAR(radar_pos.x, 285.0F + (403.0F * 0.5F), 0.01F);
+    CHECK_NEAR(radar_pos.y, 418.0F - (348.0F * 0.25F), 0.01F);
+    CHECK(killed == NULL);
+    for (i = 9; i < 17; i++) {
+        knuckles_taken_icon_step(sprite);
+    }
+    CHECK_PTR(killed, sprite);
+}
+
+TEST(the_time_blinks_and_ends)
+{
+    struct task *shown;
+    int i;
+
+    hunt();
+    shown = task_create(TASK_WORK, 6, knuckles_time_step);
+    shown->work->ang.x = 2;
+    shown->work->ang.y = 34;
+    for (i = 1; i <= 180; i++) {
+        int before = times_drawn;
+
+        knuckles_time_step(shown);
+        CHECK_INT(times_drawn - before, (i & 0x98) != 0);
+    }
+    CHECK(killed == NULL);
+    knuckles_time_step(shown);
+    CHECK_PTR(killed, shown);
+    killed = NULL;
+    TASK_TIMER(shown->work) = 0;
+    hud_hidden = -1;
+    knuckles_time_step(shown);
+    CHECK_PTR(killed, shown);
+}
+
+TEST(his_activity_is_told_by_his_mode)
+{
+    hunt();
+    work.mode = KNUCKLES_DIG_DOWN;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_DIGGING_DOWN);
+    work.mode = KNUCKLES_DIG_OUT;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_DIGGING_DOWN + 2);
+    work.mode = KNUCKLES_PUNCH;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_PUNCHING);
+    work.mode = KNUCKLES_CLIMB;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_CLIMBING);
+    work.mode = KNUCKLES_CLIMB_OUT;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_CLIMBING_OUT);
+    work.mode = KNUCKLES_GLIDE;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_GLIDING);
+    work.mode = KNUCKLES_GLIDE_TURN;
+    CHECK_INT(knuckles_get_activity(0), KNUCKLES_GLIDING);
+    work.mode = KNUCKLES_WALK;
+    CHECK_INT(knuckles_get_activity(0), 0);
+    work.mode = KNUCKLES_CLIMB;
+    PLAYER_VARS(&work)->character = CHARACTER_SONIC;
+    CHECK_INT(knuckles_get_activity(0), 0);
+}
