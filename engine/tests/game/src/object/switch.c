@@ -102,6 +102,9 @@ void njDrawModel(NJS_MODEL *model)
 
 void njControl3D(Uint32 flag)
 {
+    CHECK_INT(flag, NJD_CONTROL_3D_CONSTANT_ATTR | NJD_CONTROL_3D_ENABLE_ALPHA |
+                        NJD_CONTROL_3D_OFFSET_MATERIAL |
+                        NJD_CONTROL_3D_DEPTH_QUEUE | NJD_CONTROL_3D_MODEL_CLIP);
 }
 
 /* the inverse of a turn and a move */
@@ -175,9 +178,12 @@ TEST(sets_itself_up)
     WORK->ang.z = 3;
     WORK->tick = 9;
     WORK->submode = 1;
+    WORK->timer = 9;
+    VARS(WORK)->held = 9;
+    VARS(WORK)->glow = 9;
     switch_step(SELF);
     CHECK_INT(units[0].collision.kind, COLLISION_ITEM);
-    CHECK_INT(units[0].collision.flags & COLLISION_TARGET, 0);
+    CHECK_INT(units[0].collision.flags, 0);
     CHECK_FLOAT(units[0].collision.radius, 50.0F);
     CHECK_FLOAT(plate.pos[0], 10.0F);
     CHECK_FLOAT(plate.pos[1], 18.0F);
@@ -191,6 +197,9 @@ TEST(sets_itself_up)
     CHECK_PTR(plate.model, &switch_plate_model);
     CHECK_INT(WORK->tick, 0);
     CHECK_INT(WORK->submode, 0);
+    CHECK_INT(WORK->timer, 0);
+    CHECK_INT(VARS(WORK)->held, 0);
+    CHECK_INT(VARS(WORK)->glow, 0);
     force = SELF->force;
     CHECK_VEC(force->speed, 0.0F, 0.0F, 0.0F, 0.0F);
     CHECK_INT(force->turn.x | force->turn.y | force->turn.z, 0);
@@ -322,6 +331,18 @@ TEST(a_timed_switch_runs_out)
     CHECK_INT(WORK->submode, 0);
 }
 
+/* one on with no time left stays on */
+TEST(a_timed_switch_without_time)
+{
+    begin(SWITCH_TIMED, 100.0F);
+    press();
+    step(PRESS_STEPS + 5);
+    WORK->timer = 0;
+    step(2);
+    CHECK_INT(WORK->timer, 0);
+    CHECK_INT(switch_is_on(ID), TRUE);
+}
+
 TEST(a_timed_switchs_time_is_held_to_its_range)
 {
     static const struct {
@@ -403,6 +424,16 @@ TEST(feet_press_within_7_of_the_middle)
     PLAYER(0)->pos.y += 50.0F;
     step(1);
     CHECK_INT(WORK->tick, 0);
+    PLAYER(0)->pos.x = WORK->pos.x + 7.0F; /* just 7 is outside */
+    step(1);
+    CHECK_INT(WORK->tick, 0);
+    PLAYER(0)->pos.x = WORK->pos.x + 5.0F;
+    PLAYER(0)->pos.z += 5.0F;
+    step(1);
+    CHECK_INT(WORK->tick, 0);
+    CHECK_POPPED();
+    PLAYER(0)->pos = WORK->pos;
+    PLAYER(0)->pos.x += 7.01F;
     PLAYER(0)->pos.x -= 0.02F;
     step(1);
     CHECK_INT(WORK->tick, PRESS_STEPS);
@@ -465,8 +496,14 @@ TEST(the_world_tests_the_plate_near_a_player)
 
 TEST(draws_the_button_down_while_on)
 {
+    int i;
+
     begin(SWITCH_PUSH, 0.0F);
     VARS(WORK)->glow = 77;
+    for (i = 3; i < 5; i++) {
+        switch_button_materials[i].attrflags = 1;
+        switch_button_materials[i].diffuse.color = 0;
+    }
     switch_draw(SELF);
     CHECK_INT(draws, 2);
     CHECK_PTR(drawn[0].what, &switch_base_model);
@@ -475,10 +512,11 @@ TEST(draws_the_button_down_while_on)
     CHECK_VEC(drawn[1].at, 10.0F, 19.7F, 30.0F, 1.0e-5F);
     CHECK_INT(drawn_glow[0], 77);
     CHECK_INT(drawn_glow[1], 77);
-    CHECK_INT(switch_button_materials[3].diffuse.argb.a, 100);
-    CHECK_INT(switch_button_materials[4].diffuse.argb.g, 77);
-    CHECK_INT(switch_button_materials[4].attrflags,
-              NJD_FLAG_IGNORE_LIGHT | NJD_FLAG_IGNORE_SPECULAR);
+    for (i = 3; i < 5; i++) {
+        CHECK_INT(switch_button_materials[i].attrflags,
+                  NJD_FLAG_IGNORE_LIGHT | NJD_FLAG_IGNORE_SPECULAR | 1);
+        CHECK_INT(switch_button_materials[i].diffuse.color, 0x644d4d4d);
+    }
     switch_set(ID, TRUE);
     WORK->ang.z = 0x4000;
     switch_draw(SELF);

@@ -59,6 +59,7 @@ Float point_distance_squared_across(NJS_POINT3 *from, NJS_POINT3 *to)
 
 void animal_create_random(int unused, Float x, Float y, Float z)
 {
+    CHECK_INT(unused, 0);
     place(&animals[freed_animals++], x, y, z);
 }
 
@@ -96,13 +97,18 @@ Sint32 njSetTextureNum(Uint32 n)
 void njDrawTriangle3D(NJS_POINT3COL *points, Int n, Uint32 attr)
 {
     struct flown *piece = &flown[triangles++ % 8];
+    int i;
 
     CHECK_INT(n, 1);
+    CHECK_INT(attr, NJD_USE_TEXTURE | NJD_TRANSPARENT | NJD_FILL);
     CHECK_INT(points->num, 3);
     piece->texture = texture_set;
     piece->uv = points->tex;
     piece->alpha = points->col[2].argb.a;
-    CHECK_INT(points->col[1].argb.g, 0xff);
+    for (i = 0; i < 3; i++) {
+        CHECK_INT(points->col[i].color,
+                  ((Uint32)piece->alpha << 24) | 0xffffff);
+    }
     njCalcPoint(NULL, points->p, &piece->corner);
 }
 
@@ -222,6 +228,7 @@ TEST(a_player_on_the_button_sinks_it)
     int i;
 
     start();
+    present[1] = TRUE;
     stand(0);
     press_step();
     CHECK_LOG("pad off %d;stop 0;stop 1;sound %d;", PAD_BOTH_PLAYERS,
@@ -291,7 +298,16 @@ TEST(the_pad_is_off_over_the_button)
     PLAYER(0)->pos.y = 46.9F;
     press_step();
     CHECK_LOG("pad on 0;");
+    PLAYER(0)->pos.y = 47.0F; /* just its top, or its reach, is over it */
+    press_step();
+    CHECK_LOG("pad off 0;");
+    place(&PLAYER(0)->pos, 22.0F, 60.0F, 30.0F);
+    press_step();
+    CHECK_LOG("pad off 0;");
     place(&PLAYER(0)->pos, 22.1F, 60.0F, 30.0F);
+    press_step();
+    CHECK_LOG("pad on 0;");
+    place(&PLAYER(0)->pos, 13.0F, 60.0F, 41.9F);
     press_step();
     CHECK_LOG("pad on 0;");
     CHECK_INT(BUTTON->mode, BUTTON_UP);
@@ -325,7 +341,8 @@ TEST(breaks_and_lets_three_animals_go)
     CHECK_INT(blocks, 1);
     CHECK_INT(triangles, 4);
     CHECK_INT(freed_animals, 3);
-    CHECK_VEC(animals[0], 10.0F, 21.5F, 38.5F, 1.0e-3F);
+    CHECK_VEC(animals[0], 10.0F, 21.5F, 38.5F, 1.0e-5F);
+    CHECK_VEC(animals[1], 17.361F, 21.5F, 25.75F, 0.01F);
     for (i = 0; i < 3; i++) {
         CHECK_NEAR(point_distance_squared_across(&animals[i], &CAPSULE->pos),
                    72.25F, 0.01F);
@@ -397,6 +414,7 @@ TEST(cuts_a_piece_for_each_triangle)
     CHECK_VEC(piece[0].pos, 1.0F, 4.0F, 0.0F, 1.0e-5F);
     CHECK_VEC(piece[0].points[0], -1.0F, -1.0F, 0.0F, 1.0e-5F);
     CHECK_VEC(piece[0].speed, 0.015F, 0.06F, 0.0F, 1.0e-5F);
+    CHECK_VEC(piece[2].speed, 0.06F, 0.06F, 0.045F, 1.0e-5F);
     CHECK_VEC(piece[1].pos, 2.0F, 5.0F, 0.0F, 1.0e-5F);
     CHECK_VEC(piece[2].pos, 4.0F, 4.0F, 3.0F, 1.0e-5F);
     CHECK_VEC(piece[3].pos, 4.0F, 2.0F, 3.0F, 1.0e-5F);
@@ -420,7 +438,8 @@ TEST(the_random_part_doubles_the_speed_and_spin)
     start();
     capsule_shatter(SELF);
     CHECK_NEAR(CAPSULE->pieces[0].speed.y, 0.12F, 1.0e-3F);
-    CHECK(CAPSULE->pieces[0].spin > 182);
+    CHECK_NEAR((Float)CAPSULE->pieces[0].spin,
+               182.0F + (RAND_MAX * (182.0F / 16384.0F)), 1.0F);
 }
 
 TEST(the_pieces_fly_and_fade)

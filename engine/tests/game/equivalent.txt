@@ -1000,3 +1000,23 @@ src/object/common.c:437  & -> |  # without walls, a hit has landed already
 src/object/common.c:1014  <= -> <  # the limit is set to itself
 src/object/common.c:1017  <= -> <  # the limit is set to itself
 src/object/common.c:1020  <= -> <  # the limit is set to itself
+
+# src/object/switch.c: ties that give the same, and flags
+src/object/switch.c:193  > -> >=  # the limit is set to itself
+src/object/switch.c:345  1 -> 2  # any but 0 is held
+src/object/switch.c:420  > -> >=  # 5 gives the least, 5
+src/object/switch.c:433  0 -> 1  # 1 or no step rounds to the same blink
+src/object/switch.c:433  > -> >=  # 1 or no step rounds to the same blink
+src/object/switch.c:469  50 -> 51  # 50 less 30 is 20 too
+src/object/switch.c:469  >= -> >  # 50 less 30 is 20 too
+
+# src/object/capsule.c: the checks of the host's own layout, and more room
+src/object/capsule.c:216  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:217  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:218  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:219  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:220  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:412  < -> <=  # the mode is set to itself
+src/object/capsule.c:494  3 -> 4  # more room
+src/object/capsule.c:496  1 -> 2  # no texture has either number
+src/object/capsule.c:646  3 -> 4  # past the points are uv and texture, set right after
