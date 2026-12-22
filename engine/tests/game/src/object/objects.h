@@ -238,6 +238,7 @@ static struct unit players[2];
 static struct player their_records[2];
 static Bool present[2];
 static NJS_POINT3 player_before; /* where a player stood a step ago */
+static int history_asked; /* the steps back last asked for */
 static int character;
 /* a player's own character, less one, or 0 where it is character */
 static int own_character[2];
@@ -267,6 +268,7 @@ int player_get_character(Uint8 player)
 Bool player_get_history(Uint8 player, int steps, NJS_POINT3 *pos,
                         struct angles *ang)
 {
+    history_asked = steps;
     if (!present[player]) {
         return FALSE;
     }

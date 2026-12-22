@@ -223,6 +223,37 @@ TEST(carries_along_the_carriers_angles)
     CHECK_VEC(PLAYER(0)->pos, 10.0F - 19.627F, 20.0F, 30.0F, 0.01F);
 }
 
+TEST(carries_up_a_tilt)
+{
+    begin();
+    carriers[0]->work->ang.x = 0x4000; /* -z is up */
+    near = 1;
+    dash_ring_carrier_step(carriers[0]);
+    dash_ring_carrier_step(carriers[0]);
+    CHECK_INT(history_asked, 1);
+    CHECK_VEC(PLAYER(0)->pos, 10.0F, 20.0F + 19.627F, 30.0F, 0.01F);
+}
+
+/* a move of just LEAST_MOVE still carries */
+TEST(the_least_move)
+{
+    Float z;
+
+    begin();
+    near = 1;
+    dash_ring_carrier_step(carriers[0]);
+    dash_ring_carrier_step(carriers[0]);
+    z = carriers[0]->work->scl.y;
+    CARRIER(carriers[0]->work)->phase = 0;
+    carriers[0]->work->scl.y = z + LEAST_MOVE;
+    dash_ring_carrier_step(carriers[0]);
+    CHECK_INT(carriers[0]->work->mode, CARRIER_CARRY);
+    CARRIER(carriers[0]->work)->phase = 0;
+    carriers[0]->work->scl.y = z + (LEAST_MOVE * 0.99F);
+    dash_ring_carrier_step(carriers[0]);
+    CHECK_INT(carriers[0]->work->mode, CARRIER_WAIT);
+}
+
 /* a far carry ends at the quarter turn, still moving more than 3 a step */
 TEST(a_quarter_turn_ends_it)
 {

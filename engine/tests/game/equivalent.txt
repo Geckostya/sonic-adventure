@@ -1020,3 +1020,43 @@ src/object/capsule.c:412  < -> <=  # the mode is set to itself
 src/object/capsule.c:494  3 -> 4  # more room
 src/object/capsule.c:496  1 -> 2  # no texture has either number
 src/object/capsule.c:646  3 -> 4  # past the points are uv and texture, set right after
+
+# src/object/dash_panel.c: half a turn either way
+src/object/dash_panel.c:63  + -> -  # half a turn is the same either way
+
+# src/object/dash_ring.c: values that can't come up
+src/object/dash_ring.c:142  > -> >=  # the limit is set to itself
+src/object/dash_ring.c:179  0 -> 1  # each number players_near gives sets it
+src/object/dash_ring.c:263  90 -> 91  # the phase goes by 512 and passes both in one step
+
+# src/object/knuckles_hint.c: the host's layout, and limits set to themselves
+src/object/knuckles_hint.c:134  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:135  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:136  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:137  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:138  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:175  < -> <=  # the limit is set to itself
+src/object/knuckles_hint.c:180  > -> >=  # the limit is set to itself
+
+# src/object/knuckles_trigger.c: limits set to themselves
+src/object/knuckles_trigger.c:109  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:111  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:114  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:116  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:119  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:121  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:127  >= -> >  # the limit is set to itself
+src/object/knuckles_trigger.c:132  0xf00 -> 0xf01  # the low bit is shifted off, and 1 is set to 1
+src/object/knuckles_trigger.c:132  > -> >=  # the low bit is shifted off, and 1 is set to 1
+
+# src/object/kusa.c: ties
+src/object/kusa.c:114  0 -> 1  # neither no toucher nor Sonic alone cuts it
+src/object/kusa.c:193  < -> <=  # the limit is set to itself
+src/object/kusa.c:217  < -> <=  # 0 turned round is 0
+src/object/kusa.c:225  < -> <=  # 0 turned round is 0
+
+# src/object/line_ring.c: limits set to themselves, and an arm never taken
+src/object/line_ring.c:237  < -> <=  # the limit is set to itself
+src/object/line_ring.c:252  <= -> <  # the space is 2 or more by here
+src/object/line_ring.c:253  1 -> 2  # the space is 2 or more by here
+src/object/line_ring.c:256  >= -> >  # the limit is set to itself

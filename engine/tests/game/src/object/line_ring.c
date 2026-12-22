@@ -22,6 +22,7 @@ void sparkle_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float scale, Angle spin)
     sparkles++;
     CHECK_VEC(*speed, 0.0F, 0.05F, 0.0F, 0.0F);
     CHECK_FLOAT(scale, 0.8F);
+    CHECK_INT(spin, NJM_DEG_ANG(5));
 }
 
 #define MOTION ((struct line_ring_motion *)SELF->motion)
@@ -105,6 +106,18 @@ TEST(drops_a_ring_every_4_steps)
     CHECK_INT(WORK->mode, LINE_RING_LIE);
     CHECK_INT(made, 4);
     CHECK_INT(sparkles, 3);
+}
+
+TEST(drops_them_along_a_slope)
+{
+    begin(30.0F, 40.0F, 5.0F); /* 25 apart */
+    WORK->ang.y = 0x4000;
+    line_ring_measure(SELF);
+    on = TRUE;
+    step(1 + 12);
+    CHECK_INT(made, 4);
+    CHECK_VEC(AT(1), 10.0F, 40.0F, 45.0F, 0.01F);
+    CHECK_VEC(AT(2), 10.0F, 60.0F, 60.0F, 0.01F);
 }
 
 /* with no task for a ring, the next one drops in its place */

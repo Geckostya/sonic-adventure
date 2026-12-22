@@ -33,7 +33,8 @@ void e102_set_skating(int player)
 
 void njPrintF(Int loc, Float val, Int digit)
 {
-    say("number %d %g %d;", (int)(loc & 0xffff), val, (int)digit);
+    say("number %d %d %g %d;", (int)(loc >> 16), (int)(loc & 0xffff), val,
+        (int)digit);
 }
 
 Bool stage_paused(void)
@@ -134,6 +135,7 @@ TEST(only_a_player_on_the_ground_is_sent)
     started();
     dash_panel_step(SELF);
     CHECK_LOG("");
+    CHECK_INT(VARS(WORK)->steps, 0);
     touch(WORK->collision, &players[0].task);
     toucher.kind = COLLISION_ATTACK;
     dash_panel_step(SELF);
@@ -214,13 +216,17 @@ TEST(only_the_us_release_holds_its_frames_paused)
 
 TEST(the_editor_explains_its_settings)
 {
+    static const int columns[8] = {20, 20, 20, 33, 20, 20, 20, 33};
+
     begin();
     editing = TRUE;
     dash_panel_step(SELF);
     CHECK_LOG("print 5 SCL_X IS FOR SPEED.;print 6 IF 0.0F OR LOWER,;"
-              "print 7 IT'S ;number 7 14 2;print 7 .;"
+              "print 7 IT'S ;number 25 7 14 2;print 7 .;"
               "print 8 SCL_Y IS FOR DISABLE TIME.;print 9 IF 0.0F OR LOWER,;"
-              "print 10 IT'S ;number 10 60 2;print 10 .;");
+              "print 10 IT'S ;number 25 10 60 2;print 10 .;");
+    CHECK_INT(prints, 8);
+    CHECK_MEM(print_columns, columns, sizeof columns);
     CHECK_INT(draws, 1);
     CHECK_FLOAT(VARS(WORK)->frame, 0.0F);
     CHECK_INT(WORK->mode, DASH_PANEL_INIT);

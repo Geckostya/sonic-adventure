@@ -146,6 +146,44 @@ TEST(amy_grabs_it_from_within_8)
     CHECK_FLOAT(VARS(WORK)->move.speed, DIP_SPEED);
 }
 
+/* the reach is a ball's, 8 itself is outside it, and only player 0 counts */
+TEST(amy_reaches_all_ways)
+{
+    static const Float off[3][3] = {
+        {6.0F, 0.0F, 6.0F}, {0.0F, 6.0F, 6.0F}, {0.0F, 0.0F, 8.0F}};
+    int i;
+
+    begin();
+    own_character[1] = CHARACTER_SONIC + 1;
+    for (i = 0; i < 3; i++) {
+        put_amy(off[i][2]);
+        PLAYER(0)->pos.x += off[i][0];
+        PLAYER(0)->pos.y += off[i][1];
+        balloon_step(SELF);
+        CHECK_INT(WORK->mode, BALLOON_WAIT);
+    }
+    put_amy(0.0F);
+    balloon_step(SELF);
+    CHECK_INT(WORK->mode, BALLOON_DIP);
+}
+
+/* the sway, the squash and the rise at a step count */
+TEST(its_moves_at_a_step)
+{
+    begin();
+    VARS(WORK)->move.steps = 37;
+    balloon_step(SELF);
+    CHECK_NEAR((Float)WORK->ang.z, njCos(2037 * 200) * 4096.0F, 1.0F);
+    CHECK_NEAR(WORK->scl.x, 1.0F - (njCos(37 * 2048) * 0.05F), 1.0e-6F);
+    CHECK_NEAR(WORK->scl.y, 1.0F - (njSin(37 * 2048) * 0.05F), 1.0e-6F);
+    WORK->mode = BALLOON_RISE;
+    VARS(WORK)->move.steps = 37;
+    VARS(WORK)->height = 0.0F;
+    balloon_step(SELF);
+    CHECK_NEAR(VARS(WORK)->height, ((njSin(37 * 200) * 0.5F) + 0.3F) * 0.5F,
+               1.0e-5F);
+}
+
 TEST(no_one_else_grabs_it)
 {
     begin();
@@ -167,6 +205,11 @@ TEST(dips_with_amy_then_rises_until_an_event)
     balloon_step(SELF);
     CHECK_FLOAT(VARS(WORK)->height, -1.5F);
     CHECK_VEC(PLAYER(0)->pos, 10.0F, 20.0F - 25.5F, 30.0F, 1.0e-5F);
+    VARS(WORK)->move.speed = -DIP_ACCEL; /* it turns once above 0 */
+    balloon_step(SELF);
+    CHECK_INT(WORK->mode, BALLOON_DIP);
+    VARS(WORK)->height = -1.5F;
+    VARS(WORK)->move.speed = DIP_SPEED + DIP_ACCEL;
     for (i = 1; WORK->mode == BALLOON_DIP; i++) {
         CHECK(i < 20);
         balloon_step(SELF);
@@ -195,7 +238,7 @@ TEST(the_sign_hangs_level_and_unsquashed)
     begin();
     draws = 0;
     WORK->ang.z = 0x2000;
-    WORK->scl.x = WORK->scl.y = 2.0F;
+    WORK->scl.x = WORK->scl.y = WORK->scl.z = 2.0F;
     VARS(WORK)->height = 3.0F;
     balloon_draw(SELF);
     CHECK_INT(draws, 4);
@@ -205,6 +248,7 @@ TEST(the_sign_hangs_level_and_unsquashed)
     CHECK_PTR(drawn[1].what, &balloon_knot_model);
     CHECK_VEC(drawn[1].x, 1.0F, 0.0F, 0.0F, 1.0e-3F);
     CHECK_VEC(drawn[1].y, 0.0F, 1.0F, 0.0F, 1.0e-3F);
+    CHECK_VEC(drawn[1].z, 0.0F, 0.0F, 1.0F, 1.0e-3F);
     CHECK_PTR(drawn[2].what, &balloon_sign_model);
     CHECK_VEC(drawn[2].y, 0.0F, 0.5F, 0.0F, 1.0e-3F);
     CHECK_PTR(drawn[3].what, &balloon_sign_frame_model);

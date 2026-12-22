@@ -314,6 +314,14 @@ TEST(a_leaf_fades_once_its_time_runs_out)
     kusa_leaf_step(SELF);
     CHECK_INT(WORK->mode, LEAF_FADE_OUT);
     CHECK_FLOAT(VARS(WORK)->alpha, 0.0F);
+    /* just clear it is still there */
+    VARS(WORK)->alpha = just_before(-1.0F, -LEAF_FADE);
+    kusa_leaf_step(SELF);
+    CHECK_FLOAT(VARS(WORK)->alpha, -1.0F);
+    CHECK_LOG("%s", "");
+    VARS(WORK)->alpha = 0.0F;
+    WORK->pos.y -= LEAF_RISE;
+    draws = 0;
     CHECK_INT(draws, 0);
     plain_draws = 0;
     kusa_leaf_step(SELF);

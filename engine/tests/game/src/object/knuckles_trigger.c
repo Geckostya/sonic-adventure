@@ -50,6 +50,9 @@ TEST(settings_are_held_to_their_ranges)
     CHECK_VEC(WORK->scl, 1.5F, 20.0F, 39.0F, 0.0F);
     CHECK_INT(TYPE(WORK), TRIGGER_NOITEM);
     CHECK_INT(VARS(WORK)->one_shot, 1);
+    WORK->ang.x = 0x200;
+    knuckles_trigger_take_settings(WORK);
+    CHECK_INT(VARS(WORK)->one_shot, 1);
     WORK->ang.x = 0xff;
     knuckles_trigger_take_settings(WORK);
     CHECK_INT(TYPE(WORK), TRIGGER_BAD);
@@ -74,6 +77,8 @@ TEST(in_the_game_it_only_waits_to_leave)
 
 TEST(the_editor_draws_and_labels_it)
 {
+    static const int columns[9] = {8, 17, 25, 37, 17, 17, 17, 17, 17};
+
     begin(0x100);
     edit_mode = TRUE;
     editing = TRUE;
@@ -90,6 +95,9 @@ TEST(the_editor_draws_and_labels_it)
     CHECK_LOG("print 8 <KN ITEM COLLI>;print 16 -> TYPE ;print 16 O_RINGSPR;"
               "print 16 (REGULAR);print 17 -> ROT Y;print 18 ->      ;"
               "print 19 -> SCL X;print 20 -> SCL Y;print 21 -> SCL Z;");
+    CHECK_INT(prints, 18);
+    CHECK_MEM(print_columns, columns, sizeof columns);
+    CHECK_MEM(print_columns + 9, columns, sizeof columns);
     WORK->ang.x = 2;
     SELF->step(SELF);
     CHECK(strstr(world_log, "!!! BAD !!!") != NULL);

@@ -90,6 +90,8 @@ TEST(once_sonic_has_cleared_it_a_capsule_stands_there)
     CHECK_INT(WORK->mode, CLEAR_PLACED);
     CHECK_INT(made, 2);
     CHECK(MADE(0)->task.step == capsule_start);
+    CHECK_INT(MADE(0)->flags, TASK_WORK);
+    CHECK_INT(MADE(0)->level, 2);
     CHECK_VEC(MADE(0)->body.work.pos, 10.0F, 20.0F, 30.0F, 0.0F);
     clear_trigger_step(SELF);
     CHECK_INT(made, 2);

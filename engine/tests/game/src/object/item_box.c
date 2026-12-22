@@ -169,6 +169,8 @@ TEST(a_made_box_grows_at_once)
     item_box_create(&pos, ITEM_BARRIER);
     box = MADE(0);
     CHECK(box->task.step == item_box_step);
+    CHECK_INT(box->flags, TASK_WORK);
+    CHECK_INT(box->level, 3);
     CHECK(box->task.draw == item_box_draw);
     CHECK(box->task.destructor == item_box_destroy);
     CHECK_VEC(box->body.work.pos, 1.0F, 2.0F, 3.0F, 0.0F);
@@ -291,6 +293,45 @@ TEST(kinds_past_the_ends_wrap)
     WORK->scl.x = 9.0F;
     step();
     CHECK_FLOAT(WORK->scl.x, 0.0F);
+    step();
+    CHECK_FLOAT(WORK->scl.x, 0.0F);
+}
+
+/* each mode's draw, by the step itself and, in the US release, by the
+ * callback it sets */
+TEST(each_mode_draws)
+{
+    static const struct {
+        int mode, draws;
+    } modes[] = {{ITEM_BOX_GROW, 4},
+                 {ITEM_BOX_WAIT, 4},
+                 {ITEM_BOX_OPEN, 1},
+                 {ITEM_BOX_OPENED, 1},
+                 {ITEM_BOX_STILL, 0}};
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        waiting(ITEM_BARRIER);
+        WORK->mode = modes[i].mode;
+        SELF->draw = NULL;
+        step();
+        CHECK_INT(draws, modes[i].draws);
+#ifdef SA_US
+        CHECK(SELF->draw == (modes[i].draws == 4   ? item_box_draw
+                             : modes[i].draws == 1 ? item_box_draw_open
+                                                   : NULL));
+#endif
+        WORK->mode = ITEM_BOX_INIT;
+    }
+}
+
+TEST(it_waits_once_just_grown)
+{
+    waiting(ITEM_BARRIER);
+    WORK->mode = ITEM_BOX_GROW;
+    WORK->scl.z = just_before(GROWN, GROW_STEP);
+    step();
+    CHECK_INT(WORK->mode, ITEM_BOX_WAIT);
 }
 
 TEST(while_editing_a_waiting_box_holds)
