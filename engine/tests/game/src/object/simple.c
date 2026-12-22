@@ -375,6 +375,26 @@ TEST(a_slow_thing_on_the_ground_rests)
     CHECK_FLOAT(speed.y, (0.1F + FALL) * 0.25F);
 }
 
+/* at rest's limits it counts as resting, across, up and by its height */
+TEST(just_at_rest)
+{
+    CHECK_INT(step(11.0F, FALL, 0.0F, 0.0F), FALSE);
+    CHECK_FLOAT(thing.x, 100.0F);
+    CHECK_INT(step(11.0F, 0.0F, FALL, 0.0F), FALSE);
+    /* over a foot 10 above it, so that the ground is at 0 */
+    thing.y = FALL;
+    speed.x = speed.y = speed.z = 0.0F;
+    CHECK_INT(object_bounce(&thing, &speed, &bounce, -10.0F), FALSE);
+    CHECK_FLOAT(thing.y, 0.0F);
+    /* slowed to just the limit under the ground, all its step is after */
+    CHECK_INT(step(10.0F, 4.0F, 2.0F * FALL, 0.0F), TRUE);
+    CHECK_FLOAT(thing.x, 102.0F);
+    /* a fall to just the ground bounces */
+    CHECK_INT(step(12.0F, 0.0F, -1.0F + FALL, 0.0F), TRUE);
+    CHECK_FLOAT(thing.y, 11.0F);
+    CHECK_FLOAT(speed.y, 0.25F);
+}
+
 /* a thing under the ground whose fall takes its speed to rest: the whole
  * step counts as after */
 TEST(a_thing_slowed_to_rest_under_the_ground)

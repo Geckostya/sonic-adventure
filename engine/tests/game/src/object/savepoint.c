@@ -77,6 +77,7 @@ void sparkle_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float scale, Angle spin)
     sparkle_at = *pos;
     CHECK_VEC(*speed, 0.0F, -0.3F, 0.0F, 0.0F);
     CHECK_FLOAT(scale, 0.1F);
+    CHECK_INT(spin, NJM_DEG_ANG(5));
     say("sparkle;");
 }
 
@@ -86,9 +87,15 @@ Angle angle_difference(Angle from, Angle to)
 }
 
 static Float material[4];
+static Float lamp_color[3]; /* the last opaque one */
 
 void draw_set_material(Float alpha, Float red, Float green, Float blue)
 {
+    if (alpha == 1.0F) {
+        lamp_color[0] = red;
+        lamp_color[1] = green;
+        lamp_color[2] = blue;
+    }
     material[0] = alpha;
     material[1] = red;
     material[2] = green;
@@ -162,6 +169,15 @@ TEST(a_restart_point_holds_for_its_act)
     CHECK_FLOAT(restart_point.pos.x, 0.0F);
 }
 
+TEST(clear_zeroes_every_byte)
+{
+    static const struct restart_point zeroes;
+
+    memset(&restart_point, 0xff, sizeof restart_point);
+    restart_clear();
+    CHECK_MEM(&restart_point, &zeroes, sizeof zeroes);
+}
+
 TEST(clear_forgets_the_point)
 {
     NJS_POINT3 pos = {1.0F, 2.0F, 3.0F};
@@ -206,6 +222,15 @@ TEST(a_turned_gates_lamps_stand_on_it)
     CHECK_LOG("%s", ""); /* no placement to keep */
     CHECK_VEC(LAMP(0)->pos, 10.0F, 29.8F, 45.0F, 1.0e-3F);
     CHECK_VEC(LAMP(1)->pos, 10.0F, 29.8F, 15.0F, 1.0e-3F);
+}
+
+TEST(a_leaning_gates_lamps_stand_on_it)
+{
+    begin();
+    WORK->ang.z = 0x4000;
+    savepoint_step(SELF);
+    CHECK_VEC(LAMP(0)->pos, 0.2F, 5.0F, 30.0F, 1.0e-3F);
+    CHECK_VEC(LAMP(1)->pos, 0.2F, 35.0F, 30.0F, 1.0e-3F);
 }
 
 TEST(a_used_placement_starts_lit)
@@ -338,6 +363,54 @@ TEST(a_still_touch_swings_the_lamps)
     CHECK_NEAR(RECORD->speed.x, -0x1000 * 3640 / 81920, 1);
 }
 
+static void swing(int ang, int speed_x, int speed_y)
+{
+    RECORD->ang.x = ang;
+    RECORD->speed.x = speed_x;
+    RECORD->speed.y = speed_y;
+    savepoint_step(SELF);
+}
+
+/* the push at 45 degrees and past it, by a spin, and at the spin that has
+ * none */
+TEST(the_swings_push)
+{
+    int spin;
+
+    start();
+    run_through(0.0F, 0.0F, 0x4000);
+    swing(NJM_DEG_ANG(45), 0, 0);
+    CHECK_INT(RECORD->speed.x, -(3640 * 8192 / 81920));
+    swing(NJM_DEG_ANG(45) + 1, 0, 0);
+    CHECK_NEAR(RECORD->speed.x, -(3640 * (NJM_DEG_ANG(101) - 8193) / 81920), 1);
+    swing(0x1000, 0, 1000);
+    CHECK_NEAR(RECORD->speed.x, -((3640 - 995) * 0x1000 / 81920), 1);
+    for (spin = SWING_SPIN; (Sint16)(spin * SPIN_KEPT) < SWING_SPIN; spin++) {
+    }
+    swing(0x1000, 5, spin);
+    CHECK_INT(RECORD->speed.y, SWING_SPIN);
+    CHECK_INT(RECORD->speed.x, 5);
+}
+
+/* square across the gate counts as forward, on both sides */
+TEST(a_pass_along_the_gate)
+{
+    static const struct {
+        int heading;
+        Bool forward;
+    } ways[] = {{0x8000, TRUE}, {0x8040, FALSE}, {0, TRUE}, {-0x40, FALSE}};
+    int i;
+
+    start();
+    present[0] = TRUE;
+    place(&player_get(0)->speed, 2.0F, 0.0F, 0.0F);
+    for (i = 0; i < 4; i++) {
+        PLAYER(0)->ang.y = ways[i].heading;
+        CHECK_FLOAT(savepoint_pass_speed(SELF, WORK),
+                    ways[i].forward ? 2.0F : -2.0F);
+    }
+}
+
 TEST(the_time_shows_for_300_steps_blinking_first)
 {
     int before;
@@ -365,6 +438,8 @@ TEST(draws_its_lamps_lit_once_touched)
     RECORD->ang.x = 0;
     RECORD->ang.y = 0x4000;
     RECORD->color[0] = 0.5F;
+    RECORD->color[1] = 0.6F;
+    RECORD->color[2] = 0.7F;
     savepoint_lamp_plus_x->pos[0] = 15.0F;
     savepoint_lamp_minus_x->pos[0] = -15.0F;
     savepoint_draw(SELF);
@@ -380,6 +455,9 @@ TEST(draws_its_lamps_lit_once_touched)
     CHECK_VEC(drawn[2].x, 0.0F, 0.0F, 1.0F, 1.0e-4F);
     CHECK_INT(lamp_materials[0].attr_texId, LAMP_UNLIT);
     CHECK_INT(lamp_materials[1].attr_texId, LAMP_UNLIT);
+    CHECK_FLOAT(lamp_color[0], 0.5F);
+    CHECK_FLOAT(lamp_color[1], 0.6F);
+    CHECK_FLOAT(lamp_color[2], 0.7F);
     CHECK_FLOAT(material[0], 0.0F);
     CHECK_FLOAT(material[1], 0.0F);
     WORK->mode = SAVEPOINT_SPIN;

@@ -50,7 +50,9 @@ TEST(a_turned_line_turns)
     WORK->ang.y = 0x4000;
     ring_group_step(SELF);
     CHECK_VEC(AT(1), 20.0F, 20.0F, 30.0F, 1.0e-3F);
-    CHECK_INT(MADE(1)->body.work.ang.y, 0); /* the rings themselves don't */
+    CHECK_INT(MADE(1)->body.work.ang.x, 0); /* the rings themselves don't */
+    CHECK_INT(MADE(1)->body.work.ang.y, 0);
+    CHECK_INT(MADE(1)->body.work.ang.z, 0);
 }
 
 TEST(a_circle_goes_evenly_round)
@@ -163,6 +165,10 @@ TEST(the_editor_marks_the_places)
     WORK->mode = RING_GROUP_RUN;
     ring_group_step(SELF);
     CHECK_INT(draws, 8);
+    CHECK_VEC(drawn[4].at, 20.0F, 20.0F, 30.0F, 1.0e-2F);
+    CHECK_VEC(drawn[4].x, 1.0F, 0.0F, 0.0F, 1.0e-5F);
+    CHECK_VEC(drawn[4].y, 0.0F, 1.0F, 0.0F, 1.0e-5F);
+    CHECK_VEC(drawn[4].z, 0.0F, 0.0F, 1.0F, 1.0e-5F);
     WORK->scl.z = (Float)RING_GROUP_LINE;
     ring_group_step(SELF);
     CHECK_INT(draws, 13);

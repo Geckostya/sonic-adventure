@@ -196,6 +196,29 @@ TEST(a_box_reaches_twice_as_far_past_for_zero)
     CHECK_LOG("");
 }
 
+static Float just_after(Float value)
+{
+    return nextafterf(value, 1.0e9F);
+}
+
+/* the reach holds its edge, and past it is nothing */
+TEST(a_box_reaches_to_its_very_edge)
+{
+    static const Float edge = (2.0F * HALF_BOX) + ZERO_REACH;
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        Float at = i < 3 ? edge : just_after(edge);
+
+        begin(TRIGGER_ZERO_KILL);
+        place(&WORK->pos, 0.0F, 0.0F, 0.0F);
+        place(&zero_at, i % 3 == 0 ? at : 0.0F, i % 3 == 1 ? at : 0.0F,
+              i % 3 == 2 ? at : 0.0F);
+        step();
+        CHECK_LOG("%s", i < 3 ? "zero kill;" : "");
+    }
+}
+
 TEST(a_turned_box_is_measured_turned)
 {
     begin(TRIGGER_BLIND);
@@ -224,12 +247,14 @@ TEST(zero_is_pushed_out_the_nearest_side)
         {{1.0F, 2.0F, -15.0F}, {0.0F, 0.0F, -2.1F}},
         /* as near two sides, it goes up or down */
         {{15.0F, 1.0F, 15.0F}, {0.0F, 16.1F, 0.0F}},
+        {{15.0F, 15.0F, 1.0F}, {0.0F, 2.1F, 0.0F}},
+        {{1.0F, 15.0F, 15.0F}, {0.0F, 2.1F, 0.0F}},
         /* and from the middle, down */
         {{0.0F, 0.0F, 0.0F}, {0.0F, -17.1F, 0.0F}},
     };
     int i;
 
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 10; i++) {
         begin(TRIGGER_NO_ENTRY);
         zero_at.x += sides[i].at.x;
         zero_at.y += sides[i].at.y;
@@ -255,6 +280,9 @@ TEST(a_turned_boxs_push_turns_too)
     step();
     /* 14.14 out along the box's x: 2.96 of push, half turned */
     CHECK_VEC(pushed, 2.0915F, 0.0F, -2.0915F, 1e-3F);
+    zero_at.z += 20.0F; /* and as far along its z */
+    step();
+    CHECK_VEC(pushed, 2.0915F, 0.0F, 2.0915F, 1e-3F);
 }
 
 TEST(a_push_measures_each_side_by_its_scale)
@@ -321,6 +349,8 @@ TEST(a_box_set_off_as_it_starts_is_not_done)
 
 TEST(the_editor_draws_and_labels_the_box)
 {
+    static const int columns[8] = {8, 17, 25, 17, 17, 17, 17, 17};
+
     begin(TRIGGER_KILL);
     edit_mode = TRUE;
     editing = TRUE;
@@ -336,6 +366,9 @@ TEST(the_editor_draws_and_labels_the_box)
     CHECK_LOG("print 8 <EROB COLLI>;print 16 -> TYPE ;print 16 (A>E_APPER);"
               "print 17 -> ROT Y;print 18 -> OFFSET(0xAFH0);"
               "print 19 -> SCL X;print 20 -> SCL Y;print 21 -> SCL Z;");
+    CHECK_INT(prints, 16);
+    CHECK_MEM(print_columns, columns, sizeof columns);
+    CHECK_MEM(print_columns + 8, columns, sizeof columns);
     WORK->ang.x = 99;
     step();
     CHECK(strstr(world_log, "!!! BAD !!!") != NULL);

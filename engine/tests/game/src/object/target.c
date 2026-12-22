@@ -168,6 +168,9 @@ TEST(an_id_is_cleared_once_all_its_targets_are_down)
         target_start(&four[i].task);
     }
     CHECK(!target_cleared(0));
+    four[1].body.work.flags = TARGET_DOWN;
+    CHECK(!target_cleared(0)); /* its first still stands */
+    four[1].body.work.flags = 0;
     four[0].body.work.flags = TARGET_DOWN;
     CHECK(!target_cleared(0));
     four[1].body.work.flags = TARGET_DOWN;

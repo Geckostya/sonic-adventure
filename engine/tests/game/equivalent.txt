@@ -1104,3 +1104,34 @@ src/object/hint.c:612  1 -> 2  # more room
 
 # src/object/hint.c: a center at 0
 src/object/hint.c:516  + -> -  # the shape's center is at z 0
+
+# src/object/ring_group.c: a truth value
+src/object/ring_group.c:183  1 -> 2  # only its truth is read
+src/object/ring_group.c:202  1 -> 2  # only its truth is read
+
+# src/object/spring_h.c: the host's layout, and more room
+src/object/spring_h.c:86  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:87  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:88  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:89  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:90  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:167  3 -> 4  # more room
+
+# src/object/target.c: a value not read
+src/object/target.c:115  0 -> 1  # the value is dropped
+
+# src/object/savepoint.c: more room, and what nothing reads
+src/object/savepoint.c:302  != -> ==  # the test has no effect
+src/object/savepoint.c:308  0 -> 1  # the first byte is never read
+src/object/savepoint.c:342  2 -> 3  # more room
+src/object/savepoint.c:401  3 -> 4  # more room
+src/object/savepoint.c:402  3 -> 4  # more room
+
+# src/object/zero_trigger.c: limits set to themselves
+src/object/zero_trigger.c:180  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:182  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:185  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:187  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:190  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:192  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:199  >= -> >  # the limit is set to itself

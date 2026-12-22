@@ -92,6 +92,7 @@ TEST(throws_a_player_from_its_front)
     CHECK_INT(BOARD->collision->flags & COLLISION_TARGET, 0);
     CHECK_INT(BOARD->mode, SPRING_H_SWING);
     CHECK_INT(BOARD->timer, SWING_STEPS - 1);
+    CHECK_INT(BOARD->phase, NJM_DEG_ANG(12));
     CHECK_INT(BOARD->sound_wait, SOUND_STEPS - 1);
     CHECK_INT(registers, 1);
 }
