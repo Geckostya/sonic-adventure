@@ -9,8 +9,9 @@
 объём: для общего кода (`src/`) тесты с мутационной проверкой, для модулей
 (`modules/`) дымовые тесты и проверки свойств. В конце нужен отчёт на русском.
 
-- Папка: `C:\Projects\OpenSA\reshaped`, ветка `claude/functional-tests`. Она
-  локальная. Без просьбы Константина не пушить и не открывать PR.
+- Папка: `C:\Projects\OpenSA\reshaped`, ветка `claude/functional-tests`. С
+  22 декабря она на GitHub (Константин попросил запушить). Репозиторий
+  публичный. PR без его просьбы не открывать, в `main` не сливать.
 - `C:\Projects\sonic-adventure` (оригинал) и `C:\Projects\OpenSA\enhanced` не
   трогать. `US_COORDINATION.md` в корне чужой, в коммиты не добавлять.
 - Тесты описывают то, что код делает сейчас. Баги игры не чинить, а записывать
@@ -117,3 +118,36 @@
 
 `t.sh` и `tm.sh` форматируют файл на месте. На `collision/world.c` и
 `event/event.c` это даёт лишние правки одних комментариев: их откатывать.
+
+## Состояние git и платформы (22 декабря, 12:45)
+
+- Репозиторий `Geckostya/sonic-adventure` (**публичный**), remote `origin`.
+  Ветка отходит от `us-match` (a3a5fca): 148 коммитов и этот. Файлы игры не
+  изменены. Вне `engine/tests/game/` добавлены `engine/mk/game_tests.mk`,
+  `tools/game_tests.py`, `tools/game_mutate.py`, `tools/gen_smoke_tests.py`,
+  и в `engine/engine.mk` изменена одна строка.
+- Не закоммичен только `US_COORDINATION.md`: он чужой.
+- Осталось: разделы «Сначала» и «Осталось».
+- Полный обычный прогон (пункт 1) запущен на ПК 22 декабря в 12:35 на cf6400a,
+  вывод в `build/handoff/full.txt` (не в git). Когда писался этот раздел, он ещё
+  не закончился; если файл пуст, прогон прервали, запустить заново.
+
+Каркасу не нужны ни диск, ни окно. Перед первым запуском в свежем клоне
+нужны нулевые тела данных, их пишет make:
+
+    make stub-includes
+    python3 tools/game_tests.py               # всё; или make game-test
+    make game-test GAME_ASAN=1 GAME_TESTS=shooting/tornado
+    make game-coverage                        # build/game-tests/coverage.txt
+    python3 tools/game_mutate.py -j 12 src/save/card.c
+
+| шаг | где |
+|---|---|
+| обычный прогон, `--asan`, `--coverage`, мутации | ПК (MSYS2 CLANG64); в `game_tests.py` есть ветка для Linux (нужны clang, lld, llvm), но **на Linux ни разу не запускали** |
+| `--m32` | **только Windows**: цель i686-w64-windows-gnu и `C:/msys64/mingw32` |
+| `handoff/*.sh`, `cls.py`, `faults.py`, `triage.py` | пути ПК прописаны внутри; на Linux звать `tools/*.py` напрямую или поправить пути |
+| новые тесты, черновик отчёта (задача Г) | где угодно |
+| запуск в окне | не нужен ни одному шагу |
+
+На Linux сначала прогнать весь набор без изменений: ожидания снимались на
+Windows, где `long` 32-битный, поэтому часть падений там может быть от платформы.
