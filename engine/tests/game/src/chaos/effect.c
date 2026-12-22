@@ -211,6 +211,9 @@ TEST(the_effects_start)
     CHECK_FLOAT(chaos_trail_scale, 3.0F);
     CHECK_FLOAT(chaos_spark_scale, 4.0F);
     CHECK_FLOAT(chaos_spark_speed, 5.0F);
+    chaos_effect_set_sizes(0.0F, 0.0F, 0.0F, 0.0F);
+    CHECK_FLOAT(chaos_trail_scale, 3.0F);
+    CHECK_FLOAT(chaos_spark_speed, 5.0F);
 }
 
 TEST(a_flash_follows_its_point)
@@ -318,6 +321,38 @@ TEST(a_spark_flies_out)
     blocks_left = 0;
     task->step(task);
     CHECK_INT(destroys, 1);
+}
+
+TEST(a_sparks_way_out)
+{
+    struct task *task;
+    NJS_VECTOR *speed;
+    Float scale = 2.5F * 0.2F / 21.0F;
+
+    setup();
+    task = spark_make();
+    random_count = 4;
+    randoms[0] = HALF / 2;
+    randoms[1] = HALF + (HALF / 2);
+    randoms[2] = 0;
+    randoms[3] = HALF;
+    task->step(task);
+    check_point(&works[1].pos, 11.75F, 18.25F, 33.5F);
+    speed = task->extra;
+    CHECK_NEAR(speed->x, 1.75F * scale, 0.0001F);
+    CHECK_NEAR(speed->y, -1.75F * scale, 0.0001F);
+    CHECK_NEAR(speed->z, 3.5F * scale, 0.0001F);
+    /* one that has just faded out ends */
+    SPARK(&works[1])->fade = SPARK_FADE;
+    task->step(task);
+    CHECK_FLOAT(SPARK(&works[1])->fade, 0.0F);
+    CHECK_INT(destroys, 1);
+    /* and one that gathers, as it's whole */
+    SPARK(&works[1])->fade = 1.0F - SPARK_FADE;
+    chaos_gather_step(task);
+    CHECK_FLOAT(SPARK(&works[1])->fade, 1.0F);
+    CHECK_INT(destroys, 2);
+    CHECK_INT(chaos_spark_count, 0);
 }
 
 TEST(a_spark_gathers)
@@ -452,6 +487,7 @@ TEST(the_lists_hold_no_more)
     CHECK_INT(chaos_spark_count, 256);
     CHECK_INT(made, 1);
     CHECK_PTR(tasks[0].step, chaos_sparks_draw);
+    CHECK_PTR(tasks[0].work, NULL);
     works[TASKS - 1].vars.f[0] = 0.0F;
     tasks[TASKS - 2].work = &works[TASKS - 1];
     for (i = 0; i < 200; i++) {
@@ -509,6 +545,7 @@ TEST(the_trail_draws)
     SPARK(&works[50])->frame = 2.0F;
     tasks[50].work = &works[50];
     chaos_trail_step(&tasks[50]);
+    CHECK_INT(made, 1); /* the first piece starts the drawer */
     chaos_trail_draw(&tasks[0]);
     CHECK_INT(draws, 1);
     CHECK_PTR(drawn[0].sprite, &chaos_trail_sprite);
@@ -519,8 +556,10 @@ TEST(the_trail_draws)
     check_point(&drawn[0].y, 0.0F, 0.0F, 2.0F);
     check_after();
     CHECK_INT(chaos_trail_count, 0);
+    source_now = -1;
     chaos_trail_draw(&tasks[0]);
     CHECK_INT(draws, 1);
+    CHECK_INT(source_now, -1); /* nothing to draw sets nothing */
 }
 
 /* the drawer lives through a split frame, and ends on its second step */
@@ -628,6 +667,27 @@ TEST(a_drop_flies)
     CHECK_INT(draws, 36);
 }
 
+TEST(a_drop_starts_between_the_axes)
+{
+    struct task_work at;
+
+    setup();
+    memset(&at, 0, sizeof at);
+    at.pos.x = 100.0F;
+    chaos_effect_splash(&at, 1, 5.0F, 10.0F);
+    random_count = 4;
+    randoms[0] = 0x1000;
+    randoms[1] = HALF;
+    randoms[2] = HALF;
+    randoms[3] = 0;
+    njPushMatrix(NULL);
+    tasks[0].step(&tasks[0]);
+    CHECK_INT(_stack_size_, 2);
+    check_point(&works[0].pos, 102.8284F, 10.0F, 2.8284F);
+    CHECK_NEAR(motions[0].speed.x, 0.11314F, 0.0001F);
+    CHECK_NEAR(motions[0].speed.z, 0.11314F, 0.0001F);
+}
+
 TEST(a_drop_draws_by_the_camera)
 {
     struct task_work at;
@@ -666,6 +726,7 @@ TEST(a_spot_fades)
     CHECK_INT(draws, 1);
     CHECK_PTR(drawn[0].sprite, &chaos_spot_sprite);
     CHECK_INT(drawn[0].attr, NJD_SPRITE_ALPHA);
+    CHECK_INT(drawn[0].frame, 0);
     CHECK_INT(drawn[0].source, NJD_COLOR_BLENDING_SRCALPHA);
     CHECK_INT(drawn[0].destination, NJD_COLOR_BLENDING_INVSRCALPHA);
     check_color(&drawn[0].color, 0.6F, 0.0F, 0.0F, 0.0F);
@@ -690,6 +751,12 @@ TEST(a_spot_fades)
     CHECK_INT(draws, 0);
     frame_later_draws = TRUE;
     chaos_spot_step(&spot);
+    CHECK_INT(draws, 1);
+    destroys = 0;
+    SPOT(&work)->alpha = 0.1F / 15.0F; /* to 0 on the dot */
+    chaos_spot_step(&spot);
+    CHECK_FLOAT(SPOT(&work)->alpha, 0.0F);
+    CHECK_INT(destroys, 1);
     CHECK_INT(draws, 1);
 }
 
@@ -803,6 +870,7 @@ TEST(a_pulse)
         tasks[0].step(&tasks[0]);
         CHECK_NEAR(object.scl[0], 0.85F + (0.3F * (sine < 0.0F ? -sine : sine)),
                    0.001F);
+        CHECK_INT(works[0].ang.x, i * 0x400);
         CHECK_FLOAT(object.scl[1], object.scl[0]);
         CHECK_FLOAT(object.scl[2], object.scl[0]);
     }
@@ -840,6 +908,7 @@ TEST(a_fade_of_materials)
     CHECK_INT(a[0].diffuse.argb.a, 255);
     task = chaos_fade_alpha(&tasks[TASKS - 1], list, 0.2F, 1.0F, 4);
     CHECK_INT(a[0].diffuse.argb.a, 51);
+    CHECK_PTR(task->work, NULL);
     for (i = 1; i <= 3; i++) {
         CHECK_PTR(task->step, chaos_fade_step);
         task->step(task);

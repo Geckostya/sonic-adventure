@@ -1324,3 +1324,39 @@ src/player/talk.c:202  0 -> 1  # a bearing of 1 lies in the arc too
 
 # src/player/amy_handle.c: a push that can't be made
 src/player/amy_handle.c:38  > -> >=  # no whole stick lies just that far out
+
+# src/chaos/effect.c: chaos/effect.c
+src/chaos/effect.c:616  < -> <=  # the limit set to itself
+
+# src/chaos/chaos.c: chaos/chaos.c
+src/chaos/chaos.c:155  1 -> 2  # the length of a cast array of which only the first is read
+src/chaos/chaos.c:157  1 -> 2  # the length of a cast array of which only the first is read
+src/chaos/chaos.c:204  < -> <=  # the lowest set to itself
+src/chaos/chaos.c:208  > -> >=  # the highest set to itself
+src/chaos/chaos.c:268  0 -> 1  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:268  < -> <=  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:269  >= -> >  # at a quarter turn the index is 0 either way
+src/chaos/chaos.c:388  0 -> 1  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:388  < -> <=  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:389  >= -> >  # at a quarter turn the index is 0 either way
+src/chaos/chaos.c:469  6 -> 7  # more room
+src/chaos/chaos.c:587  2 -> 3  # a case that does nothing, as the default does
+src/chaos/chaos.c:648  > -> >=  # the ground set to itself
+
+# src/chaos/deform.c: chaos/deform.c
+src/chaos/deform.c:201  > -> >=  # the limit set to itself
+src/chaos/deform.c:222  || -> &&  # a node has points just when it has a model
+src/chaos/deform.c:247  1 -> 2  # more room
+src/chaos/deform.c:299  0x400 -> 0x401  # overwritten two lines on
+
+# src/chaos/emeralds.c: chaos/emeralds.c
+src/chaos/emeralds.c:145  < -> <=  # the limit set to itself
+src/chaos/emeralds.c:175  < -> <=  # the limit set to itself
+
+# src/chaos/puddle.c: chaos/puddle.c
+src/chaos/puddle.c:44  < -> <=  # the limit set to itself
+src/chaos/puddle.c:90  > -> >=  # 0 set to itself
+src/chaos/puddle.c:112  > -> >=  # 0 set to itself
+
+# src/chaos/ribbon.c: chaos/ribbon.c
+src/chaos/ribbon.c:211  2 -> 3  # the third knot is then the last point either way
