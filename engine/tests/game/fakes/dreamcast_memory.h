@@ -37,6 +37,19 @@ static unsigned char *dreamcast_map(unsigned address, size_t size)
             return memset(at, 0, size);
         }
     }
+#if !defined(_WIN32) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    /* Linux's AddressSanitizer keeps its shadow and the gap past it from
+     * 0x7fff8000 on, where the console's hardware lies: a case that needs
+     * it can't run there, which game_tests.py counts apart */
+    if (address >= 0x7fff8000U) {
+        printf("can't run under AddressSanitizer on Linux: %08x lies in "
+               "its shadow\n",
+               address);
+        exit(77);
+    }
+#endif
+#endif
     if (DREAMCAST_ALLOC(at, size) != at) {
         printf("no memory at %08x\n", address);
         exit(2);

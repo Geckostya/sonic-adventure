@@ -469,3 +469,11 @@ src/player/fishing.c:1444  > -> >=  # no speed lands on 0.1 or -0.1 after the 0.
 src/player/fishing.c:1450  < -> <=  # rand() * RAND_SCALE is a multiple of 1/32768, which 0.8 isn't
 src/player/fishing.c:1458  < -> <=  # at -0.1 both sides leave -0.1
 src/player/fishing.c:1462  < -> <=  # at -0.05 both sides leave -0.05
+src/player/fishing.c:1498  0x8000 -> 0x8001  # the slow reel turns by 0x71c, which is even, so bit 0 never changes
+src/player/fishing.c:1624  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1649  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1661  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1668  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1762  < -> <=  # at a pull of 0 both sides add 0 to the weight
+src/player/fishing.c:1765  += -> -=  # EASY_PULL is 0
+src/player/fishing.c:1806  < -> <=  # at 0 both sides leave 0

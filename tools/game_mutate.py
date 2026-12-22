@@ -205,7 +205,7 @@ def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False, timeo
                         result = subprocess.run([str(program)], capture_output=True, timeout=timeout)
                     except subprocess.TimeoutExpired:
                         return 'killed', line, change
-                    if result.returncode:
+                    if result.returncode and result.returncode != game_tests.SKIPPED:
                         return 'killed', line, change
                     continue
                 # each case in a process of its own, as game_tests.py runs them: a case may lean on the fresh
@@ -221,7 +221,7 @@ def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False, timeo
                         result = subprocess.run([str(program), case], capture_output=True, timeout=timeout)
                     except subprocess.TimeoutExpired:
                         return 'killed', line, change
-                    if result.returncode:
+                    if result.returncode and result.returncode != game_tests.SKIPPED:
                         return 'killed', line, change
         return ('survived' if built else 'invalid'), line, change
 

@@ -412,6 +412,7 @@ static struct task_work *lure(int mode)
     memset(&player, 0, sizeof player);
     memset(&fish, 0, sizeof fish);
     memset(pad_records, 0, sizeof pad_records);
+    memset(pad_sticks, 0, sizeof pad_sticks);
     player_work[0] = &player;
     player_motion[0] = &player_moves;
     player_moves.record = &record;
@@ -1389,6 +1390,41 @@ TEST(a_drifting_lure_slows_and_sinks)
     CHECK_FLOAT(speed->y, 0.0F);
 }
 
+TEST(reels_draw_the_lure_along_z_and_by_their_pace)
+{
+    static void (*const reels[])(struct task *task, NJS_POINT3 *tip) = {
+        fishing_reel_slow, fishing_reel_fast};
+    static const Float speeds[] = {0.08F, 0.2F}, lines[] = {0.1F, 0.2F};
+    NJS_POINT3 tip = {100.0F, -0.6F, 0.0F};
+    NJS_VECTOR *speed = &motions[0].speed;
+    struct task_work *work;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        work = lure(LURE_IN_WATER);
+        work->pos.z = 100.0F;
+        fishing_distance = 100.0F;
+        fishing_line_out = 100.0F;
+        reels[i](big_lure, &tip);
+        CHECK_NEAR(speed->x, 0.0F, 0.0001F);
+        CHECK_NEAR(speed->z, -speeds[i], 0.0001F);
+        /* a fish not hooked sets no pace */
+        big_catch = &caught;
+        fish.weight = 5000.0F;
+        fishing_flags = 0;
+        reels[i](big_lure, &tip);
+        CHECK_NEAR(speed->z, -speeds[i], 0.0001F);
+        /* a line out just as long as the lure is far is slack */
+        big_catch = NULL;
+        fishing_flags = FISHING_HOOKED;
+        fishing_line_out = 50.5F;
+        fishing_distance = 50.5F - lines[i];
+        speed->z = 1.0F;
+        reels[i](big_lure, &tip);
+        CHECK_NEAR(speed->z, 0.95F, 0.0001F);
+    }
+}
+
 TEST(reels_draw_a_taut_line_in)
 {
     static const struct {
@@ -1451,6 +1487,56 @@ TEST(reels_draw_a_taut_line_in)
         reels[i].reel(&tasks[0], &tip);
         CHECK_FLOAT(fishing_line_out, 10.0F);
     }
+}
+
+/* whether a reel turned by action pulls the lure aside, with the lure's aim
+ * aim and Big's heading heading, and the lure's own heading after */
+static Bool pulled(int action, Angle aim, Angle heading, Angle *turned)
+{
+    NJS_POINT3 tip = {0.0F, -10.0F, 0.0F};
+    struct task_work *work = lure(LURE_IN_WATER);
+    Bool pull;
+
+    fishing_distance = 100.0F;
+    fishing_line_out = 105.0F;
+    record.anim.action = action;
+    record.anim.frame = 14.0F;
+    motions[0].aim.y = aim;
+    player.ang.y = heading;
+    work->ang.y = *turned;
+    fishing_reel_turning(big_lure, &tip);
+    pull = motions[0].speed.x != 0.0F || motions[0].speed.z != 0.0F;
+    *turned = work->ang.y;
+    return pull;
+}
+
+TEST(a_turn_pulls_only_within_its_angles)
+{
+    Angle turned = 0;
+
+    /* to the left, up to 30 degrees off Big's heading, or past half a turn */
+    CHECK_INT(pulled(ACTION_REEL_LEFT, 5460, 0, &turned), TRUE);
+    CHECK_INT(pulled(ACTION_REEL_LEFT, 5461, 0, &turned), FALSE);
+    CHECK_INT(pulled(ACTION_REEL_LEFT, 0x8000, 0, &turned), FALSE);
+    CHECK_INT(pulled(ACTION_REEL_LEFT, 0x8001, 0, &turned), TRUE);
+    /* off by the lure's aim less Big's heading */
+    CHECK_INT(pulled(ACTION_REEL_LEFT, 0x1000, 0x2000, &turned), TRUE);
+    /* to the right, from 330 degrees round to half a turn */
+    CHECK_INT(pulled(ACTION_REEL_RIGHT, 60074, 0, &turned), FALSE);
+    CHECK_INT(pulled(ACTION_REEL_RIGHT, 60075, 0, &turned), TRUE);
+    CHECK_INT(pulled(ACTION_REEL_RIGHT, 0x7fff, 0, &turned), TRUE);
+    CHECK_INT(pulled(ACTION_REEL_RIGHT, 0x8000, 0, &turned), FALSE);
+    CHECK_INT(pulled(ACTION_REEL_RIGHT, 0x8001, 0, &turned), FALSE);
+    /* the lure turns while its heading lies within 45 degrees of its aim */
+    turned = -0x1800;
+    pulled(ACTION_REEL_LEFT, 0x1000, 0, &turned);
+    CHECK_INT(turned, -0x1800);
+    turned = -0x800;
+    pulled(ACTION_REEL_LEFT, 0x1000, 0, &turned);
+    CHECK_INT(turned, -0x900);
+    turned = 0x1000;
+    pulled(ACTION_REEL_RIGHT, 0xf000, 0, &turned);
+    CHECK_INT(turned, 0x1100);
 }
 
 TEST(the_rod_pulls_the_lure_aside)
@@ -1586,6 +1672,75 @@ static Float eased(Float from)
     return fishing_tension;
 }
 
+TEST(the_tension_aims_by_more_of_the_fish)
+{
+    int hooked = FISHING_HOOKED, kick = FISHING_HOOKED | FISHING_KICK;
+    NJS_VECTOR move = {0.0F, 0.0F, 0.0F};
+
+    /* the weight in 10000ths */
+    CHECK_NEAR(aim_of(3000.0F, 0.0F, 0.1F, 0, 0, hooked), 0.3F, 0.0001F);
+    /* a pull eases a strain of 0 no further, nor does a free line */
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0, 0, hooked | FISHING_PULL),
+               0.1F, 0.0001F);
+    aim_of(1000.0F, 0.0F, 0.1F, 0, 0, 0);
+    CHECK_FLOAT(fishing_strain, 0.0F);
+    /* a kick pulls by the speed along the lure's aim */
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0x6000, 0, kick),
+               0.11F + (0.1F * 0.7071F * 2.1F), 0.0001F);
+    /* across it pulls not at all: the easy pull */
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0x4000, 0, kick), 0.2F, 0.0001F);
+    /* a long fight from step 1801 on */
+    fishing_fight_steps = 1800;
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0x8000, JUMP, kick), 0.8205F,
+               0.0001F);
+    fishing_fight_steps = 0;
+    /* an aim of half takes no help from the buttons, only their strain */
+    CHECK_NEAR(aim_of(5000.0F, 0.0F, 0.0F, 0, JUMP, hooked), 0.5005F,
+               0.0001F);
+    CHECK_NEAR(aim_of(2500.0F, 0.0F, 0.0F, 0, JUMP, kick), 0.5005F, 0.0001F);
+    /* the fish's heading counts from the lure's aim */
+    lure(LURE_FISH);
+    hook(1000.0F);
+    fishing_strain = 0.0F;
+    fishing_flags = kick;
+    fish.speed.x = 0.1F;
+    caught_work.ang.y = (Sint16)0xc000;
+    motions[0].aim.y = 0x4000;
+    fishing_tension_step(big_lure, &move);
+    CHECK_NEAR(fishing_tension_aim, 0.11F + 0.21F, 0.0001F);
+    lure(LURE_FISH);
+    hook(1000.0F);
+    fishing_strain = 0.0F;
+    fish.speed.x = 0.1F;
+    caught_work.ang.y = (Sint16)0xc000;
+    motions[0].aim.y = 0x4000;
+    fishing_tension_step(big_lure, &move);
+    CHECK_NEAR(fishing_tension_aim, 0.1F + 0.2F, 0.0001F);
+    CHECK_NEAR(aim_of(1000.0F, 0.0F, 0.1F, 0x6000, 0, hooked),
+               0.1F + (0.1F * 0.7071F * 2.0F), 0.0001F);
+    /* a long fight eases an aim past 0.8, not one of just 0.8 */
+    fishing_fight_steps = 1801;
+    CHECK_FLOAT(aim_of(0x1.f40002p+11F, 0.0F, 0.0F, 0, 0, kick), 0.8F);
+}
+
+/* the tension a step leaves, from from, aiming at a fish of weight with no
+ * pull, so at weight / 10000 */
+static Float eased_to(Float weight, Float from)
+{
+    fishing_tension = from;
+    aim_of(weight, 0.0F, 0.0F, 0, 0, FISHING_HOOKED);
+    return fishing_tension;
+}
+
+TEST(the_tension_steps_002_at_a_gap_of_002)
+{
+    Float aim = 201.0F * 0.0001F;
+
+    CHECK_FLOAT(eased_to(201.0F, aim - 0.02F), aim - 0.02F + 0.002F);
+    aim = 100.0F * 0.0001F;
+    CHECK_FLOAT(eased_to(100.0F, aim + 0.02F), aim + 0.02F - 0.002F);
+}
+
 TEST(the_tension_eases_on_a_frames_first_step)
 {
     lure(LURE_FISH);
@@ -1627,6 +1782,24 @@ TEST(the_line_warns_and_then_snaps)
     }
     fishing_tension_step(big_lure, &move);
     CHECK_INT(sounds[SE_STRAIN], 2);
+    /* just 0.8 warns too */
+    fishing_warn_steps = 0;
+    fishing_tension = 0.8F;
+    fishing_tension_step(big_lure, &move);
+    CHECK_INT(sounds[SE_STRAIN], 3);
+}
+
+TEST(a_tension_eased_to_just_1_snaps)
+{
+    NJS_VECTOR move = {0.0F, 0.0F, 0.0F};
+
+    lure(LURE_FISH);
+    hook(1000.0F);
+    fishing_strain = 2.0F;
+    fishing_tension = 0.98F;
+    fishing_tension_step(big_lure, &move);
+    CHECK_FLOAT(fishing_tension, 1.0F);
+    CHECK_INT(fishing_flags & FISHING_SNAPPED, FISHING_SNAPPED);
 }
 
 TEST(a_fish_pulls_when_it_kicks_or_big_rests)

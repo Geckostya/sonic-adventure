@@ -327,6 +327,9 @@ def cases(program):
 # where Windows has put something of its own at an address the console's memory needs, which a 32-bit process meets
 # at random, the case runs again
 NO_ROOM = re.compile(r"can't map 0x|no memory at ")
+# a case's exit where it can't run on this host as built, which counts apart: Linux's AddressSanitizer keeps the
+# console's hardware addresses for its shadow (fakes/dreamcast_memory.h)
+SKIPPED = 77
 MAP_TRIES = 40
 
 
@@ -452,6 +455,7 @@ def main():
     failed = []
     programs = []
     passed = 0
+    skipped = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         releases = args.release or list(RELEASES)
         builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release, asan=args.asan,
@@ -476,11 +480,16 @@ def main():
                 passed += 1
                 if args.verbose:
                     print(f'  ok    {name}::{case} ({seconds:.2f} s)')
+            elif code == SKIPPED:
+                skipped += 1
+                if args.verbose:
+                    print(f'  skip  {name}::{case}: {output}')
             else:
                 failed.append(f'{name}::{case} (exit {code})\n{output}')
     for failure in failed:
         print('FAIL  ' + failure)
-    print(f'game tests: {passed} passed, {len(failed)} failed, {len(tests)} test files')
+    print(f'game tests: {passed} passed, {len(failed)} failed, '
+          + (f"{skipped} can't run under AddressSanitizer here, " if skipped else '') + f'{len(tests)} test files')
     if args.coverage:
         coverage_report(sorted(programs), profiles, args.all_sources)
     return 1 if failed else 0

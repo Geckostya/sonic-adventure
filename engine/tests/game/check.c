@@ -140,12 +140,27 @@ void stub_reset(void)
     }
 }
 
+#ifndef _WIN32
+/* present only where the test links AddressSanitizer */
+extern void __asan_report_load1(void *address) __attribute__((weak));
+#endif
+
 void *host_map(unsigned long address, size_t size)
 {
     unsigned long page = address & ~0xfffUL;
     size_t length = (size + (address - page) + 0xfff) & ~(size_t)0xfff;
     void *memory;
 
+#ifndef _WIN32
+    /* Linux's AddressSanitizer keeps its shadow from 0x7fff8000 on: see
+     * fakes/dreamcast_memory.h */
+    if (__asan_report_load1 != NULL && address + size > 0x7fff8000UL) {
+        printf("can't run under AddressSanitizer on Linux: %08lx lies in "
+               "its shadow\n",
+               address);
+        exit(77);
+    }
+#endif
 #ifdef _WIN32
     memory = VirtualAlloc((void *)(uintptr_t)page, length,
                           MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -177,6 +192,14 @@ static void crashed(int signal_number)
 }
 
 #ifndef _WIN32
+/* AddressSanitizer's options where a test builds with it. on Linux it checks
+ * for leaks at exit, which Windows' doesn't: the game leaks by design in
+ * places, and the tests leave their blocks to the process's end */
+const char *__asan_default_options(void)
+{
+    return "detect_leaks=0";
+}
+
 /* fakes/fault.h's handler, where a test includes it: TRUE where it saw to a
  * fault and the code may go on */
 int (*game_fault_hook)(void *info, void *context);
