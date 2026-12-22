@@ -70,6 +70,7 @@ void task_kill(struct task *task)
     CHECK((struct child *)task >= children);
     CHECK((struct child *)task < children + CHILDREN);
     killed++;
+    task->step = task_destroy;
 }
 
 void collision_init(struct task *task, const struct collision_shape *shapes,
