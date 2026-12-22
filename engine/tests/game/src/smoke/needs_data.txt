@@ -1,0 +1,109 @@
+# functions the smoke tests leave out: each walks data the disc gives (a model, a motion, a table) or a record
+# its caller builds, which the host has only as zeros, so it faults on a null pointer or runs off a table
+# before it does anything else. one a line: name  # what it reads
+bridge_init  # its parts' model's points
+bridge_step_whole  # its object's model's points
+bridge_step_broken  # its object's model's points
+object_step_draw  # the action's motion
+object_step_draw_range  # the action's motion
+object_draw_action  # the action's motion
+iron_ball_init  # its object's model's radius
+level_item_step  # the wave object's model's materials
+placement_manager_step  # the stage's placement file's count
+rocket_h_step  # the launcher's action's motion
+rocket_v_step  # the launcher's action's motion
+toge_init  # the bubble object's child's model
+bridge_draw_broken_task  # its object's model's points
+dust_rise_step  # the pool's animation, which its caller passes
+dust_step  # the pool's animation, which its caller passes
+blast_dome_set_alpha  # the dome model's materials
+crash_stars_step  # its models, drawn through the SDK's model queue
+invincibility_start  # its models, drawn through the SDK's model queue
+particle_init  # a particle buffer its caller passes
+particle_free_all  # the particle buffer particle_init was given
+sprite_bind  # a frame table ended by a negative texture, and its texture list
+sprite_step  # a frame table ended by a negative texture
+sprite_draw_at  # a frame table ended by a negative texture
+sprite_create  # a frame table ended by a negative texture
+sprite_pool_add  # a pool task its caller made
+deform_free  # a block its caller allocated
+chaos_emerald_create  # the boss's work, which the module sets
+chaos_spot_step  # the boss's task, which the module keeps
+chaos_create_child  # the boss's task, which the module keeps
+chaos_light_create  # the SDK's light list, which the disc's library keeps
+light_stage_step  # the SDK's light list, which the disc's library keeps
+animal_start_goma  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_pen  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_tuba  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_kuja  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_oum  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_koar  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_wara  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_banb  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_usa  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_mogu  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_zou  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_lion  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_gori  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_suka  # the animal its creator allocates; animal/animal.c tests give one
+animal_start_rako  # the animal its creator allocates; animal/animal.c tests give one
+chaos_setup  # the puddle's model or texture list
+chaos_puddle_deform  # the puddle's model or texture list
+chaos_animate_surface  # the puddle's model or texture list
+puddle_create  # the puddle's model or texture list
+puddle_move  # the task puddle_create made
+chaos_face_off  # the boss's parameter table, which chaos_setup's caller passes
+chaos_steer  # the boss's parameter table, which chaos_setup's caller passes
+chaos_face_player  # the boss's parameter table, which chaos_setup's caller passes
+host_load_file  # waits for the development host to answer
+host_save_file  # waits for the development host to answer
+fun_8c010a9e  # waits for the development host to answer
+fun_8c010ae4  # waits for the development host to answer
+draw_action  # an object tree or an action's motion its caller passes
+draw_action_link  # an object tree or an action's motion its caller passes
+draw_action_like_ninja  # an object tree or an action's motion its caller passes
+motion_step  # an object tree or an action's motion its caller passes
+pose_draw_player  # an object tree or an action's motion its caller passes
+pose_draw_player_node  # an object tree or an action's motion its caller passes
+pose_action  # an object tree or an action's motion its caller passes
+draw_tree  # an object tree or an action's motion its caller passes
+action_advance  # an object tree or an action's motion its caller passes
+quad_draw  # a loaded texture list its caller passes
+screen_quad_draw  # a loaded texture list its caller passes
+screen_quad_draw_sized  # a loaded texture list its caller passes
+screen_quad_draw_scaled  # a loaded texture list its caller passes
+screen_quad_draw_matrix  # a loaded texture list its caller passes
+screen_viewer_create  # a loaded texture list its caller passes
+screen_texture_size  # a loaded texture list its caller passes
+screen_texture_index  # a loaded texture list its caller passes
+screen_box_draw  # a loaded texture list its caller passes
+text_print  # Kamui's vertex buffer and store queues
+text_print_front  # Kamui's vertex buffer and store queues
+text_print_number  # Kamui's vertex buffer and store queues
+text_print_binary  # Kamui's vertex buffer and store queues
+text_print_hex  # Kamui's vertex buffer and store queues
+text_print_float  # Kamui's vertex buffer and store queues
+text_printf  # Kamui's vertex buffer and store queues
+text_draw_cells  # Kamui's vertex buffer and store queues
+amenbo_start  # its action's motion or its model
+sai_step  # its action's motion or its model
+robo_init  # its action's motion or its model
+uni_a_start  # its action's motion or its model
+uni_b_start  # its action's motion or its model
+leon_start  # its action's motion or its model
+model_start_world  # its action's motion or its model
+model_start_action  # its action's motion or its model
+object_world_follow  # its action's motion or its model
+object_world_test  # its action's motion or its model
+object_world_add_sized  # its action's motion or its model
+bridge_edit_draw  # its action's motion or its model
+bridge_collapse  # its action's motion or its model
+level_item_create  # its action's motion or its model
+mirror_add  # its action's motion or its model
+players_near  # a center its caller passes by pointer
+download_start  # the console's settings, from the BIOS
+panel_jump  # the panel it touches, whose task the touching record names
+object_collision_init  # a shape table with a count its caller passes
+stage_step_action  # Kamui's registers
+stage_step_field  # Kamui's registers
+chao_find_empty  # an empty record: US clears the one it finds without checking, so with none it writes through NULL (chao/chao.c tests both)
