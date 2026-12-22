@@ -16,6 +16,7 @@ static int test_rand(void)
 #include "enemy/snake.c"
 #undef rand
 
+#define SOUND_RULES {SE_BURNERS, 0, 0, 0}
 #include "src/enemy/enemies.h"
 
 /* the segment at a place in the line: tasks[0] is the lead's */

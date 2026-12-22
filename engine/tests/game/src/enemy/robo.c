@@ -16,6 +16,9 @@ static int test_rand(void)
 #include "enemy/robo.c"
 #undef rand
 
+#define SOUND_RULES                                                            \
+    {SE_RISE, 1, 1, 0}, {SE_GRABBER_CHASE, 1, 1, 0},                           \
+        {SE_GRABBER_HOLD, 1, 1, 0}, {SE_HOVER, 1, 1, 0}, {SE_SWOOP, 1, 1, 0}
 #include "src/enemy/enemies.h"
 
 static struct task_motion player_moves;

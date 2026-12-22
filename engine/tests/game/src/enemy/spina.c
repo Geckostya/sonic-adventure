@@ -16,6 +16,7 @@ static int test_rand(void)
 #include "enemy/spina.c"
 #undef rand
 
+#define SOUND_RULES {SE_BLADE, 1, 1, 0}, {SE_SPARKS, 1, 1, 0}
 #include "src/enemy/enemies.h"
 
 static int time_now;

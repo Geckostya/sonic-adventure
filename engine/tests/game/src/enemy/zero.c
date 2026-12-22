@@ -18,6 +18,18 @@ static int test_rand(void)
 #include "enemy/zero.c"
 #undef rand
 
+#define SOUND_RULES                                                            \
+    {SE_HIT, 0, 0, 50}, {SE_THUD, 0, 0, 50}, {SE_TURN, 0, 0, 50},              \
+        {SE_LEAP, 0, 0, 50}, {SE_AIM, 0, 0, 50}, {SE_LATCH, 0, 0, 50},         \
+        {SE_KNOCK_LAND, 0, 0, 50}, {SE_SLIDE, 0, 0, 50}, {SE_STOMP, 0, 0, 50}, \
+        {SE_MARK, 0, 0, 0}, {SE_DASH_END, 0, 0, 0}, {SE_LOCK, 0, 0, 0},        \
+        {SE_BEAM, 1, 1, 0}, {SE_REEL, 1, 1, 0}
+#define TASK_RULES                                                             \
+    {zero_setup, 3}, {zero_hatena_step, 6}, {zero_hirame_step, 6},             \
+        {zero_shock_step, 6}, {zero_sight_step, 6}, {zero_scorch_step, 6},     \
+        {zero_sweep_step, 6}, {zero_marker_step, 6},                           \
+        {zero_hand_shadow_step, 6}
+#define SHAKE_POWERS 6, 4, 1
 #include "src/enemy/enemies.h"
 
 #define AMY (&players[0])
@@ -123,6 +135,7 @@ static int held_last, holds, sound_ends;
 int sound_play_held(int se, int id, int priority, int volume)
 {
     CHECK_INT(id, (int)(size_t)&work);
+    sound_check(se, id, priority, volume);
     held_last = se;
     holds++;
     return 0;
@@ -652,6 +665,7 @@ TEST(what_pushes_zero_out)
         zero_collide(&self);
         check_point(&work.pos, 100.0F, 200.0F, 300.0F);
         CHECK_INT(work.flags, 0);
+        CHECK_FLOAT(SPEED(&work).y, -1.0F);
         wall(0, i, to[i >> 1] + (away * 9.0F));
         to[i >> 1] -= away * 3.0F;
         zero_collide(&self);
@@ -2908,4 +2922,695 @@ TEST(an_event_has_zero_grab)
     CHECK_PTR(self.step, zero_event_step);
     CHECK_INT(sounds, 0);
     CHECK_INT(zero_event_grab(&pos), FALSE); /* once only */
+}
+
+/* the heading, in 65536ths of a turn, that apart's Amy lies on */
+#define HEADING 9672
+
+/* Zero at (100, y, 200), and Amy 6 along -x and 8 along z for each of far:
+ * no axis is alike, and neither stands at 0 */
+static void apart(Float y, Float far)
+{
+    place(&work.pos, 100.0F, y, 200.0F);
+    place(&AMY->pos, 100.0F - (6.0F * far), y - 5.0F, 200.0F + (8.0F * far));
+    memset(meshes, 0, sizeof meshes);
+    wall(0, SIDE_BELOW, y - 12.0F);
+}
+
+TEST(a_heading_comes_from_both_places)
+{
+    struct zero_start start = {ZERO_STAND, {1.0F, 2.0F, 3.0F}};
+
+    setup();
+    made = 0;
+    place(&AMY->pos, -5.0F, 0.0F, 11.0F);
+    zero_create(&start);
+    CHECK_NEAR(works[0].ang.y, HEADING, 1);
+    start.how = ZERO_LEAP;
+    place(&start.target, -35.0F, 9.0F, 51.0F);
+    zero_create(&start);
+    CHECK_NEAR(works[1].ang.y, HEADING, 1);
+    CHECK_INT(VARS(&works[1])->timer, 20); /* 60 at 3 a step */
+
+    enter(ZERO_AIM, ZERO_ACT_AIM);
+    apart(0.0F, 5.0F);
+    work.ang.y = HEADING;
+    step();
+    CHECK_NEAR(work.ang.y, HEADING, 1);
+    enter(ZERO_WIND_UP, ZERO_ACT_WIND_UP);
+    apart(0.0F, 5.0F);
+    place(&zero_lock_pos, 94.0F, 3.0F, 208.0F);
+    work.ang.y = HEADING;
+    step();
+    CHECK_NEAR(work.ang.y, HEADING, 1);
+    /* a walk turns to her from past 100 */
+    walk(9, 0.0F);
+    apart(0.0F, 15.0F);
+    work.ang.y = HEADING;
+    step();
+    CHECK_NEAR(work.ang.y, HEADING, 1);
+    enter(ZERO_WONDER, ZERO_ACT_WONDER);
+    apart(0.0F, 5.0F);
+    VARS(&work)->timer = 1;
+    rolls(UNIT / 2, 0, 0);
+    step();
+    CHECK_NEAR(HEAD_AIM(&work), HEADING, 1);
+}
+
+/* which side of a quarter turn off Zero's heading counts as before it */
+TEST(a_quarter_turn_off_is_behind)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        /* on her heading, then away from it, then a quarter turn off */
+        Angle ang = i == 0   ? HEADING
+                    : i == 1 ? HEADING + 0x8000
+                    : i == 2 ? 0x4000
+                             : 0x3fff;
+        Bool before = i == 0 || i == 3;
+
+        enter(ZERO_FALL, ZERO_ACT_STAND);
+        apart(0.0F, 5.0F);
+        if (i >= 2) {
+            place(&AMY->pos, 50.0F, -5.0F, 200.0F);
+        }
+        work.ang.y = ang;
+        step();
+        CHECK_INT(work.mode, before ? ZERO_WALK : ZERO_WONDER);
+
+        walk(9, 0.0F);
+        apart(0.0F, 1.0F);
+        if (i >= 2) {
+            place(&AMY->pos, 90.0F, -5.0F, 200.0F);
+        }
+        drum = TRUE;
+        work.ang.y = ang;
+        step();
+        CHECK_INT(VARS(&work)->timer, before ? 0 : 8);
+
+        enter(ZERO_WALK, ZERO_ACT_WALK);
+        apart(0.0F, 5.0F);
+        if (i >= 2) {
+            place(&AMY->pos, 50.0F, -5.0F, 200.0F);
+        }
+        work.ang.y = ang;
+        work.flags |= COLLISION_DAMAGED;
+        step();
+        CHECK_INT(work.mode, before ? ZERO_HIT_FRONT : ZERO_HIT_BEHIND);
+        CHECK_NEAR(work.ang.y, (i < 2 ? HEADING : 0) + (before ? 0 : 0x8000),
+                   1);
+    }
+    hit(ZERO_WALK, 0.0F, 50.0F);
+    CHECK_NEAR(work.ang.y, 0x10000, 1); /* it isn't cut to a turn */
+}
+
+TEST(the_resets_turn_the_hands_shape_off_alone)
+{
+    setup();
+    own_shapes[1].flags = zero_shapes[1].flags & ~SHAPE_OFF;
+    zero_reset(&self);
+    CHECK_INT(own_shapes[1].flags, zero_shapes[1].flags);
+    CHECK_INT(own_shapes[2].flags, 0);
+    CHECK(zero_shapes[1].flags != SHAPE_OFF);
+    zero_shapes[1].flags &= ~SHAPE_OFF;
+    zero_neck_object[0].ang[1] = zero_head_object[0].ang[2] = 5;
+    VARS(&work)->player = 3;
+    zero_event_init(&self);
+    zero_shapes[1].flags |= SHAPE_OFF;
+    CHECK_INT(own_shapes[1].flags, zero_shapes[1].flags);
+    CHECK_INT(zero_neck_object[0].ang[1], 0);
+    CHECK_INT(zero_head_object[0].ang[2], 0x8000);
+}
+
+TEST(no_frames_end_no_action)
+{
+    setup();
+    zero_set_action(ZERO_ACT_WALK, 41.0F);
+    CHECK_INT(zero_play_frames(0.0F), FALSE);
+    zero_set_action(ZERO_ACT_WALK, -1.0F);
+    CHECK_INT(zero_play_frames(0.0F), FALSE);
+}
+
+TEST(just_at_a_range)
+{
+    /* CHASE_RANGE */
+    enter(ZERO_STILL, ZERO_ACT_STAND);
+    place(&AMY->pos, -400.0F, -5.0F, 0.0F);
+    step();
+    CHECK_INT(zero_kills, 0);
+    /* a wall, a drum and a turn in a walk */
+    walk(9, 0.0F);
+    work.flags |= ZERO_AT_WALL;
+    place(&AMY->pos, -100.0F, -5.0F, 0.0F);
+    step();
+    CHECK_INT(VARS(&work)->timer, 8);
+    walk(9, 0.0F);
+    drum = TRUE;
+    place(&AMY->pos, -20.0F, -5.0F, 0.0F);
+    step();
+    CHECK_INT(VARS(&work)->timer, 8);
+    walk(9, 0.0F);
+    place(&AMY->pos, 0.0F, -5.0F, 100.0F);
+    step();
+    CHECK_INT(work.ang.y, 0);
+    walk(2, 0.0F);
+    step();
+    CHECK_NEAR(SPEED(&work).x, 0.04F, 0.0001F); /* a step still to go */
+    /* a stomp */
+    walk(0, 0.0F);
+    place(&AMY->pos, -150.0F, -5.0F, 0.0F);
+    rolls(0, 0, 0);
+    step();
+    CHECK_INT(work.mode, ZERO_FALL);
+    /* the sight, and the beam's end */
+    setup();
+    zero_sight_saw = TRUE;
+    place(&AMY->pos, -150.0F, -5.0F, 0.0F);
+    CHECK_INT(zero_look_for_amy(&self), TRUE);
+    enter(ZERO_BEAM, ZERO_ACT_BEAM);
+    zero_anim.frame = 10.0F;
+    place(&AMY->pos, -150.0F, -5.0F, 0.0F);
+    step();
+    CHECK_INT(work.mode, ZERO_BEAM);
+    /* the lock */
+    enter(ZERO_WIND_UP, ZERO_ACT_WIND_UP);
+    zero_locked = TRUE;
+    place(&AMY->pos, -200.0F, -5.0F, 0.0F);
+    step();
+    CHECK_INT(zero_locked, TRUE);
+    fly_setup();
+    zero_locked = TRUE;
+    place(&AMY->pos, -200.0F, -5.0F, 0.0F);
+    VARS(&work)->timer = 2; /* and a step still to go */
+    step();
+    CHECK_INT(work.mode, ZERO_THROW);
+    CHECK_INT(zero_locked, TRUE);
+}
+
+TEST(reach_goes_by_the_height_between)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        Float y = i * 50.0F, up = i ? 60.0F : 20.0F;
+
+        walk(9, 0.0F);
+        apart(y, 5.0F);
+        AMY->pos.y = up;
+        step();
+        CHECK_INT(VARS(&work)->timer, 8);
+        walk(0, 0.0F);
+        apart(y, 5.0F);
+        AMY->pos.y = up;
+        step();
+        CHECK_INT(work.mode, ZERO_FALL);
+        CHECK_FLOAT(SPEED(&work).x, 0.0F);
+        CHECK_INT(sounds, 0);
+        enter(ZERO_BEAM, ZERO_ACT_BEAM);
+        zero_anim.frame = 10.0F;
+        apart(y, 5.0F);
+        AMY->pos.y = up;
+        step();
+        CHECK_INT(work.mode, ZERO_BEAM);
+    }
+}
+
+/* the speed that a step of plus takes to just sum */
+static Float speed_before(Float sum, Float plus)
+{
+    volatile Float speed = sum - plus, after;
+    int i;
+
+    speed = nextafterf(nextafterf(speed, 0.0F), 0.0F);
+    for (i = 0; i < 5; i++) {
+        after = speed + plus;
+        if (after == sum) {
+            return speed;
+        }
+        speed = nextafterf(speed, 9.0F);
+    }
+    CHECK(FALSE);
+    return 0.0F;
+}
+
+TEST(just_at_a_pace)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        enter(i ? ZERO_BEAM : ZERO_AIM, i ? ZERO_ACT_BEAM : ZERO_ACT_AIM);
+        zero_anim.frame = 10.0F;
+        place(&AMY->pos, -40.0F, 0.0F, 0.0F);
+        SPEED(&work).x = 0.5F;
+        step();
+        CHECK_NEAR(SPEED(&work).x, 0.4F, 0.0001F);
+        place(&AMY->pos, -90.0F, 0.0F, 0.0F);
+        SPEED(&work).x = speed_before(0.625F, 0.04F);
+        step();
+        CHECK_FLOAT(SPEED(&work).x, 0.625F);
+    }
+    /* a bounce at just 0.1 still thuds */
+    enter(ZERO_FALL, ZERO_ACT_STAND);
+    SPEED(&work).y = -0.1F;
+    step();
+    CHECK_INT(work.mode, ZERO_FALL);
+    CHECK_INT(sounds, 1);
+    setup();
+    place(&SPEED(&work), 0.01F, 0.01F, 0.01F);
+    zero_move(&self);
+    CHECK_FLOAT(SPEED(&work).x, 0.01F);
+    CHECK_FLOAT(SPEED(&work).y, 0.01F);
+    CHECK_FLOAT(SPEED(&work).z, 0.01F);
+}
+
+TEST(the_beams_last_steps)
+{
+    enter(ZERO_BEAM, ZERO_ACT_BEAM);
+    zero_anim.frame = 19.0F;
+    VARS(&work)->timer = 2;
+    step();
+    CHECK_INT(VARS(&work)->timer, 1);
+    CHECK_INT(zero_anim.action, ZERO_ACT_BEAM);
+    zero_locked = TRUE;
+    VARS(&work)->timer = 62;
+    step();
+    CHECK_INT(VARS(&work)->timer, 60);
+}
+
+TEST(a_slides_dust_and_its_slowest)
+{
+    enter(ZERO_HIT_FRONT, ZERO_ACT_HIT_FRONT);
+    work.pos.y = -0.01F;
+    SPEED(&work).x = 1.0F;
+    rolls(UNIT / 2, UNIT * 3 / 4, 0);
+    step();
+    check_point(&dust[0].pos, work.pos.x, -8.0F, -4.0F);
+    enter(ZERO_HIT_FRONT, ZERO_ACT_HIT_FRONT);
+    work.pos.y = -0.01F;
+    SPEED(&work).y = 0.1F;
+    SPEED(&work).x = 0.5F / 0.9F;
+    while ((volatile Float)(SPEED(&work).x * 0.9F) > 0.5F) {
+        SPEED(&work).x = nextafterf(SPEED(&work).x, 0.0F);
+    }
+    step();
+    CHECK_NEAR(SPEED(&work).x, 0.5F, 0.0001F);
+    CHECK_INT(sounds, 0);
+}
+
+TEST(a_stomps_wave_starts_ahead)
+{
+    enter(ZERO_STOMP, ZERO_ACT_STOMP);
+    place(&work.pos, 1.0F, 2.0F, 3.0F);
+    made = 0;
+    zero_anim.frame = 8.0F;
+    step();
+    check_point(&works[0].pos, -14.0F, -10.0F, 3.0F);
+}
+
+TEST(where_on_the_screen_zero_hides_amy)
+{
+    enter(ZERO_STILL, ZERO_ACT_STAND);
+    place(&camera.pos, 0.0F, 0.0F, 0.0F);
+    place(&AMY->pos, 0.0F, 0.0F, 200.0F);
+    /* as far off as she is, and just 10 off */
+    place(&amy_shape.center, 0.0F, 0.0F, 200.0F);
+    CHECK_INT(fades(0.0F, 200.0F), FALSE);
+    place(&amy_shape.center, 0.0F, 0.0F, 1.0F);
+    CHECK_INT(fades(0.0F, 10.0F), FALSE);
+    /* at the same place on it, off its middle */
+    place(&amy_shape.center, 30.0F, 20.0F, 200.0F);
+    place(&work.pos, 15.0F, 8.0F, 100.0F);
+    ALPHA(&work) = 0.5F;
+    step();
+    CHECK_NEAR(ALPHA(&work), 0.45F, 0.0001F);
+    /* and 30 lower */
+    place(&work.pos, 15.0F, 2.0F, 100.0F);
+    step();
+    CHECK_NEAR(ALPHA(&work), 0.4F, 0.0001F);
+}
+
+TEST(where_the_smoke_goes)
+{
+    enter(ZERO_STILL, ZERO_ACT_STAND);
+    zero_damage = 1.0F;
+    rolls(UNIT / 25, UNIT / 4, 0);
+    step();
+    check_point(&snow_at, 2.5F, 15.0F, 5.0F);
+    check_point(&snow_speed, 0.46F, 0.5F, 0.25F);
+}
+
+TEST(of_two_surfaces_alike_the_first_counts)
+{
+    NJS_POINT3 pos = {100.0F, 200.0F, 300.0F};
+    struct sides_query found;
+    int i;
+
+    setup();
+    world_count = 2;
+    for (i = 0; i < SIDES; i++) {
+        Float at = ((Float *)&pos)[i >> 1] + (i & 1 ? 8.0F : -8.0F);
+
+        wall(0, i, at);
+        wall(1, i, at);
+        meshes[0][i].flags = 1;
+        meshes[1][i].flags = 2;
+    }
+    zero_find_sides(&found, &pos, 10.0F);
+    for (i = 0; i < SIDES; i++) {
+        CHECK_INT(found.sides[i].flags, 1);
+    }
+}
+
+TEST(a_sight_sees_what_there_is)
+{
+    struct task *task = sight();
+
+    wall(1, SIDE_BELOW, 0.0F); /* past the list's end */
+    task->step(task);
+    CHECK_INT(kills, 0);
+    /* its way goes by both places */
+    setup();
+    made = 0;
+    place(&work.pos, 10.0F, 20.0F, 30.0F);
+    place(&AMY->pos, -20.0F, 55.0F, 30.0F);
+    zero_look_for_amy(&self);
+    check_point(&works[0].scl, -3.0F, 4.0F, 0.0F);
+    zero_sight_out = FALSE;
+    place(&AMY->pos, 10.0F, 55.0F, 60.0F);
+    zero_look_for_amy(&self);
+    check_point(&works[1].scl, 0.0F, 4.0F, 3.0F);
+    /* just 100 degrees to a side */
+    setup();
+    zero_sight_saw = TRUE;
+    place(&AMY->pos, 0.0F, -5.0F, 50.0F);
+    work.ang.y =
+        (Angle)(atan2f(1.0F, -0.0F) * ANGLE_PER_RADIAN) - NJM_DEG_ANG(100);
+    CHECK_INT(zero_look_for_amy(&self), TRUE);
+    /* how far her middle is */
+    place(&AMY->pos, 1.0F, -3.0F, 3.0F);
+    CHECK_FLOAT(zero_amy_distance2(&(NJS_POINT3){0.0F, 0.0F, 0.0F}), 14.0F);
+}
+
+/* a beam from (10, 30, 30) along (2, 3, 6) / 7, its drift about to stop */
+static void beam_across(Float length)
+{
+    beam_setup();
+    memset(meshes, 0, sizeof meshes);
+    place(&work.pos, 10.0F, 20.0F, 30.0F);
+    place(&AMY->pos, -500.0F, -500.0F, -500.0F);
+    place(&zero_beam_aim, 30.0F, 60.0F, 90.0F);
+    place(&zero_beam_drift, 0.01F, 0.01F, 0.01F);
+    place(&zero_beam_points[1], 7.0F, 7.0F, 7.0F);
+    zero_beam_length = length;
+}
+
+TEST(a_beam_off_every_axis)
+{
+    beam_across(34.0F);
+    place(&zero_beam_last_start, 11.0F, 32.0F, 33.0F);
+    zero_beam(&self);
+    check_point(&zero_beam_dir, 2.0F / 7.0F, 3.0F / 7.0F, 6.0F / 7.0F);
+    check_point(&zero_beam_points[0], 10.0F, 30.0F, 30.0F);
+    check_point(&zero_beam_points[1], 20.0F, 45.0F, 60.0F);
+    CHECK_INT(made, 1);
+    CHECK_NEAR(works[0].ang.x, 0x10000, 8);
+    CHECK_NEAR(works[0].ang.y, 0x20000, 8);
+    CHECK_NEAR(works[0].ang.z, 0x30000, 8);
+    CHECK_INT(zero_locked, FALSE);
+    /* it locks on to her 28 along it */
+    beam_across(34.0F);
+    place(&zero_beam_drift, 0.0F, 0.0F, 0.0F);
+    place(&AMY->pos, 18.0F, 37.0F, 54.0F);
+    zero_beam(&self);
+    CHECK_INT(zero_locked, TRUE);
+    /* where its aim is hers, it drifts back */
+    beam_setup();
+    zero_beam_aim = AMY->pos;
+    zero_beam(&self);
+    CHECK_FLOAT(zero_beam_drift.x, -0.01F);
+    CHECK_FLOAT(zero_beam_drift.y, -0.01F);
+    CHECK_FLOAT(zero_beam_drift.z, -0.01F);
+}
+
+TEST(just_where_the_beam_locks_and_scorches)
+{
+    /* it looks each 4 along, short of its end at 40 */
+    beam_level(39.0F);
+    place(&AMY->pos, -43.9F, 5.0F, 0.0F);
+    place(&zero_beam_drift, -0.01F, 0.01F, 0.01F);
+    zero_beam(&self);
+    CHECK_FLOAT(zero_beam_points[1].x, -40.0F);
+    CHECK_INT(zero_locked, FALSE);
+    /* she is just 4 off */
+    beam_level(40.0F);
+    place(&AMY->pos, -20.0F, 5.0F, 4.0F);
+    place(&zero_beam_drift, -0.01F, 0.01F, -0.01F);
+    zero_beam(&self);
+    CHECK_INT(zero_locked, FALSE);
+    /* it is stopped where it starts */
+    beam_level(40.0F);
+    ray_meets = TRUE;
+    place(&ray_hit, 0.0F, 10.0F, 0.0F);
+    place(&AMY->pos, 0.0F, 5.0F, 0.0F);
+    zero_beam(&self);
+    CHECK_INT(zero_locked, FALSE);
+    /* its hits are just 5 apart */
+    beam_level(40.0F);
+    ray_meets = zero_beam_hit = TRUE;
+    place(&ray_hit, -30.0F, 10.0F, 5.0F);
+    place(&zero_beam_last_end, -30.0F, 10.0F, 0.0F);
+    zero_beam(&self);
+    CHECK_INT(made, 1);
+    CHECK_PTR(tasks[0].step, zero_sweep_step);
+}
+
+TEST(a_marker_of_a_hundredth_stays)
+{
+    struct task *task;
+
+    setup();
+    made = 0;
+    task = task_create(TASK_WORK, 6, zero_marker_step);
+    task->work->mode = MARKER_SWELL;
+    task->work->scl.x = 0.01F;
+    MARKER_VARS(task->work)->grow = 0.1F;
+    task->step(task);
+    CHECK_INT(kills, 0);
+}
+
+TEST(a_short_link_stands_up)
+{
+    NJS_POINT3 from = {0.0F, 0.0F, 0.0F};
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        /* level, then up and down, at just 0.01 across */
+        NJS_POINT3 to = {i ? 0.01F : 0.005F,
+                         i == 0   ? 0.0F
+                         : i == 1 ? 0.1F
+                                  : -0.1F,
+                         0.0F};
+
+        setup();
+        zero_draw_link(&from, &to);
+        CHECK_NEAR(drawn[0].x.x * -10.0F, i ? 0.01F : 0.0F, 0.001F);
+        CHECK_NEAR(drawn[0].x.y * -10.0F, i ? to.y : 0.005F, 0.001F);
+    }
+}
+
+static int hidden_drawn;
+
+static void see_hand(void)
+{
+    if (drawn[draws - 1].what == zero_claw0_object) {
+        hidden_drawn = hidden();
+    }
+}
+
+TEST(the_flying_hand_shows_as_it_draws)
+{
+    NJS_OBJECT *parts[4] = {zero_hand_object, zero_claw1_object,
+                            zero_claw1_tip_object, zero_claw0_object};
+    Uint32 flags[4];
+    int i;
+
+    setup();
+    for (i = 0; i < 4; i++) {
+        flags[i] = parts[i]->evalflags;
+    }
+    hide_hand();
+    hidden_drawn = 9;
+    draw_hook = see_hand;
+    zero_draw_hand();
+    draw_hook = NULL;
+    CHECK_INT(hidden_drawn, 0);
+    for (i = 0; i < 4; i++) {
+        CHECK_INT(parts[i]->evalflags, flags[i] | NJD_EVAL_HIDE);
+    }
+}
+
+/* the hand's step from (10, 20, 30), moving along (2, 3, 6) / 7 toward the
+ * place (60, -20, 30) on, which is along (6, -2, 3) / 7 */
+static void check_turned(Float at_x, Float at_y, Float at_z, Float ang)
+{
+    double to[3], length = 0.0;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        static const double from[3] = {2.0, 3.0, 6.0}, on[3] = {6.0, -2.0, 3.0};
+
+        to[i] = ((from[i] * 0.825) + (on[i] * 0.175)) / 7.0;
+        length += to[i] * to[i];
+    }
+    for (i = 0; i < 3; i++) {
+        to[i] *= 4.0 / sqrt(length);
+        CHECK_NEAR(((Float *)&zero_hand_speed)[i], (Float)to[i], 0.0001F);
+    }
+    check_point(&zero_hand_pos, 10.0F + (Float)to[0], 20.0F + (Float)to[1],
+                30.0F + (Float)to[2]);
+    for (i = 1; i < CHAIN_POINTS; i++) {
+        check_point(&zero_chain[i], ((9.0F + i) * 0.85F) + (at_x * 0.15F),
+                    34.0F + (at_y * 0.15F), 4.25F + (at_z * 0.15F));
+    }
+    if (ang != 0.0F) {
+        CHECK_NEAR(zero_hand_pitch,
+                   atan2(-to[1], sqrt((to[0] * to[0]) + (to[2] * to[2]))) *
+                       32768.0 / 3.14159265,
+                   2);
+        CHECK_NEAR(zero_hand_ang_y, -atan2(to[2], to[0]) * 32768.0 / 3.14159265,
+                   2);
+    }
+}
+
+TEST(the_hand_turns_on_every_axis)
+{
+    fly_setup();
+    place(&arm_at, 40.0F, 60.0F, 60.0F);
+    place(&zero_hand_pos, 10.0F, 20.0F, 30.0F);
+    place(&zero_hand_speed, 2.0F, 3.0F, 6.0F);
+    place(&zero_lock_pos, 130.0F, -20.0F, 90.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    check_turned(40.0F, 60.0F, 60.0F, 1.0F);
+    fly_setup();
+    place(&arm_at, 70.0F, 0.0F, 60.0F);
+    place(&zero_hand_pos, 10.0F, 20.0F, 30.0F);
+    place(&zero_hand_speed, 2.0F, 3.0F, 6.0F);
+    CHECK_INT(zero_hand_return(&self), ZERO_HAND_BACK);
+    check_turned(70.0F, 0.0F, 60.0F, 0.0F);
+}
+
+TEST(just_where_the_hand_turns_back)
+{
+    fly_setup();
+    place(&zero_lock_pos, 500.0F, 50.0F, 0.0F);
+    place(&zero_hand_pos, 196.0F, 50.0F, 0.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    CHECK_FLOAT(zero_hand_pos.x, 200.0F);
+    /* 20 out, or as far as the lock, it hasn't missed */
+    fly_setup();
+    place(&zero_hand_pos, 14.0F, 50.0F, 0.0F);
+    place(&zero_lock_pos, 15.0F, 50.0F, 0.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    fly_setup();
+    place(&zero_hand_pos, 16.0F, 50.0F, 0.0F);
+    place(&zero_lock_pos, 17.0F, 50.0F, 0.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    CHECK_FLOAT(zero_hand_pos.x, 20.0F);
+    fly_setup();
+    place(&zero_hand_pos, 51.0F, 50.0F, 0.0F);
+    place(&zero_lock_pos, 55.0F, 50.0F, 0.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    CHECK_FLOAT(zero_hand_pos.x, 55.0F);
+    /* nor caught her, just 5 off */
+    fly_setup();
+    place(&AMY->pos, 59.0F, 45.0F, 0.0F);
+    CHECK_INT(zero_hand_fly(&self), ZERO_HAND_FLYING);
+    /* on its way back, 30 off it slows but doesn't level */
+    fly_setup();
+    place(&zero_hand_speed, -4.0F, 0.0F, 0.0F);
+    place(&zero_hand_pos, 30.0F, 50.0F, 0.0F);
+    zero_hand_pitch = 0x100;
+    CHECK_INT(zero_hand_return(&self), ZERO_HAND_BACK);
+    CHECK_FLOAT(zero_hand_pos.x, 29.0F);
+    CHECK_INT(zero_hand_pitch, 0x100);
+    zero_hand_ang_y = 0x7f00;
+    zero_hand_return(&self);
+    CHECK_INT(zero_hand_pitch, 0);
+    CHECK_INT(zero_hand_ang_y, 0x8000);
+    place(&zero_hand_pos, 1.5F, 50.0F, 0.0F);
+    CHECK_INT(zero_hand_return(&self), ZERO_HAND_BACK);
+}
+
+TEST(a_shock_waves_edge_goes_to_amy)
+{
+    struct task *task;
+    Float size = 1.0F + (99.0F / 35.0F);
+
+    setup();
+    made = 0;
+    task = task_create(TASK_WORK, 6, zero_shock_step);
+    place(&task->work->pos, 100.0F, 2.0F, 200.0F);
+    place(&AMY->pos, 94.0F, 50.0F, 208.0F);
+    task->step(task);
+    check_point(&task->work->collision->shapes[0].center,
+                100.0F - (size * 0.6F), 2.0F, 200.0F + (size * 0.8F));
+    CHECK_FLOAT(task->work->scl.y, 198.0F / 35.0F);
+}
+
+TEST(an_events_throw_runs_out)
+{
+    int i;
+
+    for (i = 1; i < 3; i++) {
+        fly_setup();
+        self.step = zero_event_grab_step;
+        zero_locked = TRUE;
+        VARS(&work)->timer = i;
+        step();
+        CHECK_INT(work.mode, i == 1 ? ZERO_REEL : ZERO_THROW);
+        CHECK_FLOAT(zero_hand_pos.x, i == 1 ? 50.0F : 54.0F);
+    }
+}
+
+TEST(when_an_events_zero_is_at_rest)
+{
+    actor();
+    work.pos.y = 9.0F;
+    SPEED(&work).y = 0.1F;
+    step(); /* slow in the air */
+    CHECK_INT(work.mode, ZERO_FALL);
+    actor();
+    SPEED(&work).y = -1.0F;
+    step(); /* fast on the ground */
+    CHECK_INT(work.mode, ZERO_FALL);
+    actor();
+    SPEED(&work).y = -0.1F;
+    step(); /* just at 0.1 */
+    CHECK_INT(work.mode, ZERO_FALL);
+    /* its look at a point goes on */
+    actor();
+    event.look = EVENT_LOOK_POINT;
+    place(&event.look_pos, 0.0F, 9.0F, 50.0F);
+    step();
+    CHECK_INT(work.ang.y, 0x400);
+    /* a turn to an angle keeps its phase */
+    actor();
+    event.action = EVENT_ACTION_TURN_TO;
+    HEAD_AIM(&work) = 0x900;
+    TURN_PHASE(&work) = PHASE_HEAD;
+    step();
+    CHECK_INT(HEAD_TURN(&work), 0x800);
+    /* a run goes on from just 1 and half its speed off */
+    actor();
+    event.action = EVENT_ACTION_RUN;
+    SPEED(&work).x = 1.0F;
+    place(&event.move.pos, 0.0F, 0.0F, 1.5F);
+    step();
+    CHECK_INT(work.ang.y, 0x400);
+    actor();
+    event.action = EVENT_ACTION_MOVE;
+    place(&event.move.pos, 0.0F, 0.0F, 0.01F);
+    step();
+    CHECK_INT(work.ang.y, 0x400);
 }

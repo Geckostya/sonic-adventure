@@ -16,6 +16,7 @@ static int test_rand(void)
 #include "enemy/sai.c"
 #undef rand
 
+#define SOUND_RULES {SE_REV, 1, 1, 0}, {SE_CHARGE, 1, 1, 0}
 #include "src/enemy/enemies.h"
 
 #include "system/port.h"
@@ -54,7 +55,7 @@ void present_untimed(int begin)
 int sound_play_for(int se, int id, int priority, int volume, int updates)
 {
     CHECK_INT(updates, 2);
-    return sound_note(se, id);
+    return sound_note(se, id, priority, volume);
 }
 
 static NJS_MESHSET meshset_plus, meshset_minus;

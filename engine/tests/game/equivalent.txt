@@ -735,3 +735,53 @@ src/debug/fog_editor.c:1220  0xffff0000 -> 0xffff0001  # the cosine's color repl
 src/debug/fog_editor.c:1220  8 -> 9  # the cosine's color replaces it
 src/debug/fog_editor.c:1220  << -> >>  # the cosine's color replaces it
 src/debug/fog_editor.c:1220  | -> &  # the cosine's color replaces it
+
+# src/enemy/zero.c: bounds set to themselves, and what nothing reads
+src/enemy/zero.c:566  0 -> 1  # it has returned already without her
+src/enemy/zero.c:768  * -> /  # by 1
+src/enemy/zero.c:786  > -> >=  # the bound set to itself
+src/enemy/zero.c:944  > -> >=  # the bound set to itself
+src/enemy/zero.c:956  > -> >=  # the bound set to itself
+src/enemy/zero.c:1036  < -> <=  # 0 set to 0
+src/enemy/zero.c:1039  < -> <=  # frame 30 is no eighth
+src/enemy/zero.c:1057  > -> >=  # 60 set to 60
+src/enemy/zero.c:1091  < -> <=  # 0 set to 0
+src/enemy/zero.c:1223  > -> >=  # the bound set to itself
+src/enemy/zero.c:1292  < -> <=  # only a touch to the last bit tells them apart
+src/enemy/zero.c:1302  > -> >=  # the bound set to itself
+src/enemy/zero.c:1306  < -> <=  # the bound set to itself
+src/enemy/zero.c:1316  < -> <=  # no roll of 32768 is just 0.05
+src/enemy/zero.c:1682  * -> /  # by 1
+src/enemy/zero.c:1804  > -> >=  # the bound set to itself
+src/enemy/zero.c:1824  > -> >=  # the bound set to itself
+src/enemy/zero.c:1828  < -> <=  # the bound set to itself
+src/enemy/zero.c:1833  > -> >=  # the bound set to itself
+src/enemy/zero.c:1837  < -> <=  # the bound set to itself
+src/enemy/zero.c:1842  > -> >=  # the bound set to itself
+src/enemy/zero.c:1846  < -> <=  # the bound set to itself
+src/enemy/zero.c:1953  += -> -=  # nothing reads it
+src/enemy/zero.c:2090  0 -> 1  # each mode sets them
+src/enemy/zero.c:2108  < -> <=  # the bound set to itself
+src/enemy/zero.c:2309  4 -> 5  # room for one more
+src/enemy/zero.c:2364  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2365  < -> <=  # moved to where it is
+src/enemy/zero.c:2368  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2369  < -> <=  # moved to where it is
+src/enemy/zero.c:2372  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2373  < -> <=  # moved to where it is
+src/enemy/zero.c:2376  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2377  < -> <=  # moved to where it is
+src/enemy/zero.c:2380  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2381  < -> <=  # moved to where it is
+src/enemy/zero.c:2384  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2385  < -> <=  # moved to where it is
+src/enemy/zero.c:2452  0 -> 1  # read and dropped
+src/enemy/zero.c:2491  4 -> 5  # room for one more
+src/enemy/zero.c:2560  + -> -  # a whole turn apart
+src/enemy/zero.c:3152  > -> >=  # the bound set to itself
+src/enemy/zero.c:3174  < -> <=  # the other way sets the same speed
+src/enemy/zero.c:3176  > -> >=  # the other way sets the same speed
+src/enemy/zero.c:3207  == -> !=  # the step's end sets the phase back
+src/enemy/zero.c:3216  0 -> 1  # the step's end sets the phase back
+src/enemy/zero.c:3216  == -> !=  # the step's end sets the phase back
+src/enemy/zero.c:3240  < -> <=  # the bound set to itself

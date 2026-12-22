@@ -16,6 +16,7 @@ static int test_rand(void)
 #include "enemy/uni.c"
 #undef rand
 
+#define SOUND_RULES {SE_BURNING, 1, 1, 0}
 #include "src/enemy/enemies.h"
 
 static Bool held, second_picture;

@@ -16,6 +16,8 @@ static int test_rand(void)
 #include "enemy/saru.c"
 #undef rand
 
+#define SOUND_RULES {SE_CHEER, 0, 0, 0}, {SE_LAND, 0, 0, 0}, {SE_THROW, 0, 0, 0}
+#define TASK_RULES {saru_blast_step, 5}
 #include "src/enemy/enemies.h"
 
 static int untimed, untimed_begins, reads;

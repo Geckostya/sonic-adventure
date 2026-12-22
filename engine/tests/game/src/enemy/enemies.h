@@ -1,7 +1,12 @@
 /* the world an enemy's test stands it in: a task with its work and record,
  * a player, a floor, and fakes that note what the enemy draws, plays and
  * registers. include it after the game's files, enemy/enemy.c among them,
- * whose helpers then run as they are */
+ * whose helpers then run as they are.
+ *
+ * a test may first say how its file asks for things, and each ask is checked:
+ * SOUND_RULES     {sound, whether it has an id, priority, volume}, ...
+ * TASK_RULES      {step, level}, ...
+ * SHAKE_POWERS    the powers it shakes the pad with, each at 15 and for 0 */
 #ifndef TESTS_GAME_ENEMY_ENEMIES_H
 #define TESTS_GAME_ENEMY_ENEMIES_H
 
@@ -95,6 +100,19 @@ static struct task *task_make(Uint16 flags, void (*step)(struct task *of))
 
 struct task *task_create(Uint16 flags, int level, void (*step)(struct task *of))
 {
+#ifdef TASK_RULES
+    static const struct {
+        void (*step)(struct task *of);
+        int level;
+    } rules[] = {TASK_RULES};
+    int i;
+
+    for (i = 0; i < (int)(sizeof rules / sizeof rules[0]); i++) {
+        if (rules[i].step == step) {
+            CHECK_INT(level, rules[i].level);
+        }
+    }
+#endif
     return task_make(flags, step);
 }
 
@@ -190,6 +208,7 @@ void collision_init(struct task *of, const struct collision_shape *shapes,
     struct collision_work *to = &collision;
     struct collision_shape *copy = own_shapes;
 
+    CHECK_INT(unused, 1);
     if (of == &self) {
         CHECK(count <= SHAPES);
     } else {
@@ -329,6 +348,8 @@ static Bool in_view, in_view_any;
 static NJS_TEXLIST *texture_now;
 static Float material[4];
 
+static void (*draw_hook)(void); /* a test's own look at each draw */
+
 static void draw_note(const void *what, Float frame)
 {
     NJS_POINT3 zero = {0.0F, 0.0F, 0.0F};
@@ -344,6 +365,9 @@ static void draw_note(const void *what, Float frame)
     njCalcVector(NULL, &axis[0], &to->x);
     njCalcVector(NULL, &axis[1], &to->y);
     njCalcVector(NULL, &axis[2], &to->z);
+    if (draw_hook != NULL) {
+        draw_hook();
+    }
 }
 
 void draw_model(NJS_MODEL *model)
@@ -457,8 +481,27 @@ void score_add_bonus(int more)
 static int sounds, sound_last, sound_id;
 static NJS_POINT3 sound_at;
 
-static int sound_note(int se, int id)
+static void sound_check(int se, int id, int priority, int volume)
 {
+#ifdef SOUND_RULES
+    static const struct {
+        int se, has_id, priority, volume;
+    } rules[] = {SOUND_RULES};
+    int i;
+
+    for (i = 0; i < (int)(sizeof rules / sizeof rules[0]); i++) {
+        if (rules[i].se == se) {
+            CHECK_INT(id != 0, rules[i].has_id);
+            CHECK_INT(priority, rules[i].priority);
+            CHECK_INT(volume, rules[i].volume);
+        }
+    }
+#endif
+}
+
+static int sound_note(int se, int id, int priority, int volume)
+{
+    sound_check(se, id, priority, volume);
     sound_last = se;
     sound_id = id;
     sounds++;
@@ -467,7 +510,7 @@ static int sound_note(int se, int id)
 
 int sound_play(int se, int id, int priority, int volume)
 {
-    return sound_note(se, id);
+    return sound_note(se, id, priority, volume);
 }
 
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
@@ -476,7 +519,7 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
     sound_at.x = x;
     sound_at.y = y;
     sound_at.z = z;
-    return sound_note(se, id);
+    return sound_note(se, id, priority, volume);
 }
 
 int sound_play_at_for(int se, int id, int priority, int volume, Float x,
@@ -485,7 +528,7 @@ int sound_play_at_for(int se, int id, int priority, int volume, Float x,
     sound_at.x = x;
     sound_at.y = y;
     sound_at.z = z;
-    return sound_note(se, id);
+    return sound_note(se, id, priority, volume);
 }
 
 /* the emerald piece it may hold */
@@ -600,6 +643,18 @@ void player_set_speed(Uint8 player, Float x, Float y, Float z)
 
 void vibration_start(int pad, int power, int freq, int time)
 {
+#ifdef SHAKE_POWERS
+    static const int powers[] = {SHAKE_POWERS};
+    int i, known = FALSE;
+
+    for (i = 0; i < (int)(sizeof powers / sizeof powers[0]); i++) {
+        known |= powers[i] == power;
+    }
+    CHECK(known);
+    CHECK_INT(pad, 0);
+    CHECK_INT(freq, 15);
+    CHECK_INT(time, 0);
+#endif
     shakes++;
 }
 
