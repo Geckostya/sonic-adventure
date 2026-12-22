@@ -844,3 +844,24 @@ src/enemy/leon.c:2178  0 -> 1  # yaw is never 1, and a turn of 0 turns nothing
 src/enemy/leon.c:2214  < -> <=  # the bound set to itself
 src/enemy/leon.c:2223  > -> >=  # the bound set to itself
 src/enemy/leon.c:2501  0 -> 1  # read and dropped
+
+# src/enemy/robo.c: bounds set to themselves, half turns, and what's never read
+src/enemy/robo.c:1151  0xe0 -> 0xe1  # set again below
+src/enemy/robo.c:1268  * -> /  # cleared below, unread
+src/enemy/robo.c:1268  += -> -=  # cleared below, unread
+src/enemy/robo.c:1364  > -> >=  # the bound set to itself
+src/enemy/robo.c:1369  < -> <=  # the bound set to itself
+src/enemy/robo.c:1533  0 -> 1  # read and dropped
+src/enemy/robo.c:1544  0 -> 1  # never runs
+src/enemy/robo.c:1600  6 -> 7  # only more room
+src/enemy/robo.c:1671  3 -> 4  # only more room
+src/enemy/robo.c:2187  + -> -  # half a turn either way
+src/enemy/robo.c:2194  < -> <=  # the bound set to itself
+src/enemy/robo.c:2308  + -> -  # half a turn either way
+src/enemy/robo.c:2309  + -> -  # half a turn either way
+src/enemy/robo.c:2367  + -> -  # half a turn either way
+src/enemy/robo.c:2367  > -> >=  # the bound set to itself
+src/enemy/robo.c:2402  + -> -  # half a turn either way
+src/enemy/robo.c:2402  < -> <=  # the bound set to itself
+src/enemy/robo.c:2449  0 -> 1  # read and dropped
+src/enemy/robo.c:2461  0 -> 1  # never runs

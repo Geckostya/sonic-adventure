@@ -62,7 +62,7 @@ void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
     draw_note(sprite, (Float)n);
 }
 
-static NJS_MATERIAL grabber_materials[5];
+static NJS_MATERIAL grabber_materials[6]; /* one more than the model has */
 static NJS_OBJECT action_object;
 static NJS_MOTION action_motion;
 
@@ -128,6 +128,7 @@ TEST(a_robo_starts)
         data_setup();
         grabber_materials[1].attr_texId = 7;
         grabber_materials[4].attr_texId = 9;
+        grabber_materials[5].attr_texId = 0x5a5a5a;
         random_count = 2;
         randoms[0] = UNIT / 2;
         randoms[1] = UNIT / 4;
@@ -140,7 +141,8 @@ TEST(a_robo_starts)
         CHECK_INT(collision.kind, COLLISION_ENEMY);
         CHECK_INT(collision.count, 2);
         CHECK_INT(own_shapes[0].flags & SHAPE_OFF, 0);
-        CHECK_INT(own_shapes[1].flags & SHAPE_OFF, SHAPE_OFF);
+        CHECK_INT(own_shapes[1].flags, robo_shapes[1].flags | SHAPE_OFF);
+        CHECK_INT(own_shapes[2].flags, 0);
         CHECK_INT(work.mode, cruising ? ROBO_CRUISE : ROBO_HOVER);
         CHECK_INT(work.submode, 1);
         CHECK_INT(work.tick, 0);
@@ -149,7 +151,8 @@ TEST(a_robo_starts)
             CHECK_INT(record->angles[ROBO_PITCH], 0);
             CHECK_INT(record->angles[ROBO_SWAY], 16);
         } else {
-            CHECK_NEAR(record->angles[ROBO_PITCH], 0x1a00 + 455, 1);
+            CHECK_INT(record->angles[ROBO_PITCH],
+                      0x1a00 + (Angle)(2.5F * ANGLE_PER_DEGREE));
             CHECK_NEAR(record->angles[ROBO_SWAY], 0x4000, 1);
         }
         check_point(&work.pos, 1.0F, 130.0F, 3.0F);
@@ -182,8 +185,11 @@ TEST(a_robo_starts)
         CHECK_INT(VARS(&work)->grabber->mats[1].attr_texId, 7);
         CHECK_INT(VARS(&work)->grabber->mats[4].attr_texId, 9);
         CHECK_INT(VARS(&work)->grabber->mats[3].attr_texId, 19);
+        CHECK(VARS(&work)->grabber->mats[5].attr_texId != 0x5a5a5a);
         CHECK_INT(made, 1);
         CHECK_PTR(GRABBER->step, grabber_init);
+        CHECK_INT(GRAB->submode, 0);
+        CHECK_INT(GRAB->timer, 0);
         check_point(&GRAB->pos, 1.0F, 130.0F, 3.0F);
         CHECK_INT(GRAB->ang.y, 0x1234);
         CHECK_FLOAT(GRAB->scl.x, work.scl.x);
@@ -191,6 +197,7 @@ TEST(a_robo_starts)
         CHECK_PTR(GRABBER->step, grabber_step);
         CHECK_PTR(GRABBER->draw, grabber_draw);
         CHECK_INT(GRAB->mode, GRABBER_WAIT);
+        CHECK_INT(GRAB->timer, 0);
         CHECK_INT(GRAB->collision->kind, COLLISION_ENEMY);
         CHECK_INT(GRAB->collision->count, 2);
         CHECK_INT(GRAB->flags & GRABBER_UNK_400, GRABBER_UNK_400);
@@ -405,6 +412,9 @@ TEST(how_a_robo_animates)
     check_point(&drawn[0].z, 0.0F, 1.5F, 0.0F);
     work.ang.z = 0;
     work.ang.y = record->angles[ROBO_HEAD] = 0x4000;
+    draws = 0;
+    robo_animate(&work, record);
+    check_point(&drawn[1].z, 0.0F, 0.0F, -1.5F);
     /* a blend goes on out of view, and moves the stage on as it ends */
     in_view = FALSE;
     work.submode = 2;
@@ -482,6 +492,8 @@ TEST(what_a_robo_sees)
     CHECK_INT(robo_search(&work, record), TRUE);
     record->angles[ROBO_HEAD] = 0xc000 + 2731;
     CHECK_INT(robo_search(&work, record), FALSE);
+    record->angles[ROBO_HEAD] = 0xc000 + SIGHT_ANGLE;
+    CHECK_INT(robo_search(&work, record), FALSE);
     record->angles[ROBO_HEAD] = 0xc000;
     players[0].pos.z = 200.0F;
     CHECK_INT(robo_search(&work, record), FALSE);
@@ -496,6 +508,9 @@ TEST(what_a_robo_sees)
     place(&work.pos, 100.0F, 100.0F, 100.0F);
     place(&players[0].pos, 150.0F, 100.0F, 100.0F);
     record->angles[ROBO_HEAD] = 0;
+    CHECK_INT(robo_search(&work, record), TRUE);
+    players[0].pos.z = 150.0F;
+    record->angles[ROBO_HEAD] = -0x2000;
     CHECK_INT(robo_search(&work, record), TRUE);
 }
 
@@ -532,6 +547,9 @@ TEST(how_a_robo_wanders)
     robo_search(&work, record);
     CHECK_INT(work.tick, 120);
     CHECK_INT(record->aim_y, 0x500);
+    work.tick = 121;
+    robo_search(&work, record);
+    CHECK_INT(record->aim_y, 0x700);
     /* a player it notices but doesn't see draws it */
     place(&players[0].pos, 0.0F, 50.0F, -100.0F);
     jumped = TRUE;
@@ -1039,6 +1057,7 @@ TEST(a_robo_is_beaten)
     check_point(&explosion_at, 1.0F, 7.0F, 3.0F);
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 8);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(made, 1 + DEBRIS_COUNT);
     CHECK_INT(kills, 1);
@@ -1533,5 +1552,173 @@ TEST(a_beams_pieces)
         of->submode = 2;
         piece->step(piece);
         CHECK_INT(draws, 0);
+    }
+}
+
+/* what the steps' first lines read of player 0, they leave alone */
+TEST(a_robo_leaves_the_players_mode)
+{
+    enter(ROBO_CRUISE);
+    players[0].mode = 9;
+    step();
+    step_grabber();
+    CHECK_INT(players[0].mode, 9);
+}
+
+TEST(just_at_a_robos_bounds)
+{
+    enter(ROBO_SWING);
+    work.submode = SWING_OUT;
+    record->frame = just_before(29.0F, 0.45F);
+    robo_swing(&work, record);
+    CHECK_FLOAT(record->frame, 29.0F);
+    CHECK_INT(work.submode, SWING_OUT);
+    enter(ROBO_HOVER);
+    work.flags |= ROBO_LEANING;
+    record->angles[ROBO_PITCH] = HOVER_PITCH - 1 + 0x44;
+    step();
+    CHECK_INT(record->angles[ROBO_PITCH], HOVER_PITCH);
+    CHECK_INT(work.flags & ROBO_LEANING, 0);
+    enter(ROBO_RISE);
+    record->angles[ROBO_PITCH] = 0x50;
+    record->angles[ROBO_BOB] = 0x100;
+    record->frame = 9.0F;
+    LIFT(record) = 2.1F;
+    TASK_TIMER(&work) = 50;
+    work.tick = 99;
+    step();
+    CHECK_INT(record->angles[ROBO_PITCH], 0);
+    CHECK_INT(record->angles[ROBO_BOB], 0x290);
+    CHECK_FLOAT(record->frame, 9.0F);
+    CHECK_FLOAT(LIFT(record), 2.1F);
+    CHECK_INT(puff_count, 3);
+    enter(ROBO_AIM);
+    SPIN(record) = 0x80;
+    record->angles[ROBO_PITCH] = (Sint16)AIM_PITCH - 1 + 0x100;
+    record->angles[ROBO_BOB] = 0x100;
+    record->frame = 15.0F;
+    LIFT(record) = 1.5F;
+    step();
+    CHECK_INT(SPIN(record), 0);
+    CHECK_INT((Uint16)record->angles[ROBO_PITCH], AIM_PITCH);
+    CHECK_INT(record->angles[ROBO_BOB], 0x3900);
+    CHECK_FLOAT(record->frame, 15.0F);
+    CHECK_FLOAT(LIFT(record), 1.5F);
+    enter(ROBO_BRAKE);
+    record->angles[ROBO_PITCH] = BRAKE_PITCH + 1 - 0x400;
+    record->angles[ROBO_BOB] = 0x100;
+    record->frame = 8.0F;
+    LIFT(record) = 2.0F;
+    step();
+    CHECK_INT(record->angles[ROBO_PITCH], BRAKE_PITCH);
+    CHECK_INT(record->angles[ROBO_BOB], 0x600);
+    CHECK_FLOAT(record->frame, 8.0F);
+    CHECK_FLOAT(LIFT(record), 2.0F);
+    enter(ROBO_CLIMB);
+    work.flags &= ~ROBO_CARRYING;
+    GRAB->mode = GRABBER_IDLE;
+    record->angles[ROBO_PITCH] = 0xaf;
+    record->angles[ROBO_BOB] = record->angles[ROBO_BEAT] = 0x100;
+    step();
+    CHECK_INT(record->angles[ROBO_PITCH], 0);
+    CHECK_INT(record->angles[ROBO_BOB], 0x500);
+    CHECK_INT(record->angles[ROBO_BEAT], 0x400);
+}
+
+/* a half of thrust, an eighth of a turn */
+TEST(how_a_robo_speeds_up)
+{
+    static const int modes[2] = {ROBO_CRUISE, ROBO_SWOOP};
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        Float push = 0.35355F * (i == 0 ? 0.02F : 1.0F);
+
+        enter(modes[i]);
+        GRAB->mode = GRABBER_IDLE;
+        place(&GRAB->pos, 100.0F, 0.0F, -100.0F);
+        THRUST(record) = 0.5F;
+        work.ang.y = 0x2000;
+        record->angles[ROBO_BOB] = record->angles[ROBO_BEAT] = 0x100;
+        step();
+        CHECK_NEAR(work.pos.x, push, 0.00002F);
+        CHECK_NEAR(work.pos.z, -push, 0.00002F);
+        CHECK_INT(record->angles[ROBO_BOB], i == 0 ? 0x2b0 : 0x3900);
+        CHECK_INT(record->angles[ROBO_BEAT], i == 0 ? 0x400 : 0x100);
+    }
+    enter(ROBO_WATCH);
+    GRAB->mode = GRABBER_IDLE;
+    record->angles[ROBO_BOB] = record->angles[ROBO_BEAT] = 0x100;
+    step();
+    CHECK_INT(record->angles[ROBO_BOB], 0x2b0);
+    CHECK_INT(record->angles[ROBO_BEAT], 0x320);
+}
+
+TEST(how_near_things_are_away_from_the_origin)
+{
+    enter(ROBO_SWOOP);
+    GRAB->mode = GRABBER_IDLE;
+    THRUST(record) = 0.0F;
+    place(&work.pos, 100.0F, 0.0F, 200.0F);
+    place(&GRAB->pos, 110.0F, 0.0F, 211.0F);
+    step();
+    CHECK_INT(work.mode, ROBO_BRAKE);
+    enter_grabber(GRABBER_RETURN);
+    place(&GRAB->pos, 100.0F, 0.0F, 200.0F);
+    place(&GRAB_RECORD->target, 105.0F, 0.0F, 206.0F);
+    step_grabber();
+    CHECK_INT(GRAB->mode, GRABBER_SETTLE);
+}
+
+TEST(just_at_a_grabbers_bounds)
+{
+    int i;
+
+    enter_grabber(GRABBER_RISE);
+    GRAB_RECORD->ground.sides[SIDE_BELOW].level = -31.0F;
+    GRAB->pos.y = -1.0F;
+    TASK_TIMER(GRAB) = 20;
+    step_grabber();
+    CHECK_INT(GRAB->mode, GRABBER_CHASE);
+    CHECK_FLOAT(GRAB->pos.y, -1.0F);
+    /* just on its spot, 5 on each axis */
+    enter_grabber(GRABBER_SETTLE);
+    BOB(record) = 1.0F;
+    place(&work.pos, 5.0F, 4.0F, 5.0F);
+    place(&GRAB->pos, 5.0F, 5.0F, 5.0F);
+    step_grabber();
+    check_point(&GRAB->pos, 4.9F, 4.97F, 4.9F);
+    CHECK_INT(puff_count, 8);
+    CHECK_INT(GRAB->mode, GRABBER_WAIT);
+    /* and off it on one alone */
+    for (i = 0; i < 3; i++) {
+        enter_grabber(GRABBER_SETTLE);
+        BOB(record) = 1.0F;
+        place(&work.pos, 5.0F, 4.0F, 5.0F);
+        place(&GRAB->pos, i == 0 ? 4.5F : 5.0F, i == 1 ? 3.0F : 5.0F,
+              i == 2 ? 3.0F : 5.0F);
+        step_grabber();
+        CHECK_INT(GRAB->mode, GRABBER_SETTLE);
+    }
+}
+
+/* one whose fade comes just to 0 */
+TEST(a_beam_just_gone)
+{
+    int kind;
+
+    for (kind = 0; kind < 2; kind++) {
+        struct task *piece;
+
+        start();
+        piece = task_create_child(TASK_WORK,
+                                  kind == 0 ? grabber_beam_slow_step
+                                            : grabber_beam_fast_step,
+                                  GRABBER);
+        TASK_TIMER(piece->work) = 150;
+        BEAM_ALPHA(piece->work) = 0.1F;
+        piece->step(piece);
+        CHECK_FLOAT(BEAM_ALPHA(piece->work), 0.0F);
+        CHECK_INT(kills, 0);
     }
 }
