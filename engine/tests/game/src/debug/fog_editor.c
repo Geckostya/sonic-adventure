@@ -36,6 +36,8 @@ void njDrawPolygon2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
     int i;
 
     CHECK_INT(n, 4);
+    CHECK_INT(p->num, 4);
+    CHECK_PTR(p->tex, NULL);
     CHECK_FLOAT(pri, -1.0F);
     for (i = 0; i < 4; i++) {
         quads[quad_count & 255].p[i] = p->p[i];
@@ -47,6 +49,8 @@ void njDrawPolygon2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
 void njDrawLine2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
 {
     CHECK_INT(n, 1);
+    CHECK_INT(p->num, 2);
+    CHECK_PTR(p->tex, NULL);
     CHECK_FLOAT(pri, -0.5F);
     CHECK_INT(p->col[0].color, 0xffc0c0c0);
     CHECK_INT(p->col[1].color, 0xffc0c0c0);
@@ -420,6 +424,182 @@ TEST(the_page_draws_the_table)
     CHECK_INT(quad_count, 7 + 127 + 5);
 }
 
+/* CHECK a box: its corners go round from x0, y0, each with its color */
+static void check_box(int i, Float x0, Float y0, Float x1, Float y1, Uint32 a,
+                      Uint32 b, Uint32 c, Uint32 d)
+{
+    CHECK_FLOAT(quads[i].p[0].x, x0);
+    CHECK_FLOAT(quads[i].p[0].y, y0);
+    CHECK_FLOAT(quads[i].p[1].x, x1);
+    CHECK_FLOAT(quads[i].p[1].y, y0);
+    CHECK_FLOAT(quads[i].p[2].x, x1);
+    CHECK_FLOAT(quads[i].p[2].y, y1);
+    CHECK_FLOAT(quads[i].p[3].x, x0);
+    CHECK_FLOAT(quads[i].p[3].y, y1);
+    CHECK_INT(quads[i].col[0], a);
+    CHECK_INT(quads[i].col[1], b);
+    CHECK_INT(quads[i].col[2], c);
+    CHECK_INT(quads[i].col[3], d);
+}
+
+#define BLACK 0xff000000
+#define DARK 0xff303030
+
+/* the colors of each picture of the page: a frame's from 1 to 4 where it
+ * isn't lit, so that each corner's shows */
+TEST(each_box_of_the_page)
+{
+    int i;
+
+    open_editor();
+    color = 0xff123456;
+    density = 5.0F;
+    for (i = 0; i < 4; i++) {
+        fog_frame[i].color = i + 1;
+    }
+    fog_table_index = 1;
+    for (i = 0; i < 128; i++) {
+        tables[128 + i] = (Uint8)(200 - i);
+    }
+    fog_editing = FOG_EDIT_COLOR;
+    fog_mark = 16;
+    fog_cursor = 20;
+    fog_marking = 1;
+    dat_8c1dab40 = 3;
+    console_clear();
+    quad_count = graph_lines = 0;
+    fog_draw();
+    CHECK_INT(quad_count, 7 + 127 + 5);
+    check_box(0, 13.0F, 349.0F, 115.0F, 435.0F, 1, 2, 3, 4);
+    check_box(1, 14.0F, 350.0F, 114.0F, 434.0F, BLACK, DARK, BLACK, DARK);
+    check_box(2, 125.0F, 349.0F, 387.0F, 435.0F, 1, 2, 3, 4);
+    check_box(3, 126.0F, 350.0F, 386.0F, 434.0F, 0xff101010, 0xff101010,
+              0xff404040, 0xff404040);
+    check_box(4, 160.0F, 432.0F, 169.0F, 368.0F, 0xff008000, 0xff008000,
+              0xff80ff80, 0xff80ff80);
+    check_box(5, 13.0F, 333.0F, 115.0F, 352.0F, 0xff202020, 0xff808080,
+              0xff404040, 0xffc0c0c0);
+    check_box(6, 14.0F, 334.0F, 114.0F, 352.0F, BLACK, DARK, BLACK, DARK);
+    for (i = 0; i < 127; i++) {
+        /* each strip from the gray of the level before to its own, but the
+         * first two levels' are alike */
+        int left = 200 - (i > 1 ? i - 1 : 0), right = 200 - i;
+        Uint32 from = BLACK | ((left * 255 >> 8) * 0x010101);
+        Uint32 to = BLACK | ((right * 255 >> 8) * 0x010101);
+        Float x = 128.0F + (i * 2);
+
+        CHECK_FLOAT(quads[7 + i].p[0].x, x);
+        CHECK_FLOAT(quads[7 + i].p[0].y, 366.0F);
+        CHECK_FLOAT(quads[7 + i].p[1].x, x);
+        CHECK_FLOAT(quads[7 + i].p[1].y, 354.0F);
+        CHECK_FLOAT(quads[7 + i].p[2].x, x + 2.0F);
+        CHECK_FLOAT(quads[7 + i].p[2].y, 366.0F);
+        CHECK_FLOAT(quads[7 + i].p[3].x, x + 2.0F);
+        CHECK_FLOAT(quads[7 + i].p[3].y, 354.0F);
+        CHECK_INT(quads[7 + i].col[0], from);
+        CHECK_INT(quads[7 + i].col[1], from);
+        CHECK_INT(quads[7 + i].col[2], to);
+        CHECK_INT(quads[7 + i].col[3], to);
+
+        CHECK_FLOAT(graph[i].p[0].x, x);
+        CHECK_FLOAT(graph[i].p[0].y, 432.0F - ((200 - i) / 4));
+        CHECK_FLOAT(graph[i].p[1].x, x + 2.0F);
+        CHECK_FLOAT(graph[i].p[1].y, 432.0F - ((199 - i) / 4));
+    }
+    check_box(134, 413.0F, 349.0F, 547.0F, 403.0F, fog_lit_frame[0].color, 0,
+              fog_lit_frame[2].color, 0);
+    check_box(135, 414.0F, 350.0F, 546.0F, 402.0F, BLACK, BLACK, BLACK, BLACK);
+    check_box(136, 488.0F, 360.0F, 536.0F, 392.0F, color, color, color, color);
+    check_box(137, 413.0F, 413.0F, 595.0F, 435.0F, 1, 2, 3, 4);
+    check_box(138, 414.0F, 414.0F, 594.0F, 434.0F, BLACK, DARK, BLACK, DARK);
+    CHECK_SHOWN(2, 21, "10");
+    CHECK_SHOWN(5, 21, "14");
+    CHECK_SHOWN(5, 23, "b4");
+    CHECK_SHOWN(1, 26, "TBL:");
+    CHECK_SHOWN(5, 26, "01");
+    CHECK_SHOWN(26, 26, "DEN:");
+    CHECK_SHOWN(30, 26, "05.0");
+    CHECK_SHOWN_IN(1, 23, 0xffbfbfbf);
+    CHECK_SHOWN_IN(28, 22, 0xffbfbfbf);
+    CHECK_SHOWN_IN(26, 26, 0xffbfbfbf);
+    /* and drawing changes nothing of the editor's */
+    CHECK_PTR(fog_color, &color);
+    CHECK_INT(fog_change_wait, 0);
+    CHECK_INT(fog_move_repeat, 0);
+    CHECK_INT(dat_8c1dab40, 3);
+    CHECK_FLOAT(fog_delta, 1.0F);
+    fog_editing = FOG_EDIT_DENSITY;
+    console_clear();
+    quad_count = graph_lines = 0;
+    fog_draw();
+    CHECK_SHOWN(30, 26, "05.0");
+}
+
+TEST(x_alone_keeps_the_table)
+{
+    open_editor();
+    step(PDD_DGT_TX, 0);
+    CHECK_INT(fog_table_index, 0);
+}
+
+TEST(a_step_of_1_and_the_ends_of_a_level)
+{
+    open_editor();
+    step(0, 0);
+    CHECK_INT(fog_cursor, 0); /* no end sends it round */
+    step(PDD_DGT_TA | PDD_DGT_TR | PDD_DGT_KU, 0);
+    CHECK_INT(tables[0], 1);
+    step(PDD_DGT_TA, 0);
+    tables[0] = 252;
+    step(PDD_DGT_TA | PDD_DGT_KU, 0);
+    CHECK_INT(tables[0], 255);
+    /* a new press waits again */
+    step(PDD_DGT_TA, 0);
+    step(PDD_DGT_TA | PDD_DGT_KD, 0);
+    step(PDD_DGT_TA | PDD_DGT_KD, 0);
+    CHECK_INT(tables[0], 251);
+}
+
+TEST(a_new_press_of_a_direction_waits_again)
+{
+    open_editor();
+    step(PDD_DGT_KR, 0);
+    step(0, 0);
+    step(PDD_DGT_KR, 0);
+    step(PDD_DGT_KR, 0);
+    CHECK_INT(fog_cursor, 8);
+}
+
+TEST(start_marks_where_the_cursor_has_come)
+{
+    open_editor();
+    step(PDD_DGT_KR, PDD_DGT_ST);
+    CHECK_INT(fog_cursor, 4);
+    CHECK_INT(fog_mark, 4);
+}
+
+TEST(a_colors_step_of_1_its_ends_and_its_repeat)
+{
+    open_editor();
+    fog_editing = FOG_EDIT_COLOR;
+    color = 0xff101010;
+    step(PDD_DGT_TA | PDD_DGT_TR | PDD_DGT_KU, 0);
+    CHECK_INT(color, 0xff101011);
+    step(PDD_DGT_TA, 0);
+    color = 0xfff8f8f8;
+    step(PDD_DGT_TA | PDD_DGT_TB | PDD_DGT_TY | PDD_DGT_KU, 0);
+    CHECK_INT(color, 0xffffffff);
+    step(PDD_DGT_TA, 0);
+    color = 0xff000080;
+    step(PDD_DGT_TA | PDD_DGT_KD, 0);
+    step(PDD_DGT_TA | PDD_DGT_KD, 0);
+    CHECK_INT(color, 0xff000078); /* a new press waits again */
+    steps(6, PDD_DGT_TA | PDD_DGT_KD);
+    CHECK_INT(color, 0xff000078);
+    steps(3, PDD_DGT_TA | PDD_DGT_KD);
+    CHECK_INT(color, 0xff000060); /* and then goes every step */
+}
+
 TEST(the_picked_editors_frame_is_lit)
 {
     static const int frames[] = {2, 132, 135};
@@ -442,6 +622,7 @@ TEST(the_lit_frame_blinks)
     fog_blink_frame();
     CHECK_INT(fog_lit_frame[0].color, 0xffff0080);
     CHECK_INT(fog_lit_frame[1].color, 0);
+    CHECK_INT(fog_lit_frame[3].color, 0);
     CHECK_INT(fog_blink_angle, 0x400);
     fog_blink_frame();
     CHECK_INT(fog_lit_frame[2].color, 0xffffff80);
@@ -466,6 +647,12 @@ TEST(a_table_is_made_scaled)
     CHECK_NEAR(made[0], 1.0F, 1e-6F);
     CHECK_FLOAT(made[1], 0.0F);
     CHECK_NEAR(made[127], 0.2F, 1e-6F);
+    tables[0] = 51;
+    fun_8c0a8da0(made, 0);
+    CHECK_NEAR(made[0], 0.2F, 1e-6F);
+    tables[0] = 102;
+    fog_editor_make_table(made, 0, 1.0F);
+    CHECK_NEAR(made[0], 0.4F, 1e-6F);
     fog_editor_make_table(made, 1, 0.5F);
     CHECK_NEAR(made[0], 0.5F, 1e-6F);
     CHECK_NEAR(made[127], 0.1F, 1e-6F);

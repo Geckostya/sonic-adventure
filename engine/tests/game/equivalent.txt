@@ -662,3 +662,76 @@ src/player/fishing.c:3910  < -> <=  # a score alike, put above or below its like
 src/player/fishing.c:3914  < -> <=  # a score alike, put above or below its like
 src/player/fishing.c:3918  < -> <=  # a score alike, put above or below its like
 src/player/fishing.c:3921  < -> <=  # a score alike, put above or below its like
+
+# src/debug/fog_editor.c: flags and signs, bounds set to their own value, and code that never runs
+src/debug/fog_editor.c:194  < -> <=  # a scale of 0 set to 0
+src/debug/fog_editor.c:196  > -> >=  # a scale of 1 set to 1
+src/debug/fog_editor.c:239  0 -> 1  # only -1 is told apart
+src/debug/fog_editor.c:251  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:253  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:263  0 -> 1  # 0 is asked before, and 1 is not below 1
+src/debug/fog_editor.c:263  < -> <=  # 0 is asked before, and 1 is not below 1
+src/debug/fog_editor.c:360  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:366  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:369  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:371  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:379  1 -> 2  # a flag
+src/debug/fog_editor.c:396  1 -> 2  # a flag
+src/debug/fog_editor.c:412  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:412  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:414  > -> >=  # the most set to the most
+src/debug/fog_editor.c:421  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:439  1 -> 2  # a flag
+src/debug/fog_editor.c:448  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:464  < -> <=  # the two differ
+src/debug/fog_editor.c:473  < -> <=  # the end set to its own level
+src/debug/fog_editor.c:503  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:505  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:538  1 -> 2  # a flag
+src/debug/fog_editor.c:544  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:544  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:546  > -> >=  # the most set to the most
+src/debug/fog_editor.c:552  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:552  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:554  > -> >=  # the most set to the most
+src/debug/fog_editor.c:560  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:560  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:562  > -> >=  # the most set to the most
+src/debug/fog_editor.c:569  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:642  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:643  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:643  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:646  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:649  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:666  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:771  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:776  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:779  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:782  + -> -  # in an if (0)
+src/debug/fog_editor.c:782  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:823  3 -> 4  # in an if (0)
+src/debug/fog_editor.c:874  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:875  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:875  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:882  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:889  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:910  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:970  0 -> 1  # in an if (0)
+src/debug/fog_editor.c:977  0 -> 1  # in an if (0)
+src/debug/fog_editor.c:1049  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:1058  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:1064  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:1071  + -> -  # in an if (0)
+src/debug/fog_editor.c:1071  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:1116  <= -> <  # it is a power of ten
+src/debug/fog_editor.c:1129  && -> ||  # only 100 comes here
+src/debug/fog_editor.c:1129  / -> *  # only 100 comes here
+src/debug/fog_editor.c:1129  < -> <=  # only 100 comes here
+src/debug/fog_editor.c:1129  > -> >=  # only 100 comes here
+src/debug/fog_editor.c:1213  * -> /  # the cosine's color replaces it
+src/debug/fog_editor.c:1213  + -> -  # the cosine's color replaces it
+src/debug/fog_editor.c:1213  0xc0 -> 0xc1  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  0xffff0000 -> 0xffff0001  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  8 -> 9  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  << -> >>  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  | -> &  # the cosine's color replaces it
