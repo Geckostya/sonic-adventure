@@ -1,15 +1,35 @@
-"""gen_smoke_tests.py SRC...: write engine/tests/game/src/smoke/<dir>/<name>.c for each source. Each exported function
+"""gen_smoke_tests.py SRC...: write engine/tests/game/src/smoke/<dir>/<name>.c for each source of src/, and
+engine/tests/game/modules/smoke/<module>/<name>.c for each of modules/. Each exported function
 gets a case: one that takes a task alone runs as a placed root task's step; any other is called once with zeros
 (a placed task or its work, a pointer to zeroed room, 0, 1.0F for a float), then every task it made runs. Cases are guarded by the releases
-that define the function. Functions smoke/needs_data.txt names are left out, and named in the file's comment"""
-import os, re, subprocess, sys
+that define the function.
+
+smoke/needs_data.txt names the functions that walk data the disc gives, which the host has none of: their cases read
+zeros through a null pointer (fakes/fault.h's fault_zeros). smoke/left_out.txt names those zeros don't do for, which
+get no case, and are named in the file's comment. A module's function is named with its source there, as in
+stg01/arch_rock.c:arch_rock_init, since modules share names"""
+import concurrent.futures, os, re, subprocess, sys
 sys.path.insert(0, 'tools')
 import game_tests
-needs = {}
-for line in open('engine/tests/game/src/smoke/needs_data.txt', encoding='utf-8'):
-    if line.strip() and not line.startswith('#'):
-        name, _, why = line.partition('#')
-        needs[name.strip()] = why.strip()
+
+
+def listed(path):
+    """{function: why} of a list's lines, `name  # why`"""
+    found = {}
+    for line in open(path, encoding='utf-8'):
+        if line.strip() and not line.startswith('#'):
+            name, _, why = line.partition('#')
+            found[name.strip()] = why.strip()
+    return found
+
+
+needs = listed('engine/tests/game/src/smoke/needs_data.txt')
+left_out = listed('engine/tests/game/src/smoke/left_out.txt')
+# a count or a number of steps, which callers never give as 0
+COUNTS = re.compile(r'(^|_)(steps|count|frames|time|length|duration|divisions|scale|number_of\w*)$')
+# a table that casts an object's address to Sint32, which the host's 64-bit address doesn't fit: SDK headers first,
+# then the game's Sint32 made 64 bits wide
+WIDE = re.compile(r'\(Sint32\)\s*(\(?&|\(?\w*object\b)')
 DEFINITION = re.compile(r'^(?!static\b|typedef\b|struct\b[^(]*\{|union\b|enum\b)([A-Za-z_][\w \*]*?[\s\*])([A-Za-z_]\w*)\(([^;{}()]*(?:\([^()]*\)[^;{}()]*)*)\)\s*\{',
                         re.M)
 NEVER = {'main'}
@@ -25,7 +45,7 @@ def defined(src, release):
     for ret, name, params in DEFINITION.findall(out):
         if name in NEVER or ret.strip() in ('return', 'else', 'do'):
             continue
-        found[name] = (ret.strip(), ' '.join(params.split()))
+        found[name] = (ret.strip(), re.sub(r'\bregister ', '', ' '.join(params.split())))
     return found
 
 
@@ -34,9 +54,9 @@ def argument(param):
     if param in ('', 'void', '...'):
         return None
     if re.match(r'(const )?struct task \*(?!\*)', param):
-        return 'smoke_task(smoke_idle)'
+        return 'smoke_placed(smoke_idle)'
     if re.match(r'(const )?struct task_work \*(?!\*)', param):
-        return 'smoke_task(smoke_idle)->work'
+        return 'smoke_placed(smoke_idle)->work'
     if '(*' in param:
         return '(void *)smoke_noop'
     if '*' in param or '[' in param:
@@ -47,7 +67,7 @@ def argument(param):
         return '1.0F'
     if kind.startswith('struct ') or kind in ('NJS_POINT3', 'NJS_VECTOR', 'NJS_POINT2', 'NJS_ARGB', 'NJS_BGRA'):
         return '(%s){0}' % kind.replace('const ', '')
-    return '0'
+    return '1' if COUNTS.search(words[-1]) else '0'
 
 
 def split(params):
@@ -62,36 +82,50 @@ def split(params):
     return parts
 
 
-def call(name, ret, params):
+def call(name, ret, params, zeros):
+    zeros = '    fault_zeros = 1;\n' if zeros else ''
     if ret == 'void' and re.fullmatch(r'struct task \*\s*\w*', params):
-        return '    smoke_run(%s, 60);\n' % name
+        return zeros + '    smoke_run(%s, 60);\n' % name
     args = [a for a in (argument(p) for p in split(params)) if a is not None]
-    return '    smoke_boot();\n    %s(%s);\n    smoke_frames(60);\n' % (name, ', '.join(args))
+    return zeros + '    smoke_boot();\n    %s(%s);\n    smoke_frames(60);\n' % (name, ', '.join(args))
 
 
-for src in sys.argv[1:]:
-    rel = src.split('src/', 1)[1]
-    jp, us = defined(src, 'jp'), defined(src, 'us')
+def names_of(src):
+    return src, defined(src, 'jp'), defined(src, 'us')
+
+
+with concurrent.futures.ThreadPoolExecutor() as pool:
+    sources = list(pool.map(names_of, sys.argv[1:]))
+for src, jp, us in sources:
+    part, rel = src.split('/', 1)
     every = list(dict.fromkeys(list(jp) + list(us)))
-    names = [n for n in every if n not in needs]
-    left = [n for n in every if n in needs]
-    path = 'engine/tests/game/src/smoke/' + rel
+    key = (lambda n: n) if part == 'src' else (lambda n: '%s:%s' % (rel, n))
+    names = [n for n in every if key(n) not in left_out]
+    left = [n for n in every if key(n) in left_out]
+    path = 'engine/tests/game/' + ('src/smoke/' if part == 'src' else 'modules/smoke/') + rel
     if not names:
         if os.path.exists(path):
             os.remove(path)
         print(path, 0, 'left', len(left))
         continue
-    out = '/* src/%s smoke: each exported function, a task function as a placed\n * root step, any other called with zeros, then its tasks run */\n' % rel
+    out = '/* %s smoke: each exported function, a task function as a placed\n * root step, any other called with zeros, then its tasks run */\n' % src
     if left:
-        out += '/* left out, as they walk the disc\'s data (smoke/needs_data.txt): %s */\n' % ', '.join(left)
-    out += '#include "check.h"\n\n#include "%s"\n' % rel
+        out += '/* left out, as they walk the disc\'s data (smoke/left_out.txt): %s */\n' % ', '.join(left)
+    out += '#include "check.h"\n\n'
+    if WIDE.search(open(src, encoding='utf-8').read()):
+        out += '#include "src/smoke/wide.h"\n\n'
+    # a tag camera.h uses for another type, which the source doesn't include but smoke.h does
+    tags = re.findall(r'^(?:enum|struct|union) (camera_mode|camera_vars) \{', open(src, encoding='utf-8').read(), re.M)
+    out += ''.join('#define %s own_%s\n' % (tag, tag) for tag in tags)
+    out += '#include "%s"\n' % rel
+    out += ''.join('#undef %s\n' % tag for tag in tags)
     for companion in COMPANIONS.get(rel.split('/')[0], []):
         if companion != rel:
             out += '#include "%s"\n' % companion
     out += '\n#include "src/smoke/smoke.h"\n'
     for n in names:
         ret, params = jp.get(n, us.get(n))
-        case = '\nTEST(%s_runs)\n{\n%s}\n' % (n, call(n, ret, params))
+        case = '\nTEST(%s_runs)\n{\n%s}\n' % (n, call(n, ret, params, key(n) in needs))
         if n in jp and n not in us:
             case = '\n#ifndef SA_US' + case + '#endif\n'
         elif n in us and n not in jp:

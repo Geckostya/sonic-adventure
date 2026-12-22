@@ -184,6 +184,18 @@ def classify(source, flags):
     return kinds
 
 
+_game_text = []
+
+
+def called(name):
+    """name is declared or called as a function somewhere in the game or its SDK: the kind of a name the test's own
+    source doesn't declare, which an SDK source the link takes in lacks"""
+    if not _game_text:
+        _game_text.append('\n'.join(path.read_text(errors='replace') for part in ('sdk', 'src')
+                                    for path in sorted(ROOT.glob(f'{part}/**/*.[ch]'))))
+    return re.search(rf'\b{re.escape(name)}\s*\(', _game_text[0]) is not None
+
+
 def stubs_source(names, kinds):
     lines = ['/* stubs tools/game_tests.py writes for the names the link lacks */',
              'const char *const game_stub_names[] = {']
@@ -267,6 +279,7 @@ def build(test, coverage, archive, hosts, shadow=None, directory=None, release='
         if not names:
             raise RuntimeError(result.stdout + result.stderr)
         kinds = classify(test.relative_to(ROOT), flags)
+        kinds.update({name: 'function' for name in names if name not in kinds and called(name)})
         stubs_c.write_text(stubs_source(names, kinds))
         run([CC, '-c', '-o', stubs_o, stubs_c]).check_returncode()
         result = run([*link, stubs_o, *libraries])

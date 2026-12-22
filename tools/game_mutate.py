@@ -21,6 +21,9 @@ case leans on the fresh state a process starts with, and each mutant runs each c
 tools/game_tests.py runs them. Where that fails too, every mutant would count as killed: the tool gives that test no
 score.
 
+A test with no source of its own, src/stage/action.c, that includes a source its directory's other test owns,
+stage/stage.c, helps that one: a survivor of the owner's test runs under each such helper too, and one kills it.
+
 A mutant no test can kill, since it doesn't change what the code does, is listed in engine/tests/game/equivalent.txt
 as `path:line  change  # why`, one a line. Those count apart, as equivalent, and not in the score.
 """
@@ -223,9 +226,49 @@ def try_mutant(test, source, mutant, archive, hosts, scratch, apart=False, timeo
         return ('survived' if built else 'invalid'), line, change
 
 
+def helper_tests(test, source):
+    """the tests beside test that include source whole and have no source of their own"""
+    found = []
+    for other in sorted(test.parent.glob('*.c')):
+        if other == test or (ROOT / other.relative_to(ROOT / 'engine/tests/game')).exists():
+            continue
+        if source in included_sources(other):
+            found.append(other)
+    return found
+
+
+# locals' array lengths, which one more doesn't change, and collision_init's fourth argument, which it never reads
+LONGER = re.compile(r'^\s*(?:static |const |struct )*\w+ \**\w+(?:\[\w+\])*\[(\d+)\](?:\[\w+\])*;', re.M)
+UNREAD = re.compile(r'\bcollision_init\([^;]*?,\s*COLLISION_\w+,\s*(\d+),')
+
+
+def harmless(text):
+    """the offsets of the numbers one more of which changes nothing a test could see"""
+    return {match.start(1) for rule in (LONGER, UNREAD) for match in rule.finditer(text)}
+
+
 def parse_lines(text):
     first, _, last = text.partition('-')
     return int(first), int(last or first)
+
+
+def help_kill(helpers, source, found, survivors, jobs, archive, hosts, scratch):
+    """the (line, change) of the survivors no helper test kills, and how many one does"""
+    left = survivors
+    for helper in helpers:
+        apart = False
+        control, _, _ = try_mutant(helper, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, False, 3600)
+        if control != 'survived':
+            apart = True
+            control, _, _ = try_mutant(helper, source, (0, 0, '', 0, 'none'), archive, hosts, scratch, True, 3600)
+        if control != 'survived':
+            print(f'{helper.relative_to(ROOT).as_posix()}: fails unchanged, no help')
+            continue
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            outcomes = list(pool.map(lambda s: try_mutant(helper, source, found[s[2]], archive, hosts, scratch, apart, 120)[0],
+                                     left))
+        left = [entry for entry, outcome in zip(left, outcomes) if outcome != 'killed']
+    return [entry[:2] for entry in left], len(survivors) - len(left)
 
 
 def main():
@@ -253,6 +296,8 @@ def main():
             sources = [own]
         for source in sources:
             found = mutants(source.read_text(), source.relative_to(game_tests.ROOT).as_posix())
+            same = harmless(source.read_text())
+            found = [m for m in found if m[0] not in same]
             if args.lines:
                 found = [m for m in found if args.lines[0] <= m[3] <= args.lines[1]]
             if args.max and len(found) > args.max:
@@ -276,14 +321,20 @@ def main():
                 continue
             counts = {'killed': 0, 'survived': 0, 'invalid': 0, 'equivalent': 0}
             survivors = []
+            outcomes = []
             with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
                 futures = [pool.submit(try_mutant, test, source, m, archive, hosts, scratch, apart, timeout) for m in found]
                 for future in futures:
                     outcome, line, change = future.result()
                     counts[outcome] += 1
                     if outcome == 'survived':
-                        survivors.append((line, change))
+                        survivors.append((line, change, len(outcomes)))
+                    outcomes.append(outcome)
             name = source.relative_to(ROOT).as_posix()
+            survivors, helped = help_kill(helper_tests(test, source) if source == own else [], source, found,
+                                          survivors, args.jobs, archive, hosts, scratch)
+            counts['survived'] -= helped
+            counts['killed'] += helped
             kept = [(line, change) for line, change in survivors if (name, line, change) not in equivalent]
             counts['equivalent'] = len(survivors) - len(kept)
             counts['survived'] -= counts['equivalent']
