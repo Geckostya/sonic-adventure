@@ -283,6 +283,48 @@ TEST(what_an_amenbo_sees)
     CHECK_INT(work.flags, AMENBO_PLAYER_LEFT);
 }
 
+/* each at its very edge, away from the origin */
+TEST(where_its_sight_ends)
+{
+    Angle toward;
+
+    start();
+    place(&work.pos, 1000.0F, 2000.0F, 3000.0F);
+    record->sight_angle = NJM_DEG_ANG(80);
+    work.ang.y = 0xa00;
+    place(&players[0].pos, 1100.0F, 2000.0F, 2950.0F); /* 26.6 degrees */
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, AMENBO_SEES | AMENBO_PLAYER_LEFT);
+    toward = (Angle)(atan2f(100.0F, -50.0F) * ANGLE_PER_RADIAN) - Z_TURN;
+    work.ang.y = toward; /* straight ahead is to its right */
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, AMENBO_SEES);
+    work.ang.y = 0;
+    record->sight_angle = toward;
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, AMENBO_PLAYER_LEFT);
+    record->sight_angle = toward + 1;
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, AMENBO_SEES | AMENBO_PLAYER_LEFT);
+    /* 200 off */
+    work.flags = 0;
+    place(&players[0].pos, 1120.0F, 2160.0F, 3000.0F);
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, 0);
+    /* 30 behind */
+    place(&players[0].pos, 970.0F, 2000.0F, 3000.0F);
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags & AMENBO_SEES, 0);
+    /* it looks for two players, no more */
+    player_work[0] = NULL;
+    player_work[2] = &players[0];
+    place(&players[0].pos, 1010.0F, 2000.0F, 3000.0F);
+    work.flags = 0;
+    amenbo_look(&work, record);
+    CHECK_INT(work.flags, 0);
+    player_work[2] = NULL;
+}
+
 TEST(how_an_amenbo_moves)
 {
     start();
@@ -306,6 +348,10 @@ TEST(how_an_amenbo_moves)
     amenbo_move(&work, record);
     CHECK_NEAR(record->motion.speed.x, -0.0097F, 0.0001F);
     CHECK_NEAR(record->motion.speed.z, 0.0097F, 0.0001F);
+    place(&record->motion.speed, -0.01F, 0.0F, 0.01F);
+    amenbo_move(&work, record);
+    CHECK_NEAR(record->motion.speed.x, -0.0096F, 0.0001F);
+    CHECK_NEAR(record->motion.speed.z, 0.0096F, 0.0001F);
 }
 
 static Float animated(int mode, Float frame, int flags)
@@ -337,6 +383,11 @@ TEST(how_an_amenbo_is_animated)
     CHECK_FLOAT(animated(AMENBO_REST, 19.3F, AMENBO_SEES), 0.0F);
     CHECK_INT(work.mode, AMENBO_ROW);
     CHECK_FLOAT(animated(AMENBO_HIT, 19.3F, 0), 19.3F);
+    /* the last frame itself shows */
+    CHECK_FLOAT(animated(AMENBO_ROW, just_before(20.0F, 0.7F), 0), 20.0F);
+    CHECK_FLOAT(animated(AMENBO_CHASE, just_before(20.0F, 1.2F), 0), 20.0F);
+    CHECK_FLOAT(animated(AMENBO_REST, just_before(20.0F, 0.8F), 0), 20.0F);
+    CHECK_INT(work.mode, AMENBO_REST);
 }
 
 TEST(an_amenbo_keeps_on_the_water)
@@ -429,6 +480,7 @@ TEST(an_amenbo_is_hit)
     check_point(&explosion_at, 1.0F, 7.0F, 3.0F);
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 1);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(made, 11 + DEBRIS_COUNT);
     CHECK_INT(kills, 1);

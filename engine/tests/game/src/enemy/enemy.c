@@ -344,6 +344,8 @@ TEST(what_an_enemy_sees)
     CHECK_INT(sees(50.0F, -44.0F, 0.0F), 1);
     CHECK_INT(sees(50.0F, 46.0F, 0.0F), 0);
     CHECK_INT(sees(50.0F, -46.0F, 0.0F), 0);
+    CHECK_INT(sees(50.0F, 44.7F, 0.0F), 1);
+    CHECK_INT(sees(50.0F, -44.7F, 0.0F), 1);
     CHECK_INT(sees(9.0F, 180.0F, 0.0F), 1);
     CHECK_INT(sees(11.0F, 180.0F, 0.0F), 0);
     /* player 1 as well */
@@ -355,6 +357,32 @@ TEST(what_an_enemy_sees)
     CHECK_INT(sees(50.0F, 0.0F, 0.0F), 1);
     player_work[1] = NULL;
     CHECK_INT(sees(50.0F, 0.0F, 0.0F), 0);
+}
+
+/* each at its very edge */
+TEST(where_an_enemys_sight_ends)
+{
+    int away;
+
+    setup();
+    sees(50.0F, 0.0F, 0.0F); /* sets how far it sees */
+    place(&work.pos, 0.0F, 0.0F, 0.0F);
+    work.ang.y = 0;
+    place(&players[0].pos, 60.0F, 80.0F, 0.0F);
+    CHECK_INT(enemy_sees_player(&work, &record), 0);
+    place(&players[0].pos, -10.0F, 0.0F, 0.0F);
+    CHECK_INT(enemy_sees_player(&work, &record), 0);
+    place(&players[0].pos, 50.0F, 0.0F, -20.0F);
+    away = (int)(atan2f(50.0F, -20.0F) * ANGLE_PER_RADIAN) - 0x4000;
+    record.sight_angle = away;
+    CHECK_INT(enemy_sees_player(&work, &record), 0);
+    record.sight_angle = away + 1;
+    CHECK_INT(enemy_sees_player(&work, &record), 1);
+    /* two players, no more */
+    player_work[0] = NULL;
+    player_work[2] = &players[0];
+    CHECK_INT(enemy_sees_player(&work, &record), 0);
+    player_work[2] = NULL;
 }
 
 TEST(the_probe_turns_with_the_enemy)
@@ -434,6 +462,9 @@ TEST(a_floor)
     enemy_collide(&work, &record);
     CHECK_INT(work.ang.x, 0x80);
     CHECK_INT(work.ang.z, -0x40);
+    sides[SIDE_BELOW].ang_z = 0x1000;
+    enemy_collide(&work, &record);
+    CHECK_INT(work.ang.z, 0x40);
     CHECK_INT(draws, 0);
 }
 
@@ -652,8 +683,24 @@ TEST(headings)
     CHECK_NEAR(enemy_turn_to_player(&work, &record, 0), 0x1200, 1);
     CHECK_INT(work.ang.y, 0x1100);
     CHECK_NEAR(enemy_turn_from_player(&work, &record, 0), 0x1100, 1);
-    CHECK_NEAR((Uint16)record.aim_y, 0x8000, 1);
+    CHECK_NEAR(record.aim_y, 0x8000, 1);
     CHECK_INT(work.ang.y, 0x1200);
+}
+
+TEST(headings_between_the_axes)
+{
+    setup();
+    place(&work.pos, 1.0F, 2.0F, 3.0F);
+    place(&record.target, 11.0F, 50.0F, 13.0F);
+    record.home = players[0].pos = record.target;
+    enemy_aim_at_target(&work, &record);
+    CHECK_NEAR(record.aim_y, -0x2000, 1);
+    record.aim_y = 0;
+    enemy_aim_at_home(&work, &record);
+    CHECK_NEAR(record.aim_y, -0x2000, 1);
+    record.aim_y = 0;
+    enemy_aim_at_player(&work, &record, 0);
+    CHECK_NEAR(record.aim_y, -0x2000, 1);
 }
 
 static int shown(Float x, Float y)
@@ -687,7 +734,10 @@ TEST(a_target_near_the_player)
     enemy_target_near_player(&work, &record, 0, 2);
     check_point(&record.target, 80.0F, 200.0F, 260.0F);
     camera.ang.y = 0x4000;
+    njPushMatrix(NULL);
     enemy_target_near_player(&work, &record, 0, 3);
+    CHECK_INT(_stack_size_, 2);
+    njPopMatrix(1);
     check_point(&record.target, 80.0F, 200.0F, 340.0F);
     CHECK_INT(_stack_size_, 1);
 }
@@ -740,6 +790,33 @@ TEST(an_enemy_breaks)
     room = 1;
     break_up(3);
     CHECK_INT(made, 1);
+}
+
+TEST(how_pieces_spin)
+{
+    static NJS_MODEL many[12];
+    NJS_MODEL *list[13] = {NULL};
+    int i;
+
+    setup();
+    random_count = 5;
+    randoms[3] = UNIT / 4;
+    randoms[4] = UNIT - UNIT / 4;
+    for (i = 0; i < 12; i++) {
+        list[i] = &many[i];
+    }
+    enemy_break(&work, list, &regular);
+    CHECK_INT(made, 12);
+    CHECK_INT(VARS(&works[0])->spin, 910); /* 5 degrees each way */
+    CHECK_INT(SPIN_Z(&works[0]), -910);
+    CHECK_INT(works[9].tick, 9);
+    CHECK_INT(works[10].tick, 0);
+    CHECK_INT(works[11].tick, 1);
+    setup();
+    random_count = 5;
+    enemy_scatter_debris(&work, 1);
+    CHECK_INT(VARS(&works[0])->spin, (int)(62.5F * ANGLE_PER_DEGREE));
+    CHECK_INT(SPIN_Z(&works[0]), (int)(87.5F * ANGLE_PER_DEGREE));
 }
 
 TEST(a_piece_falls)

@@ -1385,3 +1385,35 @@ src/stage/stage.c:3710  256 -> 257  # a byte is always below 256
 src/stage/stage.c:3710  < -> <=  # a byte is always below 256
 src/stage/stage.c:4335  60 -> 61  # only a time under a minute is told apart
 src/stage/stage.c:4369  0xffff -> 0x10000  # no byte equals either
+
+# src/enemy/amenbo.c: enemy/amenbo.c
+src/enemy/amenbo.c:1665  0 -> 1  # a read that is dropped
+
+# src/enemy/charger.c: enemy/charger.c
+src/enemy/charger.c:92  > -> >=  # the limit set to itself
+src/enemy/charger.c:101  > -> >=  # the limit set to itself
+src/enemy/charger.c:109  < -> <=  # the limit set to itself
+src/enemy/charger.c:150  3 -> 4  # more room
+src/enemy/charger.c:182  0 -> 1  # read only by what is dropped
+src/enemy/charger.c:190  0 -> 1  # stores that never run
+src/enemy/charger.c:191  0 -> 1  # stores that never run
+src/enemy/charger.c:327  + -> -  # half a turn either way
+src/enemy/charger.c:424  0 -> 1  # read only by what is dropped
+
+# src/enemy/enemy.c: enemy/enemy.c
+src/enemy/enemy.c:87  | -> &  # the record comes cleared
+src/enemy/enemy.c:507  + -> -  # each spot's y is 0
+src/enemy/enemy.c:522  < -> <=  # the sign of 0
+src/enemy/enemy.c:664  0 -> 1  # stores of a variable never set, which the compiler drops
+src/enemy/enemy.c:764  > -> >=  # the limit set to itself
+src/enemy/enemy.c:766  < -> <=  # the limit set to itself
+
+# src/enemy/snake.c: enemy/snake.c
+src/enemy/snake.c:812  < -> <=  # the limit set to itself
+src/enemy/snake.c:814  > -> >=  # the limit set to itself
+src/enemy/snake.c:884  < -> <=  # no roll gives just 0.15
+src/enemy/snake.c:916  0 -> 1  # a distance of 0, whose negative is 0
+src/enemy/snake.c:916  < -> <=  # a distance of 0, whose negative is 0
+src/enemy/snake.c:1013  < -> <=  # the limit set to itself
+src/enemy/snake.c:1015  > -> >=  # the limit set to itself
+src/enemy/snake.c:1037  0 -> 1  # enemy_ignore reads nothing

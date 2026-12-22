@@ -83,6 +83,16 @@ TEST(a_snake_starts)
     self.destructor(&self);
 }
 
+TEST(its_line_starts_behind_it)
+{
+    world_setup();
+    place(&work.pos, 10.0F, 50.0F, 30.0F);
+    work.ang.y = 0x2000;
+    snake_step(&self);
+    CHECK_NEAR(SEG(4)->pos.x, 10.0F - (23.0F * 0.70711F), 0.001F);
+    CHECK_NEAR(SEG(4)->pos.z, 30.0F - (23.0F * 0.70711F), 0.001F);
+}
+
 TEST(the_circles_radius_is_held)
 {
     static const Float asked[4] = {59.0F, 61.0F, 149.0F, 151.0F};
@@ -196,7 +206,7 @@ TEST(how_a_segment_follows)
     snake_follow(&ahead, &back);
     check_point(&back.pos, -10.0F, 2.0F, 3.0F);
     CHECK_NEAR(back.ang.y, 0, 1);
-    CHECK_NEAR(back.ang.z, 0, 1);
+    CHECK_INT(back.ang.z, (Angle)(acosf(0.0F) * ANGLE_PER_RADIAN) - 0x4000);
     /* behind along z */
     place(&back.pos, 1.0F, 2.0F, 23.0F);
     snake_follow(&ahead, &back);
@@ -244,6 +254,10 @@ TEST(a_segment_rolls_one_turn)
         snake_segment_roll(SEG(4));
     }
     CHECK_INT(i, 433);
+    CHECK_INT(SEG(4)->ang.x, 0);
+    SEGMENT(SEG(4))->state[ROLLING] = 1;
+    SEG(4)->ang.x = 0x10000;
+    snake_segment_roll(SEG(4));
     CHECK_INT(SEG(4)->ang.x, 0);
 }
 
@@ -362,6 +376,7 @@ TEST(how_a_segment_draws)
             CHECK_PTR(drawn[0].what, snake_parts[i].object);
             check_point(&drawn[0].at, 100.0F, 200.0F, 292.0F);
             check_point(&drawn[0].x, 0.0F, 0.0F, 1.0F);
+            CHECK_NEAR(drawn[0].x.x, 0.0F, 0.00002F);
         }
     }
     draws = 0;
@@ -488,6 +503,7 @@ TEST(how_a_segment_bursts)
     snake_segment_burst(&tasks[5]);
     CHECK_FLOAT(explosion_scale, 0.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 3);
     check_point(&animal_at, 4.0F, 5.0F, 6.0F);
     CHECK_INT(BURSTS(&work), 2);
 }
@@ -546,6 +562,7 @@ TEST(a_snake_in_the_editor)
         CHECK_PTR(drawn[0].texlist, &e_snake_texlist);
         check_point(&drawn[0].at, 1.0F, 2.0F, 3.0F);
         check_point(&drawn[0].x, 1.0F, 0.0F, 0.0F);
+        CHECK_NEAR(drawn[0].x.z, 0.0F, 0.00002F);
         CHECK_INT(_stack_size_, DEPTH);
         CHECK_FLOAT(work.scl.z, radii[i]);
     }
