@@ -38,8 +38,10 @@ Float njFraction(Float n)
     return n - floorf(n);
 }
 
-/* a pose puts the waist at slide times the frame, and the jaw at jaw_at */
+/* a pose puts the waist at slide times the frame, and on by lick_waist in a
+ * lick, and the jaw at jaw_at */
 static NJS_VECTOR slide;
+static NJS_POINT3 lick_waist;
 static NJS_POINT3 jaw_at;
 
 Bool pose_action(NJS_MATRIX *base, NJS_ACTION *action, Float frame, Uint32 node,
@@ -53,6 +55,9 @@ Bool pose_action(NJS_MATRIX *base, NJS_ACTION *action, Float frame, Uint32 node,
     } else {
         CHECK_INT(node, 1);
         njTranslate(NULL, slide.x * frame, slide.y * frame, slide.z * frame);
+        if (action == &leon_lick_action) {
+            njTranslateV(NULL, &lick_waist);
+        }
     }
     njGetMatrix(out);
     njPopMatrix(1);
@@ -72,6 +77,7 @@ static void data_setup(void)
     leon_lick_action.object = &lick_object;
     memset(&slide, 0, sizeof slide);
     memset(&jaw_at, 0, sizeof jaw_at);
+    memset(&lick_waist, 0, sizeof lick_waist);
     held = FALSE;
     untimed = untimed_begins = 0;
 }
@@ -566,6 +572,7 @@ TEST(how_the_tongue_draws)
                     -2.35F - 0.9F - (7.5F * njSin(0x400)), 3.0F);
         check_point(&drawn[2].z, 15.0F * njCos(0x400), -15.0F * njSin(0x400),
                     0.0F);
+        CHECK_NEAR(drawn[2].z.y, -15.0F * njSin(0x400), 3.0e-4F);
         check_point(&drawn[2].x, 0.0F, 0.0F, -1.5F);
         CHECK_PTR(drawn[3].what, &leon_tongue_tip_model);
         check_point(&drawn[3].at,
@@ -710,6 +717,7 @@ TEST(which_steps_draw_a_leon)
         work.flags |= LEON_TONGUE_OUT;
         own_shapes[1].flags |= SHAPE_OFF;
         own_shapes[2].flags |= SHAPE_OFF;
+        place(&own_shapes[1].center, 5.0F, 5.0F, 5.0F);
         place(&own_shapes[2].center, 7.0F, 7.0F, 7.0F);
         work.scl.y = 1.5F;
         in_view_any = FALSE;
@@ -731,6 +739,7 @@ TEST(which_steps_draw_a_leon)
         CHECK_FLOAT(work.scl.y, 1.5F);
         CHECK_INT(own_shapes[1].flags & SHAPE_OFF, SHAPE_OFF);
         CHECK_INT(own_shapes[2].flags & SHAPE_OFF, SHAPE_OFF);
+        CHECK_FLOAT(own_shapes[1].center.x, 5.0F);
         CHECK_FLOAT(own_shapes[2].center.x, 7.0F);
         frame_step = 2;
         draw(&work, record);
@@ -897,6 +906,7 @@ TEST(when_a_leon_shows_itself)
     step();
     CHECK_INT(work.flags & LEON_HIDDEN, LEON_HIDDEN);
     place(&on_screen_at, FAR_OFF, 0.0F, 0.0F);
+    SEARCH_RANGE(record) = 110.0F;
     step();
     CHECK_INT(work.flags & LEON_HIDDEN, LEON_HIDDEN);
     place(&on_screen_at, 320.0F, 240.0F, 0.0F);
@@ -1063,6 +1073,7 @@ TEST(a_leon_is_beaten)
     check_point(&explosion_at, 1.0F, 7.0F, 3.0F);
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 15);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(made, DEBRIS_COUNT);
     CHECK_INT(piece_taken, 5);
@@ -1107,6 +1118,13 @@ static void check_ring(int from, Float radius, Float y)
 
 TEST(a_leon_in_the_editor)
 {
+    static const char *const off[6] = {"->             ", "-> ROT Y       ",
+                                       "-> EMERALD     ", "->             ",
+                                       "->             ", "-> MOVE RANGE "};
+    static const char *const on[6] = {"->             ", "-> ROT Y       ",
+                                      "-> EMERALD     ", "->             ",
+                                      "-> SEARCH RANGE", "-> MOVE RANGE "};
+
     start();
     edit_mode = 1;
     place(&work.pos, 100.0F, 200.0F, 300.0F);
@@ -1127,11 +1145,15 @@ TEST(a_leon_in_the_editor)
     work.tick = 25;
     step();
     CHECK_INT(prints, 7);
+    check_print(0, 8, 8, "<      >");
+    check_notes(1, off);
     CHECK_INT(line_count, 32);
     CHECK_INT(work.tick, 26);
     line_count = 0;
     step();
     CHECK_INT(prints, 14);
+    check_print(7, 8, 8, "< LEON >");
+    check_notes(8, on);
     CHECK_INT(line_count, 64);
     check_ring(0, 110.0F, 3.0F);
     check_ring(32, 120.0F, 0.0F);
@@ -1141,4 +1163,176 @@ TEST(a_leon_in_the_editor)
     step();
     CHECK_INT(work.tick, 0);
     CHECK_INT(_stack_size_, DEPTH);
+}
+
+TEST(a_leon_creeps_along_an_axis)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        start();
+        work.ang.y = i * 0x4000;
+        leon_creep(&work, record);
+        check_point(&record->motion.accel, i ? 0.0F : 0.1F, 0.0F,
+                    i ? -0.1F : 0.0F);
+    }
+}
+
+TEST(a_tongue_just_back)
+{
+    start();
+    work.flags |= LEON_TONGUE_OUT;
+    TONGUE_SPEED(record) = 0.0055F;
+    leon_shoot_tongue(&work, record);
+    CHECK_FLOAT(TONGUE_LENGTH(record), 1.0F);
+    CHECK_INT(work.flags & LEON_TONGUE_OUT, LEON_TONGUE_OUT);
+    CHECK_INT(LICKS(&work), 0);
+}
+
+TEST(just_at_a_licks_frames)
+{
+    start();
+    work.mode = LEON_LICK;
+    record->action = &leon_lick_action;
+    work.flags |= LEON_TONGUE_OUT | LEON_LICKING;
+    TONGUE_LENGTH(record) = 20.0F;
+    record->frame = 15.0F;
+    leon_animate(&work, record);
+    CHECK_FLOAT(record->frame, 15.0F);
+    work.flags &= ~LEON_TONGUE_OUT;
+    HEAD_FRAME(record) = just_before(30.0F, 0.3F);
+    leon_animate(&work, record);
+    CHECK_FLOAT(HEAD_FRAME(record), 0.0F);
+    CHECK_INT(work.flags & LEON_LICKING, 0);
+}
+
+/* to the angle, by the body's own turn from a target along x */
+TEST(how_far_a_head_turns)
+{
+    static const int turns[8] = {-0x3000, -0x1001, -0x1000, -0xfff,
+                                 0x37fe,  0x37ff,  0x3800,  0x3801};
+    int i, k;
+
+    for (i = 0; i < 8; i++) {
+        start();
+        place(&record->target, 50.0F, 0.0F, 0.0F);
+        work.ang.z = turns[i];
+        for (k = 0; k < 99; k++) {
+            leon_aim_head(&work, record);
+        }
+        CHECK_INT((Sint16)record->angles[LEON_HEAD_PITCH],
+                  turns[i] < -0x1000  ? 0x1000
+                  : turns[i] > 0x37ff ? -0x37ff
+                                      : -turns[i]);
+    }
+    for (i = -2; i < 3; i++) {
+        start();
+        place(&record->target, 50.0F, 0.0F, 0.0F);
+        work.ang.y = 0x2fff + i;
+        for (k = 0; k < 99; k++) {
+            leon_aim_head(&work, record);
+        }
+        CHECK_INT((Sint16)record->angles[LEON_HEAD_YAW],
+                  i > 0 ? -0x2fff : -0x2fff - i);
+        work.ang.y = -0x2000 + i;
+        for (k = 0; k < 99; k++) {
+            leon_aim_head(&work, record);
+        }
+        CHECK_INT((Sint16)record->angles[LEON_HEAD_YAW],
+                  i < 0 ? 0x2000 : 0x2000 - i);
+    }
+}
+
+/* too small a turn of the head to share leaves the tail straight */
+TEST(a_head_just_off)
+{
+    int blending;
+
+    for (blending = 0; blending < 2; blending++) {
+        pose(blending);
+        record->angles[LEON_HEAD_PITCH] = 3;
+        record->angles[LEON_HEAD_YAW] = 7;
+        if (blending) {
+            leon_draw_blend(&work, record);
+        } else {
+            leon_draw_body(&work, record);
+        }
+        CHECK_NEAR(drawn[11].z.x, 1.5F, 3.0e-4F);
+        CHECK_NEAR(drawn[11].z.y, 0.0F, 3.0e-4F);
+        CHECK_NEAR(drawn[11].z.z, 0.0F, 3.0e-4F);
+    }
+}
+
+TEST(between_two_waists)
+{
+    pose(TRUE);
+    record->next_action = &leon_lick_action;
+    BLEND(record) = 0.18F;
+    place(&lick_waist, 4.0F, 8.0F, 12.0F);
+    leon_draw_blend(&work, record);
+    check_point(&drawn[1].at, 7.3F + (1.5F * 3.0F), -2.35F + (1.5F * 2.0F),
+                3.0F - (1.5F * 1.0F));
+    /* one just whole still blends */
+    work.submode = LEON_BLENDING;
+    BLEND(record) = just_before(1.0F, 0.07F);
+    leon_draw_blend(&work, record);
+    CHECK_FLOAT(BLEND(record), 1.0F);
+    CHECK_INT(work.submode, LEON_BLENDING);
+}
+
+TEST(just_at_a_leons_ranges)
+{
+    NJS_POINT3 at;
+
+    start();
+    step();
+    at = work.pos;
+    start();
+    players[0].pos = at;
+    players[0].pos.z += 300.0F;
+    step();
+    CHECK_FLOAT(enemy_player_distance2(&work, 0), 90000.0F);
+    CHECK_INT(work.mode, LEON_WAIT);
+    /* a target it has found, straight ahead */
+    at.x = at.y = 0.0F;
+    for (;;) {
+        stalk();
+        work.flags |= LEON_FOUND;
+        TASK_TIMER(&work) = 61;
+        players[0].pos = at;
+        players[0].pos.x += 100.0F;
+        SEARCH_RANGE(record) = 0.0F;
+        if (at.x != 0.0F) {
+            break;
+        }
+        step();
+        at = work.pos;
+    }
+    SEARCH_RANGE(record) = players[0].pos.x - at.x;
+    step();
+    CHECK_FLOAT(work.pos.x, at.x);
+    CHECK_FLOAT(enemy_target_distance2(&work, record),
+                SEARCH_RANGE(record) * SEARCH_RANGE(record));
+    CHECK_INT(work.flags & LEON_HIDDEN, LEON_HIDDEN);
+    /* and it shows at 61 */
+    SEARCH_RANGE(record) = 200.0F;
+    TASK_TIMER(&work) = 61;
+    step();
+    CHECK_INT(work.flags & LEON_HIDDEN, 0);
+    /* one that shows looks for no one */
+    stalk();
+    work.flags &= ~LEON_HIDDEN;
+    SEARCH_RANGE(record) = 200.0F;
+    TASK_TIMER(&work) = 61;
+    step();
+    CHECK_INT(work.flags & LEON_FOUND, 0);
+}
+
+TEST(a_leon_just_seen_is_no_touch)
+{
+    lick();
+    FADE(record) = just_before(-0.8F, 0.012F);
+    step();
+    CHECK_FLOAT(FADE(record), -0.8F);
+    CHECK_INT(registers, 0);
 }

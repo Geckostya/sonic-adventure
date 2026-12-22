@@ -813,3 +813,34 @@ src/enemy/saru.c:3171  * -> /  # saru_react has turned it from one so near alrea
 src/enemy/saru.c:3206  120 -> 121  # saru_react has turned it from one so near already
 src/enemy/saru.c:3206  > -> >=  # saru_react has turned it from one so near already
 src/enemy/saru.c:3207  * -> /  # saru_react has turned it from one so near already
+
+# src/enemy/leon.c: bounds set to themselves, half turns, and what adds 0
+src/enemy/leon.c:1576  + -> -  # across is 0
+src/enemy/leon.c:1578  + -> -  # across is 0
+src/enemy/leon.c:1723  + -> -  # half a turn either way
+src/enemy/leon.c:1724  0x8000 -> 0x8001  # the bound set to itself
+src/enemy/leon.c:1724  < -> <=  # the bound set to itself
+src/enemy/leon.c:1726  > -> >=  # the bound set to itself
+src/enemy/leon.c:1729  + -> -  # half a turn either way
+src/enemy/leon.c:1734  + -> -  # half a turn either way
+src/enemy/leon.c:1735  0x8000 -> 0x8001  # the bound set to itself
+src/enemy/leon.c:1735  < -> <=  # the bound set to itself
+src/enemy/leon.c:1737  > -> >=  # the bound set to itself
+src/enemy/leon.c:1740  + -> -  # half a turn either way
+src/enemy/leon.c:1862  >= -> >  # the frame's fraction is 0, so the next pose has no share
+src/enemy/leon.c:1937  + -> -  # half a turn either way
+src/enemy/leon.c:1945  + -> -  # half a turn either way
+src/enemy/leon.c:1964  < -> <=  # the bound set to itself
+src/enemy/leon.c:1968  < -> <=  # the bound set to itself
+src/enemy/leon.c:1975  > -> >=  # the bound set to itself
+src/enemy/leon.c:1979  > -> >=  # the bound set to itself
+src/enemy/leon.c:2123  + -> -  # half a turn either way
+src/enemy/leon.c:2126  + -> -  # half a turn either way
+src/enemy/leon.c:2145  < -> <=  # the bound set to itself
+src/enemy/leon.c:2149  < -> <=  # the bound set to itself
+src/enemy/leon.c:2154  > -> >=  # the bound set to itself
+src/enemy/leon.c:2158  > -> >=  # the bound set to itself
+src/enemy/leon.c:2178  0 -> 1  # yaw is never 1, and a turn of 0 turns nothing
+src/enemy/leon.c:2214  < -> <=  # the bound set to itself
+src/enemy/leon.c:2223  > -> >=  # the bound set to itself
+src/enemy/leon.c:2501  0 -> 1  # read and dropped
