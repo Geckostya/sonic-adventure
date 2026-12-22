@@ -1,7 +1,19 @@
 /* src/effect/sparkle.c: glints that drift, and a glint that comes and goes */
+#include <stdlib.h>
+
+/* rand gives what the test sets */
+static int next_random;
+
+static int test_rand(void)
+{
+    return next_random;
+}
+
 #include "check.h"
 
+#define rand test_rand
 #include "effect/sparkle.c"
+#undef rand
 
 static struct task made;
 static struct task_work made_work;
@@ -16,6 +28,7 @@ struct task *task_create(Uint16 flags, int level,
                          void (*step)(struct task *task))
 {
     CHECK_INT(flags, TASK_WORK);
+    CHECK_INT(level, 3);
     memset(&made, 0, sizeof made);
     memset(&made_work, 0, sizeof made_work);
     made.work = &made_work;
@@ -66,6 +79,7 @@ TEST(a_glint_plays_its_frames_and_ends)
     CHECK_FLOAT(drawn_sprite.p.y, 2.0F);
     CHECK_FLOAT(drawn_sprite.sx, 0.5F);
     CHECK_FLOAT(drawn_sprite.sy, 0.5F);
+    CHECK_INT(drawn_sprite.ang, 0);
     CHECK_PTR(drawn_sprite.tlist, &sparkle_texlist);
     CHECK_INT(kills, 0);
     made.step(&made);
@@ -107,6 +121,25 @@ TEST(a_sparkle_drifts_and_shrinks)
     }
     CHECK_INT(particle.frame, SPARKLE_FRAMES - 1);
     CHECK_NEAR((Float)i, (Float)(SPARKLE_FRAMES * 100), 2.0F);
+}
+
+TEST(a_sparkles_turn_and_spin_are_random)
+{
+    NJS_POINT3 pos = {1.0F, 2.0F, 3.0F};
+
+    pool.anim = &sparkle_anim;
+    sparkle_pool.pool = &pool;
+    next_random = 0;
+    sparkle_create(&pos, &pos, 1.0F, 0x1000);
+    CHECK_INT(particle.ang, 0);
+    CHECK_INT(SPARKLE(&particle)->spin, -0x800);
+    next_random = (int)(0.25F / RAND_SCALE); /* a quarter of the way */
+    sparkle_create(&pos, &pos, 1.0F, 0x1000);
+    CHECK_NEAR((Float)particle.ang, 16384.0F, 4.0F);
+    CHECK_INT(SPARKLE(&particle)->spin, 0x400 - 0x800);
+    CHECK_FLOAT(particle.scale, SPARKLE_SIZE);
+    sparkle_create(&pos, &pos, 0.5F, 0x1000);
+    CHECK_FLOAT(particle.scale, 0.5F * SPARKLE_SIZE);
 }
 
 TEST(a_full_pool_makes_no_sparkle)

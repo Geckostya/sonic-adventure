@@ -22,12 +22,14 @@ static struct motion_entry entries[ENTRIES];
 static struct task_work work;
 static struct motion *motion;
 static int blocks;
+static int last_size;
 static Bool heap_full;
 
 void *heap_alloc(int size)
 {
     void *block = malloc((size_t)size);
 
+    last_size = size;
     memset(block, 0x5a, (size_t)size);
     blocks++;
     return block;
@@ -384,7 +386,182 @@ static void make_blend(Float frame)
     motion->frame = frame;
     motion->current = 0;
     motion->wanted = 1;
+    memset(motion->blend->motion->mdata, 0xff, 3 * sizeof(NJS_MDATA3));
     motion_blend_start(&work, motion);
+}
+
+/* each factor of a node, keyed or not on each side of the blend, with the
+ * node's own values where a side has no keys */
+TEST(a_blend_of_every_mix_of_keys)
+{
+    /* the first key alone counts: the second lies past the one it has */
+    static NJS_MKEY_F from[2] = {{0, {1.0F, 2.0F, 3.0F}},
+                                 {4, {90.0F, 91.0F, 92.0F}}};
+    static NJS_MKEY_F to[1] = {{0, {4.0F, 5.0F, 6.0F}}};
+    static NJS_MKEY_A turn_from[2] = {{0, {0x18000 + 1, 0x19000, 0x1a000}},
+                                      {4, {0, 0, 0}}};
+    static NJS_MKEY_A turn_to[1] = {{0, {0x1000, 0x2000, 0x3000}}};
+    int mix, i, factor, node;
+
+    for (mix = 0; mix < 256; mix++) {
+        Bool prev_scaled = mix & 1, next_scaled = (mix >> 1) & 1;
+        int factors = prev_scaled || next_scaled ? 3 : 2;
+
+        setup_playing(MOTION_LOOP);
+        for (node = 0; node < 2; node++) {
+            for (i = 0; i < 3; i++) {
+                nodes[node].pos[i] = (Float)(10 + i + (node * 100));
+                nodes[node].scl[i] = (Float)(20 + i + (node * 100));
+                nodes[node].ang[i] = 0x18100 + (i * 0x1000) + node;
+            }
+        }
+        for (node = 0; node < 2; node++) {
+            for (factor = 0; factor < 3; factor++) {
+                Bool in_prev = (mix >> (2 + factor)) & 1;
+                Bool in_next = (mix >> (5 + factor)) & 1;
+                void *prev_keys = factor == 1 ? (void *)turn_from : from;
+                void *next_keys = factor == 1 ? (void *)turn_to : to;
+
+                if (prev_scaled) {
+                    scaled[0][node].p[factor] = in_prev ? prev_keys : NULL;
+                    scaled[0][node].nb[factor] = 1;
+                } else if (factor < 2) {
+                    data[0][node].p[factor] = in_prev ? prev_keys : NULL;
+                    data[0][node].nb[factor] = 1;
+                }
+                if (next_scaled) {
+                    scaled[1][node].p[factor] = in_next ? next_keys : NULL;
+                    scaled[1][node].nb[factor] = 1;
+                } else if (factor < 2) {
+                    data[1][node].p[factor] = in_next ? next_keys : NULL;
+                    data[1][node].nb[factor] = 1;
+                }
+            }
+        }
+        if (prev_scaled) {
+            motions[0].type |= NJD_MTYPE_SCL_2;
+            motions[0].mdata = scaled[0];
+        }
+        if (next_scaled) {
+            motions[1].type |= NJD_MTYPE_SCL_2;
+            motions[1].mdata = scaled[1];
+        }
+        /* at 0 where the count of keys can't be read, see below */
+        make_blend(prev_scaled ? 0.0F : 2.0F);
+        CHECK_INT(motion->blend->motion->inp_fn, factors);
+        for (node = 0; node < 2; node++) {
+            for (factor = 0; factor < factors; factor++) {
+                NJS_MDATA2 *made2 = motion->blend->motion->mdata;
+                NJS_MDATA3 *made3 = motion->blend->motion->mdata;
+                Bool scl = factor == 2;
+                Bool in_prev =
+                    ((mix >> (2 + factor)) & 1) && (!scl || prev_scaled);
+                Bool in_next =
+                    ((mix >> (5 + factor)) & 1) && (!scl || next_scaled);
+                void *keys = factors == 3 ? made3[node].p[factor]
+                                          : made2[node].p[factor];
+                Uint32 count = factors == 3 ? made3[node].nb[factor]
+                                            : made2[node].nb[factor];
+                const NJS_MKEY_F *key = keys;
+                const NJS_MKEY_A *turn = keys;
+
+                if (!in_prev && !in_next) {
+                    CHECK_PTR(keys, NULL);
+                    CHECK_INT(count, 0);
+                    continue;
+                }
+                CHECK_INT(count, 2);
+                CHECK_INT(key[0].keyframe, 0);
+                CHECK_INT(key[1].keyframe, 1);
+                for (i = 0; i < 3; i++) {
+                    if (factor == 1) {
+                        /* without new angles the node's take the old key's
+                         * place, the game's bug */
+                        Angle first = in_prev && in_next ? turn_from[0].key[i]
+                                                         : nodes[node].ang[i];
+
+                        CHECK_INT(turn[0].key[i], (Sint16)first);
+                        if (in_next) {
+                            CHECK_INT(turn[1].key[i] & 0xffff,
+                                      turn_to[0].key[i]);
+                            CHECK(abs(turn[1].key[i] - turn[0].key[i]) <=
+                                  0x8000);
+                        }
+                    } else {
+                        Float own =
+                            scl ? nodes[node].scl[i] : nodes[node].pos[i];
+
+                        CHECK_FLOAT(key[0].key[i],
+                                    in_prev ? from[0].key[i] : own);
+                        CHECK_FLOAT(key[1].key[i],
+                                    in_next ? to[0].key[i] : own);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* the scales' own count is read where it lies, so theirs run back to the
+ * first key past the last, and a single key stands alone */
+TEST(a_blend_of_scales_past_the_last_key)
+{
+    static NJS_MKEY_F from[3] = {{0, {0.0F, 2.0F, 6.0F}},
+                                 {8, {4.0F, 10.0F, 80.0F}},
+                                 {9, {500.0F, 500.0F, 500.0F}}};
+    NJS_MKEY_F *keys;
+    int count;
+
+    for (count = 2; count >= 1; count--) {
+        setup_playing(MOTION_LOOP);
+        motions[0].type |= NJD_MTYPE_SCL_2;
+        motions[0].mdata = scaled[0];
+        scaled[0][1].p[2] = from;
+        scaled[0][1].nb[2] = count;
+        make_blend(count == 2 ? 9.0F : 5.0F);
+        keys = ((NJS_MDATA3 *)motion->blend->motion->mdata)[1].p[2];
+        CHECK_FLOAT(keys[0].key[0], count == 2 ? 2.0F : 0.0F);
+        CHECK_FLOAT(keys[0].key[1], count == 2 ? 6.0F : 2.0F);
+        CHECK_FLOAT(keys[0].key[2], count == 2 ? 43.0F : 6.0F);
+    }
+}
+
+/* the walk that frees a blend, over words laid out as the console's */
+TEST(a_free_walks_the_consoles_words)
+{
+    void *words[14];
+    int factors, i;
+
+    for (factors = 2; factors <= 3; factors++) {
+        int entry = factors * 2;
+
+        setup_playing(MOTION_LOOP);
+        for (i = 0; i < 14; i++) {
+            words[i] = (void *)(size_t)(i + 1);
+        }
+        blocks = 0;
+        for (i = 0; i < entry * 2; i++) {
+            if (i % entry < factors) {
+                words[i] = i == 1 ? NULL : heap_alloc(4);
+            }
+        }
+        entries[0].nodes = 2;
+        motion->blend->motion->mdata = words;
+        motion->blend->motion->inp_fn = (Uint16)factors;
+        motion_blend_free(&work, motion);
+        CHECK_INT(blocks, 0);
+        for (i = 0; i < entry * 2; i++) {
+            /* an unkeyed factor's count is left as it was */
+            if (i == 1 + factors) {
+                CHECK_PTR(words[i], (void *)(size_t)(i + 1));
+            } else {
+                CHECK_PTR(words[i], NULL);
+            }
+        }
+        for (; i < 14; i++) {
+            CHECK_PTR(words[i], (void *)(size_t)(i + 1));
+        }
+    }
 }
 
 /* past the old action's last key, the blend starts between it and the
@@ -479,7 +656,7 @@ TEST(a_blend_into_an_action_with_scales)
 TEST(a_blend_turns_the_short_way)
 {
     static NJS_MKEY_A from[2] = {{0, {0xf000, 0, 0x100}},
-                                 {8, {0x1000, 0x80, 0x100}}};
+                                 {8, {0x1000, 0x80, 0x500}}};
     static NJS_MKEY_A to[1] = {{0, {0xe000, 0x9000, 0x7000}}};
     NJS_MDATA2 *made;
     NJS_MKEY_A *keys;
@@ -495,7 +672,7 @@ TEST(a_blend_turns_the_short_way)
     keys = made[1].p[1];
     CHECK_INT(keys[0].key[0], -0x800); /* a quarter of the way over 0 */
     CHECK_INT(keys[0].key[1], 0x20);
-    CHECK_INT(keys[0].key[2], 0x100);
+    CHECK_INT(keys[0].key[2], 0x200);
     CHECK_INT(keys[1].key[0], -0x2000);
     CHECK_INT(keys[1].key[1], -0x7000);
     CHECK_INT(keys[1].key[2], 0x7000);
@@ -509,6 +686,7 @@ TEST(a_blend_turns_the_short_way)
     keys = ((NJS_MDATA2 *)motion->blend->motion->mdata)[1].p[1];
     CHECK_INT(keys[0].key[0], 0);
     CHECK_INT(keys[0].key[1], 0x40);
+    CHECK_INT(keys[0].key[2], 0x300);
 }
 
 TEST(a_new_action_without_angles_loses_the_old_ones)
@@ -584,6 +762,8 @@ static void setup_welds(int kind)
     welds[0].kind = (Sint8)kind;
     welds[0].indices = indices;
     motion->welds = welds;
+    memset(&motion_weld_inverse_a, 0xff, sizeof(NJS_MATRIX));
+    memset(&motion_weld_inverse_b, 0xff, sizeof(NJS_MATRIX));
 }
 
 TEST(a_weld_keeps_its_vertices)
@@ -591,6 +771,7 @@ TEST(a_weld_keeps_its_vertices)
     setup_welds(WELD_TO_A);
     motion_weld(&work, motion);
     CHECK_INT(motion->weld_mode, PLAYER_WELDING);
+    CHECK_INT(last_size, 2 * 4 * sizeof(NJS_POINT3));
     CHECK_INT(welds[0].node_a, 1);
     CHECK_INT(welds[0].node_b, 2);
     CHECK_FLOAT(welds[0].vertices[2].x, 11.0F);
@@ -619,6 +800,7 @@ TEST(a_weld_carries_one_side_onto_the_other)
         CHECK_FLOAT(points[1][2].x, 12.0F); /* in no pair */
         CHECK_FLOAT(normals[1][1].y, 0.0F);
         CHECK_FLOAT(normals[1][0].y, 2.0F);
+        CHECK_INT(_stack_size_, 1);
     }
     setup_welds(WELD_TO_B);
     motion_weld(&work, motion);
@@ -630,6 +812,7 @@ TEST(a_weld_carries_one_side_onto_the_other)
     CHECK_FLOAT(points[0][1].x, 1.0F);
     CHECK_FLOAT(normals[0][0].y, 11.0F);
     CHECK_FLOAT(normals[0][2].y, 10.0F);
+    CHECK_INT(_stack_size_, 1);
 }
 
 TEST(a_weld_off_or_of_another_model_moves_nothing)

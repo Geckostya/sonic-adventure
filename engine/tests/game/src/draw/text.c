@@ -1,6 +1,8 @@
 /* src/draw/text.c: debug text. the store queues' area and the queues'
  * control registers are plain memory, so each test reads back the header and
  * the vertices a print sent, and the cells it recorded */
+#include <stdio.h>
+
 #include "check.h"
 
 #include "draw/text.c"
@@ -246,6 +248,55 @@ TEST(numbers)
     number(1234, 2, "04");
     number(1234, 1, "4");
     number(2147483647, 10, "2147483647");
+}
+
+/* each digit of a number, in a field of each width */
+TEST(numbers_of_every_width)
+{
+    char expected[12];
+    Int value = 0;
+    int digits;
+
+    for (digits = 1; digits <= 9; digits++) {
+        value = (value * 10) + 9; /* the most a field holds */
+        snprintf(expected, sizeof expected, "%0*d", digits, value);
+        number(value, digits, expected);
+        snprintf(expected, sizeof expected, "%0*d", digits + 1, value);
+        number(value, digits + 1, expected);
+        snprintf(expected, sizeof expected, "%0*d", digits + 1, value + 1);
+        number(value + 1, digits + 1, expected);
+    }
+    number(100, 2, "00"); /* a 10 shows as 0, not as the next character */
+}
+
+TEST(each_printer_starts_at_its_place)
+{
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        setup();
+        text_set_size(8);
+        switch (i) {
+        case 0:
+            text_print_number(NJM_LOCATION(3, 5), 1, 1);
+            break;
+        case 1:
+            text_print_binary(NJM_LOCATION(3, 5), 1, 1);
+            break;
+        case 2:
+            text_print_hex(NJM_LOCATION(3, 5), 1, 1);
+            break;
+        case 3:
+            text_print_float(NJM_LOCATION(3, 5), 1.0F, 1);
+            break;
+        case 4:
+            text_printf(NJM_LOCATION(3, 5), "%d", 1);
+            break;
+        }
+        CHECK_INT(cells[0].x, 24);
+        CHECK_INT(cells[0].y, 40);
+        CHECK_INT(cells[0].ch, '1');
+    }
 }
 
 TEST(a_number_past_ten_digits_repeats_the_billions)

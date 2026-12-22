@@ -229,6 +229,13 @@ TEST(bind_takes_loaded_textures)
     CHECK_FLOAT(frames[1].center_x, 0.0F);
     CHECK_FLOAT(frames[2].width, 2.0F);
     CHECK_FLOAT(frames[2].center_y, 2.0F);
+    /* one with neither flag keeps its size and center */
+    frames[0].flags = 0;
+    frames[0].width = 9.0F;
+    frames[0].center_x = 1.0F;
+    sprite_bind(&texlist, frames, 0);
+    CHECK_FLOAT(frames[0].width, 9.0F);
+    CHECK_FLOAT(frames[0].center_x, 1.0F);
     sprite_bind(&texlist, frames, SPRITE_LOAD);
     CHECK_INT(loads, 1);
 }
@@ -250,6 +257,7 @@ TEST(a_sprite_draws_round_its_center)
     struct sprite_play play;
     struct sprite_body body = {0};
     NJS_POINT3 pos = {10.0F, 5.0F, 100.0F};
+    int i;
 
     setup(SPRITE_END);
     sprite_play_init(&play);
@@ -265,12 +273,16 @@ TEST(a_sprite_draws_round_its_center)
     CHECK_INT(additive, 0);
     check_quad(SCREEN_MIDDLE_X + 8.0F, SCREEN_MIDDLE_Y + 5.0F,
                SCREEN_MIDDLE_X + 12.0F, SCREEN_MIDDLE_Y + 13.0F);
-    CHECK_FLOAT(drawn[3].z, 0.02F); /* the depth moves its z alone */
-    CHECK_INT(drawn[0].col, 0xff7f3fff);
-    CHECK_FLOAT(drawn[1].u, 0.0F);
-    CHECK_FLOAT(drawn[1].v, 1.0F);
-    CHECK_FLOAT(drawn[2].u, 1.0F);
-    CHECK_FLOAT(drawn[2].v, 0.0F);
+    for (i = 0; i < 4; i++) {
+        CHECK_FLOAT(drawn[i].z, 0.02F); /* the depth moves its z alone */
+        CHECK_INT(drawn[i].col, 0xff7f3fff);
+        CHECK_FLOAT(drawn[i].u, (Float)(i >> 1));
+        CHECK_FLOAT(drawn[i].v, (Float)(i & 1));
+    }
+    frames[0].center_y = 1.5F;
+    sprite_render(&pos, &body, &play, frames);
+    check_quad(SCREEN_MIDDLE_X + 8.0F, SCREEN_MIDDLE_Y + 2.0F,
+               SCREEN_MIDDLE_X + 12.0F, SCREEN_MIDDLE_Y + 10.0F);
     frames[0].flags = SPRITE_ADDITIVE;
     sprite_render(&pos, &body, &play, frames);
     CHECK_INT(additive, 1);
@@ -281,6 +293,7 @@ TEST(a_sprite_blends_toward_the_next_frame)
     struct sprite_play play;
     struct sprite_body body = {0};
     NJS_POINT3 pos = {0.0F, 0.0F, 100.0F};
+    int i;
 
     setup(SPRITE_END);
     sprite_play_init(&play);
@@ -298,6 +311,32 @@ TEST(a_sprite_blends_toward_the_next_frame)
                SCREEN_MIDDLE_X + 3.0F, SCREEN_MIDDLE_Y + 4.0F);
     CHECK_INT(drawn[0].col >> 24, 169 + ((drawn[0].col >> 24) == 170));
     CHECK_INT(drawn[0].col & 0xff, 85 - ((drawn[0].col & 0xff) == 84));
+    /* from values other than 0, and a scale */
+    frames[1].center_x = 1.0F;
+    frames[1].center_y = 3.0F;
+    frames[2].center_x = 4.0F;
+    frames[2].center_y = 0.0F;
+    frames[1].color.a = 0.25F;
+    frames[2].color.a = 1.0F;
+    frames[1].color.r = 1.0F;
+    frames[2].color.r = 0.25F;
+    frames[1].color.g = 0.125F;
+    frames[2].color.g = 0.5F;
+    frames[1].color.b = 0.5F;
+    frames[2].color.b = 0.875F;
+    body.scale = 2.0F;
+    sprite_render(&pos, &body, &play, frames);
+    check_quad(SCREEN_MIDDLE_X - 4.0F, SCREEN_MIDDLE_Y - 4.0F,
+               SCREEN_MIDDLE_X + 4.0F, SCREEN_MIDDLE_Y + 8.0F);
+    for (i = 0; i < 4; i++) {
+        /* a half, three quarters, a quarter and five eighths of 255 */
+        CHECK_NEAR((Float)(drawn[i].col >> 24), 127.0F, 1.0F);
+        CHECK_NEAR((Float)((drawn[i].col >> 16) & 0xff), 191.0F, 1.0F);
+        CHECK_NEAR((Float)((drawn[i].col >> 8) & 0xff), 63.0F, 1.0F);
+        CHECK_NEAR((Float)(drawn[i].col & 0xff), 159.0F, 1.0F);
+    }
+    body.scale = 1.0F;
+    frames[1].center_x = frames[1].center_y = 0.0F;
     /* another texture draws unblended */
     frames[2].texture = 1;
     sprite_render(&pos, &body, &play, frames);
