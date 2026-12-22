@@ -836,6 +836,9 @@ static void add_placements(void)
         placement->entry = entry++;
     }
     placement_count = last;
+#ifdef NONMATCHING
+    placement_forget_reaches();
+#endif
 }
 #else
 {
