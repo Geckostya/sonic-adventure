@@ -5,6 +5,7 @@
 #include "b_chaos2/boss.c"
 
 #include "modules/b_chaos0/fight.h"
+#include "modules/b_chaos0/luck.h"
 
 /* the disc's data that his modes write */
 static NJS_OBJECT arm;
@@ -13,41 +14,12 @@ NJS_OBJECT *chaos2_stretch_hides[] = {&arm, NULL};
 NJS_OBJECT *chaos2_arm_nodes[] = {&arm, NULL};
 NJS_OBJECT chaos_puddle = {.model = &puddle_model};
 
-/* what rand gives in turn, as shares of its range. the last goes on */
-static Float rolls[4];
-static int roll;
-
-int rand(void)
-{
-    Float share = rolls[roll];
-
-    if (roll < 3) {
-        roll++;
-    }
-    return (int)(share * ((Float)RAND_MAX + 1.0F));
-}
-
 static struct deform deform;
 static int deforms, trails, activity;
 static struct task children[4];
 static struct task_work child_works[4];
 static int made;
 static Bool no_tasks;
-
-Angle angle_approach(Angle from, Angle to, Angle step)
-{
-    Sint16 difference = (Sint16)(to - from);
-
-    if (difference <= step && difference >= -step) {
-        return (Uint16)to;
-    }
-    return (Uint16)(difference < 0 ? from - step : from + step);
-}
-
-Angle angle_difference(Angle from, Angle to)
-{
-    return (Sint16)(to - from);
-}
 
 int knuckles_get_activity(int player)
 {
@@ -149,9 +121,9 @@ static void begin(int mode)
     form.attack_wait = 100;
     form.attack_wait_random = 50;
     chaos.health = 4.0F;
-    deforms = trails = activity = made = roll = 0;
+    deforms = trails = activity = made = 0;
     no_tasks = FALSE;
-    memset(rolls, 0, sizeof rolls);
+    roll_all(0.0F);
     brain_shown = 0;
     boss_waiting = 0;
 }

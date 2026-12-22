@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "chaos/chaos.h"
 #include "chaos/deform.h"
 #include "chaos/effect.h"
 #include "chaos/steer.h"
@@ -146,11 +147,14 @@ void stage_clear(void)
     say("clear;");
 }
 
+/* a test that kills other tasks too defines OWN_TASK_KILL and its own */
+#ifndef OWN_TASK_KILL
 void task_kill(struct task *task)
 {
     CHECK_PTR(task, &boss);
     say("kill;");
 }
+#endif
 
 void evalflags_set_all(NJS_OBJECT **objects, Uint32 flags)
 {
