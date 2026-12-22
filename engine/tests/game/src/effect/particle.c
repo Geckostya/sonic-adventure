@@ -81,14 +81,27 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int frame, Uint32 attr)
     drawn[draws++].frame = frame;
 }
 
+static char printed[256];
+
+void njPrintC(Int loc, const char *text)
+{
+    snprintf(printed + strlen(printed), sizeof printed - strlen(printed),
+             "%d,%d %s;", (int)(loc >> 16), (int)(loc & 0xffff), text);
+}
+
 void njPrintD(Int loc, Int value, Int digits)
 {
-    if (loc == NJM_LOCATION(35, 11)) {
-        CHECK_INT(value, COUNT);
-    } else if (loc == NJM_LOCATION(35, 12)) {
-        CHECK_INT(value, 1);
-    }
+    snprintf(printed + strlen(printed), sizeof printed - strlen(printed),
+             "%d,%d %d.%d;", (int)(loc >> 16), (int)(loc & 0xffff), (int)value,
+             (int)digits);
     prints++;
+}
+
+static int laps;
+
+Float timer_lap(void)
+{
+    return laps++ == 0 ? 7.9F : 8.9F;
 }
 
 static void step(struct particle *particle, struct particle_pool *pool)
@@ -199,6 +212,10 @@ TEST(a_dead_pool_goes_once_it_is_empty)
     struct particle_pool *third = particle_pool_create(&anim, 0);
 
     CHECK_PTR(first->work, NULL);
+    third->flags = POOL_DEAD;
+    particle_run();
+    third = particle_pool_create(&anim, 1);
+    CHECK_PTR(third->work, third + 1);
     CHECK_PTR(second->work, second + 1);
     CHECK_INT(((Sint32 *)second->work)[1], 0);
     CHECK_INT(particle_pool_count, 3);
@@ -329,7 +346,12 @@ TEST(drawing)
     particle->depth = -9.0F;
     particle_kill(particle_alloc(pool, step));
     debug_page = 1;
+    laps = 0;
+    printed[0] = 0;
     particle_run();
+    CHECK_STR(printed, "30,10 SPR TASK;30,11 MAX:;35,11 4.4;"
+                       "30,12 NUM:;35,12 1.4;30,13 EXEC:;35,13 7.4;"
+                       "30,14 DRAW:;35,14 8.4;");
     CHECK_INT(draws, 1);
     CHECK_INT(prints, 4);
     CHECK_FLOAT(drawn[0].sprite.p.y, 7.0F);

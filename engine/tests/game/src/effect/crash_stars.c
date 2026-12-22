@@ -196,7 +196,9 @@ TEST(a_stars_heading)
     camera.ang.y = 0x4000;
     works[0].tick = 1;
     works[0].ang.y = 0x4000;
+    njPushMatrix(NULL);
     crash_star_fly(&works[0]);
+    CHECK_INT(_stack_size_, 2);
     CHECK_PTR(drawn, &star_yellow_object);
     check_point(&drawn_x, 0.0F, 0.0F, -1.0F);
     check_point(&works[0].pos, 0.0F, 0.0F, -2.0F);

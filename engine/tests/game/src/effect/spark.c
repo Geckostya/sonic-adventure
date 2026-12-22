@@ -115,6 +115,17 @@ TEST(a_spark_flies)
     spark_create(&work.pos, &work.scl, 1.0F);
 }
 
+TEST(a_spark_another_way)
+{
+    setup();
+    work.scl.x *= 2.0F;
+    work.scl.y -= 1.0F / 0.975F;
+    task.step(&task);
+    check_point(&work.scl, 2.0F, 1.0F, 2.0F);
+    check_point(&head, 12.2F, 21.1F, 32.2F);
+    check_point(&tail, 11.8F, 20.9F, 31.8F);
+}
+
 TEST(a_spark_ends)
 {
     int i;

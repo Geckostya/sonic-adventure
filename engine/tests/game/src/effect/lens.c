@@ -154,6 +154,42 @@ TEST(the_camera_turns_the_view)
     CHECK_INT(draw_count, 6);
 }
 
+/* a light right across the view isn't ahead, and one just at the glare's
+ * edge has none */
+TEST(a_light_at_the_edges)
+{
+    NJS_POINT3 pos = {0.0F, 100.0F, 0.0F};
+    NJS_VECTOR way;
+    int i;
+
+    look(0);
+    camera.pos.x = camera.pos.y = camera.pos.z = 0.0F;
+    draw_count = 0;
+    lens_draw(&pos);
+    shines.x = shines.z = 0.0F;
+    shines.y = -1.0F;
+    lens_draw_facing(&pos, &shines);
+    CHECK_INT(draw_count, 0);
+    pos.y = 0.0F;
+    pos.z = -100.0F;
+    shines.y = 0.0F;
+    shines.z = GLARE_FACING;
+    lens_draw_facing(&pos, &shines);
+    CHECK_INT(draw_count, 1);
+    for (i = 0; i < 4000; i++) {
+        pos.x = 14.24F + ((Float)i * 0.00001F);
+        way = pos;
+        njUnitVector(&way);
+        if (-way.z == GLARE_FACING) {
+            break;
+        }
+    }
+    CHECK(i < 4000);
+    draw_count = 0;
+    lens_draw(&pos);
+    CHECK_INT(draw_count, 2);
+}
+
 #ifdef SA_US
 TEST(a_skipped_frame_draws_nothing)
 {

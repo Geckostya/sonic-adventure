@@ -16,6 +16,7 @@ void collision_init(struct task *of, const struct collision_shape *shapes,
                     Uint8 kind, int unused, Uint8 count)
 {
     CHECK_PTR(of, &task);
+    CHECK_INT(unused, 1);
     CHECK_PTR(shapes, &tails_trail_shape);
     CHECK_INT(kind, COLLISION_OBJECT);
     CHECK_INT(count, 1);
@@ -114,6 +115,22 @@ TEST(an_outer_trail_first_closes_its_body_edge_in)
     CHECK_INT(draws, 1);
     CHECK_INT(leaves, 1);
     CHECK_INT(registers, 0);
+}
+
+TEST(a_trail_off_the_middle_closes_in_too)
+{
+    setup();
+    set(&middle, 5.0F, 10.0F, -5.0F);
+    set(&work.center, 100.0F, 10.0F, 4.0F);
+    tails_trail_step(&task);
+    check(&middle, 7.0F, 14.0F, -7.0F);
+    check(&work.center, 104.0F, 6.0F, 10.4F);
+    setup();
+    set(&middle, 5.0F, 10.0F, -5.0F);
+    set(&work.center, 100.0F, 10.0F, 4.0F);
+    tails_trail_inner_step(&task);
+    check(&middle, 8.5F, 17.0F, -8.5F);
+    check(&work.center, 107.0F, 3.0F, 15.2F);
 }
 
 TEST(an_outer_trail_then_spreads_its_tail_edge)

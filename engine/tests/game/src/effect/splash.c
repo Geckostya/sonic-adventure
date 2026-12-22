@@ -182,6 +182,12 @@ TEST(a_ripple_spreads)
         CHECK_FLOAT(work.scl.x, 3.5F + (0.5F * (Float)i));
     }
     CHECK(i == 26 || i == 27);
+    work.mode = RIPPLE_FADE; /* a fade of just -1 goes on */
+    RIPPLE(&work)->fade = -0.98F;
+    task.step(&task);
+    CHECK_FLOAT(RIPPLE(&work)->fade, -1.0F);
+    CHECK_INT(work.mode, RIPPLE_FADE);
+    work.mode = RIPPLE_END;
     CHECK_INT(ended, 0);
     task.step(&task);
     CHECK_INT(ended, 1);

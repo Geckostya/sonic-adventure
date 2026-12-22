@@ -34,6 +34,7 @@ void task_kill(struct task *of)
 void collision_init(struct task *of, const struct collision_shape *shapes,
                     Uint8 kind, int unused, Uint8 count)
 {
+    CHECK_INT(unused, 1);
     CHECK_PTR(shapes, drum_shapes);
     CHECK_INT(kind, COLLISION_OBJECT);
     CHECK_INT(count, 2);

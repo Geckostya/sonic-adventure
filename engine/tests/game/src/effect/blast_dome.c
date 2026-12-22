@@ -16,9 +16,9 @@ static void check_point(int band, int side, int bottom, Float x, Float y,
     NJS_POINT3 *point =
         &dome_points.point[(((band * SIDES) + side) * 2) + bottom];
 
-    CHECK_NEAR(point->x, x, 0.0001F);
-    CHECK_NEAR(point->y, y, 0.0001F);
-    CHECK_NEAR(point->z, z, 0.0001F);
+    CHECK_NEAR(point->x, x, 0.00002F);
+    CHECK_NEAR(point->y, y, 0.00002F);
+    CHECK_NEAR(point->z, z, 0.00002F);
 }
 
 /* each band's rings lie on the unit ball, the lower one on the next band's

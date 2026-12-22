@@ -52,18 +52,22 @@ void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
     draws++;
 }
 
-static void glare(Float x, Float z, Float dx, Float dz)
+/* a glare so far from the camera, and where it shows from there */
+static void glare_above(Float x, Float y, Float z, Float dx, Float dz)
 {
-    NJS_POINT3 pos = {0.0F, 2.0F, 0.0F};
+    NJS_POINT3 pos;
     NJS_VECTOR dir = {0.0F, 0.0F, 0.0F};
     NJS_ARGB color = {0.5F, 0.6F, 0.7F, 0.8F};
 
-    pos.x = x;
-    pos.z = z;
+    pos.x = 7.0F + x;
+    pos.y = 2.0F + y;
+    pos.z = 13.0F + z;
     dir.x = dx;
     dir.z = dz;
     camera_work = &camera;
+    camera.pos.x = 7.0F;
     camera.pos.y = 2.0F;
+    camera.pos.z = 13.0F;
     fog = draws = 0;
     njInitMatrix(stack, 8, 0);
     glare_draw(&pos, &dir, 2.0F, &color);
@@ -76,6 +80,25 @@ static void glare(Float x, Float z, Float dx, Float dz)
     CHECK_FLOAT(shown[1], 0.6F);
     CHECK_FLOAT(shown[2], 0.7F);
     CHECK_FLOAT(shown[3], 0.8F);
+    at.x -= 7.0F;
+    at.z -= 13.0F;
+}
+
+static void glare(Float x, Float z, Float dx, Float dz)
+{
+    glare_above(x, 0.0F, z, dx, dz);
+}
+
+TEST(a_glare_above_the_camera)
+{
+    glare_above(0.0F, 75.0F, -100.0F, 0.0F, 1.0F);
+    CHECK_NEAR(shown[0], 1.05F, 0.001F);
+    CHECK_NEAR(at.y, 77.0F - 15.78F, 0.01F);
+    CHECK_NEAR(at.z, -100.0F + 21.04F, 0.01F);
+    /* right overhead is not ahead */
+    glare_above(0.0F, 50.0F, 0.0F, 0.0F, 1.0F);
+    CHECK_FLOAT(shown[0], 0.0F);
+    CHECK_FLOAT(up.y, 0.0F);
 }
 
 TEST(a_glare_by_the_way_it_shines)

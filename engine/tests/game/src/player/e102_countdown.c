@@ -24,6 +24,9 @@ void time_get(Uint8 *minutes, Uint8 *seconds, Uint8 *frames)
 int sound_play(int se, int id, int priority, int volume)
 {
     CHECK_INT(se, SE_LAST_SECONDS);
+    CHECK_INT(id, 0);
+    CHECK_INT(priority, 0);
+    CHECK_INT(volume, 0);
     sounds++;
     return 0;
 }
@@ -109,6 +112,9 @@ TEST(the_countdown_opens_over_8_steps_and_sounds_once)
     CHECK_INT(work.mode, COUNTDOWN_SHOW);
     step();
     CHECK_INT(work.mode, COUNTDOWN_SHOW);
+    seconds_left = 5;
+    step();
+    CHECK_INT(work.mode, COUNTDOWN_SHOW);
     CHECK_INT(sounds, 1);
 }
 
@@ -161,7 +167,7 @@ TEST(the_digit_is_the_time_and_pulses_twice_a_second)
     CHECK_NEAR(sprites[0].sy, 1.3F * 2.2F, 0.001F);
     frames_left = 30;
     step();
-    CHECK_NEAR(sprites[0].sy, 0.9F * 2.2F, 0.001F);
+    CHECK_NEAR(sprites[0].sy, 0.9F * 2.2F, 0.00003F);
     /* the second half turns the sine over, and the size keeps its sign */
     frames_left = 45;
     step();

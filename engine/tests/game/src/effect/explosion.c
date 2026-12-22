@@ -104,6 +104,29 @@ TEST(an_explosion)
     CHECK_INT(ended, 1);
 }
 
+TEST(the_sparks_ways)
+{
+    struct task_work at;
+
+    setup();
+    memset(&at, 0, sizeof at);
+    explosion_create(&at, 1.0F);
+    task.step(&task);
+    random_count = 3;
+    random_next = 0;
+    randoms[0] = QUARTER;
+    randoms[1] = HALF;
+    randoms[2] = HALF + QUARTER;
+    task.step(&task);
+    check_vector(&spark_speed[0], -1.375F, 0.75F, 1.375F);
+    check_vector(&spark_speed[2], -1.375F, 0.75F, 1.375F);
+    VARS(&work)->time = 7.0F - 0.4F; /* at 7 they go on */
+    task.step(&task);
+    CHECK_FLOAT(VARS(&work)->time, 7.0F);
+    CHECK_INT(work.mode, EXPLOSION_SPARK);
+    CHECK_INT(sparks, 6);
+}
+
 TEST(an_explosion_without_a_particle_or_a_task)
 {
     struct task_work at;

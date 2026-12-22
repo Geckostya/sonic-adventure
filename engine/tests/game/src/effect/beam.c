@@ -177,6 +177,23 @@ static void lines(Bool with_texture)
     CHECK_INT(*drawn, 0);
 }
 
+/* a slanting line, 30 across and 40 down the screen */
+static void slanting(Bool with_texture)
+{
+    setup();
+    line(with_texture, 0.0F, 0.0F, 1.0F, 3.0F, 2.0F, 1.0F);
+    check_corner(0, -16.0F, 24.0F, 1.0F, colors[0]);
+    check_corner(1, 16.0F, -24.0F, 1.0F, colors[0]);
+    check_corner(2, -2.0F, 88.0F, 1.0F, colors[1]);
+    check_corner(3, 62.0F, -8.0F, 1.0F, colors[1]);
+}
+
+TEST(a_slanting_line)
+{
+    slanting(FALSE);
+    slanting(TRUE);
+}
+
 TEST(the_line_draws)
 {
     lines(FALSE);
@@ -202,6 +219,16 @@ TEST(a_line_cut_at_the_near_clip)
     CHECK_NEAR((quad[2].x + quad[3].x) / 2.0F, 320.0F + 30.0F, 0.01F);
     CHECK_NEAR((quad[2].y + quad[3].y) / 2.0F, 240.0F + 100.0F, 0.01F);
     CHECK_FLOAT(quad[2].z, 1.0F);
+    line(FALSE, 0.0F, 0.0F, 4.0F, 4.0F, 0.0F, 0.0F);
+    check_corner(0, 0.0F, 10.0F, 0.25F, colors[0]);
+    check_corner(1, 0.0F, -10.0F, 0.25F, colors[0]);
+    check_corner(2, 30.0F, 70.0F, 1.0F, colors[1]);
+    check_corner(3, 30.0F, -70.0F, 1.0F, colors[1]);
+    /* one end on the clip and the other behind it */
+    line(FALSE, 0.0F, 0.0F, 1.0F, 4.0F, 0.0F, 0.0F);
+    CHECK_INT(quads, 1);
+    line(FALSE, 0.0F, 0.0F, 0.0F, 4.0F, 0.0F, 1.0F);
+    CHECK_INT(quads, 1);
     /* on the clip, nothing is cut */
     line(FALSE, 0.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F);
     check_corner(0, 0.0F, 40.0F, 1.0F, colors[0]);
@@ -217,6 +244,14 @@ TEST(the_width_at_the_clip)
     CHECK_FLOAT(near.x, 2.0F);
     CHECK_FLOAT(near.y, 4.0F);
     CHECK_FLOAT(near.z, 1.0F);
+    near.z = -1.0F;
+    near.x = 1.0F;
+    near.y = 2.0F;
+    far.z = 3.0F;
+    CHECK_FLOAT(beam_clip_near(&near, &far, 2.0F, 6.0F), 4.0F);
+    CHECK_FLOAT(near.x, 3.0F);
+    CHECK_FLOAT(near.y, 6.0F);
+    near.x = 2.0F;
     near.z = far.z;
     CHECK_FLOAT(beam_clip_near(&near, &far, 2.0F, 6.0F), 2.0F);
     CHECK_FLOAT(near.x, 2.0F);
@@ -352,6 +387,20 @@ TEST(a_beam_grows_and_fades)
     CHECK(i == 11 || i == 12);
     CHECK_FLOAT(block.fade, 0.0F);
     CHECK(block.ang.x > 200 + 8 + 110);
+}
+
+TEST(a_beam_full_grown_and_one_just_gone)
+{
+    setup();
+    beam_make(12);
+    block.scale = 1.0F;
+    block.growth = 0.5F;
+    task.step(&task);
+    CHECK_FLOAT(block.scale, 1.0F);
+    block.fade = FADE_RATE;
+    beam_fade(&task);
+    CHECK_FLOAT(block.fade, 0.0F);
+    CHECK_INT(kills, 1);
 }
 
 TEST(a_beam_draws_as_far_as_it_grew)

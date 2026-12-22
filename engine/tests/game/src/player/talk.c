@@ -156,6 +156,8 @@ TEST(a_talk_reaches_its_radius_and_the_players)
     CHECK_INT(started(), 0);
     add(0, 15.0F, 0.0F, 0.0F, NULL, 10.0F, 0);
     CHECK_INT(started(), -1);
+    add(0, 8.0F, 0.0F, 14.0F, NULL, 10.0F, 0);
+    CHECK_INT(started(), -1);
     no_record = TRUE;
     add(0, 9.9F, 0.0F, 0.0F, NULL, 10.0F, 0);
     CHECK_INT(started(), 0);
@@ -208,6 +210,8 @@ TEST(a_facing_talk_needs_the_player_within_40_degrees)
     CHECK_INT(started(), 0);
     player_ang = -(edge - 8);
     CHECK_INT(started(), 0);
+    player_ang = edge;
+    CHECK_INT(started(), -1);
     player_ang = edge + 8;
     CHECK_INT(started(), -1);
     player_ang = -(edge + 8);
@@ -235,6 +239,8 @@ TEST(a_talk_with_an_angle_must_face_the_player_within_80_degrees)
     CHECK_INT(started(), 0);
     ang = 8 - edge;
     CHECK_INT(started(), 0);
+    ang = edge;
+    CHECK_INT(started(), -1);
     ang = edge + 8;
     CHECK_INT(started(), -1);
     ang = -edge - 8;

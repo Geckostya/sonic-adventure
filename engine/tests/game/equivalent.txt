@@ -1257,3 +1257,70 @@ src/draw/text.c:470  20 -> 21  # more room
 src/draw/text.c:492  0 -> 1  # a digit comes before the point, and the point is always there
 src/draw/text.c:492  < -> <=  # a digit comes before the point, and the point is always there
 src/draw/text.c:519  128 -> 129  # more room
+
+# src/effect/blast_dome.c: limits set to themselves
+src/effect/blast_dome.c:181  < -> <=  # the limit is set to itself
+src/effect/blast_dome.c:183  > -> >=  # the limit is set to itself
+
+# src/effect/effect.c: rolls that can't be made, and more room
+src/effect/effect.c:138  > -> >=  # no rand() gives just 0.7
+src/effect/effect.c:165  > -> >=  # a half is set to itself
+src/effect/effect.c:184  4 -> 5  # more room
+src/effect/effect.c:265  > -> >=  # no rand() gives just 0.7
+src/effect/effect.c:409  > -> >=  # no rand() gives just 0.7
+
+# src/effect/lens.c: limits that give what they meet
+src/effect/lens.c:127  > -> >=  # the glow is 0 there
+src/effect/lens.c:143  < -> <=  # 0 is set to itself
+src/effect/lens.c:246  > -> >=  # the glow is 0 there
+src/effect/lens.c:261  < -> <=  # 0 is set to itself
+
+# src/effect/sparkle.c: a size of 1
+src/effect/sparkle.c:83  * -> /  # SPARKLE_SIZE is 1
+
+# src/effect/sprite.c: more room
+src/effect/sprite.c:151  1 -> 2  # more room
+src/effect/sprite.c:203  4 -> 5  # more room
+
+# src/effect/wind.c: the default, and a limit set to itself
+src/effect/wind.c:88  4 -> 5  # the default is the same
+src/effect/wind.c:115  > -> >=  # the limit is set to itself
+
+# src/effect/beam.c: limits set to themselves, and more room
+src/effect/beam.c:123  >= -> >  # 1 is set to itself
+src/effect/beam.c:127  < -> <=  # a fade of 1 goes back to 1
+src/effect/beam.c:129  >= -> >  # 1 is set to itself
+src/effect/beam.c:152  2 -> 3  # more room
+src/effect/beam.c:189  < -> <=  # a point on the clip is cut by none
+src/effect/beam.c:192  < -> <=  # a point on the clip is cut by none
+src/effect/beam.c:209  2 -> 3  # more room
+src/effect/beam.c:229  2 -> 3  # more room
+src/effect/beam.c:241  4 -> 5  # more room
+src/effect/beam.c:299  4 -> 5  # more room
+
+# src/effect/particle.c: a link set again, and more room
+src/effect/particle.c:32  < -> <=  # the last one's next is set after the loop
+src/effect/particle.c:90  1 -> 2  # more room
+
+# src/player/e102_countdown.c: a minute is past the last seconds either way
+src/player/e102_countdown.c:95  60 -> 61  # any whole minute is past the last seconds
+
+# src/player/e102_getsec.c: half a turn either way
+src/player/e102_getsec.c:78  + -> -  # half a turn is the same either way
+
+# src/player/fishing_line.c: a step of 0, and limits set to themselves
+src/player/fishing_line.c:63  - -> +  # the whole number quotient is 0 anyway
+src/player/fishing_line.c:63  1 -> 2  # the whole number quotient is 0 anyway
+src/player/fishing_line.c:75  != -> ==  # the step is 0
+src/player/fishing_line.c:75  - -> +  # the step is 0
+src/player/fishing_line.c:75  1 -> 2  # the step is 0
+src/player/fishing_line.c:234  > -> >=  # the limit is set to itself
+src/player/fishing_line.c:237  < -> <=  # the limit is set to itself
+
+# src/player/talk.c: bearings that aren't asked for, and what isn't read
+src/player/talk.c:152  1 -> 2  # never read
+src/player/talk.c:198  0 -> 1  # a bearing of 1 lies in the arc too
+src/player/talk.c:202  0 -> 1  # a bearing of 1 lies in the arc too
+
+# src/player/amy_handle.c: a push that can't be made
+src/player/amy_handle.c:38  > -> >=  # no whole stick lies just that far out

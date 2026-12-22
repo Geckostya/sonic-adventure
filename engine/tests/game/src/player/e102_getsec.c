@@ -177,6 +177,16 @@ TEST(a_count_rises_120_steps_and_ends)
     CHECK_INT(count, 0);
 }
 
+TEST(a_count_ends_at_just_its_age)
+{
+    create(5);
+    task.step(&task);
+    VARS(&work)->age = 1.0F - (1.0F / 120.0F);
+    task.step(&task);
+    CHECK_FLOAT(VARS(&work)->age, 1.0F);
+    CHECK_INT(destroys, 1);
+}
+
 TEST(a_count_draws_once_a_frame_or_for_the_second_picture)
 {
     create(5);

@@ -130,6 +130,10 @@ TEST(a_hit_flashes_and_throws_20_sparks)
     CHECK_FLOAT(first_speed.z, 1.0F);
     CHECK_NEAR(first_age, 5.0F, 0.01F);
     CHECK_FLOAT(first_depth, 7.0F);
+    randoms[0] = (RAND_MAX + 1) / 4;
+    random_next = adds = 0;
+    e102_hit_create(&at, 7.0F);
+    CHECK_FLOAT(first_speed.x, -1.0F);
 }
 
 TEST(a_hit_with_no_pool_only_flashes)

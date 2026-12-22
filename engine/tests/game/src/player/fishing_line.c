@@ -49,6 +49,12 @@ static void lay(Float gap)
     }
 }
 
+static void lay_over(Float gap, Float height)
+{
+    lay(gap);
+    ground = height;
+}
+
 static void step(enum fishing_line_mode mode)
 {
     NJS_POINT3 from = line.pos[0], to = line.pos[LAST];
@@ -87,6 +93,8 @@ TEST(a_step_moves_only_the_ends_to_their_places)
     CHECK_MEM(&line.pos[LAST], &to, sizeof to);
     CHECK_FLOAT(line.speed[0].y, 0.0F);
     CHECK_FLOAT(line.speed[LAST].y, 0.0F);
+    CHECK_FLOAT(line.accel[0].y, 0.0F);
+    CHECK_FLOAT(line.accel[LAST].y, 0.0F);
 }
 
 TEST(a_slack_line_within_10_only_falls)
@@ -124,6 +132,8 @@ TEST(a_slack_line_pulls_gently_past_10_and_hard_past_20)
                0.001F);
     /* 20 is still gentle */
     CHECK_NEAR(pulled(10.0F, 10.0F, FISHING_LINE_SLACK), -20.0F * 0.08F * 0.9F,
+               0.001F);
+    CHECK_NEAR(pulled(10.0F, -10.0F, FISHING_LINE_SLACK), 20.0F * 0.08F * 0.9F,
                0.001F);
     CHECK_NEAR(pulled(13.0F, 8.0F, FISHING_LINE_SLACK), -21.0F * 0.24F * 0.9F,
                0.001F);
@@ -182,6 +192,10 @@ TEST(a_point_on_the_ground_rises_2_above_it)
     ground = 99.9F;
     step(FISHING_LINE_SLACK);
     CHECK_NEAR(line.pos[5].y, 99.955F, 0.001F);
+    ground = line.pos[5].y; /* right on the ground */
+    lay_over(5.0F, ground);
+    step(FISHING_LINE_SLACK);
+    CHECK_FLOAT(line.pos[5].y, ground + 2.0F);
 }
 
 TEST(a_line_fades_with_its_distance)
@@ -190,7 +204,6 @@ TEST(a_line_fades_with_its_distance)
 
     lay(1.0F);
     camera_work = &camera;
-    camera.pos = line.pos[0];
     for (i = 0; i < FISHING_LINE_POINTS; i++) {
         line.pos[i].x = 0.0F;
     }
@@ -200,6 +213,13 @@ TEST(a_line_fades_with_its_distance)
     line.pos[4].x = 27.0F; /* 255 - 182 */
     line.pos[5].x = 28.0F; /* 255 - 196 is 59, raised to 64 */
     line.pos[6].x = 1000.0F;
+    camera.pos.x = 300.0F;
+    camera.pos.y = 100.0F;
+    camera.pos.z = -200.0F;
+    for (i = 0; i < FISHING_LINE_POINTS; i++) {
+        line.pos[i].x += 300.0F;
+        line.pos[i].z -= 200.0F;
+    }
     fishing_line_draw(&line);
     CHECK_INT(drawn, 1);
     CHECK_INT(alphas[0], 0xe0);

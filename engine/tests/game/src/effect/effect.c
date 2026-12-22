@@ -315,7 +315,10 @@ TEST(a_magnetic_spark_draws)
     SPARK(work)->bolt = 7;
     SPARK(work)->flash = 2;
     task_kill(NULL);
+    njPushMatrix(NULL);
     magnetic_spark_draw(task);
+    CHECK_INT(_stack_size_, 2);
+    njPopMatrix(1);
     CHECK_INT(draws, 2);
     CHECK_PTR(drawn[0].model, &magnetic_spark_model);
     CHECK_PTR(drawn[0].texture, &flash_textures[2]);
@@ -342,9 +345,14 @@ TEST(a_magnetic_spark_draws)
     CHECK_INT(bolt_uv[2].tex.u, 0);
     CHECK_INT(bolt_uv[3].tex.u, 127);
     CHECK_INT(_stack_size_, 1);
+    draws = 0;
+    SPARK(work)->bolt = 5;
+    magnetic_spark_draw(task);
+    CHECK_PTR(drawn[1].texture, &bolt_textures[2]);
+    CHECK_INT(bolt_uv[0].tex.u, 128);
     frame_step = 1;
     magnetic_spark_draw(task);
-    CHECK_INT(draws, 4);
+    CHECK_INT(draws, 2);
 }
 
 /* a spark of either other kind lives count steps, on two of each texture */
@@ -445,7 +453,7 @@ TEST(invincibilitys_sparks)
     randoms[0] = OFTEN;
     randoms[1] = 50;
     randoms[2] = 70;
-    randoms[3] = 0;
+    randoms[3] = UNIT / 2;
     randoms[4] = OFTEN;
     invincibility_step(&root);
     CHECK_INT(made, 2);

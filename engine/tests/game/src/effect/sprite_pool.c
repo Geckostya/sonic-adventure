@@ -36,11 +36,15 @@ void task_destroy(struct task *task)
 
 void *heap_alloc(int size)
 {
+    void *block;
+
     if (fail_at != 0 && --fail_at == 0) {
         return NULL;
     }
     blocks++;
-    return calloc(1, (size_t)size);
+    block = malloc((size_t)size);
+    memset(block, 0x55, (size_t)size);
+    return block;
 }
 
 void heap_free(void *block)
@@ -146,6 +150,17 @@ TEST(a_pool_fills_and_no_more)
     drawn = 0;
     made.draw(&made);
     CHECK_INT(drawn, 2);
+}
+
+TEST(the_only_sprite_ends)
+{
+    struct sprite_pool *pool = setup(2);
+
+    add(1.0F, 10.0F);
+    CHECK_FLOAT(pool->slots[0].body.pos.x, 1.0F);
+    step();
+    CHECK_INT(pool->count, 0);
+    CHECK_INT(drawn, 0);
 }
 
 TEST(an_ended_sprite_frees_its_slot)
