@@ -23,7 +23,7 @@ static struct lockon_target *record; /* what heap_calloc gave it */
 /* the player, and the camera */
 static struct task_work players[2], camera;
 static struct task player_task;
-static struct player player_record;
+static struct player player_zero;
 
 static void place(NJS_POINT3 *point, Float x, Float y, Float z)
 {
@@ -595,7 +595,7 @@ static void world_setup(void)
     memset(material, 0, sizeof material);
     memset(&collision, 0, sizeof collision);
     memset(drawn, 0, sizeof drawn);
-    memset(&player_record, 0, sizeof player_record);
+    memset(&player_zero, 0, sizeof player_zero);
     self.work = &work;
     record = NULL;
     camera_work = &camera;
