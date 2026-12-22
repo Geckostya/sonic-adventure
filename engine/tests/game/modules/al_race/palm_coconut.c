@@ -175,3 +175,21 @@ TEST(its_end_lets_its_chao_go)
     palm_coconut_destroy(thing(0));
     CHECK_LOG("ask 0 1;");
 }
+
+#ifndef _WIN64
+/* pos and ang go by their offsets on the console, which only a 32-bit build
+ * shares */
+TEST(what_a_palm_drops_starts_where_it_says)
+{
+    NJS_POINT3 pos = {7.0F, 8.0F, 9.0F};
+    struct angles ang = {5, 6, 7};
+
+    world_begin();
+    palm_coconut_create(3, &pos, &ang, CHAO);
+    CHECK_PTR(palm_coconut_kind.pos, &pos);
+    CHECK_PTR(palm_coconut_kind.ang, &ang);
+    CHECK_VEC(thing(0)->work->pos, 7.0F, 8.0F, 9.0F, 0.0F);
+    CHECK_INT(NUT->lane, 3);
+    CHECK_PTR(NUT->owner, CHAO);
+}
+#endif

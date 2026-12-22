@@ -69,7 +69,8 @@ ASAN_FLAGS = ['-fsanitize=address', '-fno-omit-frame-pointer']
 # package has no AddressSanitizer
 MINGW32 = os.environ.get('GAME_TEST_MINGW32', 'C:/msys64/mingw32')
 M32_FLAGS = ['--target=i686-w64-windows-gnu', f'--sysroot={MINGW32}', '-march=x86-64', '-mfpmath=sse']
-M32_LINK = ['-rtlib=libgcc', '-fuse-ld=lld']
+# the console's addresses run past 2GB, which a 32-bit program reaches only where it says it can
+M32_LINK = ['-rtlib=libgcc', '-fuse-ld=lld', '-Wl,--large-address-aware']
 HOST_FLAGS = ['-std=gnu17', '-g', '-O1', '-Wall', '-Wextra', '-Iengine/tests/game', '-Iengine/numeric']
 
 UNDEFINED = (re.compile(r'undefined symbol: (\S+)'), re.compile(r"undefined reference to [`'](\S+?)'"))
@@ -323,15 +324,24 @@ def cases(program):
     return result.stdout.split()
 
 
+# where Windows has put something of its own at an address the console's memory needs, which a 32-bit process meets
+# at random, the case runs again
+NO_ROOM = re.compile(r"can't map 0x|no memory at ")
+MAP_TRIES = 40
+
+
 def run_case(program, case, profiles):
     env = dict(os.environ)
     if profiles:
         env['LLVM_PROFILE_FILE'] = str(profiles / f'{program.parent.name}-{case}-%p-%m.profraw')
     started = time.monotonic()
     try:
-        result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=120, env=env)
-        output = (result.stdout + result.stderr).strip()
-        code = result.returncode
+        for _ in range(MAP_TRIES):
+            result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=120, env=env)
+            output = (result.stdout + result.stderr).strip()
+            code = result.returncode
+            if not code or not NO_ROOM.search(output):
+                break
     except subprocess.TimeoutExpired:
         output, code = 'timed out after 120 s', -1
     return case, code, output, time.monotonic() - started

@@ -10,12 +10,7 @@ static int test_rand(void)
 
 #include "check.h"
 
-#include "object/common.h"
-/* on the host a pointer moves the work's fields, so the test says whether
- * they lie in the same places */
-static int same_place = 1;
-#undef WORK_SAME_PLACE
-#define WORK_SAME_PLACE(type, member) same_place
+#include "src/object/same_place.h"
 
 #define rand test_rand
 #include "object/capsule.c"

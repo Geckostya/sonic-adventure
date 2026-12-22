@@ -10,7 +10,7 @@
 
 /* ---- collaborators: each records its turn in calls ---------------------- */
 
-static char calls[256];
+static char calls[1024];
 
 static void called(const char *name)
 {

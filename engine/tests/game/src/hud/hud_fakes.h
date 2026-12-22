@@ -94,8 +94,9 @@ static void log_sprite(NJS_SPRITE *sp, Int n, Uint32 attr)
     int i;
 
     for (i = 0; i < (int)SPRITES(arrays); i++) {
-        /* one past the last counts: mission_sprites[3] is drawn */
-        if (sp >= arrays[i].first && sp <= arrays[i].first + arrays[i].count) {
+        /* one past the last counts for mission_sprites, whose [3] is drawn */
+        if (sp >= arrays[i].first &&
+            sp < arrays[i].first + arrays[i].count + (i == 0)) {
             name = arrays[i].name;
             index = (int)(sp - arrays[i].first);
             break;

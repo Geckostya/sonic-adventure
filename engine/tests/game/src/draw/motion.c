@@ -1,7 +1,8 @@
 /* src/draw/motion.c: a model playing a table of actions. motion_blend_free
  * steps over a node's data four or seven words at a time, as the console's
  * 32-bit pointers lay it out, so on this host only a model of one node can
- * play through motion_step; the blend of more is made alone */
+ * play through motion_step; the blend of more is made alone. a 32-bit build
+ * plays three */
 #include "check.h"
 
 #include <stdlib.h>
@@ -866,3 +867,57 @@ TEST(no_welds)
     motion_weld(&work, motion);
     CHECK_PTR(posed_action, &actions[0]);
 }
+
+#ifndef _WIN64
+/* a blend of three nodes, made as one entry gives way to another and freed
+ * whole as it ends, time after time */
+TEST(a_blend_of_more_nodes_leaves_nothing_behind)
+{
+    static NJS_MKEY_F moved[2][2] = {
+        {{0, {0.0F, 0.0F, 0.0F}}, {9, {9.0F, 0.0F, 0.0F}}},
+        {{0, {20.0F, 0.0F, 0.0F}}, {9, {29.0F, 0.0F, 0.0F}}}};
+    int i, j, kept = 0;
+
+    for (j = 0; j < 2; j++) {
+        setup();
+        for (i = 0; i < 2; i++) {
+            nodes[i].child = &nodes[i + 1];
+        }
+        for (i = 0; i < 2; i++) {
+            static NJS_MDATA2 three[2][3];
+            static NJS_MDATA3 three_scaled[2][3];
+
+            memset(three[i], 0, sizeof three[i]);
+            memset(three_scaled[i], 0, sizeof three_scaled[i]);
+            if (j == 0) {
+                three[i][2].p[0] = moved[i];
+                three[i][2].nb[0] = 2;
+                motions[i].mdata = three[i];
+            } else {
+                three_scaled[i][2].p[0] = moved[i];
+                three_scaled[i][2].nb[0] = 2;
+                motions[i].mdata = three_scaled[i];
+                motions[i].type |= NJD_MTYPE_SCL_2;
+                motions[i].inp_fn = 3;
+            }
+            entries[i].nodes = 3;
+            entries[i].blend = 0.25F;
+        }
+        steps(2);
+        for (i = 0; i < 6; i++) {
+            motion->wanted = !(i & 1);
+            steps(12);
+            CHECK_INT(motion->state, MOTION_LOOP);
+            CHECK_INT(motion->current, !(i & 1));
+            if (i == 0) {
+                kept = blocks;
+            }
+            CHECK_INT(blocks, kept);
+        }
+        motion->state = MOTION_FREE;
+        steps(1);
+        CHECK_PTR(motion->blend, NULL);
+        CHECK_INT(blocks, 1); /* the motion itself */
+    }
+}
+#endif
