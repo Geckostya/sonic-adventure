@@ -1060,3 +1060,18 @@ src/object/line_ring.c:237  < -> <=  # the limit is set to itself
 src/object/line_ring.c:252  <= -> <  # the space is 2 or more by here
 src/object/line_ring.c:253  1 -> 2  # the space is 2 or more by here
 src/object/line_ring.c:256  >= -> >  # the limit is set to itself
+
+# src/object/item_box_air.c: limits set to themselves, and a test to no effect
+src/object/item_box_air.c:238  1 -> 2  # more room
+src/object/item_box_air.c:374  != -> ==  # the test has no effect
+src/object/item_box_air.c:572  > -> >=  # the limit is set to itself
+src/object/item_box_air.c:588  > -> >=  # the limit is set to itself
+src/object/item_box_air.c:739  >= -> >  # a blast of no size reaches nothing
+
+# src/object/line_ring_v.c: limits set to themselves
+src/object/line_ring_v.c:294  < -> <=  # the limit is set to itself
+src/object/line_ring_v.c:297  < -> <=  # the limit is set to itself
+src/object/line_ring_v.c:300  < -> <=  # the limit is set to itself
+
+# src/object/item_box_air.c: a byte never read
+src/object/item_box_air.c:380  0 -> 1  # the first byte is never read

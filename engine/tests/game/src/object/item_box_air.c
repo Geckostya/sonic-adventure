@@ -222,6 +222,9 @@ TEST(a_box_is_made_with_its_kind)
     begin(0);
     item_box_air_create(&pos, ITEM_1UP);
     CHECK(MADE(0)->task.step == item_box_air_step);
+    CHECK_INT(MADE(0)->flags,
+              TASK_MOTION | TASK_WORK | TASK_FORCE | TASK_EXTRA);
+    CHECK_INT(MADE(0)->level, 3);
     CHECK_VEC(MADE(0)->body.work.pos, 1.0F, 2.0F, 3.0F, 0.0F);
     CHECK_FLOAT(MADE(0)->body.work.scl.x, (Float)ITEM_1UP);
 }
@@ -296,6 +299,22 @@ TEST(it_grows_in_then_can_be_touched)
     CHECK_INT(WORK->mode, BOX_BURST);
 }
 
+/* reaching 1, or the burst's end, on the very step */
+TEST(it_grows_past_1_and_bursts_at_its_end)
+{
+    grown(ITEM_5RING);
+    BOX->grow = just_before(1.0F, GROW_STEP);
+    step();
+    CHECK_FLOAT(BOX->grow, 1.0F);
+    CHECK_INT(registers, 0);
+    step();
+    CHECK_INT(registers, 1);
+    WORK->mode = BOX_BURST;
+    BOX->burst = just_before(BURST_SCALE, BURST_STEP);
+    step();
+    CHECK_INT(WORK->mode, BOX_KILL);
+}
+
 TEST(grown_it_registers_each_step)
 {
     grown(ITEM_5RING);
@@ -357,8 +376,7 @@ TEST(only_a_player_or_an_attack_bursts_it)
         touch(WORK->collision, &players[0].task);
         toucher.kind = kind;
         step();
-        CHECK_INT(WORK->mode,
-                  kind <= COLLISION_ATTACK ? BOX_BURST : BOX_WAIT);
+        CHECK_INT(WORK->mode, kind <= COLLISION_ATTACK ? BOX_BURST : BOX_WAIT);
         CHECK_INT(registers, kind <= COLLISION_ATTACK ? 0 : 1);
         SELF->motion = NULL;
         BOX = NULL;
@@ -577,6 +595,8 @@ TEST(the_editor_draws_and_names_the_box)
     CHECK(SELF->destructor == item_box_air_destroy);
     CHECK_INT(objects_drawn, 1);
     CHECK_LOG("print 19 -> ITEM NUMBER ;print 20 EKUSUPUROSYON;");
+    CHECK_INT(print_columns[0], 17);
+    CHECK_INT(print_columns[1], 20);
     WORK->scl.x = 9.0F;
     step();
     CHECK_INT(blocks, 1);
@@ -625,6 +645,8 @@ TEST(a_reset_clears_the_row_and_the_blast)
     shown.state = SHOWN_HOLD;
     row_begin();
     CHECK(row->step == shown_step);
+    CHECK_INT(MADE(0)->flags, TASK_WORK);
+    CHECK_INT(MADE(0)->level, 3);
     CHECK(row->draw == shown_draw);
     CHECK(row->destructor == shown_destroy);
     CHECK_INT(shown.count, 0);
@@ -670,6 +692,20 @@ TEST(one_item_slides_to_the_middle_holds_and_shrinks)
     CHECK_INT(shown.state, SHOWN_NONE);
     CHECK_INT(shown.count, 0);
     CHECK_INT(sprites_drawn, 0);
+}
+
+TEST(only_the_items_on_show_change_size)
+{
+    row_begin();
+    item_show(ITEM_5RING);
+    row_steps(13);
+    CHECK_INT(shown.state, SHOWN_HOLD);
+    shown.items[1].scale = 1.0F;
+    row_step();
+    CHECK_FLOAT(shown.items[1].scale, 1.0F);
+    row_steps(60 + 5);
+    CHECK_INT(shown.state, SHOWN_LEAVE);
+    CHECK_FLOAT(shown.items[1].scale, 1.0F);
 }
 
 TEST(a_row_centers_the_newest_at_the_left)
@@ -819,6 +855,9 @@ TEST(a_blast_reaches_as_it_grows)
 TEST(a_blast_ends_past_500)
 {
     row_begin();
+    item_explosion_radius = 0.0F; /* one of no size grows */
+    row_step();
+    CHECK_FLOAT(item_explosion_radius, BLAST_GROWTH);
     item_explosion_start(&WORK->pos);
     row_steps(49);
     CHECK_FLOAT(item_explosion_radius, 500.0F);

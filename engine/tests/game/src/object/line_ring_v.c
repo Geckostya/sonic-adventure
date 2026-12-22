@@ -17,11 +17,13 @@ Bool switch_is_on(Uint32 id)
     return on;
 }
 
-void sparkle_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float scale,
-                    Angle spin)
+void sparkle_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float scale, Angle spin)
 {
     sparkle_at = *pos;
     sparkles++;
+    CHECK_VEC(*speed, 0.0F, 0.05F, 0.0F, 0.0F);
+    CHECK_FLOAT(scale, 0.8F);
+    CHECK_INT(spin, NJM_DEG_ANG(5));
 }
 
 Float njRoundOff(Float n)
@@ -74,6 +76,51 @@ TEST(a_long_line_shortens_to_30_rings)
     /* 17 rings on the arc run 12.92 past it. the rest of the 30 follow */
     CHECK_NEAR(WORK->scl.y, 130.0F + 12.92F, 0.01F);
     CHECK_FLOAT(MOTION->space, 10.0F);
+}
+
+/* the arc's rings and the line's together, at the limit and by it */
+TEST(the_count_at_the_limit)
+{
+    begin(100.0F, 140.0F, 10.0F); /* 17 and 13 */
+    CHECK_FLOAT(WORK->scl.y, 140.0F);
+    begin(300.0F, 90.0F, 15.7F); /* 31 on the arc */
+    CHECK_FLOAT(WORK->scl.y, 0.0F);
+    CHECK_NEAR(MOTION->space, 471.24F / 30.0F, 0.01F);
+    begin(300.0F, 0.0F, 16.25F); /* 30 */
+    CHECK_FLOAT(MOTION->space, 16.25F);
+}
+
+TEST(a_ring_every_4_steps_and_its_ends)
+{
+    int i;
+
+    begin(100.0F, 60.0F, 30.0F);
+    WORK->ang.y = 0x2000;
+    on = TRUE;
+    step(1);
+    for (i = 0; i < 3; i++) {
+        step(3);
+        CHECK_INT(made, 1 + i);
+        step(1);
+        CHECK_INT(made, 2 + i);
+    }
+    /* just the arc's length is still on it */
+    VARS(WORK)->distance = just_before(VARS(WORK)->arc, 30.0F);
+    step(4);
+    CHECK_INT(WORK->mode, LINE_RING_V_ARC);
+    step(4);
+    CHECK_INT(WORK->mode, LINE_RING_V_LINE);
+    CHECK_VEC(MOTION->next, 10.0F + 70.711F, 150.0F, 30.0F - 70.711F, 0.02F);
+    made = 1;
+    VARS(WORK)->distance = just_before(60.0F, 30.0F);
+    for (i = 0; i < 2; i++) {
+        CHECK_INT(WORK->mode, LINE_RING_V_LINE);
+        step(3);
+        CHECK_INT(made, 1 + i);
+        step(1);
+        CHECK_INT(made, 2 + i);
+    }
+    CHECK_INT(WORK->mode, LINE_RING_V_LIE);
 }
 
 /* a long arc widens the space, but not the turn from ring to ring, which
@@ -204,6 +251,10 @@ TEST(the_editor_marks_the_places)
     /* the arc's at 0, 60 and 120, the line's 22.92 and 82.92 up */
     CHECK_INT(draws, 5);
     CHECK_VEC(drawn[0].at, 10.0F, 20.0F, 30.0F, 0.01F);
+    CHECK_VEC(drawn[1].at,
+              10.0F + (100.0F * njCos(NJM_DEG_ANG(-90) + MOTION->step)),
+              120.0F + (100.0F * njSin(NJM_DEG_ANG(-90) + MOTION->step)), 30.0F,
+              0.01F);
     CHECK_VEC(drawn[3].at, 110.0F, 142.92F, 30.0F, 0.02F);
     CHECK_VEC(drawn[4].at, 110.0F, 202.92F, 30.0F, 0.02F);
     editing = FALSE;
@@ -214,4 +265,10 @@ TEST(the_editor_marks_the_places)
     CHECK_VEC(drawn[8].at, 10.0F, 142.92F, -70.0F, 0.02F);
     CHECK_LOG("%s", "");
     CHECK_POPPED();
+    /* a place just at the arc's end, or the line's, has no marker */
+    MOTION->space = VARS(WORK)->arc;
+    WORK->scl.y = MOTION->space;
+    draws = 0;
+    line_ring_v_draw(SELF);
+    CHECK_INT(draws, 2);
 }
