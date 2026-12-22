@@ -42,6 +42,7 @@ static struct {
     char textures[16], sound[16], model[16];
 } file;
 static Bool spoil_sum;
+#define READS_NOTHING 1 /* read_result for a file of length 0 */
 
 #define OFFSET(member) (640 + (int)((char *)&file.member - (char *)&file))
 
@@ -62,6 +63,11 @@ int save_read_file(char *name)
     memcpy(name_read, name, sizeof name_read);
     if (read_result < 0) {
         return read_result;
+    }
+    if (read_result == READS_NOTHING) {
+        file.header[11] = -1; /* the sum of no bytes */
+        memcpy(words, &file, sizeof file);
+        return 0;
     }
     for (i = 0; i < (int)sizeof file - 64; i++) {
         sum += body[i];
@@ -181,6 +187,7 @@ void ring_add(int count)
 
 Bool save_write_mission_mail(int unused, int mission, int time)
 {
+    CHECK_INT(unused, 0);
     mails++;
     mail_mission = mission;
     mail_time = time;
@@ -207,6 +214,7 @@ void bitmap_show_pages(char **pages)
 int sound_play(int se, int id, int priority, int volume)
 {
     CHECK_INT(se, SE_BEEP);
+    CHECK_INT(id | priority | volume, 0);
     beeps++;
     return 0;
 }
@@ -392,6 +400,24 @@ static Uint32 color_at(int x, int y)
     return 0;
 }
 
+struct print {
+    int x, y, value;
+    Uint32 color;
+};
+
+/* the prints of this step, in order */
+static void check_prints(const struct print *expected, int count)
+{
+    int i;
+
+    CHECK_INT(print_count, count);
+    for (i = 0; i < count; i++) {
+        CHECK_INT(prints[i].loc, NJM_LOCATION(expected[i].x, expected[i].y));
+        CHECK_INT(prints[i].value, expected[i].value);
+        CHECK_INT((Sint32)prints[i].color, (Sint32)expected[i].color);
+    }
+}
+
 static void check_point(const NJS_POINT3 *point, Float x, Float y, Float z)
 {
     CHECK_NEAR(point->x, x, 0.01F);
@@ -468,8 +494,14 @@ TEST(a_files_name)
     newest = 0xabc;
     download_start();
     CHECK_STR(name_read, "SONICADV_ABC");
-    newest = 0;
+    newest = 0x200;
     download_start();
+    CHECK_STR(name_read, "SONICADV_200");
+    reads--;
+    newest = 0;
+    dat_8c751494 = 7;
+    download_start();
+    CHECK_INT(dat_8c751494, 0);
     CHECK_STR(name_read, "SONICADV_000");
     CHECK_INT(reads, 3);
     newest = -1;
@@ -477,6 +509,35 @@ TEST(a_files_name)
     CHECK_INT(reads, 3);
     CHECK_INT(files_read[0], FALSE);
     CHECK_INT(mission_kept, 0);
+}
+
+/* the length is all that's read: the byte at its end counts, and those past
+ * it don't, nor change */
+TEST(a_file_ends_at_its_length)
+{
+    int *past = (int *)(WORK_AREA + sizeof file);
+
+    setup();
+    item_add(0);
+    item_add(0);
+    file.header[1] = 1;
+    file.mission = 1;
+    file.model[15] = 5;
+    *past = 0x05050505;
+    download_start();
+    CHECK_INT(files_read[0], TRUE);
+    CHECK_INT(*past, 0x05050505);
+    CHECK_INT(made, 1);
+    CHECK_INT(mission_kept, 1);
+}
+
+TEST(a_file_of_no_length_reads_as_it_lies)
+{
+    setup();
+    read_result = READS_NOTHING;
+    download_start();
+    CHECK_INT(files_read[0], TRUE);
+    CHECK_INT(mission_kept, 77);
 }
 
 TEST(a_file_that_reads_badly_adds_nothing)
@@ -766,6 +827,21 @@ TEST(the_downloads_end)
     CHECK_INT(download_running, FALSE);
 }
 
+TEST(only_what_is_loaded_is_let_go)
+{
+    int bank;
+
+    for (bank = 0; bank < 2; bank++) {
+        setup();
+        download_start();
+        banks_loaded[bank] = models_loaded[bank] = TRUE;
+        download_destroy(&root);
+        CHECK_INT(texture_frees, 1);
+        CHECK_INT(banks_loaded[bank], FALSE);
+        CHECK_INT(models_loaded[bank], FALSE);
+    }
+}
+
 /* the hud */
 
 static void hud_step(void)
@@ -837,6 +913,47 @@ TEST(the_hud_counts_the_items)
     CHECK_INT(shown_at(31, 24), 2);
 }
 
+TEST(the_huds_two_pages)
+{
+    static const struct print limit[] = {
+        {31, 25, -1, 0xf0f0c040}, {31, 26, -1, 0xf080e0f0},
+        {35, 25, -1, 0xf0f04000}, {31, 26, 1, 0xf0b0e0f0},
+        {34, 26, 2, 0xf0b0e0f0},  {37, 26, 15, 0xf0b0e0f0},
+        {31, 23, -1, 0xf0f0f040}, {31, 24, -1, 0xf040f060},
+        {31, 24, 2, 0xf060f080},  {34, 24, 1, 0xf060f080},
+        {37, 24, 1, 0xf060f080}};
+    static const struct print count[] = {
+        {31, 25, -1, 0xf0f0c040}, {31, 26, -1, 0xf080e0f0},
+        {35, 25, -1, 0xf0f04000}, {31, 26, 1, 0xf0b0e0f0},
+        {34, 26, 2, 0xf0b0e0f0},  {37, 26, 16, 0xf0b0e0f0},
+        {31, 23, -1, 0xf0f0f040}, {31, 24, -1, 0xf040f060},
+        {34, 24, 0, 0xf050c0f0},  {37, 24, 7, 0xf050c0f0}};
+
+    setup_running();
+    mission_time = 3728;
+    items_needed = 7;
+    hud_step();
+    check_prints(limit, 11);
+    CHECK(text_color == 0xf0ffffff);
+    hud_steps = 0x100;
+    hud_step();
+    check_prints(count, 10);
+}
+
+/* each item in the word and bit of its number */
+TEST(the_hud_counts_each_item_once)
+{
+    int id;
+
+    for (id = 0; id < COUNTED_ITEMS; id++) {
+        setup_running();
+        items_taken[id / 32] = (int)(1U << (id % 32));
+        hud_steps = 0x100;
+        hud_step();
+        CHECK_INT(shown_at(34, 24), 1);
+    }
+}
+
 TEST(the_time_goes_red_past_the_limit)
 {
     setup_running();
@@ -901,6 +1018,9 @@ TEST(a_light_runs_along_the_label)
 
 TEST(a_press_retries)
 {
+    static const struct print prompt[] = {{30, 23, -1, 0xf0a0f0a0},
+                                          {30, 24, -1, 0xf080f080},
+                                          {30, 24, -1, 0xf080f080}};
     int i;
 
     setup();
@@ -916,8 +1036,7 @@ TEST(a_press_retries)
     for (i = 1; i <= 64; i++) {
         print_count = 0;
         download_draw(&root);
-        CHECK_INT(shown_at(30, 23), -1);
-        CHECK_INT(shown_at(30, 24), i & 16 ? -1 : -2);
+        check_prints(prompt, i & 16 ? 3 : 1);
     }
     CHECK_INT(mission_time, 50);
     frame_redrawing = TRUE;
@@ -964,6 +1083,13 @@ static void touch(Bool in)
     download_item_step(&tasks[0]);
 }
 
+static void place_scale(struct item_work *item, Float x, Float y, Float z)
+{
+    item->scl.x = x;
+    item->scl.y = y;
+    item->scl.z = z;
+}
+
 TEST(a_far_item_skips_its_step)
 {
     struct item_work *item = item_setup(0, 0);
@@ -976,6 +1102,20 @@ TEST(a_far_item_skips_its_step)
     player.pos.y = 30.0F;
     touch(FALSE);
     CHECK_INT(item->ang.x, 16);
+}
+
+TEST(an_item_with_the_player_far_from_the_origin)
+{
+    struct item_work *item;
+    int axis;
+
+    for (axis = 0; axis < 3; axis++) {
+        item = item_setup(0, 0);
+        item->spin[0] = 1;
+        (&item->pos.x)[axis] = (&player.pos.x)[axis] = 600.0F;
+        touch(FALSE);
+        CHECK_INT(item->ang.x, 16);
+    }
 }
 
 TEST(an_item_turns)
@@ -996,6 +1136,69 @@ TEST(an_item_turns)
     touch(FALSE);
     CHECK_INT(item->ang.x, 32);
     CHECK_INT(draws, 2);
+}
+
+/* a touch does what the item's kind says and no more */
+TEST(a_kind_does_its_own)
+{
+    struct item_work *item = item_setup(ITEM_SOUND, 0);
+
+    touch(TRUE);
+    CHECK_INT(item->touched, 1);
+    CHECK_INT(sounds, 1);
+    CHECK_INT(shown, 0);
+    CHECK_INT(fades, 0);
+    item_setup(ITEM_MESSAGE, 0);
+    touch(TRUE);
+    CHECK_INT(sounds, 0);
+    CHECK_INT(shown, 1);
+    /* one that has nothing to say yet makes no sound */
+    item_setup(ITEM_GOAL | ITEM_SOUND, 3);
+    mission_state = MISSION_RUNNING;
+    touch(TRUE);
+    CHECK_INT(sounds, 0);
+    CHECK_INT(shown, 0);
+}
+
+TEST(a_goal_counts_each_item_once)
+{
+    static const struct {
+        int taken0, taken1, needed;
+        enum mission_state state;
+    } goals[] = {{1, 0, 1, MISSION_CLEARED},
+                 {1, 0, 2, MISSION_RUNNING},
+                 {0, (int)0x80000000U, 1, MISSION_CLEARED},
+                 {0, (int)0x80000000U, 2, MISSION_RUNNING}};
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        item_setup(ITEM_GOAL, goals[i].needed);
+        mission_state = MISSION_RUNNING;
+        items_taken[0] = goals[i].taken0;
+        items_taken[1] = goals[i].taken1;
+        touch(TRUE);
+        CHECK_INT(mission_state, goals[i].state);
+    }
+}
+
+/* each kind that is taken shrinks and gets its own scale back */
+TEST(a_taken_items_scale_comes_back)
+{
+    static const int kinds[3] = {ITEM_START, ITEM_GOAL, ITEM_COUNTED};
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        struct item_work *item = item_setup(kinds[i], 0);
+
+        mission_state = i == 0 ? MISSION_NONE : MISSION_RUNNING;
+        place_scale(item, 2.0F, 3.0F, 4.0F);
+        touch(TRUE);
+        CHECK_INT(item->mode, ITEM_TAKEN);
+        item->timer = 0;
+        touch(TRUE);
+        CHECK_INT(item->mode, ITEM_WAIT);
+        check_point(&item->scl, 2.0F, 3.0F, 4.0F);
+    }
 }
 
 /* once a touch, until no player is in reach */
@@ -1295,7 +1498,10 @@ TEST(an_item_draws)
     item->scl.y = 3.0F;
     item->scl.z = 4.0F;
     alpha_now = 9.0F;
+    njPushMatrix(NULL);
     download_item_draw(&tasks[0]);
+    CHECK_INT(_stack_size_, 2);
+    njPopMatrix(1);
     CHECK_INT(draws, 1);
     CHECK_PTR(drawn, &square_object);
     CHECK_PTR(drawn_texlist, &bank_a_texlist);
@@ -1390,6 +1596,7 @@ TEST(when_an_item_draws)
     CHECK_INT(draws, 1);
     CHECK_FLOAT(drawn_alpha, 9.0F);
     item->timer = 60;
+    alpha_now = 9.0F;
     download_item_draw(&tasks[0]);
     CHECK_FLOAT(drawn_alpha, 0.0F);
     item->timer = 15;
@@ -1445,7 +1652,10 @@ TEST(a_solid_item)
     touch(FALSE);
     CHECK_INT(item->flags, (Sint16)~WORLD_TESTED);
     item->ang.x = 0x4000;
+    njPushMatrix(NULL);
     touch(FALSE);
+    CHECK_INT(_stack_size_, 2);
+    njPopMatrix(1);
     check_point(&range_at, 12.0F, 15.0F, 29.0F);
     item->ang.x = 0;
     item->ang.z = 0x4000;
@@ -1468,6 +1678,14 @@ TEST(what_a_solid_item_stands_on)
     download_item_collide(&tasks[0]);
     item->model = MODEL_FILE_B;
     download_item_collide(&tasks[0]);
+    models_loaded[1] = TRUE;
+    item->model = MODEL_FILE_A;
+    download_item_collide(&tasks[0]);
+    models_loaded[0] = TRUE;
+    models_loaded[1] = FALSE;
+    item->model = MODEL_FILE_B;
+    download_item_collide(&tasks[0]);
+    CHECK_INT(world_adds, 0);
     item->model = 5;
     models_loaded[0] = models_loaded[1] = TRUE;
     download_item_collide(&tasks[0]);

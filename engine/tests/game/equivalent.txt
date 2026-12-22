@@ -1174,3 +1174,9 @@ src/object/tikal_light.c:291  || -> &&  # the host's fields all keep their place
 src/object/tikal_light.c:292  || -> &&  # the host's fields all keep their places or, in the test, none does
 src/object/tikal_light.c:293  || -> &&  # the host's fields all keep their places or, in the test, none does
 src/object/tikal_light.c:294  || -> &&  # the host's fields all keep their places or, in the test, none does
+
+# src/object/download.c: values set to themselves, and an empty test
+src/object/download.c:634  > -> >=  # the count is set to itself
+src/object/download.c:970  > -> >=  # the time is set to itself
+src/object/download.c:1046  == -> !=  # neither arm does anything
+src/object/download.c:1126  1 -> 2  # the array's length isn't used
