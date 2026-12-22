@@ -1,4 +1,5 @@
 /* src/animal/sparks.c: the sparks and the flash of an animal set free */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,9 +18,9 @@ static int test_rand(void)
 
 #include "fakes/xmtrx.h"
 
-static struct task tasks[SPARK_COUNT];
-static struct task_work works[SPARK_COUNT];
-static int made, tasks_left = SPARK_COUNT, kills;
+static struct task tasks[SPARK_COUNT + 1];
+static struct task_work works[SPARK_COUNT + 1];
+static int made, tasks_left = SPARK_COUNT + 1, kills;
 static NJS_MATRIX stack[4];
 static NJS_ARGB material;
 static int source, destination;
@@ -229,6 +230,48 @@ TEST(a_color_keeps_its_own_channels_full)
     check_color(SPARK_CYAN, 0.25F, 1.0F, 1.0F);
     check_color(SPARK_MINT, 0.5F, 1.0F, 0.7F);
     check_color(99, 0.5F, 1.0F, 0.7F);
+}
+
+/* what plus takes to sum exactly */
+static Float just_before(Float sum, Float plus)
+{
+    Float from = sum - plus;
+    volatile Float got = from + plus;
+
+    while (got != sum) {
+        from = nextafterf(from, got < sum ? 2.0F : -2.0F);
+        got = from + plus;
+    }
+    return from;
+}
+
+TEST(sparks_and_flashes_end_at_1)
+{
+    burst(0, FALSE);
+    SPARK(&works[0])->fade = just_before(1.0F, SPARK_FADE_STEP);
+    animal_spark_step(&tasks[0]);
+    CHECK_FLOAT(SPARK(&works[0])->fade, 1.0F);
+    CHECK_INT(kills, 1);
+    CHECK_INT(shown.count, 0);
+    made = kills = 0;
+    animal_flash_create(&place, SPARK_BLUE);
+    FLASH(&works[0])->fade = just_before(0.5F, 0.02F);
+    njPushMatrix(NULL);
+    animal_flash_step(&tasks[0]);
+    CHECK_INT(_stack_size_, 2);
+    CHECK_FLOAT(FLASH(&works[0])->fade, 0.5F);
+    CHECK_INT(works[0].mode, FLASH_FIRST); /* it holds past a half */
+    works[0].mode = FLASH_PLAY;
+    FLASH(&works[0])->fade = just_before(1.0F, 0.015F);
+    animal_flash_step(&tasks[0]);
+    CHECK_FLOAT(FLASH(&works[0])->fade, 1.0F);
+    CHECK_INT(kills, 1);
+    CHECK_INT(shown.count, 1);
+    burst(0, FALSE);
+    njPushMatrix(NULL);
+    animal_spark_step(&tasks[0]);
+    CHECK_INT(shown.count, 2);
+    CHECK_INT(_stack_size_, 2);
 }
 
 TEST(a_flash_holds_then_plays_then_fades)

@@ -1360,3 +1360,28 @@ src/chaos/puddle.c:112  > -> >=  # 0 set to itself
 
 # src/chaos/ribbon.c: chaos/ribbon.c
 src/chaos/ribbon.c:211  2 -> 3  # the third knot is then the last point either way
+
+# src/animal/kinds.c: animal/kinds.c
+src/animal/kinds.c:69  < -> <=  # no roll gives just 0.1
+
+# src/animal/sparks.c: animal/sparks.c
+src/animal/sparks.c:179  < -> <=  # the sign of 0
+src/animal/sparks.c:251  < -> <=  # the limit set to itself
+src/animal/sparks.c:300  < -> <=  # the limit set to itself
+src/animal/sparks.c:344  > -> >=  # the last frame set to itself
+src/animal/sparks.c:368  < -> <=  # the limit set to itself
+src/animal/sparks.c:403  > -> >=  # the last frame set to itself
+src/animal/sparks.c:414  < -> <=  # the limit set to itself
+
+# src/stage/stage.c: stage/stage.c
+src/stage/stage.c:1030  0 -> 1  # stage_begin sets it next
+src/stage/stage.c:1156  <= -> <  # the bosses' arm gives the same group
+src/stage/stage.c:1487  > -> >=  # a trial fades the same for every stage
+src/stage/stage.c:1488  <= -> <  # a trial fades the same for every stage
+src/stage/stage.c:2078  > -> >=  # a trial fades the same for every stage
+src/stage/stage.c:2079  <= -> <  # a trial fades the same for every stage
+src/stage/stage.c:3572  0 -> 1  # a read that is dropped
+src/stage/stage.c:3710  256 -> 257  # a byte is always below 256
+src/stage/stage.c:3710  < -> <=  # a byte is always below 256
+src/stage/stage.c:4335  60 -> 61  # only a time under a minute is told apart
+src/stage/stage.c:4369  0xffff -> 0x10000  # no byte equals either

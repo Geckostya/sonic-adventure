@@ -220,11 +220,17 @@ TEST(a_clear_after_an_event_leaves_at_once)
 
 TEST(a_miss_ends_the_game_on_the_last_life)
 {
+    int stage;
+
     world_setup();
     lives_left = 1;
     ends(STAGE_END_MISS, FADE, STAGE_MISS_FADE);
     lives_left = 0;
     ends(STAGE_END_MISS, OVER, STAGE_GAME_OVER_FADE);
+    stage = stage_current;
+    stage_current = STAGE_CHAOS0; /* a boss of the story too */
+    ends(STAGE_END_MISS, OVER, STAGE_GAME_OVER_FADE);
+    stage_current = stage;
     game_mode = GAME_MODE_TRIAL;
     ends(STAGE_END_MISS, FADE, STAGE_MISS_FADE);
     stage_current = STAGE_CHAOS0;
@@ -409,6 +415,8 @@ TEST(a_pauses_restart)
     chooses(PAUSE_RESTART, FADE "endsound unmute ", STAGE_PAUSE_RESTART_FADE);
     CHECK_INT(pause_enabled, 0);
     CHECK_INT(stage_end_kind, STAGE_END_NONE);
+    lives_left = 1;
+    chooses(PAUSE_RESTART, FADE "endsound unmute ", STAGE_PAUSE_RESTART_FADE);
     stage_current = STAGE_CART;
     chooses(PAUSE_RESTART, FADE "endsound unmute ", STAGE_RESTART_FADE);
 #else

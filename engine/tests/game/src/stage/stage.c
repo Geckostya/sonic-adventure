@@ -120,6 +120,27 @@ TEST(each_character_keeps_its_lives)
     CHECK_NOTES("");
 }
 
+/* Eggman and Tikal, whom nobody plays, share the next one's */
+TEST(the_skipped_characters_share_lives)
+{
+    int i;
+
+    world_setup();
+    for (i = 0; i < 6; i++) {
+        saves[0].lives[i] = 10 + i;
+    }
+    save_slot = 0;
+    set_character(CHARACTER_EGGMAN);
+    CHECK_INT(lives, 11);
+    lives = 50;
+    set_character(CHARACTER_TIKAL);
+    CHECK_INT(saves[0].lives[1], 50);
+    CHECK_INT(lives, 13);
+    lives = 60;
+    set_character(CHARACTER_SONIC);
+    CHECK_INT(saves[0].lives[3], 60);
+}
+
 TEST(stages_and_acts_pack_and_move_on)
 {
     world_setup();
@@ -434,6 +455,8 @@ TEST(knuckles_clears_with_a_level_or_a_boss_voice)
     CHECK_NOTES("padoff:0 tstop mode:0:19 path:3:720 banner nostream ");
     CHECK_PTR(camera_path, &knuckles_clear_path);
     CHECK(made[0].step == score_step);
+    CHECK_INT(made_flags[0], TASK_WORK);
+    CHECK_INT(made_level[0], 1);
     check_voice(1, SE_KNUCKLES_CLEAR);
 
     made_count = 0;
@@ -511,11 +534,17 @@ TEST(bigs_clear_fixes_the_camera_on_him)
     CHECK_FLOAT(shape.center.x, 100.0F);
     CHECK_INT(made_count, 2);
     CHECK(made[0].step == score_step);
+    CHECK_INT(made_flags[0], TASK_WORK);
+    CHECK_INT(made_level[0], 1);
     CHECK_INT(later_kind(1), LATER_MUSIC);
     CHECK_INT(later_number(1), MUSIC_RNDCLEAR);
 
     /* the streams go on after his boss */
     stage_current = STAGE_CHAOS6;
+    stage_clear();
+    CHECK_NOTES("padoff:0 tstop mode:0:19 override:1 ");
+    stage_current = STAGE_CHAOS0;
+    act_current = 0;
     stage_clear();
     CHECK_NOTES("padoff:0 tstop mode:0:19 override:1 ");
 }
@@ -566,6 +595,8 @@ TEST(the_waiting_clear_needs_the_ground)
     CHECK_INT(later_number(0), SE_SONIC_CLEAR);
     CHECK_INT(later_kind(0), LATER_SOUND);
     CHECK(made[1].step == score_step);
+    CHECK_INT(made_flags[1], TASK_WORK);
+    CHECK_INT(made_level[1], 1);
     CHECK_INT(later_number(2), MUSIC_RNDCLEAR);
     CHECK_INT(later_kind(2), LATER_MUSIC);
     CHECK_INT(made_count, 3);
@@ -742,6 +773,8 @@ TEST(a_player_starts_at_its_stages_point)
     PLAYER_VARS(&placed)->player = 0;
     place_as(CHARACTER_SONIC, STAGE_CHAOS0, 0);
     CHECK_NOTES("place:0:268:0:377 ");
+    place_as(CHARACTER_SONIC, STAGE_ACTION_LAST, 0);
+    CHECK(strstr(notes, "keep:") != NULL);
 }
 
 TEST(a_stage_without_a_point_starts_at_the_origin)
@@ -833,6 +866,9 @@ TEST(e102_never_starts_with_under_a_minute)
     CHECK_NOTES("restore place:0:7:8:9 time:1:0 keep:7:700 ");
     whole_minutes = 1;
     whole_seconds = 0;
+    place_as(CHARACTER_E102, STAGE_WINDY, 0);
+    CHECK_NOTES("restore place:0:7:8:9 keep:7:700 ");
+    whole_seconds = 30;
     place_as(CHARACTER_E102, STAGE_WINDY, 0);
     CHECK_NOTES("restore place:0:7:8:9 keep:7:700 ");
     whole_minutes = 0;
@@ -1710,7 +1746,9 @@ TEST(the_card_error_waits_for_the_games_saves)
     world_setup();
     stage_mode = STAGE_CARD_ERROR;
     play_time = 0x1ff;
+    frame_step = 2;
     CHECK_INT(stage_run_card_error(), 0);
+    CHECK_INT(frame_step, 0);
     CHECK_NOTES("draw hud pausebare 14,15:text5 17,17:text6 timer ");
     play_time = 0x200;
     stage_run_card_error();
