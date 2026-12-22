@@ -11,3 +11,11 @@ TEST(e104_step_runs)
     fault_zeros = 1;
     smoke_run(e104_step, 60);
 }
+
+/* it makes its own record when it has none */
+TEST(e104_step_without_a_record_runs)
+{
+    fault_zeros = 1;
+    smoke_records = 0;
+    smoke_run(e104_step, 60);
+}

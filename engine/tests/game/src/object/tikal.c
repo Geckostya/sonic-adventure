@@ -254,6 +254,7 @@ TEST(it_speaks_to_a_player_within_15)
     tikal_wait(SELF);
     CHECK_INT(LIGHT_WORK->mode, TIKAL_WAIT);
     editing = FALSE;
+    present[1] = TRUE;
     steps(1);
     CHECK_INT(LIGHT_WORK->mode, TIKAL_CIRCLE);
     CHECK_LOG("step children;stop 0;look 0;sound 6;show;");
@@ -276,6 +277,8 @@ TEST(a_circle_is_15_out_and_bobs)
     CHECK_NEAR(pos.z, 3.0F, 1e-3F);
     tikal_place(&pos, 0x3000);
     CHECK_NEAR(pos.y, 9.5F, 1e-3F);
+    tikal_place(&pos, 0x1000);
+    CHECK_NEAR(pos.y, 8.25F, 1e-3F);
     tikal_place(&pos, 0x9000);
     CHECK_NEAR(pos.y, 4.5F, 1e-3F);
 }
@@ -327,6 +330,8 @@ TEST(it_leaves_faster_and_higher)
     steps(1);
     CHECK_INT(flashes, 1);
     CHECK_NEAR((int)LIGHT_WORK->phase, 750 + 805, 2);
+    steps(1);
+    CHECK_INT(flashes, 2);
 }
 
 TEST(a_placed_hint_rests_then_starts_over)
@@ -409,6 +414,7 @@ TEST(a_bosss_hint_starts_beside_the_player)
 {
     boss_begin();
     CHECK_PTR(boss, &MADE(0)->task);
+    CHECK_INT(MADE(0)->level, 3);
     CHECK(boss->step == tikal_hint_step);
     CHECK_VEC(TIKAL(boss)->pos, 1.0F, 7.0F, 18.0F, 1e-3F);
     CHECK_PTR(TIKAL(boss)->hint.pages, pages);
@@ -471,6 +477,22 @@ TEST(a_fade_ends_on_either_the_scale_or_the_alpha)
     TIKAL(boss)->alpha = 0.9F;
     boss_steps(1);
     CHECK_LOG("step children;destroy;");
+}
+
+TEST(a_fade_to_just_nothing_goes_on)
+{
+    boss_begin();
+    TIKAL(boss)->mode = TIKAL_HINT_FADE;
+    TIKAL(boss)->scale = HINT_SCALE_STEP;
+    TIKAL(boss)->alpha = 0.9F;
+    boss_steps(1);
+    CHECK_LOG("step children;");
+    CHECK_FLOAT(light_scale, 0.0F);
+    TIKAL(boss)->scale = 3.0F;
+    TIKAL(boss)->alpha = HINT_ALPHA_STEP;
+    boss_steps(1);
+    CHECK_LOG("step children;");
+    CHECK_FLOAT(light_alpha, 0.0F);
 }
 
 TEST(a_hint_ended_as_it_speaks_is_cut)

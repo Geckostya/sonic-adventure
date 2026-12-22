@@ -10,3 +10,11 @@ TEST(e105_start_runs)
 {
     smoke_run(e105_start, 60);
 }
+
+/* it makes its own record when it has none */
+TEST(e105_start_without_a_record_runs)
+{
+    fault_zeros = 1;
+    smoke_records = 0;
+    smoke_run(e105_start, 60);
+}

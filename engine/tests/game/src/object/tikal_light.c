@@ -232,12 +232,17 @@ TEST(a_bright_big_light_sheds_a_spark_a_step)
         made = 1;
         light->step(light);
         CHECK_INT(made - 1, lights[i].sparks);
+        CHECK_INT(units[1].level, lights[i].sparks ? 6 : units[1].level);
         event = TRUE;
         begin();
         tikal_light_set(light, lights[i].scale, lights[i].alpha);
         made = 1;
         light->step(light);
         CHECK_INT(made - 1, 2 * lights[i].sparks);
+        if (lights[i].sparks) {
+            CHECK_INT(units[1].level, 6);
+            CHECK_INT(units[2].level, 6);
+        }
         made = 1;
     }
 }
@@ -268,6 +273,29 @@ TEST(a_spark_starts_below_the_light)
     CHECK_FLOAT(sprite.scale, 0.03125F);
     CHECK_INT(sprite.texanim, 0);
     spark->destructor(spark);
+}
+
+TEST(a_spark_goes_either_way_across)
+{
+    begin();
+    randoms[0] = 0x2000;
+    randoms[1] = 0x6000;
+    spark = task_create(TASK_WORK, 6, tikal_spark_step);
+    tikal_spark_init(spark, &origin, 4.0F, 1.0F);
+    CHECK_NEAR(SPARK(spark)->speed.x, 0.025F, 1e-6F);
+    CHECK_NEAR(SPARK(spark)->speed.z, -0.025F, 1e-6F);
+}
+
+TEST(a_spark_at_its_limits)
+{
+    spark_begin(1.0F);
+    SPARK(spark)->speed.y = -FALL_LIMIT;
+    SPARK(spark)->color.a = 1.0F / 60.0F;
+    world_log[0] = 0;
+    spark->step(spark);
+    CHECK_FLOAT(SPARK(spark)->speed.y, -FALL_LIMIT);
+    CHECK_FLOAT(SPARK(spark)->color.a, 0.0F);
+    CHECK_LOG("");
 }
 
 TEST(a_spark_falls_and_reddens)
@@ -356,12 +384,14 @@ TEST(a_flash_is_the_lights_red_where_it_is)
     flash = &units[made - 1].task;
     CHECK(flash->step == tikal_flash_step);
     CHECK(flash->draw == tikal_flash_draw);
+    CHECK_INT(units[made - 1].level, 6);
     CHECK_INT(LIGHT(flash)->tick, 5);
     CHECK_INT(LIGHT(flash)->timer, 19);
     CHECK_VEC(LIGHT(flash)->pos, 10.0F, 20.0F, 30.0F, 0.0F);
     flash->draw(flash);
     CHECK_PTR(sprite.sprite, &tikal_spark_sprite);
     CHECK_FLOAT(sprite.scale, 0.5F);
+    CHECK_INT(sprite.texanim, 0);
     CHECK_COLOR(sprite.color, 0.3F, 0.8F, 0.0F, 0.0F, 0.0F);
     flash->step(flash);
     CHECK_NEAR(LIGHT(flash)->color.a, 0.3F - (1.8F / (19.8F * 19.8F)), 1e-5F);
@@ -378,6 +408,21 @@ TEST(a_flash_fades_in_15_steps_or_7)
     tikal_light_flash(light);
     CHECK_INT(LIGHT(&units[made - 1].task)->timer, 9);
     CHECK_INT(life(&units[made - 1].task), 7);
+}
+
+TEST(a_flash_faded_to_just_nothing_goes_on)
+{
+    struct light_work *flash;
+
+    begin();
+    tikal_light_flash(light);
+    flash = LIGHT(&units[made - 1].task);
+    flash->color.a = (1.0F / FLASH_STEPS) * (1.0F / FLASH_STEPS) *
+                     (FLASH_STEPS - (flash->timer - 1));
+    world_log[0] = 0;
+    units[made - 1].task.step(&units[made - 1].task);
+    CHECK_FLOAT(flash->color.a, 0.0F);
+    CHECK_LOG("");
 }
 
 TEST(a_flash_ends_with_its_timer_too)

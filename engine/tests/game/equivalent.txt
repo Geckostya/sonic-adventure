@@ -1149,3 +1149,28 @@ src/object/placement.c:297  0 -> 1  # load_act sets it at once
 src/object/placement.c:298  0 -> 1  # load_act sets it at once
 src/object/placement.c:999  > -> >=  # the cap is the sum itself
 src/object/placement.c:1158  < -> <=  # only one just past the array differs, and none is there
+
+# src/object/tikal.c: the host's layout, and a place set again
+src/object/tikal.c:132  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:133  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:134  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:135  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:136  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:183  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:184  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:185  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:186  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:187  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:200  0 -> 1  # tikal_place sets the place at once
+
+# src/object/tikal_light.c: the host's layout
+src/object/tikal_light.c:223  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:224  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:225  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:226  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:227  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:290  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:291  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:292  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:293  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:294  || -> &&  # the host's fields all keep their places or, in the test, none does

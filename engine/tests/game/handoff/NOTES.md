@@ -17,6 +17,7 @@ Working notes, kept as they were written.
 - CHECK_FLOAT compares bits; CHECK_NEAR for products. CHECK_INT with unsigned 32-bit: cast BOTH sides to `(Sint32)`.
 - Host memory: `#include "fakes/dreamcast_memory.h"`, `dreamcast_map(address, size)`; SET_AREA_1 0x0cb70000, SET_AREA_4 0x0cb74000, SET_AREA_5 0x0cb7c000.
 - **32-bit mode**: `python3 tools/game_tests.py --m32 PATTERN`; output build/game-tests/plain-m32; no ASan. 32-only cases use `#if !defined(_WIN64) && !defined(__LP64__)` (Linux is LP64 and defines no _WIN64).
+- **Smoke tests' records**: smoke_run's root task has a motion and an extra of 4 KB each, zeroed, as sources cast theirs to longer records. `smoke_records = 0;` before smoke_run starts it with neither, for a function that makes its own when it has none (gacha_robot, e103, e104, e105). After each run smoke_check_heap walks the heap's blocks, so a write past a block's end fails the case. US heap_free hangs by design on a block already on the free list, which is how a spoiled header shows (a time out in US alone). WORK_SAME_PLACE functions return at once in 64-bit and go on in 32-bit, so they need `fault_zeros = 1` only there.
 
 ## Mutation scores and survivors
 

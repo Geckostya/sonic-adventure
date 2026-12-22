@@ -224,6 +224,41 @@ static void smoke_noop(void)
 {
 }
 
+/* the records a root task starts with. a function that makes its own when it
+ * has none only sets itself up without */
+static int smoke_records = TASK_MOTION | TASK_EXTRA;
+
+/* a root task. a motion or an extra often holds a record of the source's own,
+ * longer than task_create's, so each gets room for any */
+static struct task *smoke_root(void (*step)(struct task *task))
+{
+    struct task *task = task_create(TASK_WORK | TASK_FORCE, 3, step);
+
+    CHECK(task != NULL);
+    if (smoke_records & TASK_MOTION) {
+        task->motion = heap_calloc(1, 0x1000);
+    }
+    if (smoke_records & TASK_EXTRA) {
+        task->extra = heap_calloc(1, 0x1000);
+    }
+    return task;
+}
+
+/* each block of the heap still leads to the next and back, so nothing wrote
+ * past a block's end */
+static void smoke_check_heap(void)
+{
+    struct heap_block *block = (struct heap_block *)heap_arena;
+    struct heap_block *end = (struct heap_block *)(heap_arena + HEAP_SIZE);
+
+    CHECK(block->before == NULL);
+    while (block != end) {
+        CHECK(block->after > block && block->after <= end);
+        CHECK(block->after->before == block);
+        block = block->after;
+    }
+}
+
 /* step and draw every task for frames with the player 20 away, then for
  * frames with every registered record touching the player, then destroy
  * every task */
@@ -236,6 +271,7 @@ static void smoke_frames(int frames)
         task_step_all();
         task_draw_all();
     }
+    smoke_check_heap();
     task_destroy_all();
 }
 
@@ -253,9 +289,7 @@ static struct task *smoke_placed(void (*step)(struct task *task))
     struct task *task;
     struct placement *placement;
 
-    task =
-        task_create(TASK_WORK | TASK_MOTION | TASK_FORCE | TASK_EXTRA, 3, step);
-    CHECK(task != NULL);
+    task = smoke_root(step);
     placement = heap_calloc(1, sizeof *placement);
     placement->entry = heap_calloc(1, sizeof *placement->entry);
     placement->entry->scl.x = placement->entry->scl.y =
@@ -278,9 +312,7 @@ static void smoke_run(void (*step)(struct task *task), int frames)
     int i;
 
     smoke_boot();
-    task =
-        task_create(TASK_WORK | TASK_MOTION | TASK_FORCE | TASK_EXTRA, 3, step);
-    CHECK(task != NULL);
+    task = smoke_root(step);
     {
         struct placement *placement = heap_calloc(1, sizeof *placement);
 
@@ -306,6 +338,7 @@ static void smoke_run(void (*step)(struct task *task), int frames)
         CHECK(isfinite(task->work->pos.x) && isfinite(task->work->pos.y) &&
               isfinite(task->work->pos.z));
     }
+    smoke_check_heap();
     task_destroy_all();
 }
 

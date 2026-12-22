@@ -8,5 +8,6 @@
 
 TEST(egg_sign_step_runs)
 {
+    fault_zeros = 1;
     smoke_run(egg_sign_step, 60);
 }

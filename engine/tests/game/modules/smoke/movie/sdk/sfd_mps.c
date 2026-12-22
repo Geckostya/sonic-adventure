@@ -20,6 +20,18 @@ TEST(SFMPS_Finish_runs)
     smoke_frames(60);
 }
 
+/* mps_dec.c's, which finds no header: a stub would leave the results unset */
+Sint32 MPS_DecHd(struct mps_handle *mps, Uint8 *buf, Sint32 nbyte, Sint32 *used,
+                 Sint32 *dlm)
+{
+    (void)mps;
+    (void)buf;
+    (void)nbyte;
+    *used = 0;
+    *dlm = 0;
+    return 0;
+}
+
 TEST(SFMPS_ExecServer_runs)
 {
     smoke_boot();

@@ -9,6 +9,7 @@
 TEST(gacha_robot_step_runs)
 {
     fault_zeros = 1;
+    smoke_records = 0;
     smoke_run(gacha_robot_step, 60);
 }
 
