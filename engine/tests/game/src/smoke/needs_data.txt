@@ -107,3 +107,8 @@ object_collision_init  # a shape table with a count its caller passes
 stage_step_action  # Kamui's registers
 stage_step_field  # Kamui's registers
 chao_find_empty  # an empty record: US clears the one it finds without checking, so with none it writes through NULL (chao/chao.c tests both)
+chaos_track_points  # marks its caller passes, ending at a negative node (chaos/track_points.c tests it)
+lens_create  # the ghosts, whose list a GHOST_END ends (effect/lens.c tests it)
+lens_draw  # the ghosts, whose list a GHOST_END ends (effect/lens.c tests it)
+sprite_play_seek  # frames, whose list a SPRITE_END ends (effect/sprite.c tests it)
+sparkle_create_glint  # not data: the step that ends a glint leaves its frame past the table, which a draw in the same frame reads (effect/sparkle.c tests it)

@@ -1,5 +1,7 @@
 /* src/effect/sparkle.c smoke: each exported function, a task function as a
  * placed root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/needs_data.txt):
+ * sparkle_create_glint */
 #include "check.h"
 
 #include "effect/sparkle.c"
@@ -10,12 +12,5 @@ TEST(sparkle_create_runs)
 {
     smoke_boot();
     sparkle_create((void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F, 0);
-    smoke_frames(60);
-}
-
-TEST(sparkle_create_glint_runs)
-{
-    smoke_boot();
-    sparkle_create_glint((void *)&smoke_zeros, 1.0F, 1.0F);
     smoke_frames(60);
 }

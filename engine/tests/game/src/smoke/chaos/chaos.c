@@ -1,7 +1,7 @@
 /* src/chaos/chaos.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
 /* left out, as they walk the disc's data (smoke/needs_data.txt): chaos_setup,
- * chaos_face_off, chaos_puddle_deform, chaos_create_child,
+ * chaos_face_off, chaos_puddle_deform, chaos_track_points, chaos_create_child,
  * chaos_animate_surface */
 #include "check.h"
 
@@ -20,14 +20,6 @@ TEST(chaos_draw_axes_runs)
 {
     smoke_boot();
     chaos_draw_axes(1.0F, (void *)&smoke_zeros);
-    smoke_frames(60);
-}
-
-TEST(chaos_track_points_runs)
-{
-    smoke_boot();
-    chaos_track_points(smoke_task(smoke_idle)->work, (void *)&smoke_zeros,
-                       1.0F);
     smoke_frames(60);
 }
 
