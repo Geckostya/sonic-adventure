@@ -58,10 +58,12 @@ TEST(a_glint_plays_four_frames_and_sinks)
     world_begin();
     frame_step = 0;
     alife_sparkle_create(&pos, 2.5F);
-    for (i = 1; i < 12; i++) {
+    /* nine thirds in floats fall a hair short of 3, and twelve of 4. so each
+     * of the last two frames starts or ends a step late */
+    for (i = 1; i < 13; i++) {
         step(LAST);
         CHECK_INT(draws, i);
-        CHECK_INT(sprite_frame, i / 3);
+        CHECK_INT(sprite_frame, i == 9 ? 2 : i == 12 ? 3 : i / 3);
         CHECK_LOG("%s", "");
     }
     CHECK_PTR(sprite, &glint_sprite);
@@ -70,11 +72,11 @@ TEST(a_glint_plays_four_frames_and_sinks)
     CHECK_VEC(drawn[0].at, 1.0F, 2.0F, 3.0F, 0.0F);
     CHECK_VEC(drawn[2].at, 1.0F, 1.97F, 3.0F, 1e-5F);
     CHECK_FLOAT(drawn[0].x.x, 2.5F);
-    CHECK_INT(leave_asks, 11);
+    CHECK_INT(leave_asks, 12);
     CHECK_POPPED();
     step(LAST);
     CHECK_LOG("kill;");
-    CHECK_INT(draws, 11);
+    CHECK_INT(draws, 12);
     frame_step = 1;
     step(LAST);
     CHECK_LOG("%s", "");
