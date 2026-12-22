@@ -24,8 +24,17 @@ static struct task_work players[2], camera;
 static struct task player_task;
 static struct player player_record;
 
+static void place(NJS_POINT3 *point, Float x, Float y, Float z)
+{
+    point->x = x;
+    point->y = y;
+    point->z = z;
+}
+
 /* memory */
-static struct lockon_target record_block;
+#define RECORDS 16
+static struct lockon_target record_blocks[RECORDS];
+static int recorded;
 static Bool no_memory;
 
 void *heap_calloc(int count, int size)
@@ -33,12 +42,30 @@ void *heap_calloc(int count, int size)
     if (no_memory) {
         return NULL;
     }
-    if (count * size == (int)sizeof record_block) {
-        memset(&record_block, 0, sizeof record_block);
-        record = &record_block;
-        return record;
+    if (count * size == (int)sizeof record_blocks[0]) {
+        struct lockon_target *block = &record_blocks[recorded++ % RECORDS];
+
+        memset(block, 0, sizeof *block);
+        if (record == NULL) {
+            record = block;
+        }
+        return block;
     }
     return calloc(count, size);
+}
+
+static void *freed;
+static int frees;
+
+void *heap_alloc(int size)
+{
+    return no_memory ? NULL : malloc(size);
+}
+
+void heap_free(void *mem)
+{
+    freed = mem;
+    frees++;
 }
 
 /* tasks it creates */
@@ -46,7 +73,7 @@ void *heap_calloc(int count, int size)
 static struct task tasks[TASKS];
 static struct task_work works[TASKS];
 static struct task_motion motions[TASKS];
-static int made, room, kills, leaves;
+static int made, room, kills, leaves, stops;
 static Bool leaving;
 static Float leave_range;
 
@@ -76,8 +103,44 @@ struct task *task_create_child(Uint16 flags, void (*step)(struct task *of),
 
     if (task != NULL) {
         task->parent = parent;
+        task->next = parent->child;
+        if (parent->child != NULL) {
+            parent->child->prev = task;
+        }
+        parent->child = task;
+        if (task->work != NULL && parent->work != NULL) {
+            task->work->pos = parent->work->pos;
+            task->work->ang = parent->work->ang;
+        }
     }
     return task;
+}
+
+void task_step_children(struct task *of)
+{
+    struct task *child, *next;
+
+    for (child = of->child; child != NULL; child = next) {
+        next = child->next;
+        if (child->step != NULL) {
+            child->step(child);
+        }
+    }
+}
+
+static struct task *destroyed;
+static int destroys, child_destroys;
+
+void task_destroy(struct task *of)
+{
+    destroyed = of;
+    destroys++;
+}
+
+void task_destroy_children(struct task *of)
+{
+    CHECK_PTR(of, &self);
+    child_destroys++;
 }
 
 void task_kill(struct task *of)
@@ -89,6 +152,12 @@ void placement_kill(struct task *of)
 {
     CHECK_PTR(of, &self);
     kills++;
+}
+
+void placement_stop(struct task *of)
+{
+    CHECK_PTR(of, &self);
+    stops++;
 }
 
 Bool placement_try_leave_by(struct task *of, Float range)
@@ -104,32 +173,45 @@ Bool placement_try_leave(struct task *of)
 }
 
 /* collision */
+#define SHAPES 16
 static struct collision_work collision, touching;
-static struct collision_shape own_shapes[16], touching_shapes[2];
-static int registers;
+static struct collision_shape own_shapes[SHAPES], touching_shapes[2];
+static struct collision_work others[TASKS];
+static struct collision_shape other_shapes[TASKS][4];
+static int registers, other_count;
+static struct task_work *registered;
 
+/* the enemy's own record is collision, its children's are others */
 void collision_init(struct task *of, const struct collision_shape *shapes,
                     Uint8 kind, int unused, Uint8 count)
 {
-    CHECK_PTR(of, &self);
-    CHECK(count <= 16);
-    memset(&collision, 0, sizeof collision);
-    memcpy(own_shapes, shapes, sizeof *shapes * count);
-    collision.shapes = own_shapes;
-    collision.kind = kind;
-    collision.count = count;
-    collision.owner = of;
-    of->work->collision = &collision;
+    struct collision_work *to = &collision;
+    struct collision_shape *copy = own_shapes;
+
+    if (of == &self) {
+        CHECK(count <= SHAPES);
+    } else {
+        CHECK(count <= 4 && other_count < TASKS);
+        to = &others[other_count];
+        copy = other_shapes[other_count++];
+    }
+    memset(to, 0, sizeof *to);
+    memcpy(copy, shapes, sizeof *shapes * count);
+    to->shapes = copy;
+    to->kind = kind;
+    to->count = count;
+    to->owner = of;
+    of->work->collision = to;
 }
 
 void collision_register(struct task_work *of)
 {
-    CHECK_PTR(of, &work);
+    registered = of;
     registers++;
 }
 
 /* a hit by the player, or by a record of another kind */
-static void hit_by(int kind)
+static void hit_task_by(struct task_work *of, int kind)
 {
     memset(&touching, 0, sizeof touching);
     memset(touching_shapes, 0, sizeof touching_shapes);
@@ -137,9 +219,14 @@ static void hit_by(int kind)
     touching.shapes = touching_shapes;
     touching.owner = &player_task;
     player_task.work = &players[0];
-    collision.hit = &touching;
-    collision.hit_shape = 0;
-    work.flags |= COLLISION_DAMAGED;
+    of->collision->hit = &touching;
+    of->collision->hit_shape = 0;
+    of->flags |= COLLISION_DAMAGED;
+}
+
+static void hit_by(int kind)
+{
+    hit_task_by(&work, kind);
 }
 
 /* angles */
@@ -222,7 +309,7 @@ static struct drawn {
     Float material[4];
 } drawn[DRAWS];
 static int draws;
-static Bool in_view;
+static Bool in_view, in_view_any;
 static NJS_TEXLIST *texture_now;
 static Float material[4];
 
@@ -291,7 +378,8 @@ Bool draw_in_view(Float x, Float y, Float z, Float radius)
 
 Bool draw_in_view_any_step(Float x, Float y, Float z, Float radius)
 {
-    return draw_in_view(x, y, z, radius);
+    draw_in_view(x, y, z, radius);
+    return in_view_any;
 }
 
 /* the marks an enemy leaves as it goes */
@@ -306,6 +394,11 @@ void explosion_create_at(Float x, Float y, Float z, Float scale)
     explosion_at.z = z;
     explosion_scale = scale;
     explosions++;
+}
+
+void explosion_create(struct task_work *of, Float scale)
+{
+    explosion_create_at(of->pos.x, of->pos.y, of->pos.z, scale);
 }
 
 void animal_create_random(int unused, Float x, Float y, Float z)
@@ -323,6 +416,7 @@ void score_add_bonus(int more)
 
 /* sounds: a bit of each played, and the last */
 static int sounds, sound_last, sound_id;
+static NJS_POINT3 sound_at;
 
 static int sound_note(int se, int id)
 {
@@ -340,18 +434,18 @@ int sound_play(int se, int id, int priority, int volume)
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
-    CHECK_FLOAT(x, work.pos.x);
-    CHECK_FLOAT(y, work.pos.y);
-    CHECK_FLOAT(z, work.pos.z);
+    sound_at.x = x;
+    sound_at.y = y;
+    sound_at.z = z;
     return sound_note(se, id);
 }
 
 int sound_play_at_for(int se, int id, int priority, int volume, Float x,
                       Float y, Float z, int updates)
 {
-    CHECK_FLOAT(x, work.pos.x);
-    CHECK_FLOAT(y, work.pos.y);
-    CHECK_FLOAT(z, work.pos.z);
+    sound_at.x = x;
+    sound_at.y = y;
+    sound_at.z = z;
     return sound_note(se, id);
 }
 
@@ -398,6 +492,65 @@ void player_bounce(Uint8 player, Float x, Float y, Float z)
     bounces++;
 }
 
+/* flames */
+static struct {
+    NJS_POINT3 pos;
+    NJS_VECTOR speed;
+    Float scale;
+} flames[DRAWS];
+static int flame_count;
+
+void flame_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float scale)
+{
+    flames[flame_count % DRAWS].pos = *pos;
+    flames[flame_count % DRAWS].speed = *speed;
+    flames[flame_count++ % DRAWS].scale = scale;
+}
+
+/* puffs of dust */
+static struct {
+    NJS_POINT3 pos;
+    NJS_VECTOR speed;
+    Float scale;
+} dust[DRAWS];
+static int dusts;
+
+void dust_create(NJS_POINT3 *pos, const NJS_VECTOR *speed, Float scale)
+{
+    dust[dusts % DRAWS].pos = *pos;
+    dust[dusts % DRAWS].speed = *speed;
+    dust[dusts++ % DRAWS].scale = scale;
+}
+
+/* where the screen has every point */
+static NJS_POINT3 on_screen_at;
+
+void njProjectScreen(NJS_MATRIX *matrix, NJS_POINT3 *point, NJS_POINT2 *out)
+{
+    out->x = on_screen_at.x;
+    out->y = on_screen_at.y;
+}
+
+Float port_view_x(Float x)
+{
+    return x;
+}
+
+/* a ball's bounce off a beaten enemy */
+static int sped_player, speeds, shakes;
+
+void player_set_speed(Uint8 player, Float x, Float y, Float z)
+{
+    CHECK_FLOAT(y, 2.0F);
+    sped_player = player;
+    speeds++;
+}
+
+void vibration_start(int pad, int power, int freq, int time)
+{
+    shakes++;
+}
+
 /* text */
 static int prints;
 
@@ -436,13 +589,20 @@ static void world_setup(void)
     sides[SIDE_ABOVE].level = FAR_OFF;
     sides[SIDE_BELOW].level = -FAR_OFF;
     floor_y = 0.0F;
+    recorded = other_count = destroys = child_destroys = stops = 0;
+    flame_count = 0;
+    destroyed = NULL;
+    registered = NULL;
     made = kills = leaves = registers = shadows = draws = 0;
     explosions = animals = points = sounds = finds = takes = 0;
     sends = bounces = prints = placing = 0;
     sound_last = sound_id = piece_found = piece_taken = -1;
     room = TASKS;
     leaving = no_memory = FALSE;
-    in_view = TRUE;
+    in_view = in_view_any = TRUE;
+    freed = NULL;
+    frees = speeds = shakes = dusts = 0;
+    place(&on_screen_at, FAR_OFF, 0.0F, 0.0F);
     texture_now = NULL;
     frame_step = 0;
     frame_later_draws = FALSE;
@@ -452,13 +612,6 @@ static void world_setup(void)
         randoms[i] = 0;
     }
     njInitMatrix(stack, 16, 0);
-}
-
-static void place(NJS_POINT3 *point, Float x, Float y, Float z)
-{
-    point->x = x;
-    point->y = y;
-    point->z = z;
 }
 
 static void check_point(const NJS_POINT3 *point, Float x, Float y, Float z)

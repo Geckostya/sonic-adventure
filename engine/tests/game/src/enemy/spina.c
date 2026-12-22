@@ -177,6 +177,7 @@ TEST(the_blades_sound)
         CHECK_INT(sounds, 1);
         CHECK_INT(sound_last, SE_BLADE);
         CHECK_INT(sound_id, (int)(size_t)(void *)&work);
+        check_point(&sound_at, work.pos.x, work.pos.y, work.pos.z);
         players[0].pos.z += 2.0F;
         step();
         CHECK_INT(sounds, 0);
