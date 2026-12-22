@@ -865,3 +865,21 @@ src/enemy/robo.c:2402  + -> -  # half a turn either way
 src/enemy/robo.c:2402  < -> <=  # the bound set to itself
 src/enemy/robo.c:2449  0 -> 1  # read and dropped
 src/enemy/robo.c:2461  0 -> 1  # never runs
+
+# src/enemy/uni.c: halves that round alike, and what's never read
+src/enemy/uni.c:427  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:428  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:449  1 -> 2  # only more room
+src/enemy/uni.c:531  0 -> 1  # read and dropped
+src/enemy/uni.c:650  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:651  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:787  0 -> 1  # read and dropped
+src/enemy/uni.c:933  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:934  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:1189  0 -> 1  # read and dropped
+src/enemy/uni.c:1671  0 -> 1  # read and dropped
+src/enemy/uni.c:1726  3 -> 4  # never used
+src/enemy/uni.c:1810  0 -> 1  # read and dropped
+src/enemy/uni.c:1862  3 -> 4  # never used
+src/enemy/uni.c:1931  0 -> 1  # read and dropped
+src/enemy/uni.c:1976  3 -> 4  # never used

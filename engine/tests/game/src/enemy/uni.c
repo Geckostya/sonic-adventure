@@ -109,7 +109,9 @@ TEST(a_uni_starts)
         work.ang.y = 0x1234;
         work.ang.z = 5;
         work.timer = 9;
+        work.tick = 9;
         kinds[kind](&self);
+        CHECK_INT(work.tick, 0);
         CHECK_INT(collision.kind, COLLISION_ENEMY);
         CHECK_INT(collision.count, 1);
         CHECK_INT(own_shapes[0].flags, uni_shape.flags);
@@ -187,6 +189,7 @@ TEST(the_children_start)
 
             CHECK_PTR(tasks[i].step, child_steps[kind]);
             CHECK_INT(works[i].mode, SPIKE_ORBIT);
+            CHECK_INT(works[i].tick, 0);
             CHECK_INT(works[i].collision->kind, COLLISION_OBJECT);
             CHECK_INT(works[i].collision->count, 1);
             CHECK_INT(works[i].flags, UNI_SOLID);
@@ -433,7 +436,7 @@ TEST(a_fireball_orbits)
     start(2);
     SPIKE_RECORD->angles[UNI_TILT_X] = 0;
     work.flags |= UNI_SEES;
-    TASK_TIMER(SPIKE) = 60;
+    TASK_TIMER(SPIKE) = 60; /* its last step to wait */
     step_child();
     CHECK_INT(SPIKE_RECORD->angles[UNI_PHASE], 0x360);
     CHECK_INT(SPIKE_RECORD->angles[UNI_TILT_X], 0x1a0);
@@ -444,6 +447,7 @@ TEST(a_fireball_orbits)
     CHECK_INT(SPIKE->mode, FIREBALL_ORBIT);
     work.flags |= UNI_SEES;
     work.ang.y = 0x4000;
+    TASK_TIMER(SPIKE) = 61;
     step_child();
     CHECK_INT(SPIKE->mode, FIREBALL_SPREAD);
     CHECK_INT(TASK_TIMER(SPIKE), 1);
@@ -469,6 +473,7 @@ TEST(a_fireball_spreads_and_returns)
     SPIKE_RECORD->turn_speed = 0x500;
     ORBIT_RADIUS(SPIKE_RECORD) = 47.5F;
     step_child();
+    CHECK_INT(SPIKE_RECORD->angles[UNI_TILT_X], 0);
     CHECK_FLOAT(ORBIT_SPREAD(SPIKE_RECORD), 2.5F);
     CHECK_INT(SPIKE_RECORD->turn_speed, 0x500);
     CHECK_FLOAT(ORBIT_RADIUS(SPIKE_RECORD), 50.0F);
@@ -509,6 +514,10 @@ TEST(a_fireball_spreads_and_returns)
 #else
     CHECK_INT(work.mode, 7);
 #endif
+    SPIKE->mode = FIREBALL_RETURN;
+    SPIKE_RECORD->turn_speed = 0x361;
+    step_child();
+    CHECK_INT(SPIKE_RECORD->turn_speed, 0x35d);
 }
 
 TEST(a_fireball_falls)
@@ -529,6 +538,7 @@ TEST(a_fireball_falls)
         CHECK_INT(SPIKE->mode, FIREBALL_FALL);
         CHECK_INT(TASK_TIMER(SPIKE), 1);
         check_point(&SPIKE_RECORD->motion.speed, 1.0F, 0.0F, 0.0F);
+        CHECK_NEAR(SPIKE_RECORD->motion.speed.z, 0.0F, 3.0e-5F);
     }
     place(&SPIKE->pos, 0.0F, 50.0F, 0.0F);
     place(&SPIKE_RECORD->motion.speed, 1.0F, 1.0F, 2.0F);
@@ -611,6 +621,8 @@ TEST(how_the_children_draw)
         SPIKE->ang.z = -0x300;
         draw_step(kind);
         check_child(kind, 1);
+        CHECK_INT(SPIKE->ang.x, 0x4000);
+        CHECK_INT(SPIKE->ang.z, 0);
         CHECK_FLOAT(view_radius, 20.0F);
         draws = 0;
         material[0] = 9.0F;
@@ -628,6 +640,7 @@ TEST(how_the_children_draw)
         CHILD->draw(CHILD);
         check_child(kind, 1);
         CHECK_INT(SPIKE->ang.x, 0);
+        CHECK_INT(SPIKE->ang.z, 0x4000);
         in_view = FALSE;
         draw_step(kind);
         CHECK_INT(draws, 0);
@@ -659,6 +672,10 @@ TEST(a_fireballs_flames)
     check_point(&flames[1].pos, -2.4F, 3.2F, 50.0F);
     check_point(&flames[1].speed, 0.0F, 0.1F, 0.0F);
     CHECK_FLOAT(flames[1].scale, 1.0F);
+    place(&SPIKE->pos, 10.0F, 20.0F, 50.0F);
+    place(&camera.pos, -20.0F, 60.0F, 50.0F);
+    draw_step(2);
+    check_point(&flames[2].pos, 7.6F, 23.2F, 50.0F);
 }
 
 #ifdef SA_US
@@ -744,6 +761,18 @@ TEST(how_a_uni_draws)
         self.draw(&self);
         frame_redrawing = FALSE;
         CHECK_NEAR(drawn[0].at.y, 200.4F, 0.0001F);
+        /* level, at the turn's start */
+        work.pos.y = 0.0F;
+        record->angles[UNI_PHASE] = 0;
+        draws = 0;
+        self.draw(&self);
+        frame_redrawing = TRUE;
+        record->angles[UNI_PHASE] = 0x300;
+        self.draw(&self);
+        frame_redrawing = FALSE;
+        CHECK_NEAR(drawn[0].at.y, 0.0F, 1.0e-5F);
+        CHECK_NEAR(drawn[1].at.y, 0.0F, 1.0e-5F);
+        draws = 1;
         in_view = FALSE;
         self.draw(&self);
         CHECK_INT(draws, 1);
@@ -887,7 +916,7 @@ TEST(how_a_uni_turns)
     work.ang.y = 0;
     place(&players[0].pos, 100.0F, 0.0F, 0.0F);
     CHECK_INT(uni_turn(&work, record), TRUE);
-    work.ang.y = 0x101;
+    work.ang.y = 0x100;
     CHECK_INT(uni_turn(&work, record), FALSE);
     work.ang.y = 0;
     work.flags &= ~UNI_SEES;
@@ -907,6 +936,10 @@ TEST(how_a_uni_hovers)
     work.pos.y = 8.0F;
     uni_hover(&work, record);
     CHECK_NEAR(work.pos.y, 8.1F, 0.0001F);
+    record->last_pos.y = 50.0F;
+    uni_hover(&work, record);
+    CHECK_NEAR(work.pos.y, 8.0F, 0.0001F);
+    work.pos.y = 8.1F;
     /* a drop of more than 50 sends it back */
     place(&record->last_pos, 1.0F, 51.0F, 3.0F);
     uni_hover(&work, record);
@@ -946,6 +979,7 @@ static void check_hit(int kind, int mode)
     check_point(&explosion_at, 1.0F, 7.0F, 3.0F);
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 0);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(made, 4 + DEBRIS_COUNT);
     CHECK_INT(piece_taken & 0xff, 5);
@@ -983,6 +1017,11 @@ TEST(a_uni_not_hit)
 
 TEST(a_uni_in_the_editor)
 {
+    static const char *const notes[2][6] = {
+        {"->             ", "-> ROT Y       ", "-> EMERALD     ",
+         "-> MOVE RANGE", "->             ", "->             "},
+        {"->             ", "-> ROT Y       ", "-> EMERALD     ",
+         "-> MOVE RANGE", "->             ", "->1000<sclz NOCOLLI"}};
     int kind, i;
 
     for (kind = 0; kind < 3; kind++) {
@@ -1011,9 +1050,25 @@ TEST(a_uni_in_the_editor)
         work.tick = 50;
         step();
         CHECK_INT(prints, kind == 2 ? 7 : 6);
+        check_notes(prints - 6, notes[kind == 2]);
         CHECK_INT(work.tick, 51);
         step();
         CHECK_INT(work.tick, 0);
         CHECK_INT(_stack_size_, DEPTH);
     }
+    for (i = 25; i < 27; i++) { /* E UNI C's name blinks */
+        prints = 0;
+        work.tick = (Uint8)i;
+        step();
+        check_print(0, 8, 8, i == 25 ? "<             >" : "< BURNING UNI >");
+    }
+}
+
+TEST(how_a_spike_drifts)
+{
+    start(0);
+    place(&SPIKE->pos, 1.0F, 2.0F, 3.0F);
+    place(&SPIKE_RECORD->motion.speed, 0.5F, 0.25F, 0.75F);
+    uni_spike_drift(SPIKE, SPIKE_RECORD);
+    check_point(&SPIKE->pos, 1.5F, 2.2496F, 3.75F);
 }
