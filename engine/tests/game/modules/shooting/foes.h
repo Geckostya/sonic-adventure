@@ -9,6 +9,8 @@
 
 static Bool event; /* one plays */
 static Float shown; /* the frame of the last action drawn */
+static struct task_work *scorer; /* the last to score */
+static NJS_POINT3 burst; /* where the last bomb went off */
 
 Bool shooting_event_playing(void)
 {
@@ -37,7 +39,7 @@ void lock_release(struct task *task)
 
 void shooting_score_hit(int points, struct task_work *work)
 {
-    CHECK_PTR(work, WORK);
+    scorer = work;
     say("score %d;", points);
 }
 
@@ -48,7 +50,7 @@ void shooting_count_hit(void)
 
 void bomb_create(NJS_POINT3 *pos, Float scale)
 {
-    CHECK_PTR(pos, &WORK->pos);
+    burst = *pos;
     say("bomb %g;", scale);
 }
 
@@ -64,6 +66,7 @@ static void foe_begin(void (*step)(struct task *task), int kind, int shapes)
     world_begin();
     memset(&WORK->vars, 0xa5, sizeof WORK->vars);
     WORK->mode = WORK->flags = 0;
+    world_log[0] = 0;
     memset(&WORK->ang, 0, sizeof WORK->ang);
     shooting_stage_mode = SHOOTING_FLY;
     SELF->step = step;

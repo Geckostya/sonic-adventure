@@ -95,19 +95,22 @@ void njRotateZ(NJS_MATRIX *m, Angle ang)
     turn(m, 2, ang);
 }
 
-/* x, then y, then z, each acting on a point after the one before it */
+/* a point turns about x, then y, then z. each turn here acts on a point ahead
+ * of those before it, so the calls run the other way round, as the SDK's and
+ * the port's do */
 void njRotateXYZ(NJS_MATRIX *m, Angle angx, Angle angy, Angle angz)
 {
-    njRotateX(m, angx);
-    njRotateY(m, angy);
     njRotateZ(m, angz);
+    njRotateY(m, angy);
+    njRotateX(m, angx);
 }
 
+/* a point turns about z, then x, then y */
 void njRotateZXY(NJS_MATRIX *m, Angle angx, Angle angy, Angle angz)
 {
-    njRotateZ(m, angz);
-    njRotateX(m, angx);
     njRotateY(m, angy);
+    njRotateX(m, angx);
+    njRotateZ(m, angz);
 }
 
 void njScale(NJS_MATRIX *m, Float sx, Float sy, Float sz)
