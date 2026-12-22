@@ -45,7 +45,7 @@ void object_clear_touch(struct task_work *work, struct task_motion *motion)
 
 void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
 {
-    digits[digit_count++] = n;
+    digits[digit_count++ % 64] = n;
 }
 
 static void begin(void)
