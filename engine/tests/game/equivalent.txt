@@ -985,3 +985,18 @@ src/object/spring.c:279  3 -> 4  # more room
 src/object/spring.c:284  <= -> <  # 0 is set to 0
 src/object/spring.c:393  > -> >=  # the limit is set to itself
 src/object/spring.c:401  1 -> 2  # any but 0 is true
+
+# src/object/common.c: limits set to themselves, and arms that can't differ
+src/object/common.c:106  0 -> 1  # each name's size is the same
+src/object/common.c:152  1 -> 2  # any but 0 is true
+src/object/common.c:312  > -> >=  # the limit is set to itself
+src/object/common.c:314  < -> <=  # the limit is set to itself
+src/object/common.c:330  & -> |  # without walls, the other arm takes any hit
+src/object/common.c:343  & -> |  # without walls, a hit has landed already
+src/object/common.c:405  > -> >=  # the limit is set to itself
+src/object/common.c:407  < -> <=  # the limit is set to itself
+src/object/common.c:424  & -> |  # without walls, the other arm takes any hit
+src/object/common.c:437  & -> |  # without walls, a hit has landed already
+src/object/common.c:1014  <= -> <  # the limit is set to itself
+src/object/common.c:1017  <= -> <  # the limit is set to itself
+src/object/common.c:1020  <= -> <  # the limit is set to itself

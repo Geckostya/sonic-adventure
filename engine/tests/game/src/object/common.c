@@ -98,6 +98,7 @@ void collision_register(struct task_work *entered)
 
 void *heap_calloc(int count, int size)
 {
+    CHECK_INT(count, 1);
     if (fail_at != 0 && --fail_at == 0) {
         return NULL;
     }
@@ -227,6 +228,10 @@ TEST(the_npc_choice_wraps_both_ways)
     CHECK_STR(printed, names[5]);
     press(PDD_DGT_KL | PDD_DGT_KR); /* right wins */
     CHECK_STR(printed, names[6]);
+    press(PDD_DGT_KR);
+    press(PDD_DGT_KR);
+    press(PDD_DGT_KL);
+    CHECK_STR(printed, names[0]);
 }
 
 Bool npc_remove_tails(void)
@@ -502,6 +507,23 @@ TEST(a_wall_stops_a_carried_thing_with_walls)
     }
 }
 
+/* nothing in its way, one with walls moves by its speed alone */
+TEST(a_carried_thing_with_walls_falls)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        setup_carry();
+        work.flags |= CARRY_WALLS;
+        carries[i].step(&task);
+        CHECK_NEAR(work.pos.x, 10.0F + (4.0F * carries[i].drag), 0.0001F);
+        CHECK_NEAR(work.pos.y, 18.5F, 0.0001F);
+        CHECK_NEAR(work.pos.z, 30.0F - (2.0F * carries[i].drag), 0.0001F);
+        CHECK_NEAR(motion.speed.x, 4.0F * carries[i].drag, 0.0001F);
+        CHECK_INT(work.flags, CARRY_WALLS);
+    }
+}
+
 TEST(a_carried_thing_slows_to_a_stop_on_the_ground)
 {
     int i;
@@ -520,6 +542,12 @@ TEST(a_carried_thing_slows_to_a_stop_on_the_ground)
         work.flags |= CARRY_GROUND;
         motion.speed.x = -9.0F;
         motion.speed.z = 9.0F;
+        carries[i].step(&task);
+        CHECK_FLOAT(motion.speed.x, 0.0F);
+        CHECK_FLOAT(motion.speed.z, 0.0F);
+        work.flags |= CARRY_GROUND;
+        motion.speed.x = 10.0F; /* just 1 is a stop too */
+        motion.speed.z = -10.0F;
         carries[i].step(&task);
         CHECK_FLOAT(motion.speed.x, 0.0F);
         CHECK_FLOAT(motion.speed.z, 0.0F);
@@ -690,8 +718,9 @@ TEST(a_stages_start)
     CHECK_PTR(tree_task.draw, tree_task.step);
     tree_task.step(&tree_task);
     CHECK_PTR(drawn, object_tree);
-    CHECK(object_tree->evalflags & NJD_EVAL_BREAK);
-    CHECK(object_tree->evalflags & NJD_EVAL_HIDE);
+    CHECK_INT(object_tree->evalflags, NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_ANG |
+                                          NJD_EVAL_UNIT_SCL | NJD_EVAL_HIDE |
+                                          NJD_EVAL_BREAK);
     tree_task.destructor(&tree_task);
     CHECK_INT(blocks, 0);
     CHECK_PTR(object_tree, NULL);
@@ -1063,8 +1092,12 @@ TEST(a_solid_model_draws_itself_without_the_tree)
         CHECK_INT(model_start_world(&task), FALSE);
         CHECK_INT(loads, i == 0);
         CHECK_INT(draws, 0);
+        work.pos.x = 24.0F;
         work.pos.y = 25.0F;
+        work.pos.z = 26.0F;
+        work.ang.x = 8;
         work.ang.y = 9;
+        work.ang.z = 10;
         is_near = 1;
         task.step(&task);
         CHECK_INT(draws, 1);
