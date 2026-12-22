@@ -476,6 +476,11 @@ static void sparkles_set(struct sprite *sprite)
     /* @bug uninitialized: no path writes pos, which sprite_set copies into
      * the sprite's body. no draw reads the copy, since the sparkles draw only
      * at their points. the call is the JSR at 0x0c905e00, with pos at R15 */
+#ifdef NONMATCHING
+    /* repairs the unset pos the tag names, so that each run's record holds
+     * the same */
+    pos.x = pos.y = pos.z = 0.0F;
+#endif
     /* NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage) */
     sprite_set(sprite, &pos, &desc, SPRITE_MOVES);
 }

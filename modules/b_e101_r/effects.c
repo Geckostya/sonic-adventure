@@ -279,6 +279,11 @@ static void jet_glow_set(struct sprite *sprite)
     /* @bug uninitialized: no code writes pos, and sprite_set copies it as
      * the sprite's start, from the frame address MOV R15,R5 passes at
      * 0x0c905028. the start goes unused: jets_draw places the sprite itself */
+#ifdef NONMATCHING
+    /* repairs the unset pos the tag names, so that each run's record holds
+     * the same */
+    pos.x = pos.y = pos.z = 0.0F;
+#endif
     /* NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage) */
     sprite_set(sprite, &pos, &desc, SPRITE_MOVES);
 }

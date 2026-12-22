@@ -45,6 +45,10 @@ static void trail_draw(struct task *task)
      * copies all four of color's members. color lies at R15, which R4 passes
      * at 0x0c906b2c, and njSetConstantMaterial reads color.a through R4 at
      * 0x8c629894 in 1ST_READ.BIN */
+#ifdef NONMATCHING
+    /* repairs the unset alpha the tag names. the sprite takes none of it */
+    color.a = 1.0F;
+#endif
     njSetConstantMaterial(&color);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);

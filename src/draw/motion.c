@@ -437,6 +437,13 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                  * they overwrite the old action's angles in the first key,
                  * and the second key's angles keep what heap_alloc left
                  * there, which SHORT_ANGLE and angle_unwrap then read */
+#ifdef NONMATCHING
+                /* repairs the second key's angles: the node's, the ones the
+                 * new action shows */
+                key[1].key[0] = node->ang[0];
+                key[1].key[1] = node->ang[1];
+                key[1].key[2] = node->ang[2];
+#endif
                 key->key[0] = node->ang[0];
                 key->key[1] = node->ang[1];
                 key->key[2] = node->ang[2];

@@ -1847,6 +1847,10 @@ static void credit_line_step(struct task *task)
      * which SUMMARY doesn't link; as a Uint32, count unmeasured */
     Sint32 height;
 
+#ifdef NONMATCHING
+    /* repairs the read the @bug below names: no height is 0 */
+    height = 0;
+#endif
     if (credit->line->kind == LINE_BREAK) {
         task_kill(task);
         return;

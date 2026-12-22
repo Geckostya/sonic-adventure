@@ -166,6 +166,9 @@ static struct task *fence_task = NULL;
 
 static void fence_drop(struct task *task);
 static void posts_raise(struct task *task);
+#ifdef NONMATCHING
+static void post_set_ends(struct fence_post *post);
+#endif
 static void shapes_place(struct task *task);
 static void fence_destroy(struct task *task);
 static void fence_step(struct task *task);
@@ -256,6 +259,12 @@ static void posts_raise(struct task *task)
         post->width = 0.0F;
         post->mode = POST_START;
         post->timer = 0;
+#ifdef NONMATCHING
+        /* repairs the ends the first chains read: the previous post's chains
+         * run here, at width 0, from its landing on, even while this post
+         * still falls, and nothing set its ends before it lands */
+        post_set_ends(post);
+#endif
     }
 }
 

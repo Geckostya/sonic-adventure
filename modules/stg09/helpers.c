@@ -570,6 +570,10 @@ void model_prop_start(struct task *task, NJS_MODEL *model,
 /* a UV move is taken modulo 4096, and uv_scroll_move's phase modulo 1024 */
 #define MOVE_MASK 0xfff
 #define PHASE_MASK 0x3ff
+#ifdef NONMATCHING
+/* a strip's count of corners, below the bit for the way it turns */
+#define STRIP_COUNT 0x7fff
+#endif
 
 /* copy count UVs of from into to, each moved by move_u and move_v */
 static void uv_copy_moved(NJS_TEX *to, NJS_TEX *from, int move_u, int move_v,
@@ -606,18 +610,56 @@ static void uv_copy_moved(NJS_TEX *to, NJS_TEX *from, int move_u, int move_v,
     }
 }
 
+#ifdef NONMATCHING
+/* the count of the row's UVs, or the count its meshset's strips take where
+ * that is more */
+static int uv_shift_count(const struct uv_shift *row)
+{
+    const Sint16 *strip = row->meshset->meshes;
+    int corners = 0;
+    int i;
+
+    switch (row->meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_N:
+    case NJD_MESHSET_TRIMESH:
+        for (i = 0; i < row->meshset->nbMesh; i++) {
+            corners += *strip & STRIP_COUNT;
+            strip += 1 + (*strip & STRIP_COUNT);
+        }
+        break;
+    }
+    return corners > row->count ? corners : row->count;
+}
+#endif
+
+/* @bug memory: O TDENKI's row counts 36 UVs of the 42 its strips take, so
+ * its draw reads the last 6 from the heap past the shifted copy */
 void uv_shift_make(struct uv_shift *rows, int count)
 {
     int i;
+#ifdef NONMATCHING
+    int uvs;
+#endif
 
     for (i = 0; i < count; i++, rows++) {
         if (rows->users++ == 0) {
             rows->own = (NJS_TEX *)rows->meshset->vertuv;
+#ifdef NONMATCHING
+            /* repairs the read the tag names: the copy takes every UV the
+             * strips take */
+            uvs = uv_shift_count(rows);
+            rows->shifted = heap_alloc((uvs + 1) * sizeof(NJS_TEX));
+            while (!rows->shifted) {
+            }
+            uv_copy_moved(rows->shifted, rows->own, rows->shift_u,
+                          rows->shift_v, uvs);
+#else
             rows->shifted = heap_alloc((rows->count + 1) * sizeof(NJS_TEX));
             while (!rows->shifted) {
             }
             uv_copy_moved(rows->shifted, rows->own, rows->shift_u,
                           rows->shift_v, rows->count);
+#endif
         }
     }
 }
