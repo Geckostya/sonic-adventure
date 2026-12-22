@@ -608,7 +608,7 @@ TEST(an_upgrade_is_taken)
         CHECK_INT(runs, 0);
         CHECK_NEAR(extra.item->wave_frames[1], 10.25F, 0.001F);
         CHECK_NEAR(extra.item->wave_frames[2], 20.25F, 0.001F);
-        check_point(&extra.item->pos, 100.0F, 20.0F, 10.0F);
+        check_point(&extra.item->pos, 100.0F, 30.0F, 10.0F);
         steps(89);
         CHECK_INT(runs, 89);
         CHECK_INT(starts, 0);

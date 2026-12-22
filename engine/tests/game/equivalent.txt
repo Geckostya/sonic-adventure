@@ -973,3 +973,15 @@ src/object/level_item.c:877  < -> <=  # no rand gives just a tenth
 src/object/level_item.c:916  0 -> 1  # the first wave is at 0 and -1 from the start
 src/object/level_item.c:940  > -> >=  # four is set to four
 src/object/level_item.c:952  < -> <=  # the half is the arm before
+
+# src/object/spring.c: limits set to themselves, and what nothing reads
+src/object/spring.c:146  > -> >=  # the limit is set to itself
+src/object/spring.c:203  - -> +  # nothing reads dy
+src/object/spring.c:237  3 -> 4  # more room
+src/object/spring.c:245  <= -> <  # 0 is set to 0
+src/object/spring.c:256  3 -> 4  # more room
+src/object/spring.c:264  <= -> <  # 0 is set to 0
+src/object/spring.c:279  3 -> 4  # more room
+src/object/spring.c:284  <= -> <  # 0 is set to 0
+src/object/spring.c:393  > -> >=  # the limit is set to itself
+src/object/spring.c:401  1 -> 2  # any but 0 is true

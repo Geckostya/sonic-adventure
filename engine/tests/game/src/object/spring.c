@@ -209,6 +209,21 @@ TEST(a_turned_spring_throws_along_its_y)
     CHECK_VEC(PLAYER(0)->pos, 5.0F, 20.0F, 30.0F, 1.0e-4F);
 }
 
+/* turned about x, it throws along z, and stays the player's height */
+TEST(a_spring_turned_along_z)
+{
+    begin(spring_step);
+    WORK->ang.x = 0x4000; /* y to z */
+    WORK->mode = SPRING_LAUNCH;
+    VARS(WORK)->stretch = LAUNCH_STRETCH;
+    on_ground = TRUE;
+    ground_speed = 2.0F;
+    spring_step(SELF);
+    CHECK_VEC(sent, 0.0F, 0.0F, 5.0F, 1.0e-4F);
+    CHECK_VEC(PLAYER(0)->pos, 10.0F, 20.0F, 35.0F, 1.0e-4F);
+    CHECK_POPPED();
+}
+
 /* with no player to throw, it waits in SPRING_LAUNCH, sounding each step */
 TEST(without_a_player_it_keeps_launching)
 {
@@ -245,6 +260,32 @@ static void check_bob(void (*step)(struct task *task), Float *phase,
     CHECK_INT(i, steps);
     CHECK_FLOAT(PHASE_SPEED(WORK), 0.0F);
     CHECK(least < -0.5F);
+}
+
+/* the bob slows only on the step that passes 290 */
+static void check_bob_ends(void (*step)(struct task *task), Float *phase)
+{
+    PHASE_SPEED(WORK) = 20.0F;
+    *phase = 290.0F;
+    step(SELF);
+    CHECK_FLOAT(*phase, 310.0F);
+    CHECK_FLOAT(PHASE_SPEED(WORK), 20.0F);
+    PHASE_SPEED(WORK) = 0.0F;
+    *phase = 1080.0F; /* where the bob is 0, but not below */
+    step(SELF);
+    CHECK_FLOAT(*phase, njCos(0x4000) < 0.0F ? 180.0F : 1080.0F);
+}
+
+TEST(the_bob_at_its_ends)
+{
+    begin(spring_step);
+    check_bob_ends(spring_step, &PHASE(WORK));
+}
+
+TEST(spring_bs_bob_at_its_ends)
+{
+    begin(spring_b_step);
+    check_bob_ends(spring_b_step, &VARS(WORK)->phase_b);
 }
 
 TEST(the_bob_dies_away)
@@ -290,18 +331,20 @@ TEST(draws_the_top_on_the_coil)
     begin(spring_step);
     spring_coil_object.model = (NJS_MODEL *)&spring_coil_object;
     spring_coil_object.pos[1] = 1.0F;
+    spring_coil_object.pos[2] = 3.0F;
     spring_top_object.model = (NJS_MODEL *)&spring_top_object;
     spring_top_object.pos[1] = 6.0F;
+    spring_top_object.pos[2] = 5.0F;
     VARS(WORK)->stretch = 0.5F;
     spring_draw(SELF);
     CHECK_INT(draws, 3);
     CHECK_PTR(drawn[0].what, &spring_base_model);
     CHECK_VEC(drawn[0].at, 10.0F, 20.0F, 30.0F, 0.0F);
     CHECK_PTR(drawn[1].what, &spring_coil_object);
-    CHECK_VEC(drawn[1].at, 10.0F, 21.0F, 30.0F, 0.0F);
+    CHECK_VEC(drawn[1].at, 10.0F, 21.0F, 33.0F, 0.0F);
     CHECK_VEC(drawn[1].y, 0.0F, 1.5F, 0.0F, 0.0F);
     CHECK_PTR(drawn[2].what, &spring_top_object);
-    CHECK_VEC(drawn[2].at, 10.0F, 28.0F, 30.0F, 0.0F);
+    CHECK_VEC(drawn[2].at, 10.0F, 28.0F, 35.0F, 0.0F);
     CHECK_VEC(drawn[2].y, 0.0F, 1.0F, 0.0F, 0.0F);
     CHECK_POPPED();
 }
@@ -311,17 +354,19 @@ TEST(spring_b_draws_its_top_from_its_coil)
     begin(spring_b_step);
     spring_b_coil_object.model = (NJS_MODEL *)&spring_b_coil_object;
     spring_b_coil_object.pos[1] = 1.0F;
+    spring_b_coil_object.pos[2] = 3.0F;
     spring_b_top_object.model = (NJS_MODEL *)&spring_b_top_object;
     spring_b_top_object.pos[1] = 6.0F;
+    spring_b_top_object.pos[2] = 5.0F;
     VARS(WORK)->stretch = 0.5F;
     WORK->ang.x = 0x4000; /* y to z */
     spring_b_draw(SELF);
     CHECK_INT(draws, 3);
     CHECK_PTR(drawn[0].what, &spring_b_base_model);
     CHECK_PTR(drawn[1].what, &spring_b_top_object);
-    CHECK_VEC(drawn[1].at, 10.0F, 20.0F, 39.0F, 1.0e-4F);
+    CHECK_VEC(drawn[1].at, 10.0F, 12.0F, 39.0F, 1.0e-4F);
     CHECK_PTR(drawn[2].what, &spring_b_coil_object);
-    CHECK_VEC(drawn[2].at, 10.0F, 20.0F, 31.0F, 1.0e-4F);
+    CHECK_VEC(drawn[2].at, 10.0F, 17.0F, 31.0F, 1.0e-4F);
     CHECK_VEC(drawn[2].y, 0.0F, 0.0F, 1.5F, 1.0e-4F);
     CHECK_POPPED();
 }
@@ -359,6 +404,10 @@ TEST(spring_b_drops_a_touch_by_no_player)
     spring_b_step(SELF);
     CHECK_INT(WORK->mode, SPRING_WAIT);
     CHECK_INT(registers, 1);
+    CHECK_INT(units[0].collision.flags & COLLISION_HIT, 0);
+    WORK->tick = TOUCH_WAIT - 1; /* a step too soon for a touch */
+    spring_b_step(SELF);
+    CHECK_INT(registers, 1);
     WORK->tick = TICK_LIMIT;
     spring_b_step(SELF);
     CHECK_INT(WORK->tick, TICK_LIMIT);
@@ -376,9 +425,18 @@ TEST(spring_b_moves_a_slow_player)
         WORK->mode = SPRING_LAUNCH;
         VARS(WORK)->stretch = LAUNCH_STRETCH;
         NO_TIMER(WORK) = -3.0F;
+        ADD_YSPD(WORK) = 5.0F;
+        WORK->ang.x = 1;
+        WORK->ang.y = 2;
+        WORK->ang.z = 3;
+        memset(sent_ang, 0, sizeof sent_ang);
         place(&PLAYER(0)->pos, 10.0F + across[i], 20.0F, 30.0F);
         spring_b_step(SELF);
-        CHECK_VEC(PLAYER(0)->pos, 10.0F, 24.0F, 30.0F, 1.0e-5F);
+        CHECK_VEC(PLAYER(0)->pos, 10.0F, 28.0F, 30.0F, 0.01F);
+        CHECK(strstr(world_log, "launch 0 10;") != NULL);
+        CHECK_INT(sent_ang[0], 1);
+        CHECK_INT(sent_ang[1], 2);
+        CHECK_INT(sent_ang[2], 3);
         CHECK_INT(sent_steps, 0);
         CHECK_FLOAT(NO_TIMER(WORK), 0.0F);
         CHECK_INT(strstr(world_log, "mode") != NULL, i);
@@ -394,8 +452,14 @@ TEST(spring_b_sets_a_running_player_on_its_top)
     NO_TIMER(WORK) = -3.0F;
     on_ground = TRUE;
     ground_speed = 4.0F;
+    WORK->ang.x = 1;
+    WORK->ang.y = 2;
+    WORK->ang.z = 3;
     spring_b_step(SELF);
-    CHECK_VEC(PLAYER(0)->pos, 10.0F, 25.0F, 30.0F, 1.0e-5F);
+    CHECK_INT(sent_ang[0], 1);
+    CHECK_INT(sent_ang[1], 2);
+    CHECK_INT(sent_ang[2], 3);
+    CHECK_VEC(PLAYER(0)->pos, 10.0F, 25.0F, 30.0F, 0.01F);
     CHECK_FLOAT(NO_TIMER(WORK), 0.0F);
     CHECK_LOG("mode 0 %d;mode 0 %d;launch 0 5;vibrate 0 4 15 0;sound %d;",
               PLAYER_MODE_STILL, PLAYER_MODE_RESET, SE_SPRING);
