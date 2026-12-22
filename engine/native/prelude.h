@@ -98,6 +98,9 @@ int native_language(void);
 /* nonzero where the build's release's stage_load leaves the fade from black
  * as it finds it, starting none (engine/sa1/release.c) */
 int native_stage_load_keeps_fade(void);
+/* nonzero where the build's release's Final Egg places a robo for its
+ * E HIYOKO rows, as the US's does (engine/sa1/release.c) */
+int native_hiyoko_places_robo(void);
 /* draw the menus' title as the build's release does, where it draws it
  * another way than the reference: mode is the title's screen_mode and tint
  * its tint. it returns 0 where the reference's draw stands

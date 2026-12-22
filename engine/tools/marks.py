@@ -151,11 +151,17 @@ SITES = {
     'modules/stg10/object_list.c': [
         ('#include "object/item_box.h"\n',
          '#include "object/item_box.h"\n#include "object/item_box_air.h"\n'),
+        # the disc's list also gives E HIYOKO robo_init's step, so its rows
+        # place a robo
         ('static struct object_kind final_object_kinds[97] = {',
+         'static void hiyoko_kind_step(struct task *task)\n{\n'
+         '    if (native_hiyoko_places_robo()) {\n        robo_init(task);\n'
+         '    } else {\n        hiyoko_step(task);\n    }\n}\n\n'
          'static struct object_kind final_object_kinds[98] = {'),
         ('    {VALUE_385, VALUE_386, VALUE_387, VALUE_388, NULL, final_clear_trigger_step,\n     TEXT_97},\n};\n',
          '    {VALUE_385, VALUE_386, VALUE_387, VALUE_388, NULL, final_clear_trigger_step,\n     TEXT_97},\n'
          '    {0x0a, 0x03, 0, 0.0F, NULL, item_box_air_step, "O ITEMBOXAIR"},\n};\n'),
+        ('NULL, hiyoko_step, TEXT_22}', 'NULL, hiyoko_kind_step, TEXT_22}'),
     ],
     # the adapter keys a flake's first draw to the flake, though the player's
     # step makes it

@@ -796,8 +796,19 @@ Bool enemy_take_hit(struct task_work *work, struct lockon_target *record)
         if (hit->kind == COLLISION_PLAYER || hit->kind == COLLISION_ATTACK) {
             record->flags |= LOCKON_HIT;
             score_add_bonus(10);
+            /* @bug memory: hit keeps the player's record while hit_shape
+             * takes the shape of whatever touches next, so the read can
+             * land past the record's shapes */
+#ifdef NONMATCHING
+            /* repairs the read: a shape the record doesn't have doesn't
+             * throw */
+            if (work->collision->hit_shape < hit->count &&
+                (hit->shapes[work->collision->hit_shape].flags &
+                 SHAPE_THROWS_ENEMIES)) {
+#else
             if (hit->shapes[work->collision->hit_shape].flags &
                 SHAPE_THROWS_ENEMIES) {
+#endif
                 record->motion.speed.y = 0.7F;
                 record->flags |= ENEMY_THROWN;
             } else {

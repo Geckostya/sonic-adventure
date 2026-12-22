@@ -2109,7 +2109,15 @@ static void aircraft_take_hit(struct task_work *work,
             ENEMY_MARK_BEATEN(work);
             work->scl.z = HIT_SPRING;
             if (hit->kind == COLLISION_PLAYER) {
+                /* @bug memory: the read past the shapes enemy_take_hit
+                 * makes */
+#ifdef NONMATCHING
+                /* repairs it as enemy_take_hit does */
+                if (shape < hit->count &&
+                    (hit->shapes[shape].flags & SHAPE_THROWS_ENEMIES)) {
+#else
                 if (hit->shapes[shape].flags & SHAPE_THROWS_ENEMIES) {
+#endif
                     record->motion.speed.y = HIT_THROW;
                 } else {
                     player_set_speed(0, 0.0F, HIT_BOUNCE, 0.0F);

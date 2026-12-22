@@ -1760,8 +1760,14 @@ static void score_mission(struct task *task)
                                NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
             } else {
                 /* mission_result_sprite_other, which follows the three */
+#ifdef NONMATCHING
+                /* names it, where a host need not place it after them */
+                njDrawSprite2D(&mission_result_sprite_other, cleared + 4,
+                               -1.15F, NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+#else
                 njDrawSprite2D(&mission_sprites[3], cleared + 4, -1.15F,
                                NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+#endif
             }
 #else
             njDrawSprite2D(&mission_sprites[2], cleared + 4, -1.15F,

@@ -15,3 +15,10 @@ int native_stage_load_keeps_fade(void)
 {
     return !strcmp(native_version, "us");
 }
+
+/* the US disc's Final Egg list gives E HIYOKO robo_init's step, where the
+ * reference's gives hiyoko_step, so its sets' E HIYOKO rows place a robo */
+int native_hiyoko_places_robo(void)
+{
+    return !strcmp(native_version, "us");
+}
