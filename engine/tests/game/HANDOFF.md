@@ -136,10 +136,14 @@
 нужны нулевые тела данных, их пишет make:
 
     make stub-includes
-    python3 tools/game_tests.py               # всё; или make game-test
-    make game-test GAME_ASAN=1 GAME_TESTS=shooting/tornado
-    make game-coverage                        # build/game-tests/coverage.txt
+    python3 tools/game_tests.py                          # всё
+    python3 tools/game_tests.py --asan shooting/tornado
+    python3 tools/game_tests.py --coverage --all-sources # build/game-tests/coverage.txt
     python3 tools/game_mutate.py -j 12 src/save/card.c
+
+Цели `make game-test`, `game-coverage` и `game-mutate` сейчас не работают («No
+rule to make target»): корневой `Makefile` читает `engine/engine.mk` только для
+целей из `ENGINE_GOALS`, а этих там нет. Осталось добавить их туда.
 
 | шаг | где |
 |---|---|
