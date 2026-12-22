@@ -185,28 +185,43 @@ static void load(void)
     CHECK_INT(manager_work.mode, MANAGER_PLACE);
     CHECK_INT(made, 0);
 #ifdef SA_US
-    /* see the_us_side_keeps_old_reaches */
+    /* stands in for the call the US add_placements lacks, so that the other
+     * cases can test the rest. an_acts_objects_appear goes without it */
     placement_forget_reaches();
 #endif
 }
 
-#ifdef SA_US
-/* the port's reaches, which the scans test first, are forgotten only by the
- * other side's add_placements. on this one a fresh act's reaches are zeros,
- * and nothing gets a task */
-TEST(the_us_side_keeps_old_reaches)
+/* the manager alone, with no help from the test, gives an act's objects
+ * their tasks, at the start and after a change of act. this fails in the US
+ * release until its add_placements calls placement_forget_reaches: the
+ * scans test the reaches first, and a fresh one's range is 0 */
+TEST(an_acts_objects_appear)
 {
+    int i;
+
     setup();
     add(0, PLAIN, 10.0F);
-    add(0, ALWAYS, 10.0F);
+    add(0, ALWAYS, NEVER);
+    add(1, PLAIN, 300.0F);
     step();
-    step();
-    CHECK_INT(made, 0);
-    placement_forget_reaches();
     step();
     CHECK_INT(made, 2);
-}
+#ifdef SA_US
+    running = TRUE;
 #endif
+    placement_change_act(1);
+    for (i = 0; i < 6; i++) {
+        step();
+        if (i == 1) { /* the release has ended them */
+            CHECK_PTR(tasks[0].step, task_destroy);
+            CHECK_PTR(tasks[1].step, task_destroy);
+            placements[0].flags &= ~PLACEMENT_LIVE;
+            placements[1].flags &= ~PLACEMENT_LIVE;
+        }
+    }
+    CHECK_INT(made, 3);
+    CHECK_FLOAT(works[2].pos.x, 300.0F);
+}
 
 TEST(a_task_takes_its_entrys_pose)
 {

@@ -2,6 +2,12 @@
 
 Этого файла достаточно, чтобы продолжить без прежнего контекста.
 
+**One test fails on purpose**: `us:src/object/placement::an_acts_objects_appear`,
+for the bug that keeps every placed object from appearing in the US port (see
+FINDINGS.md). It passes once the US `add_placements` calls
+`placement_forget_reaches`; then take the stand-in calls out of `load()` and
+`change()` in the test.
+
 ## Задача
 
 Слова Константина: «Нужно весь его код покрыть функциональными тестами. Тесты
