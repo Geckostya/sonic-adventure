@@ -41,6 +41,10 @@ Int present_record(enum present_kind kind, const void *what, Int count, Int a,
 {
     CHECK_INT(kind, PRESENT_MODEL);
     CHECK_PTR(what, &model);
+    CHECK_INT(count, 0);
+    CHECK_INT(a, 0);
+    CHECK_FLOAT(pri, 0.0F);
+    CHECK_INT(attr, 0);
     CALL("record;");
     return 0;
 }
@@ -226,6 +230,18 @@ TEST(a_spheres_top_and_bottom_are_tested_wide)
     _nj_scr_aspect_y_ = 2.0F;
     CHECK(draw_in_view(0.0F, -47.4F, 90.0F, 10.0F));
     CHECK(!draw_in_view(0.0F, -47.6F, 90.0F, 10.0F));
+}
+
+/* a sphere that ends on the window's edge: out at the left and the top, in at
+ * the right and the bottom */
+TEST(a_sphere_at_the_windows_very_edge)
+{
+    window();
+    _nj_screen_.dist = 640.0F;
+    CHECK(!draw_in_view(-42.0F, 0.0F, 54.0F, 10.0F));
+    CHECK(draw_in_view(42.0F, 0.0F, 54.0F, 10.0F));
+    CHECK(!draw_in_view(0.0F, -58.0F, 54.0F, 10.0F));
+    CHECK(draw_in_view(0.0F, 50.0F, 54.0F, 10.0F));
 }
 
 TEST(a_sphere_is_measured_from_the_matrix_on_the_first_step)

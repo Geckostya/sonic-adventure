@@ -319,6 +319,8 @@ TEST(alpha_in_the_color_or_the_format_draws_translucent)
     screen_quad_color(0xff000000);
     screen_quad_draw(0, 0.0F, 0.0F, 1.0F);
     CHECK_INT(draws[1].translucent, FALSE);
+    screen_quad_color(0xffffffff);
+    CHECK_INT(screen_translucent, FALSE);
     screen_quad_set_translucent(TRUE);
     screen_quad_draw(0, 0.0F, 0.0F, 1.0F);
     CHECK_INT(draws[2].translucent, TRUE);
@@ -338,6 +340,7 @@ TEST(colors_take_the_tint)
     CHECK_INT(colors[1], 0xff000000);
     CHECK_INT(colors[2], 0xff800000);
     CHECK_INT(colors[3], 0x8080ff00);
+    CHECK_INT(screen_quad_get_colors(NULL), 0xff80ff00); /* the first */
     CHECK_INT(screen_translucent, TRUE); /* one clear corner is enough */
     screen_quad_colors(0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff);
     CHECK_INT(screen_translucent, FALSE);
@@ -538,9 +541,11 @@ TEST(the_cover)
     CHECK_INT(polygon[2].col, 0x7f204060);
     screen_cover_draw(9.0F); /* held at opaque */
     CHECK_INT(polygon[1].col, 0xff204060);
+    screen_cover_draw(1.006F); /* 256, just past it */
+    CHECK_INT(polygon[1].col, 0xff204060);
     screen_cover_show(FALSE);
     screen_cover_draw(1.0F);
-    CHECK_INT(polygons, 3);
+    CHECK_INT(polygons, 4);
 }
 
 TEST(a_bitmap_draws_at_two_thirds)

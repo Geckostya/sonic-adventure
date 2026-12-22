@@ -1211,3 +1211,49 @@ src/draw/action.c:370  3 -> 4  # more room
 src/draw/action.c:410  0 -> 1  # a span of 1 divides by 1
 src/draw/action.c:626  2 -> 3  # more room
 src/draw/action.c:627  2 -> 3  # more room
+
+# src/draw/inset.c: limits set to themselves, and what isn't read
+src/draw/inset.c:57  && -> ||  # both point at this file's screens
+src/draw/inset.c:57  == -> !=  # both point at this file's screens
+src/draw/inset.c:72  < -> <=  # the edge is set to itself
+src/draw/inset.c:75  > -> >=  # the edge is set to itself
+src/draw/inset.c:78  < -> <=  # the edge is set to itself
+src/draw/inset.c:81  > -> >=  # the edge is set to itself
+src/draw/inset.c:206  1 -> 2  # look_down doesn't read the motion
+
+# src/draw/motion.c: more room, what is worked out again, and keys met exactly
+src/draw/motion.c:75  1 -> 2  # more room
+src/draw/motion.c:252  & -> |  # motion_blend_make works the factors out again
+src/draw/motion.c:257  & -> |  # motion_blend_make works the factors out again
+src/draw/motion.c:265  == -> !=  # both ways make the blend alike
+src/draw/motion.c:265  || -> &&  # both ways make the blend alike
+src/draw/motion.c:342  < -> <=  # end isn't start here
+src/draw/motion.c:389  > -> >=  # a frame on a key gives that key from either side
+src/draw/motion.c:403  < -> <=  # end isn't start here
+src/draw/motion.c:450  0 -> 1  # angle_unwrap narrows the difference itself
+src/draw/motion.c:451  1 -> 2  # angle_unwrap narrows the difference itself
+src/draw/motion.c:489  > -> >=  # a frame on a key gives that key from either side
+src/draw/motion.c:503  < -> <=  # end isn't start here
+src/draw/motion.c:626  6 -> 7  # never read
+
+# src/draw/screen.c: more room, and what never shows
+src/draw/screen.c:590  0 -> 1  # the default is the same
+src/draw/screen.c:650  3 -> 4  # more room
+src/draw/screen.c:789  4 -> 5  # more room
+src/draw/screen.c:842  4 -> 5  # more room
+src/draw/screen.c:850  > -> >=  # 255 is set to itself
+src/draw/screen.c:912  4 -> 5  # more room
+src/draw/screen.c:915  4 -> 5  # more room
+src/draw/screen.c:922  0xc0808080 -> 0xc0808081  # every corner's color is set again
+src/draw/screen.c:925  0 -> 1  # the mode's switch has only a default
+src/draw/screen.c:926  0 -> 1  # the mode's switch has only a default
+src/draw/screen.c:930  | -> &  # both are 0
+src/draw/screen.c:951  4 -> 5  # more room
+src/draw/screen.c:952  2 -> 3  # more room
+
+# src/draw/text.c: more room, and a point that is always there
+src/draw/text.c:380  -= -> +=  # the units' digit takes the rest by 10
+src/draw/text.c:470  20 -> 21  # more room
+src/draw/text.c:492  0 -> 1  # a digit comes before the point, and the point is always there
+src/draw/text.c:492  < -> <=  # a digit comes before the point, and the point is always there
+src/draw/text.c:519  128 -> 129  # more room
