@@ -13,6 +13,7 @@ static NJS_TEXLIST *lists[64], *given_back[64], *current;
 static int load_count, list_count, release_count, stage_act, opens, closes,
     failures, tries_asked;
 static Bool sunk, lost, unsized;
+static int bad_reads, reads;
 static Sint32 file_size;
 static Uint8 *read_to, *packed, *unpacked_to;
 static Uint32 loaded_address;
@@ -66,6 +67,11 @@ Sint32 gdFsRead(GDFS file, Sint32 sectors, void *dest)
 {
     CHECK_INT(sectors, (file_size + 2047) / 2048);
     read_to = dest;
+    reads++;
+    if (bad_reads > 0) {
+        bad_reads--;
+        return GDD_ERR_OK + 1;
+    }
     return GDD_ERR_OK;
 }
 
@@ -74,6 +80,7 @@ static jmp_buf ended;
 
 void loader_failed(const char *what, const char *name, Sint32 error)
 {
+    CHECK_INT(error, 0);
     failure = what;
     strcpy(last_name, name);
     longjmp(ended, 1);
@@ -118,13 +125,20 @@ void njSetPvmTextureList(NJS_TEXLIST *texlist, NJS_TEXNAME *textures,
 
     texlist->textures = textures;
     texlist->nbTexture = size;
+    memset(names, 0, size * PVM_NAME_SIZE); /* its room is all there */
     for (i = 0; i < size; i++) {
         textures[i].filename = &names[i * PVM_NAME_SIZE];
     }
 }
 
+/* a test's look at a list as it loads */
+static void (*loading)(NJS_TEXLIST *texlist);
+
 Sint32 njLoadTexture(NJS_TEXLIST *texlist)
 {
+    if (loading != NULL) {
+        loading(texlist);
+    }
     CHECK(list_count < 64);
     lists[list_count++] = texlist;
     if (texlist->nbTexture != 0) {
@@ -340,9 +354,72 @@ TEST(the_us_swaps_a_texture_of_its_language_for_the_load)
     texture_load_character(0);
     CHECK_STR(last_name, "b32ascii.pvr");
 }
+
+static char *seen[2];
+
+/* the 63rd and 64th names, as the load sees them */
+static void see(NJS_TEXLIST *texlist)
+{
+    seen[0] = texlist->textures[62].filename;
+    seen[1] = texlist->textures[63].filename;
+}
+
+TEST(the_us_swaps_63_textures_at_most)
+{
+    static NJS_TEXNAME textures[64];
+    static NJS_TEXLIST texlist = {textures, 64};
+    int i;
+
+    for (i = 0; i < 64; i++) {
+        textures[i].filename = "b32ascii.pvr";
+    }
+    us_language_8c754bfc = 0;
+    loading = see;
+    texture_load_texlist(&texlist);
+    CHECK_STR(seen[0], "b32ascii_j.pvr");
+    CHECK_STR(seen[1], "b32ascii.pvr");
+    for (i = 0; i < 64; i++) {
+        CHECK_STR(textures[i].filename, "b32ascii.pvr");
+    }
+}
 #endif
 
 /* the stages */
+
+TEST(a_module_takes_the_lists_in_its_place_with_it)
+{
+    static NJS_TEXNAME names[8];
+    static NJS_TEXLIST row[4];
+    const Uint8 *at = (const Uint8 *)&row[1];
+    const Uint8 *names_at = (const Uint8 *)&names[2];
+    const struct {
+        const Uint8 *start, *end;
+        Bool taken;
+    } spans[] = {
+        {at - 8, at, FALSE},
+        {at - 8, at + 1, TRUE},
+        {at + sizeof row[1] - 1, at + sizeof row[1] + 8, TRUE},
+        {at + sizeof row[1], at + sizeof row[1] + 8, FALSE},
+        {names_at - 8, names_at, FALSE},
+        {names_at - 8, names_at + 1, TRUE},
+        {names_at + (3 * sizeof names[0]) - 1,
+         names_at + (3 * sizeof names[0]) + 8, TRUE},
+        {names_at + (3 * sizeof names[0]), names_at + (4 * sizeof names[0]),
+         FALSE},
+    };
+    unsigned i;
+
+    row[1].textures = &names[2];
+    row[1].nbTexture = 3;
+    for (i = 0; i < sizeof spans / sizeof spans[0]; i++) {
+        forget();
+        stage_texlists[0] = &row[1];
+        stage_texlists[1] = NULL;
+        texture_release_stage_within(spans[i].start, spans[i].end);
+        CHECK_INT(release_count, spans[i].taken);
+        CHECK_PTR(stage_texlists[0], spans[i].taken ? NULL : &row[1]);
+    }
+}
 
 /* each stage whose lists are here, but not in a module */
 TEST(a_stages_first_four_take_the_slots)
@@ -623,6 +700,7 @@ TEST(a_whole_named_file_loads_by_the_modules_area)
     CHECK_PTR(read_to, WORK_AREA - 2048);
     CHECK_PTR(packed, read_to);
     CHECK_PTR(unpacked_to, MODULE_AREA);
+    CHECK_INT(textures[0].texaddr, 0x3000);
     CHECK_INT(textures[1].texaddr, 0x3001);
     CHECK_INT(closes, 1);
 }
@@ -639,3 +717,30 @@ TEST(a_whole_named_file_that_wont_open)
     CHECK_ENDS(texture_load_prs_file("WHOLE.PRS", &texlist), "OPEN");
 #endif
 }
+
+TEST(a_whole_named_file_without_a_size)
+{
+#ifndef SA_US
+    static NJS_TEXLIST texlist;
+
+    unsized = TRUE;
+    CHECK_ENDS(texture_load_prs_file("WHOLE.PRS", &texlist), "SIZE");
+#endif
+}
+
+#ifdef SA_US
+TEST(the_us_reads_a_whole_named_file_up_to_three_times)
+{
+    static NJS_TEXLIST texlist;
+    int bad;
+
+    file_size = 2048;
+    for (bad = 0; bad <= 4; bad++) {
+        bad_reads = bad;
+        reads = 0;
+        texture_load_prs_file("WHOLE.PRS", &texlist);
+        CHECK_INT(reads, bad < 3 ? bad + 1 : 3);
+        CHECK_PTR(packed, read_to); /* unpacked all the same */
+    }
+}
+#endif

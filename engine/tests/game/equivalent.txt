@@ -489,3 +489,21 @@ src/player/fishing.c:2095  > -> >=  # ang is never below 0x2800 here
 src/player/fishing.c:2098  0x6000 -> 0x6001  # ang is never past 0x5800 here
 src/player/fishing.c:2098  < -> <=  # ang is never past 0x5800 here
 src/player/fishing.c:2251  &= -> |=  # fishing_flags is set to 0 a few lines on, before any read
+
+# src/system/texture.c: larger locals, waits and unreached returns
+src/system/texture.c:836  64 -> 65  # a larger swapped array
+src/system/texture.c:837  64 -> 65  # a larger names array
+src/system/texture.c:845  0 -> 1  # an element's size, whichever it is
+src/system/texture.c:1280  0 -> 1  # 0 users is taken before
+src/system/texture.c:1280  < -> <=  # 0 users is taken before
+src/system/texture.c:1367  256 -> 257  # a larger path
+src/system/texture.c:1381  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1381  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1451  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1451  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1494  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1494  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1396  - -> +  # unreached: loader_failed doesn't return
+src/system/texture.c:1396  1 -> 2  # unreached: loader_failed doesn't return
+src/system/texture.c:1508  - -> +  # unreached: loader_failed doesn't return
+src/system/texture.c:1508  1 -> 2  # unreached: loader_failed doesn't return
