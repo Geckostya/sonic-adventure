@@ -160,7 +160,7 @@ static struct task prop_task;
 static struct task_work prop_work;
 static struct task_motion prop_motion;
 static struct collision_work prop_collision;
-static struct collision_shape prop_shapes[1];
+static struct collision_shape prop_shapes[2]; /* Big reads the second */
 
 static void prop_setup(struct player *record)
 {

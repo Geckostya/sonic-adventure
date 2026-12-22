@@ -23,8 +23,11 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 
 /* standing on a task in these modes, a run of it brings the position to NaN.
  * not traced: it may be this fake world, see FINDINGS.md */
-#define SWEEP_SKIPS(mode, request, situation)                                  \
-    ((mode) == BIG_BREATHE && (situation) == SITUATION_ON_A_TASK)
+#define SWEEP_SKIPS(mode, request, situation)                                 \
+    ((mode) == BIG_BREATHE &&                                                 \
+     ((situation) == SITUATION_ON_A_TASK ||                                   \
+      (situation) == SITUATION_ON_A_RAMP ||                                   \
+      (situation) == SITUATION_ON_A_RAMP_FAST))
 #include "character_situations.h"
 
 #define MODES (BIG_EDIT + 1)

@@ -64,6 +64,19 @@ enum situation {
     SITUATION_PLAYER_1,
     SITUATION_LONG,
     SITUATION_ON_A_PATH,
+    SITUATION_DROPPED, /* onto the floor, fast */
+    SITUATION_TURNING, /* the stick one way, the other, let go, and again */
+    SITUATION_SLOW_TURNING,
+    SITUATION_UNDER_A_TASK,
+    SITUATION_OVER_A_TASK,
+    SITUATION_PUSHING_ASKEW,
+    SITUATION_PULLING,
+    SITUATION_ON_A_RAMP,
+    SITUATION_ON_A_RAMP_FAST,
+    SITUATION_HITTING_AN_ENEMY,
+    SITUATION_HITTING_AN_ITEM,
+    SITUATION_LATE, /* its counts of steps far on */
+    SITUATION_ITS_TASKS_STEP, /* the tasks it made, its draw and its end */
     SITUATIONS
 };
 
@@ -111,6 +124,10 @@ static void place_event(void)
     event.move.pos.z = -0.3F;
     event.move.ang.y = 0x2345;
 }
+
+static struct task_force touched_force; /* what a ramp under it adds */
+static struct camera_state trick_camera; /* what a trick off a ramp moves */
+struct camera_state *const camera_state = &trick_camera;
 
 static void situation_begin(enum situation situation, struct player *record)
 {
@@ -173,6 +190,34 @@ static void situation_begin(enum situation situation, struct player *record)
     case SITUATION_EDITING_ON_A_BOARD_STAGE:
         stage_act = STAGE_ACT(STAGE_ICECAP, 2);
         break;
+    case SITUATION_DROPPED:
+        work.pos.y = 9.0F;
+        work.flags &= ~PLAYER_ON_GROUND;
+        record->speed.y = motion.speed.y = -7.0F;
+        break;
+    case SITUATION_UNDER_A_TASK:
+        prop_work.id = CARRY_KIND_SMALL;
+        prop_work.pos.y = work.pos.y + 14.0F;
+        break;
+    case SITUATION_OVER_A_TASK:
+        prop_work.id = CARRY_KIND_SMALL;
+        prop_work.pos.y = work.pos.y - 9.0F;
+        break;
+    case SITUATION_ON_A_RAMP_FAST:
+        record->speed.x = motion.speed.x = 9.0F;
+        /* fall through */
+    case SITUATION_ON_A_RAMP:
+        memset(&touched_task, 0, sizeof touched_task);
+        memset(&touched_force, 0, sizeof touched_force);
+        memset(&trick_camera, 0, sizeof trick_camera);
+        touched_force.speed.x = 0.3F;
+        touched_force.speed.y = 0.1F;
+        touched_task.work = &touched_work;
+        touched_task.force = &touched_force;
+        touched_work.id = RAMP_ID;
+        touched_work.ang.z = 0x800;
+        touched_work.ang.y = 0x1000;
+        break;
     default:
         break;
     }
@@ -211,6 +256,54 @@ static void situation_step(enum situation situation, struct player *record,
     case SITUATION_ON_A_TASK:
         work.flags |= COLLISION_ON_TOP;
         break;
+    case SITUATION_TURNING:
+    case SITUATION_SLOW_TURNING: {
+        int turn = (i / (situation == SITUATION_TURNING ? 4 : 9)) % 4;
+
+        pad_sticks[0].stroke = (turn & 1) ? 0.0F : 1.0F;
+        pad_sticks[0].ang = turn == 2 ? (Angle)0x8000 : 0;
+        pad_records[0].x1 = turn == 0 ? 120 : turn == 2 ? -120 : 0;
+        pad_records[0].y1 = turn == 1 ? 120 : turn == 3 ? -120 : 0;
+        break;
+    }
+    case SITUATION_PULLING:
+        work.flags |= PLAYER_HOLDING;
+        prop_work.flags |= CARRY_HELD;
+        record->held = &prop_task;
+        /* fall through */
+    case SITUATION_PUSHING_ASKEW:
+        collision.flags |= COLLISION_HIT | COLLISION_PUSHED |
+                           COLLISION_HIT_SIDE;
+        collision.hit = &prop_collision;
+        hit_normal.x = i < 10 ? -1.0F : i < 20 ? -0.7F : 1.0F;
+        hit_normal.z = i < 10 ? 0.0F : i < 20 ? 0.7F : 0.0F;
+        break;
+    case SITUATION_ON_A_RAMP:
+    case SITUATION_ON_A_RAMP_FAST:
+        if (i < 6) {
+            work.flags |= COLLISION_ON_TOP | PLAYER_ON_TASK;
+            record->ground_task = &touched_task;
+        }
+        break;
+    case SITUATION_HITTING_AN_ENEMY:
+    case SITUATION_HITTING_AN_ITEM:
+        if (i % 5 == 2) {
+            collision.flags |= COLLISION_HIT;
+            collision.hit = &prop_collision;
+            prop_collision.kind = situation == SITUATION_HITTING_AN_ENEMY
+                                      ? COLLISION_ENEMY
+                                      : COLLISION_ITEM;
+        } else {
+            collision.flags &= ~COLLISION_HIT;
+        }
+        break;
+    case SITUATION_LATE:
+        if (i == 5) {
+            record->jump_steps = 200;
+            record->idle_steps = 2000;
+            work.timer = 1;
+        }
+        break;
     case SITUATION_EDITING:
     case SITUATION_EDITING_ON_A_BOARD_STAGE:
         edit_mode = i < 4;
@@ -232,11 +325,21 @@ static void situation_step(enum situation situation, struct player *record,
 /* step the tasks it made, where they still are */
 static void step_made(void)
 {
+    static struct task_motion motions[4];
     int i;
 
     for (i = 0; i < 4 && i < made; i++) {
+        if (made_tasks[i].motion == NULL) {
+            memset(&motions[i], 0, sizeof motions[i]);
+            made_tasks[i].motion = &motions[i];
+        }
         if (made_tasks[i].step != NULL && made_tasks[i].work != NULL) {
-            made_tasks[i].step(&made_tasks[i]);
+            void (*was)(struct task *task) = made_tasks[i].step;
+
+            was(&made_tasks[i]);
+            if (made_tasks[i].draw != NULL && made_tasks[i].step == was) {
+                made_tasks[i].draw(&made_tasks[i]);
+            }
         }
     }
 }
@@ -307,7 +410,22 @@ static Uint32 situation_run(step_fn *step, int character, int modes, int mode,
             }
             CHECK(FALSE);
         }
+        if (situation == SITUATION_ITS_TASKS_STEP) {
+            step_made();
+            if (player_task.draw != NULL) {
+                player_task.draw(&player_task);
+            }
+        }
         hash = fold_character(hash, record);
+    }
+    if (situation == SITUATION_ITS_TASKS_STEP) {
+        for (i = 0; i < 4 && i < made; i++) {
+            if (made_tasks[i].destructor != NULL) {
+                made_tasks[i].destructor(&made_tasks[i]);
+            }
+        }
+        player_task.destructor(&player_task);
+        hash = fold(hash, (Float)(heard & 0xffff));
     }
     return hash;
 }

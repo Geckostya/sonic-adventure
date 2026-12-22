@@ -568,13 +568,16 @@ SYE_CBL_CABLE syCblCheckCable(void)
 }
 #endif
 
+static int stepped; /* what the last step gave */
+
 /* run mode's step with its function's answer */
 static int step(int mode, int with)
 {
     calls[0] = 0;
     game_mode = mode;
     answer = with;
-    return game_mode_step();
+    stepped = game_mode_step();
+    return stepped;
 }
 
 #define CLEARED "regular- characters- exit_texture reset"
@@ -584,6 +587,7 @@ static int step(int mode, int with)
 #define CHECK_MODE(mode, said)                                                 \
     do {                                                                       \
         CHECK_STR(calls, said);                                                \
+        CHECK_INT(stepped, 0); /* it stays, or its answer is used up */        \
         CHECK_INT(game_mode, mode);                                            \
     } while (0)
 
@@ -639,6 +643,8 @@ TEST(the_select_starts_a_stage)
     CHECK_INT(game_mode, GAME_MODE_ACTION);
     /* its reset is the step's only answer */
     CHECK_INT(step(GAME_MODE_STAGE_SELECT, SELECT_STEP_RESET), -1);
+    CHECK_INT(stepped, -1); /* the select, left, gives its answer on */
+    stepped = 0;
     CHECK_MODE(GAME_MODE_STAGE_SELECT, "");
 }
 
