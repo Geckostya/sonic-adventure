@@ -572,13 +572,14 @@ void dust_create_from(struct dust_params *params)
     puffs[puff_count++ % 256] = *params;
 }
 
-/* where the screen has every point */
+/* where the screen has every point, unless it shows each at its x and y */
 static NJS_POINT3 on_screen_at;
+static Bool screen_shows_xy;
 
 void njProjectScreen(NJS_MATRIX *matrix, NJS_POINT3 *point, NJS_POINT2 *out)
 {
-    out->x = on_screen_at.x;
-    out->y = on_screen_at.y;
+    out->x = screen_shows_xy ? point->x : on_screen_at.x;
+    out->y = screen_shows_xy ? point->y : on_screen_at.y;
 }
 
 Float port_view_x(Float x)
@@ -649,7 +650,7 @@ static void world_setup(void)
     sends = bounces = prints = placing = 0;
     sound_last = sound_id = piece_found = piece_taken = -1;
     room = TASKS;
-    leaving = no_memory = on_water = FALSE;
+    leaving = no_memory = on_water = screen_shows_xy = FALSE;
     in_view = in_view_any = TRUE;
     freed = NULL;
     frees = speeds = shakes = dusts = 0;
