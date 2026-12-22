@@ -1,4 +1,5 @@
 /* src/object/toge_bubble.c: the spikes, the big bubbles and the streams */
+#include <stdarg.h>
 #include <stdlib.h>
 
 /* rand gives the numbers the test lines up, over and over */
@@ -75,6 +76,7 @@ void collision_init(struct task *owner, const struct collision_shape *given,
                     Uint8 kind, int unused, Uint8 count)
 {
     CHECK_INT(kind, COLLISION_OBJECT);
+    CHECK_INT(unused, 1);
     kind_given = count;
     memcpy(shapes, given, count * sizeof *given);
     record.shapes = shapes;
@@ -179,6 +181,61 @@ Float point_distance_squared(NJS_POINT3 *from, NJS_POINT3 *to)
 void present_untimed(int begin)
 {
     untimed += begin ? 1 : -1;
+}
+
+/* the set editor's notes, in order, and its marker */
+static struct {
+    Int at;
+    char text[40];
+} notes[16];
+static int note_count;
+static NJS_POINT3 marked;
+static int marks;
+
+static void note(Int at, const char *format, va_list args)
+{
+    notes[note_count & 15].at = at;
+    vsnprintf(notes[note_count & 15].text, 40, format, args);
+    note_count++;
+}
+
+void njPrint(Int at, const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    note(at, format, args);
+    va_end(args);
+}
+
+void njPrintC(Int at, const char *text)
+{
+    njPrint(at, "%s", text);
+}
+
+static void check_note(int i, int column, int row, const char *text)
+{
+    CHECK_INT(notes[i].at, NJM_LOCATION(column, row));
+    CHECK_STR(notes[i].text, text);
+}
+
+void marker_draw(NJS_POINT3 *pos, Float scale)
+{
+    CHECK_FLOAT(scale, 1.0F);
+    marked = *pos;
+    marks++;
+}
+
+void draw_attr_clear(Uint32 set, Uint32 flags)
+{
+    CHECK_INT(set, 0);
+    CHECK_INT(flags, NJD_FLAG_IGNORE_SPECULAR);
+}
+
+void draw_attr_set(Uint32 set, Uint32 flags)
+{
+    CHECK_INT(set, 0);
+    CHECK_INT(flags, NJD_FLAG_USE_ALPHA);
 }
 
 /* what was drawn */
@@ -335,6 +392,7 @@ static void setup(void)
     spike_object.model = &spike_model;
     leaving = editing = FALSE;
     registers = created = blocks = children = untimed = modes_set = 0;
+    note_count = marks = 0;
     destroys = draws = random_count = random_next = 0;
     destroyed = NULL;
     heap_left = 1000;
@@ -485,7 +543,9 @@ TEST(the_editor_counts_the_spikes_again)
     toge_step(&task);
     CHECK_INT(draws, 4);
     CHECK_INT(registers, 0);
-    CHECK_INT(stub_calls("njPrintC"), 2);
+    CHECK_INT(note_count, 2);
+    check_note(0, 10, 31, "SCL X -> X NUMBER");
+    check_note(1, 10, 33, "SCL Z -> Z NUMBER");
     CHECK_INT(work.work.tick, 0);
 }
 
@@ -518,6 +578,10 @@ TEST(the_heights_round_a_point)
     /* at the point is neither above nor below */
     setup();
     surface_add(TRUE, 50.0F, TRUE, 50.0F);
+    CHECK_INT(find(&top, &bottom), 0);
+    /* nor does one as far as can be count */
+    setup();
+    surface_add(TRUE, GROUND_FAR, TRUE, -GROUND_FAR);
     CHECK_INT(find(&top, &bottom), 0);
     /* one side alone */
     setup();
@@ -622,13 +686,17 @@ TEST(the_editor_finds_the_surface_again)
     surfaces[0].top = 70.0F;
     bubble_step(&task);
     CHECK_FLOAT(work.bubble.surface, 60.0F);
-    CHECK_INT(stub_calls("marker_draw"), 0);
+    CHECK_INT(marks, 0);
     editing = TRUE;
     work.bubble.search_offset = 7.0F;
     bubble_step(&task);
     CHECK_FLOAT(work.bubble.surface, 70.0F);
     CHECK_FLOAT(asked_at.y, 7.0F);
-    CHECK_INT(stub_calls("marker_draw"), 1);
+    CHECK_INT(marks, 1);
+    CHECK_FLOAT(marked.y, 7.0F);
+    CHECK_INT(note_count, 2);
+    check_note(0, 17, 20, "<-COLLI SEARCH OFFSET");
+    check_note(1, 4, 23, "COLLISION HEIGHT 70.000000");
 }
 
 static void big_setup(int pick)
@@ -685,6 +753,32 @@ TEST(a_big_bubble_grows_as_it_rises)
     CHECK_PTR(big_task.step, big_bubble_rise);
     CHECK_NEAR(big.big.pos.y, 30.05F, 0.1F);
     CHECK_NEAR(big.big.size, 5.0F, 0.06F);
+}
+
+/* just as high above O BUBBLE as it grows, it grows on, and just at the
+ * surface it ends */
+TEST(a_big_bubble_at_its_bounds)
+{
+    volatile Float reach;
+    Float y;
+
+    big_setup(0);
+    big_bubble_grow(&big_task);
+    y = big.big.pos.y;
+    big_setup(0);
+    work.bubble.pos.y = y - 10.0F;
+    CHECK(work.bubble.pos.y + 10.0F == y);
+    big_bubble_grow(&big_task);
+    CHECK(big.big.pos.y == y);
+    CHECK_PTR(big_task.step, big_bubble_grow);
+    big_setup(0);
+    big.big.size = 5.0F;
+    reach = y + (5.0F * 0.6F);
+    work.bubble.surface = reach;
+    big_bubble_rise(&big_task);
+    CHECK_INT(destroys, 1);
+    CHECK_INT(created, 1);
+    heap_free(tasks[0].extra);
 }
 
 TEST(a_big_bubble_circles_and_stretches)
@@ -861,6 +955,9 @@ TEST(a_ways_directions)
     randoms[0] = 0;
     bubble_burst_random_way(&way);
     check_point(&way, 0.0F, 0.0F, 1.0F);
+    randoms[1] = HALF;
+    bubble_burst_random_way(&way);
+    check_point(&way, 0.0F, 1.0F, 0.0F);
     for (i = 0; i <= RAND_MAX; i += 331) {
         randoms[0] = i;
         randoms[1] = RAND_MAX - i;
@@ -888,6 +985,39 @@ TEST(a_burst_fades_out)
     }
     CHECK(i == 31 || i == 32); /* by how 1/30 rounds */
     CHECK_INT(draws, 0);
+    heap_free(drops);
+    heap_free(tasks[0].motion);
+}
+
+/* at an alpha of just 0 it's over */
+TEST(a_burst_ends_at_no_alpha)
+{
+    struct bubble_drop *drops = burst_setup(60.0F);
+
+    BURST(&tasks[0])->alpha = 1.0F / FADE_STEPS;
+    bubble_burst_step(&tasks[0]);
+    CHECK_FLOAT(BURST(&tasks[0])->alpha, 0.0F);
+    CHECK_INT(destroys, 1);
+    CHECK_INT(draws, 0);
+    heap_free(drops);
+    heap_free(tasks[0].motion);
+}
+
+/* a drop just at the surface isn't past it */
+TEST(a_drop_at_the_surface)
+{
+    struct bubble_drop *drops = burst_setup(60.0F);
+    Float y;
+
+    bubble_burst_step(&tasks[0]);
+    y = drops[0].pos.y;
+    heap_free(drops);
+    heap_free(tasks[0].motion);
+    drops = burst_setup(y);
+    bubble_burst_step(&tasks[0]);
+    CHECK(drops[0].pos.y == y);
+    CHECK_INT(drops[0].live, TRUE);
+    CHECK_INT(draws, 4);
     heap_free(drops);
     heap_free(tasks[0].motion);
 }
@@ -1005,6 +1135,23 @@ TEST(a_ripple_without_room)
     CHECK_PTR(destroyed, &tasks[0]);
 }
 
+/* an alpha of just -0.9 isn't its last */
+TEST(a_ripple_at_its_last_alpha)
+{
+    NJS_POINT3 pos = {1.0F, 2.0F, 3.0F};
+    struct bubble_ripple *ripple;
+
+    setup();
+    bubble_ripple_create(&pos, 0.05F, 0.5F, 1.0F);
+    ripple = tasks[0].extra;
+    ripple->alpha = 0.0F;
+    ripple->fade = 0.9F;
+    bubble_ripple_step(&tasks[0]);
+    CHECK_INT(destroys, 0);
+    CHECK_FLOAT(ripple->alpha, -0.9F);
+    heap_free(ripple);
+}
+
 /* the streams */
 
 static struct bubble_stream_work *stream_setup(int count)
@@ -1047,6 +1194,9 @@ TEST(a_streams_start)
     bubble_stream_init(&task);
     CHECK_FLOAT(work.stream.max, 0.9F);
     CHECK_INT(blocks, 0);
+    work.stream.max = 0.99F;
+    bubble_stream_init(&task);
+    CHECK_FLOAT(work.stream.max, 0.99F);
 }
 
 TEST(a_pool_of_bubbles)
@@ -1184,7 +1334,9 @@ TEST(a_stream_starts_bubbles_by_its_frequency)
     stream->frequency = 0.5F; /* not over it */
     bubble_stream_step(&task);
     stream->frequency = 0.0F;
+    random_next = 0;
     bubble_stream_step(&task);
+    CHECK_INT(random_next, 0); /* it doesn't even try */
     CHECK_INT(stream->count, 5);
     CHECK_INT(draws, 0);
     leaving = TRUE;
@@ -1239,8 +1391,23 @@ TEST(a_streams_bubbles_rise_on_the_first_step)
     CHECK_INT(draws, 0);
     frame_step = 0;
     leaving = TRUE;
+    leave_range = 0.0F;
     bubble_stream_draw(&task);
     CHECK_INT(draws, 0);
+    CHECK_FLOAT(leave_range, 418.0F * 418.0F);
+    bubble_stream_free(stream);
+}
+
+TEST(a_streams_lone_bubble)
+{
+    struct bubble_stream_work *stream = stream_setup(3);
+
+    random_count = 1;
+    randoms[0] = HALF;
+    bubble_stream_start(stream, 100.0F, 10.0F);
+    bubble_stream_step(&task);
+    CHECK_INT(stream->live->life, 1199);
+    CHECK_INT(draws, 1);
     bubble_stream_free(stream);
 }
 
@@ -1252,6 +1419,14 @@ TEST(the_editor_makes_the_pool_again)
     stream->max = 0.5F;
     bubble_stream_step(&task);
     CHECK_INT(list_length(stream->free), 3);
+    CHECK_INT(note_count, 3);
+    check_note(0, 17, 19, "<-RANGE");
+    check_note(1, 17, 20, "<-FREQUENCY");
+    check_note(2, 17, 21, "<-MAX (DISP 0)");
+    stream->max = 0.99F;
+    bubble_stream_step(&task);
+    CHECK_INT(list_length(stream->free), 3);
+    CHECK_FLOAT(stream->max, 0.99F);
     stream->max = 6.0F;
     bubble_stream_step(&task);
     CHECK_INT(list_length(stream->free), 6);

@@ -921,3 +921,30 @@ src/object/iron_ball.c:256  < -> <=  # set to the bound it equals
 src/object/iron_ball.c:416  0 -> 1  # dropped
 src/object/iron_ball.c:651  > -> >=  # set to the bound it equals
 src/object/iron_ball.c:822  0x10000 -> 0x10001  # divides the same by any count above 1
+
+# src/object/toge_bubble.c: checks of the views' layout, counts that agree, and bounds set to themselves
+src/object/toge_bubble.c:202  1 -> 2  # 1 gives 1 either way
+src/object/toge_bubble.c:202  < -> <=  # 1 gives 1 either way
+src/object/toge_bubble.c:203  1 -> 2  # 1 gives 1 either way
+src/object/toge_bubble.c:203  < -> <=  # 1 gives 1 either way
+src/object/toge_bubble.c:499  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:500  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:501  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:502  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:503  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:525  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:526  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:527  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:528  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:529  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:587  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:588  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:589  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:590  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:591  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:746  && -> ||  # the count and the list run out together
+src/object/toge_bubble.c:769  && -> ||  # the count and the list run out together
+src/object/toge_bubble.c:769  > -> >=  # the list has run out by then
+src/object/toge_bubble.c:1143  >= -> >  # equal scales are the same
+src/object/toge_bubble.c:1144  > -> >=  # equal scales are the same
+src/object/toge_bubble.c:1218  * -> /  # RAND_SCALE times half a turn is 1 where rand has 15 bits
