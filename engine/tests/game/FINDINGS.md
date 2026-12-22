@@ -12,6 +12,11 @@ says so:
   builds of the game read such literals truncated, as the console's compiler
   does, so players never see the flash. The entry in "Objects 2" first called
   it a port bug; it isn't one.
+- Repaired in the original project (us-match), not here: d04c4de9 (US
+  placements), 290fb187 (mission_sprites[3], the hit shape in enemy_take_hit and
+  aclift.c, E HIYOKO on the US disc), bf327592 (seven reads of unwritten memory:
+  draw/motion.c, b_chaos2 trail, b_e101_r and b_robo effects, b_robo fence, stg09
+  helpers, staff_roll). From their commit messages.
 - `mission_sprites[3]`, read past the array's three, is real: it crashes on the
   mission result screen. Fixed in Geckostya/opensa (us-text), still there in the
   original project. That this copy reads it is checked by reading (hud.c).
