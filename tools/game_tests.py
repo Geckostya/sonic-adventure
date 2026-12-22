@@ -64,11 +64,30 @@ COVERAGE_FLAGS = ['-fprofile-instr-generate', '-fcoverage-mapping']
 # AddressSanitizer on the test and the game source it includes: an access out of an array or a freed block fails
 # the case, where it would pass unseen. the SDK, the fakes and the host's objects stay plain
 ASAN_FLAGS = ['-fsanitize=address', '-fno-omit-frame-pointer']
+# --m32: the same compiler for 32-bit Windows, with the C library of MSYS2's mingw-w64-i686-gcc. Pointers take four
+# bytes, as the console's do, so the game's structs and the views it lays over them have the console's layout. The
+# package has no AddressSanitizer
+MINGW32 = os.environ.get('GAME_TEST_MINGW32', 'C:/msys64/mingw32')
+M32_FLAGS = ['--target=i686-w64-windows-gnu', f'--sysroot={MINGW32}', '-march=x86-64', '-mfpmath=sse']
+M32_LINK = ['-rtlib=libgcc', '-fuse-ld=lld']
 HOST_FLAGS = ['-std=gnu17', '-g', '-O1', '-Wall', '-Wextra', '-Iengine/tests/game', '-Iengine/numeric']
 
 UNDEFINED = (re.compile(r'undefined symbol: (\S+)'), re.compile(r"undefined reference to [`'](\S+?)'"))
-DECLARE = re.compile(r'^declare\b.*?@"?([\w.$]+)"?\(', re.M)
+DECLARE = re.compile(r'^declare\b(.*?)@"?([\w.$]+)"?\(', re.M)
 EXTERNAL = re.compile(r'^@"?([\w.$]+)"? = external\b', re.M)
+
+
+def target_flags(m32):
+    return M32_FLAGS if m32 else []
+
+
+def variant_name(coverage, asan=False, m32=False):
+    return ('coverage' if coverage else 'plain') + ('-asan' if asan else '') + ('-m32' if m32 else '')
+
+
+def plain_name(name, m32):
+    """a symbol's C name: 32-bit Windows puts an underscore ahead of each"""
+    return name[1:] if m32 and name.startswith('_') else name
 
 
 def run(command, **kwargs):
@@ -110,19 +129,19 @@ HOST_NAMES = re.compile(r'(_?(mem|str)[a-z0-9]*|[a-z]*printf|[a-z]*scanf|puts|ab
                         r'|_?main|__main|_?start|__chkstk|___chkstk_ms|_alloca)')
 
 
-def shadows_host(obj):
+def shadows_host(obj, m32=False):
     """obj defines a name of the host's C library or runtime"""
     result = run([TOOL['llvm-nm'], '--defined-only', '-g', '-j', obj])
-    return any(HOST_NAMES.fullmatch(name) for name in result.stdout.split())
+    return any(HOST_NAMES.fullmatch(plain_name(name, m32)) for name in result.stdout.split())
 
 
-def sdk_archive(coverage, jobs):
+def sdk_archive(coverage, jobs, m32=False):
     """the SDK's C, every source that compiles for the host, in one archive. A test links only the members it calls"""
-    variant = 'coverage' if coverage else 'plain'
+    variant = variant_name(coverage, m32=m32)
     archive = OUT / variant / 'sdk.a'
     sources = sorted(ROOT.glob('sdk/**/*.c'))
     directory = OUT / variant / 'sdk'
-    flags = [*GAME_FLAGS, '-w']
+    flags = [*GAME_FLAGS, '-w', *target_flags(m32)]
     built = []
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         futures = {}
@@ -130,7 +149,7 @@ def sdk_archive(coverage, jobs):
             target = directory / source.relative_to(ROOT).with_suffix('.o')
             futures[pool.submit(compile_object, source.relative_to(ROOT), target, flags)] = (source, target)
         for future, (source, target) in futures.items():
-            if future.result() is None and not shadows_host(target):
+            if future.result() is None and not shadows_host(target, m32):
                 built.append(target)
     listing = OUT / variant / 'sdk-built.txt'
     text = ''.join(f'{t.relative_to(OUT).as_posix()}\n' for t in built)
@@ -142,16 +161,16 @@ def sdk_archive(coverage, jobs):
     return archive
 
 
-def fakes_archive(coverage):
+def fakes_archive(coverage, m32=False):
     """engine/tests/game/fakes/'s stand-ins for the console's libraries, Ninja's matrices among them, in one archive
     the link reads ahead of the SDK's. A test that defines one of a fake's functions defines every function of its
     file, or none"""
-    variant = 'coverage' if coverage else 'plain'
+    variant = variant_name(coverage, m32=m32)
     archive = OUT / variant / 'fakes.a'
     objects = []
     for source in sorted((TESTS / 'fakes').glob('*.c')):
         target = OUT / variant / 'fakes' / source.with_suffix('.o').name
-        error = compile_object(source.relative_to(ROOT), target, [*GAME_FLAGS, '-Werror'])
+        error = compile_object(source.relative_to(ROOT), target, [*GAME_FLAGS, '-Werror', *target_flags(m32)])
         if error:
             raise SystemExit(f'{source}:\n{error}')
         objects.append(target)
@@ -161,26 +180,27 @@ def fakes_archive(coverage):
     return archive
 
 
-def host_objects(coverage):
+def host_objects(coverage, m32=False):
     """check.c, host.c and play math's reference, compiled for every test"""
-    variant = 'coverage' if coverage else 'plain'
+    variant = variant_name(coverage, m32=m32)
     objects = []
     for source in ('engine/tests/game/check.c', 'engine/tests/game/host.c', 'engine/numeric/math.c'):
         target = OUT / variant / 'host' / Path(source).with_suffix('.o').name
-        error = compile_object(source, target, HOST_FLAGS)
+        error = compile_object(source, target, [*HOST_FLAGS, *target_flags(m32)])
         if error:
             raise SystemExit(f'{source}:\n{error}')
         objects.append(target)
-    return [*objects, fakes_archive(coverage)]
+    return [*objects, fakes_archive(coverage, m32)]
 
 
 def classify(source, flags):
-    """{name: 'function' or 'data'} for each name the source declares and doesn't define, from its LLVM IR"""
+    """{name: 'function', 'float' for a function that returns one, or 'data'} for each name the source declares and doesn't define, from its LLVM IR"""
     result = run([CC, *flags, '-S', '-emit-llvm', '-o', '-', source])
     if result.returncode:
         return {}
     kinds = {name: 'data' for name in EXTERNAL.findall(result.stdout)}
-    kinds.update({name: 'function' for name in DECLARE.findall(result.stdout)})
+    kinds.update({name: 'float' if re.search(r'\b(float|double)\b', returns) else 'function'
+                  for returns, name in DECLARE.findall(result.stdout)})
     return kinds
 
 
@@ -196,18 +216,24 @@ def called(name):
     return re.search(rf'\b{re.escape(name)}\s*\(', _game_text[0]) is not None
 
 
-def stubs_source(names, kinds):
+def stubs_source(names, kinds, m32=False):
     lines = ['/* stubs tools/game_tests.py writes for the names the link lacks */',
              'const char *const game_stub_names[] = {']
-    functions = [name for name in names if kinds.get(name) == 'function']
-    data = [name for name in names if kinds.get(name) != 'function']
+    functions = [name for name in names if kinds.get(name) in ('function', 'float')]
+    data = [name for name in names if kinds.get(name) not in ('function', 'float')]
     lines += [f'    "{name}",' for name in functions] + ['    0,', '};']
     lines.append(f'long long game_stub_counts[{len(functions) + 1}];')
     lines.append(f'const int game_stub_total = {len(functions)};')
     for index, name in enumerate(functions):
-        directive = (f'.def {name}; .scl 2; .type 32; .endef\\n' if WINDOWS else f'.type {name}, @function\\n')
-        lines.append(f'__asm__(".text\\n.globl {name}\\n{directive}.p2align 4\\n{name}:\\n'
-                     f'incq game_stub_counts+{8 * index}(%rip)\\nxorl %eax, %eax\\nxorps %xmm0, %xmm0\\nret\\n");')
+        symbol = f'_{name}' if m32 else name
+        directive = (f'.def {symbol}; .scl 2; .type 32; .endef\\n' if WINDOWS else f'.type {symbol}, @function\\n')
+        if m32:
+            # a 32-bit function returns a float on the x87 stack, which any other must leave empty
+            body = (f'incl _game_stub_counts+{8 * index}\\nxorl %eax, %eax\\nxorl %edx, %edx\\n'
+                    + ('fldz\\n' if kinds.get(name) == 'float' else '') + 'ret\\n')
+        else:
+            body = f'incq game_stub_counts+{8 * index}(%rip)\\nxorl %eax, %eax\\nxorps %xmm0, %xmm0\\nret\\n'
+        lines.append(f'__asm__(".text\\n.globl {symbol}\\n{directive}.p2align 4\\n{symbol}:\\n{body}");')
     for name in data:
         lines.append(f'__attribute__((aligned(64))) char {name}[65536];')
     return '\n'.join(lines) + '\n'
@@ -251,37 +277,38 @@ def console_sources(test, shadow, directory):
     return out if used else None
 
 
-def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp', asan=False):
+def build(test, coverage, archive, hosts, shadow=None, directory=None, release='jp', asan=False,
+          m32=False):
     """the test's program, or raise with the compiler's or linker's words. A shadow directory's sources come ahead of
     the game's, as a mutant's do; directory is where the program goes. release is a key of RELEASES"""
-    variant = ('coverage' if coverage else 'plain') + ('-asan' if asan else '')
+    variant = variant_name(coverage, asan, m32)
     relative = test.relative_to(TESTS).with_suffix('')
     directory = directory or OUT / variant / release / 'tests' / relative
     obj = directory / 'test.o'
     program = directory / ('test' + EXE)
     console = console_sources(test, shadow, directory)
     flags = [*(['-I', console] if console else []), *(['-I', shadow] if shadow else []), *GAME_FLAGS, *RELEASES[release], *test_flags(test),
-             *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else [])]
+             *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else []), *target_flags(m32)]
     error = compile_object(test.relative_to(ROOT), obj, flags)
     if error:
         raise RuntimeError(error)
     if newer(program, [obj, archive, *hosts]):
         return program
-    link = [CC, *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else []), '-o', program, obj, *hosts]
+    link = [CC, *([*M32_FLAGS, *M32_LINK] if m32 else []), *(COVERAGE_FLAGS if coverage else []), *(ASAN_FLAGS if asan else []), '-o', program, obj, *hosts]
     libraries = [archive, '-lm'] if not WINDOWS else [archive]
     stubs_c = directory / 'stubs.c'
     stubs_c.write_text(stubs_source([], {}))
     stubs_o = directory / 'stubs.o'
-    run([CC, '-c', '-o', stubs_o, stubs_c]).check_returncode()
+    run([CC, *target_flags(m32), '-c', '-o', stubs_o, stubs_c]).check_returncode()
     result = run([*link, stubs_o, *libraries, '-Wl,--error-limit=0' if WINDOWS else '-Wl,--no-demangle'])
     if result.returncode:
-        names = sorted({name for pattern in UNDEFINED for name in pattern.findall(result.stdout + result.stderr)})
+        names = sorted({plain_name(name, m32) for pattern in UNDEFINED for name in pattern.findall(result.stdout + result.stderr)})
         if not names:
             raise RuntimeError(result.stdout + result.stderr)
         kinds = classify(test.relative_to(ROOT), flags)
         kinds.update({name: 'function' for name in names if name not in kinds and called(name)})
-        stubs_c.write_text(stubs_source(names, kinds))
-        run([CC, '-c', '-o', stubs_o, stubs_c]).check_returncode()
+        stubs_c.write_text(stubs_source(names, kinds, m32))
+        run([CC, *target_flags(m32), '-c', '-o', stubs_o, stubs_c]).check_returncode()
         result = run([*link, stubs_o, *libraries])
         if result.returncode:
             raise RuntimeError(result.stdout + result.stderr)
@@ -389,12 +416,15 @@ def main():
     parser.add_argument('--coverage', action='store_true')
     parser.add_argument('--all-sources', action='store_true')
     parser.add_argument('--asan', action='store_true', help='build with AddressSanitizer')
+    parser.add_argument('--m32', action='store_true', help="build for 32 bits, for the console's struct layouts")
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
     parser.add_argument('-k', dest='pattern', help='only the cases whose name holds this')
     parser.add_argument('-v', '--verbose', action='store_true')
     parser.add_argument('--release', choices=sorted(RELEASES), action='append',
                         help='build for this release alone; both by default')
     args = parser.parse_args()
+    if args.m32 and args.asan:
+        raise SystemExit('--m32 has no AddressSanitizer')
     if not shutil.which(CC):
         raise SystemExit(f'{CC} is not on PATH')
     tests = test_files()
@@ -402,8 +432,8 @@ def main():
         tests = [t for t in tests if any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
     if not tests:
         raise SystemExit('no tests')
-    archive = sdk_archive(args.coverage, args.jobs)
-    hosts = host_objects(args.coverage)
+    archive = sdk_archive(args.coverage, args.jobs, args.m32)
+    hosts = host_objects(args.coverage, args.m32)
     profiles = None
     if args.coverage:
         profiles = OUT / 'coverage' / 'profiles'
@@ -414,7 +444,8 @@ def main():
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         releases = args.release or list(RELEASES)
-        builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release, asan=args.asan): (test, release)
+        builds = {pool.submit(build, test, args.coverage, archive, hosts, release=release, asan=args.asan,
+                              m32=args.m32): (test, release)
                   for test in tests for release in releases}
         runs = []
         for future in concurrent.futures.as_completed(builds):
