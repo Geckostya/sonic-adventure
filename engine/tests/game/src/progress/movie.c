@@ -16,11 +16,12 @@
 #include "progress/movie.c"
 
 /* the calls in order, one letter each */
-static char calls[64];
+static char calls[256];
 static int call_count;
 
 static void note(char call)
 {
+    CHECK(call_count < (int)sizeof calls - 1);
     calls[call_count++] = call;
     calls[call_count] = '\0';
 }

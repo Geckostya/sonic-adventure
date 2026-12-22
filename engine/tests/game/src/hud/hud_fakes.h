@@ -117,12 +117,12 @@ void njDrawSprite2D(NJS_SPRITE *sp, Int n, Float pri, Uint32 attr)
 {
     log_sprite(sp, n, attr);
     sprite_drawn = sp;
-    sprite_drawn_tlist = sp->tlist;
     /* past mission_sprites' three, read nothing */
     if (sp == &mission_sprites[SPRITES(mission_sprites)]) {
         add("spr:%d@past/%g", (int)n, pri);
         return;
     }
+    sprite_drawn_tlist = sp->tlist;
     add("spr:%d@%g,%g*%g,%g/%g%s", (int)n, sp->p.x, sp->p.y, sp->sx, sp->sy,
         pri, attr & NJD_SPRITE_COLOR ? "c" : "");
     if (attr & NJD_SPRITE_ANGLE) {

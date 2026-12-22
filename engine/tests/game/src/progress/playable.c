@@ -14,8 +14,9 @@
 
 /* ---- the tasks ------------------------------------------------------------ */
 
-static struct task tasks[4];
-static struct task_work works[4];
+#define TASKS 16
+static struct task tasks[TASKS];
+static struct task_work works[TASKS];
 static int task_count;
 static Uint16 created_flags;
 static int created_level;
@@ -34,6 +35,7 @@ struct task *task_create(Uint16 flags, int level,
     if (pool_empty) {
         return NULL;
     }
+    CHECK(task_count < TASKS);
     task = &tasks[task_count];
     memset(task, 0, sizeof *task);
     memset(&works[task_count], 0x5a, sizeof works[0]);

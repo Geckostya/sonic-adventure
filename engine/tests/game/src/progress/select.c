@@ -62,6 +62,9 @@ Sint16 fade_in_step(void)
 {
     int at = fade_in_calls++;
 
+    if (fade_in_count == 0) {
+        return 0;
+    }
     return at < fade_in_count ? fade_ins[at] : fade_ins[fade_in_count - 1];
 }
 
@@ -69,6 +72,9 @@ Sint16 fade_out_step(void)
 {
     int at = fade_out_calls++;
 
+    if (fade_out_count == 0) {
+        return 0;
+    }
     return at < fade_out_count ? fade_outs[at] : fade_outs[fade_out_count - 1];
 }
 

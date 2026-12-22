@@ -28,6 +28,8 @@ static struct task_block {
     struct task_work work;
     struct collision_work record;
 } blocks[TASKS];
+/* the root task's collision record: root isn't one of the blocks */
+static struct collision_work root_record;
 static int made, destroyed;
 static NJS_OBJECT world_object;
 static NJS_MODEL joint_model;
@@ -105,7 +107,9 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
 {
     CHECK_INT(kind, COLLISION_OBJECT);
     CHECK_INT(count, 1);
-    task->work->collision = &((struct task_block *)task)->record;
+    task->work->collision = task == &root
+                                ? &root_record
+                                : &((struct task_block *)task)->record;
     task->work->collision->shapes = (struct collision_shape *)shapes;
 }
 
