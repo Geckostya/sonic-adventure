@@ -507,3 +507,31 @@ src/system/texture.c:1396  - -> +  # unreached: loader_failed doesn't return
 src/system/texture.c:1396  1 -> 2  # unreached: loader_failed doesn't return
 src/system/texture.c:1508  - -> +  # unreached: loader_failed doesn't return
 src/system/texture.c:1508  1 -> 2  # unreached: loader_failed doesn't return
+
+# src/save/mail.c: larger locals, and loops the marks end
+src/save/mail.c:266  3 -> 4  # a larger rest array
+src/save/mail.c:281  0 -> 1  # rest[0] is always set after, and a 1 in rest[2] or rest[1] is below the bits kept
+src/save/mail.c:508  2 -> 3  # a larger union
+src/save/mail.c:1235  2 -> 3  # a larger union
+src/save/mail.c:619  1 -> 2  # either is true
+src/save/mail.c:1251  0 -> 1  # the count of a loop the mark ends
+src/save/mail.c:1251  < -> <=  # the count of a loop the mark ends
+src/save/mail.c:1263  0 -> 1  # the record's crc, written over it
+src/save/mail.c:1275  3600 -> 3601  # a product is 0 for the same minutes
+src/save/mail.c:1275  60 -> 61  # a product is 0 for the same seconds
+src/save/mail.c:638  16 -> 17  # a larger name
+src/save/mail.c:702  16 -> 17  # a larger name
+src/save/mail.c:766  16 -> 17  # a larger name
+src/save/mail.c:835  16 -> 17  # a larger name
+src/save/mail.c:900  16 -> 17  # a larger name
+src/save/mail.c:966  16 -> 17  # a larger name
+src/save/mail.c:1029  16 -> 17  # a larger name
+src/save/mail.c:1106  16 -> 17  # a larger name
+src/save/mail.c:650  < -> <=  # no mark starts at a page's end
+src/save/mail.c:714  < -> <=  # no mark starts at a page's end
+src/save/mail.c:783  < -> <=  # no mark starts at a page's end
+src/save/mail.c:847  < -> <=  # no mark starts at a page's end
+src/save/mail.c:915  < -> <=  # no mark starts at a page's end
+src/save/mail.c:981  < -> <=  # no mark starts at a page's end
+src/save/mail.c:1046  < -> <=  # no mark starts at a page's end
+src/save/mail.c:1121  < -> <=  # no mark starts at a page's end

@@ -1,5 +1,6 @@
 /* src/save/mail.c: the pages written for the browser, each decoded again,
  * and the internet settings they need */
+#include <stddef.h>
 #include <stdlib.h>
 
 #include "check.h"
@@ -9,9 +10,14 @@
 
 /* one page serves all four writers, each with a letter of its own */
 #define PAGE_HEAD "<form "
-#define PAGE_TAIL "></form>"
+/* each mark with one letter wrong, which none of them may be taken for */
+#define NEAR_MARKS                                                             \
+    " ?ailid m?ilid ma?lid mai?id mail?d maili? ?cid d?id dc?d dci?"           \
+    " ?haodata c?aodata ch?odata cha?data chao?ata chaod?ta chaoda?a chaodat?"
+/* and each again, after the first, which counts */
+#define PAGE_TAIL "></form><!-- mailid dcid chaodata -->"
 static const char page_text[] = PAGE_HEAD
-    "?\"><input name=\"mailid\" value=\"MMMMMMMMMMMMMMMMMMMM"
+    "?\"" NEAR_MARKS "><input name=\"mailid\" value=\"MMMMMMMMMMMMMMMMMMMM"
     "\"><input name=\"dcid\" value=\"DDDDDDDDDDDDDDDDDDDDDDDDD"
     "\"><input name=\"chaodata\" value=\"CCCCCCCCCCCCCCCCCCCCCC\"" PAGE_TAIL;
 #define PAGE_SIZE ((int)sizeof(page_text) - 1)
@@ -25,10 +31,11 @@ static Uint32 packets_seen;
 static int blocks;
 static struct console_record console = {{1, 2, 3, 4, 5, 6, 7, 250}, {0}, 'E'};
 static char written_name[16], written[8192];
-static int written_size, written_kind, writes;
+static int written_size, written_kind, writes, sounds;
 
 void *heap_alloc(int size)
 {
+    CHECK_INT(size % 4, 0);
     blocks++;
     return malloc(size);
 }
@@ -71,6 +78,27 @@ Sint32 fmMngExecServer(void)
 void fmMngFinish(void)
 {
     finishes++;
+}
+
+#ifdef SA_US
+Sint32 kbCfgIni(Sint32 which)
+{
+    CHECK_INT(which, 0);
+    return 0;
+}
+#else
+void kbCfgIni(Sint32 which)
+{
+    CHECK_INT(which, 0);
+}
+#endif
+
+int sound_play(int se, int id, int priority, int volume)
+{
+    CHECK_INT(se, SE_RING);
+    CHECK_INT(id | priority | volume, 0);
+    sounds++;
+    return 0;
 }
 
 void *kbCfgGetId(void)
@@ -214,7 +242,7 @@ static const char *expect(const char *at, const char *text)
 static void check_page(char letter, const char *address, Uint32 magic)
 {
     const char *at = written, *end;
-    char head[] = "<form ?\"><input name=\"mailid\" value=\"";
+    char head[] = "<form ?\"" NEAR_MARKS "><input name=\"mailid\" value=\"";
     Uint8 id[16];
     Uint32 *words = (Uint32 *)record;
     Uint32 crc = 0xffff;
@@ -239,7 +267,7 @@ static void check_page(char letter, const char *address, Uint32 magic)
     at = expect(at, "E\"><input name=\"chaodata\" value=\"");
     end = strchr(at, '"');
     record_size = decode(at, end - at, record);
-    at = expect(end, "\"></form>");
+    at = expect(end, "\"" PAGE_TAIL);
     CHECK_INT(at - written, written_size);
     CHECK_INT(record_size % 4, 0);
     for (i = 0; i < record_size / 4; i++) {
@@ -257,7 +285,7 @@ static void check_page(char letter, const char *address, Uint32 magic)
     CHECK_INT(((struct mail_head *)record)->starts[2], 0x10203042);
     CHECK_INT(((struct mail_head *)record)->times[23], 0x117);
 #endif
-    CHECK_INT(stub_calls("sound_play"), writes);
+    CHECK_INT(sounds, writes);
     CHECK_INT(blocks, 0);
 }
 
@@ -419,6 +447,7 @@ TEST(an_address_may_fill_its_room)
     set_up();
     memset(full, 'a', 48);
     memcpy(flash_image.first.mail, full, 48);
+    ((char *)&flash_image)[offsetof(struct isp_flash, first.mail) + 48] = 'b';
     save_write_mission_mail(0, 1, 2);
     check_page('3', full, 0xb5d8b4dd);
     flash_image.first.mail[0] = 0;
@@ -437,7 +466,7 @@ TEST(without_settings_no_page_is_written)
     CHECK_INT(save_write_cart_mail(0, RACE, 0), FALSE);
     CHECK_INT(save_write_mission_mail(0, 1, 1), FALSE);
     CHECK_INT(writes, 0);
-    CHECK_INT(stub_calls("sound_play"), 0);
+    CHECK_INT(sounds, 0);
     CHECK_INT(blocks, 0);
 }
 
@@ -503,5 +532,85 @@ TEST(the_us_writes_over_a_race_of_no_time)
     on_card = TRUE;
     save_write_cart_mail(0, RACE, 0);
     CHECK_INT(writes, 2);
+}
+
+/* an old race of a minute, a second or a frame alone is still a race */
+TEST(the_us_keeps_the_shortest_races)
+{
+    static const struct {
+        int race, frames;
+    } olds[] = {{0x00010504, 0},
+                {0x01000504, 0},
+                {0x00000504, 1},
+                {0x01000504, 60},
+                {0x3c010504, 0}};
+    unsigned i;
+
+    for (i = 0; i < sizeof olds / sizeof olds[0]; i++) {
+        set_up();
+        on_card = FALSE;
+        writes = 0;
+        save_write_cart_mail(0, olds[i].race, olds[i].frames);
+        CHECK_INT(writes, 1);
+        on_card = TRUE;
+        CHECK_INT(save_write_cart_mail(0, RACE, 45), TRUE);
+        CHECK_INT(writes, 1);
+    }
+}
+
+/* the table comes back from the card as it went, whatever memory holds */
+TEST(the_us_reads_the_whole_table_back)
+{
+    static struct race_mail before;
+    struct race_mail *mail = (struct race_mail *)record;
+    int i, j;
+
+    set_up();
+    save_write_cart_mail(0, RACE, 45);
+    /* give every byte of the table a value of its own */
+    check_page('2', "sonic@example.com", 0xb6b1c421);
+    on_card = TRUE;
+    save_write_cart_mail(0, 0x01010000, 1);
+    check_page('2', "sonic@example.com", 0xb6b1c421);
+    before = *mail;
+    memset(&race_mail, 0xa5, sizeof race_mail);
+    save_write_cart_mail(0, 0x01010001, 1);
+    check_page('2', "sonic@example.com", 0xb6b1c421);
+    for (i = 0; i < 8; i++) {
+        for (j = 0; j < 6; j++) {
+            if (i != 0 || j != 1) {
+                CHECK(memcmp(&before.races[i][j], &mail->races[i][j],
+                             sizeof before.races[i][j]) == 0);
+            }
+        }
+    }
+}
+
+TEST(the_us_decodes_base64)
+{
+    static const struct {
+        const char *text, *to;
+        int size;
+    } cases[] = {
+        {"AZaz", "\x01\x96\xb3", 3},
+        {"09+/", "\xd3\xdf\xbf", 3},
+        {"Zg==", "f", 1},
+        {"Zm8=AAAA", "fo", 2},
+        {"Zg\0AAAA", "f", 1},
+        {"Z!Z!", "\x64\x06\x40", 3}, /* any other letter is an A */
+        {"5YBt", "\xe5\x80\x6d", 3},
+        {"", "", 0},
+    };
+    Uint8 to[8];
+    unsigned i;
+    int j;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        memset(to, 0x77, sizeof to);
+        base64_decode((char *)cases[i].text, to);
+        for (j = 0; j < 8; j++) {
+            CHECK_INT(to[j], j < cases[i].size ? (Uint8)cases[i].to[j] : 0x77);
+        }
+    }
 }
 #endif
