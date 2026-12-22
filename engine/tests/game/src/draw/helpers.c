@@ -126,6 +126,18 @@ TEST(a_tree_draws_children_in_place_and_siblings_beside)
     CHECK_VEC(drawn[3].at, 100.0F, 0.0F, 0.0F);
 }
 
+TEST(a_tree_leaves_the_matrix_stack_as_it_was)
+{
+    int i;
+
+    tree();
+    for (i = 0; i < 6; i++) {
+        njPushMatrix(NULL);
+    }
+    draw_object(&nodes[0], none);
+    CHECK_INT(_stack_size_, 7);
+}
+
 TEST(a_node_turns_and_scales_with_or_without_a_model)
 {
     int bare;
@@ -236,6 +248,11 @@ TEST(an_angle_turns_the_short_way_and_stops_there)
     CHECK_INT(angle_turn_toward(0x2f00, 0x3000, 0x100), 0x3000);
     CHECK_INT(angle_turn_toward(0x3100, 0x3000, 0x100), 0x3000);
     CHECK_INT(angle_turn_toward(-0x1000, 0x2f000, 0x100), 0xf000);
+    /* just past half round, and a turn that ends half round */
+    CHECK_INT(angle_turn_toward(0, 0x8001, 0x100), 0xff00);
+    CHECK_INT(angle_turn_toward(0, 0x8001, 0xffff), 1);
+    CHECK_INT(angle_turn_toward(0, 0x8000, 0), 0);
+    CHECK_INT(angle_turn_toward(0, 0x100, 0x80ff), 0x100);
 }
 
 static struct hud_layout layout = {
@@ -262,6 +279,10 @@ static void check_digits(int value, int digits, const char *expected)
 TEST(digits_draw_the_last_of_a_number)
 {
     check_digits(12345, 5, "12345");
+    check_digits(10000, 5, "10000");
+    check_digits(1000, 5, "01000");
+    check_digits(100, 5, "00100");
+    check_digits(1, 5, "00001");
     check_digits(100000, 5, "99999");
     check_digits(-5, 5, "00000");
     check_digits(7, 3, "007");
@@ -301,7 +322,9 @@ TEST(a_line_faces_its_angles)
 
     njInitMatrix(stack, 16, 0);
     njTranslate(NULL, 50.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
     draw_line_facing(&ang, &pos, 10.0F);
+    CHECK_INT(_stack_size_, 2);
     CHECK_VEC(line[0], 1.0F, 2.0F, 3.0F);
     CHECK_VEC(line[1], 11.0F, 2.0F, 3.0F);
     ang.y = 0;

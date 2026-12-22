@@ -6,9 +6,14 @@
 
 #include "fakes/xmtrx.h"
 
+static Float forced_length; /* what squared_length gives instead, unless 0 */
+
 /* the console's FIPR */
 static Float squared_length(Float x, Float y, Float z, Float fourth)
 {
+    if (forced_length != 0.0F) {
+        return forced_length;
+    }
     return (x * x) + (y * y) + (z * z) + (fourth * fourth);
 }
 
@@ -98,6 +103,26 @@ static void check_point(const NJS_POINT3 *point, Float x, Float y, Float z)
     CHECK_NEAR(point->x, x, 0.01F);
     CHECK_NEAR(point->y, y, 0.01F);
     CHECK_NEAR(point->z, z, 0.01F);
+}
+
+/* the first node's corner lies where njRotateXYZ or njRotateZXY puts it */
+static void check_turned(int node, Bool zxy, Angle x, Angle y, Angle z)
+{
+    NJS_POINT3 one = {1.0F, 2.0F, 3.0F};
+    NJS_POINT3 at;
+
+    njPushMatrix(NULL);
+    njUnitMatrix(NULL);
+    if (zxy) {
+        njRotateZXY(NULL, x, y, z);
+    } else {
+        njRotateXYZ(NULL, x, y, z);
+    }
+    njCalcPoint(NULL, &one, &at);
+    njPopMatrix(1);
+    CHECK_NEAR(corner[node].x, at.x, 0.001F);
+    CHECK_NEAR(corner[node].y, at.y, 0.001F);
+    CHECK_NEAR(corner[node].z, at.z, 0.001F);
 }
 
 /* keys at 0, 4, 5 and 8 */
@@ -216,6 +241,76 @@ TEST(factors_come_in_order_of_the_type)
     nodes[0].scl[0] = 4.0F;
     draw_action(&action, 4.0F);
     check_point(&corner[0], -2.0F, 4.0F, 3.0F);
+}
+
+TEST(each_angle_blends)
+{
+    static NJS_MKEY_A turns[2] = {{2, {0x1000, 0x2000, 0x3000}},
+                                  {6, {0x3000, 0x1000, 0x7000}}};
+    static NJS_MKEY_F grows[2] = {{0, {1.0F, 1.0F, 1.0F}},
+                                  {8, {3.0F, 3.0F, 3.0F}}};
+    int zxy;
+
+    for (zxy = 0; zxy < 2; zxy++) {
+        setup(NJD_MTYPE_ANG_1, 1);
+        nodes[0].evalflags = zxy ? NJD_EVAL_ZXY_ANG : 0;
+        data.one[0].p[0] = turns;
+        data.one[0].nb[0] = 2;
+        draw_action(&action, 3.0F);
+        check_turned(0, zxy, 0x1800, 0x1c00, 0x4000);
+        /* one key alone stays */
+        data.one[0].nb[0] = 1;
+        draw_action(&action, 5.0F);
+        check_turned(0, zxy, 0x1000, 0x2000, 0x3000);
+        /* the scales come after the angles in either order */
+        setup(NJD_MTYPE_ANG_1 | NJD_MTYPE_SCL_2, 2);
+        nodes[0].evalflags = zxy ? NJD_EVAL_ZXY_ANG : 0;
+        data.two[0].p[1] = grows;
+        data.two[0].nb[1] = 2;
+        draw_action(&action, 4.0F);
+        check_point(&corner[0], 2.0F, 4.0F, 6.0F);
+    }
+}
+
+TEST(a_position_with_one_key_stays)
+{
+    setup(NJD_MTYPE_POS_0, 1);
+    data.one[0].p[0] = &moves[1];
+    data.one[0].nb[0] = 1;
+    draw_action(&action, 6.0F);
+    check_point(&origin[0], 8.0F, 4.0F, -4.0F);
+}
+
+TEST(no_motion_reads_no_data)
+{
+    setup(0, 0);
+    memset(&_nj_motion_data_info_, 0, sizeof _nj_motion_data_info_);
+    nodes[0].pos[0] = 7.0F;
+    draw_motion(&nodes[0], NULL, 3.0F);
+    CHECK_INT(draws, 1);
+    CHECK_PTR(_nj_motion_data_info_.mdata, NULL);
+    check_point(&origin[0], 7.0F, 0.0F, 0.0F);
+}
+
+TEST(a_skipped_node_turns_in_its_own_order)
+{
+    int shaped, zxy;
+
+    for (shaped = 0; shaped < 2; shaped++) {
+        for (zxy = 0; zxy < 2; zxy++) {
+            setup(NJD_MTYPE_POS_0, 1);
+            nodes[0].evalflags = NJD_EVAL_SKIP | (zxy ? NJD_EVAL_ZXY_ANG : 0);
+            nodes[0].ang[0] = 0x1000;
+            nodes[0].ang[1] = 0x2000;
+            nodes[0].ang[2] = 0x3000;
+            if (shaped) {
+                draw_shape_motion(&nodes[0], &motion, NULL, 5.0F);
+            } else {
+                draw_action(&action, 5.0F);
+            }
+            check_turned(0, zxy, 0x1000, 0x2000, 0x3000);
+        }
+    }
 }
 
 TEST(angles_blend_the_long_way)
@@ -348,6 +443,50 @@ TEST(a_shape_morphs_points)
     check_point(&drawn_points[0][0], 4.0F, 1.0F, 1.0F);
 }
 
+TEST(a_shape_finds_its_key_among_many)
+{
+    static NJS_POINT3 at[4][2];
+    static NJS_MKEY_P keys[4];
+    int i;
+
+    setup_shape(NJD_MTYPE_VERT_4);
+    for (i = 0; i < 4; i++) {
+        at[i][0].x = (Float)(i * i);
+        keys[i].keyframe = i * 2;
+        keys[i].key = at[i];
+    }
+    shapes.one[0].p[0] = keys;
+    shapes.one[0].nb[0] = 4;
+    for (i = 0; i < 4; i++) {
+        draw_shape_motion(&nodes[0], NULL, &shape, (Float)(i * 2));
+        check_point(&drawn_points[0][0], (Float)(i * i), 0.0F, 0.0F);
+    }
+    draw_shape_motion(&nodes[0], NULL, &shape, 5.0F);
+    check_point(&drawn_points[0][0], 6.5F, 0.0F, 0.0F);
+    /* one key alone stays */
+    shapes.one[0].p[0] = &keys[2];
+    shapes.one[0].nb[0] = 1;
+    draw_shape_motion(&nodes[0], NULL, &shape, 7.0F);
+    check_point(&drawn_points[0][0], 4.0F, 0.0F, 0.0F);
+}
+
+TEST(a_normal_blends_each_way)
+{
+    Float first[3] = {1.0F, 2.0F, 3.0F}, second[3] = {5.0F, 6.0F, 11.0F};
+    Float out[3];
+
+    /* 2, 3, 5 at a unit's length */
+    action_blend_normal(first, second, out, 0.25F);
+    CHECK_NEAR(out[0], 0.324443F, 1e-4F);
+    CHECK_NEAR(out[1], 0.486664F, 1e-4F);
+    CHECK_NEAR(out[2], 0.811107F, 1e-4F);
+    forced_length = 0.00001F; /* too short to have a way */
+    action_blend_normal(first, second, out, 0.25F);
+    CHECK_FLOAT(out[0], 0.0F);
+    CHECK_FLOAT(out[1], 0.0F);
+    CHECK_FLOAT(out[2], 1.0F);
+}
+
 TEST(a_shape_morphs_normals)
 {
     setup_shape(NJD_MTYPE_NORM_5);
@@ -394,6 +533,7 @@ TEST(shape_flags)
     shapes.one[1].nb[0] = 2;
     draw_shape_motion(&nodes[0], NULL, &shape, 4.0F);
     CHECK_INT(draws, 2);
+    CHECK_INT(drawn[0], 0);
     CHECK_INT(drawn[1], 3);
     check_point(&drawn_points[0][0], 50.0F, 0.0F, 0.0F);
     check_point(&drawn_points[3][0], 8.0F, 1.0F, 0.0F);

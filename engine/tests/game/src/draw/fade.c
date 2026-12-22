@@ -171,6 +171,28 @@ TEST(a_fade_in_holds_five_steps_then_lifts)
     CHECK_INT(fade_in_step(), -1);
 }
 
+TEST(a_fades_last_steps)
+{
+    fade_start();
+    fade_hold = 0;
+    fade_level = FADE_RATE;
+    set_cover(0xff123456);
+    CHECK_INT(fade_in_step(), 0);
+    CHECK_INT(fading, 0);
+    CHECK_INT(drawn, 0);
+    CHECK_INT(get_cover(), 0);
+    fade_start();
+    fade_level = 255 - FADE_RATE;
+    CHECK_INT(fade_out_step(), 0);
+#ifdef SA_US
+    CHECK_INT(fading, 1);
+    CHECK_INT(fade_level, 255);
+#else
+    CHECK_INT(fading, 0);
+    CHECK_INT(fade_level, 255 - FADE_RATE);
+#endif
+}
+
 TEST(a_stopped_fade_in_is_done)
 {
     fade_in_start();
@@ -243,6 +265,12 @@ TEST(a_fades_second_picture_is_halfway)
     /* the next step of a fade that lifts so far draws nothing */
     check_layer(12, TRUE, 6, 12, 6);
     check_layer(13, TRUE, 7, 13, 10);
+    check_layer(11, TRUE, 6, 11, 5);
+    /* a level past the most counts as the most */
+    check_layer(256, FALSE, 254, 255, 254);
+    check_layer(260, FALSE, 254, 255, 254);
+    check_layer(254, FALSE, 256, 254, 254);
+    check_layer(254, FALSE, 260, 254, 254);
     check_layer(0, FALSE, 6, 0, 3);
     fade_in_start();
     fade_in_step();
@@ -401,6 +429,7 @@ void njDrawSprite2D(NJS_SPRITE *sp, Int n, Float pri, Uint32 attr)
     CHECK_FLOAT(sp->sx, 1.0F);
     CHECK_FLOAT(sp->sy, 1.0F);
     CHECK_FLOAT(pri, -10.0F);
+    CHECK_INT(attr, 0);
     sprites_drawn++;
 }
 
@@ -485,6 +514,29 @@ TEST(a_task_fades_to_black)
 #else
     CHECK_INT(drawn, 0);
 #endif
+}
+
+/* an alpha of just the most or of none takes another step */
+TEST(a_task_at_the_ends_of_its_fade)
+{
+    task_begin();
+    work.mode = FADE_RUN;
+    VARS(&work)->alpha = 255.0F - FADE_TASK_RATE;
+    fade_task_to_black(&task);
+    CHECK_FLOAT(VARS(&work)->alpha, 255.0F);
+    CHECK_INT(work.mode, FADE_RUN);
+    VARS(&work)->alpha = FADE_TASK_RATE;
+    fade_task_from_black(&task);
+    CHECK_FLOAT(VARS(&work)->alpha, 0.0F);
+    CHECK_INT(work.mode, FADE_RUN);
+    work.mode = FADE_BACK_DARKEN;
+    VARS(&work)->alpha = 255.0F - FADE_TASK_RATE;
+    fade_task_black_and_back(&task);
+    CHECK_INT(work.mode, FADE_BACK_DARKEN);
+    work.mode = FADE_BACK_LIGHTEN;
+    VARS(&work)->alpha = FADE_TASK_RATE;
+    fade_task_black_and_back(&task);
+    CHECK_INT(work.mode, FADE_BACK_LIGHTEN);
 }
 
 TEST(a_task_fades_to_black_and_back)

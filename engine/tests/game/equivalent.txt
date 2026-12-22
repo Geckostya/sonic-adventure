@@ -1180,3 +1180,34 @@ src/object/download.c:634  > -> >=  # the count is set to itself
 src/object/download.c:970  > -> >=  # the time is set to itself
 src/object/download.c:1046  == -> !=  # neither arm does anything
 src/object/download.c:1126  1 -> 2  # the array's length isn't used
+
+# src/draw/helpers.c: limits set to themselves
+src/draw/helpers.c:76  > -> >=  # njUnitVector gives NaN, never 0, where there is no way
+src/draw/helpers.c:121  > -> >=  # half round is half round either way
+src/draw/helpers.c:179  <= -> <  # 0 is set to itself
+src/draw/helpers.c:187  > -> >=  # the limit is set to itself
+
+# src/draw/fade.c: limits set to themselves
+src/draw/fade.c:120  1 -> 2  # only its truth is read
+src/draw/fade.c:220  > -> >=  # 255 is set to itself
+src/draw/fade.c:223  > -> >=  # 255 is set to itself
+src/draw/fade.c:298  255 -> 256  # a level of 249 goes to 255 on either way
+src/draw/fade.c:298  < -> <=  # a level of 249 goes to 255 on either way
+
+# src/draw/action.c: spans of one, more room, and what is set again
+src/draw/action.c:51  0 -> 1  # a type of 1 has neither morph's bit
+src/draw/action.c:55  1 -> 2  # only its truth is read
+src/draw/action.c:62  0 -> 1  # each node's step sets the factor first
+src/draw/action.c:87  1 -> 2  # only its truth is read
+src/draw/action.c:95  0 -> 1  # each node's step sets the factor first
+src/draw/action.c:212  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:270  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:295  3 -> 4  # more room
+src/draw/action.c:320  3 -> 4  # more room
+src/draw/action.c:335  + -> -  # the scale is a node's last factor
+src/draw/action.c:335  1 -> 2  # the scale is a node's last factor
+src/draw/action.c:345  3 -> 4  # more room
+src/draw/action.c:370  3 -> 4  # more room
+src/draw/action.c:410  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:626  2 -> 3  # more room
+src/draw/action.c:627  2 -> 3  # more room
