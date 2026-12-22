@@ -258,6 +258,7 @@ static struct surface sides[6];
 static NJS_POINT3 probed;
 static int shadows;
 static Float shadow_scale;
+static Bool on_water;
 
 static void probe(struct sides_query *query)
 {
@@ -274,7 +275,7 @@ Bool ground_find_sides(struct sides_query *query)
 Bool ground_find_sides_water(struct sides_query *query)
 {
     probe(query);
-    return FALSE;
+    return on_water;
 }
 
 Float ground_below(Float x, Float y, Float z, struct angles *slope)
@@ -282,6 +283,19 @@ Float ground_below(Float x, Float y, Float z, struct angles *slope)
     if (slope != NULL) {
         memset(slope, 0, sizeof *slope);
     }
+    return floor_y;
+}
+
+Float ground_nearest(Float x, Float y, Float z, struct angles *slope)
+{
+    return ground_below(x, y, z, slope);
+}
+
+Float shadow_draw_slope(struct task_work *of, Float scale, struct angles *slope)
+{
+    memset(slope, 0, sizeof *slope);
+    shadow_scale = scale;
+    shadows++;
     return floor_y;
 }
 
@@ -538,10 +552,11 @@ Float port_view_x(Float x)
 
 /* a ball's bounce off a beaten enemy */
 static int sped_player, speeds, shakes;
+static NJS_VECTOR sped;
 
 void player_set_speed(Uint8 player, Float x, Float y, Float z)
 {
-    CHECK_FLOAT(y, 2.0F);
+    place(&sped, x, y, z);
     sped_player = player;
     speeds++;
 }
@@ -598,7 +613,7 @@ static void world_setup(void)
     sends = bounces = prints = placing = 0;
     sound_last = sound_id = piece_found = piece_taken = -1;
     room = TASKS;
-    leaving = no_memory = FALSE;
+    leaving = no_memory = on_water = FALSE;
     in_view = in_view_any = TRUE;
     freed = NULL;
     frees = speeds = shakes = dusts = 0;
