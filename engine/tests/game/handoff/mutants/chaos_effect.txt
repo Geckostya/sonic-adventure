@@ -1,0 +1,23 @@
+survived  src/chaos/effect.c:269  * -> /
+survived  src/chaos/effect.c:269  - -> +
+survived  src/chaos/effect.c:270  * -> /
+survived  src/chaos/effect.c:277  * -> /
+survived  src/chaos/effect.c:291  <= -> <
+survived  src/chaos/effect.c:309  >= -> >
+survived  src/chaos/effect.c:447  && -> ||
+survived  src/chaos/effect.c:509  * -> /
+survived  src/chaos/effect.c:509  += -> -=
+survived  src/chaos/effect.c:512  * -> /
+survived  src/chaos/effect.c:512  * -> /
+survived  src/chaos/effect.c:558  1 -> 2
+survived  src/chaos/effect.c:587  <= -> <
+survived  src/chaos/effect.c:616  < -> <=
+survived  src/chaos/effect.c:621  0 -> 1
+survived  src/chaos/effect.c:710  += -> -=
+survived  src/chaos/effect.c:747  0 -> 1
+survived  src/chaos/effect.c:804  0 -> 1
+survived  src/chaos/effect.c:804  == -> !=
+survived  src/chaos/effect.c:898  0 -> 1
+survived  src/chaos/effect.c:918  > -> >=
+survived  src/chaos/effect.c:924  > -> >=
+src/chaos/effect.c: 150 killed, 22 survived, 31 don't build, 0 equivalent: 87.2%

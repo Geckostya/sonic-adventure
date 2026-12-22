@@ -1,0 +1,19 @@
+survived  src/draw/helpers.c:53  1 -> 2
+survived  src/draw/helpers.c:55  1 -> 2
+survived  src/draw/helpers.c:76  > -> >=
+survived  src/draw/helpers.c:121  > -> >=
+survived  src/draw/helpers.c:137  0x8000 -> 0x8001
+survived  src/draw/helpers.c:139  0x8000 -> 0x8001
+survived  src/draw/helpers.c:139  < -> <=
+survived  src/draw/helpers.c:144  0x8000 -> 0x8001
+survived  src/draw/helpers.c:144  > -> >=
+survived  src/draw/helpers.c:179  0 -> 1
+survived  src/draw/helpers.c:179  <= -> <
+survived  src/draw/helpers.c:187  > -> >=
+survived  src/draw/helpers.c:195  10000 -> 10001
+survived  src/draw/helpers.c:201  1000 -> 1001
+survived  src/draw/helpers.c:201  10000 -> 10001
+survived  src/draw/helpers.c:207  100 -> 101
+survived  src/draw/helpers.c:207  1000 -> 1001
+survived  src/draw/helpers.c:260  1 -> 2
+src/draw/helpers.c: 100 killed, 18 survived, 6 don't build, 0 equivalent: 84.7%

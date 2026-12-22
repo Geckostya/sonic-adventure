@@ -1,0 +1,2 @@
+survived  src/effect/spark.c:190  * -> /
+src/effect/spark.c: 61 killed, 1 survived, 6 don't build, 0 equivalent: 98.4%

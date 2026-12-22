@@ -1,0 +1,6 @@
+survived  src/object/simple.c:255  > -> >=
+survived  src/object/simple.c:256  <= -> <
+survived  src/object/simple.c:256  <= -> <
+survived  src/object/simple.c:267  > -> >=
+survived  src/object/simple.c:271  <= -> <
+src/object/simple.c: 62 killed, 5 survived, 11 don't build, 0 equivalent: 92.5%

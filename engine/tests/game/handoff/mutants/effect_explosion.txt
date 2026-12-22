@@ -1,0 +1,5 @@
+survived  src/effect/explosion.c:68  > -> >=
+survived  src/effect/explosion.c:75  * -> /
+survived  src/effect/explosion.c:75  * -> /
+survived  src/effect/explosion.c:75  + -> -
+src/effect/explosion.c: 28 killed, 4 survived, 7 don't build, 0 equivalent: 87.5%

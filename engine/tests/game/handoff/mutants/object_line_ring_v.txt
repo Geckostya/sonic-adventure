@@ -1,0 +1,21 @@
+survived  src/object/line_ring_v.c:126  0 -> 1
+survived  src/object/line_ring_v.c:167  5 -> 6
+survived  src/object/line_ring_v.c:179  > -> >=
+survived  src/object/line_ring_v.c:184  * -> /
+survived  src/object/line_ring_v.c:184  - -> +
+survived  src/object/line_ring_v.c:191  > -> >=
+survived  src/object/line_ring_v.c:202  0 -> 1
+survived  src/object/line_ring_v.c:230  5 -> 6
+survived  src/object/line_ring_v.c:242  > -> >=
+survived  src/object/line_ring_v.c:294  < -> <=
+survived  src/object/line_ring_v.c:297  < -> <=
+survived  src/object/line_ring_v.c:300  < -> <=
+survived  src/object/line_ring_v.c:305  + -> -
+survived  src/object/line_ring_v.c:307  > -> >=
+survived  src/object/line_ring_v.c:311  + -> -
+survived  src/object/line_ring_v.c:313  > -> >=
+survived  src/object/line_ring_v.c:336  < -> <=
+survived  src/object/line_ring_v.c:342  * -> /
+survived  src/object/line_ring_v.c:348  += -> -=
+survived  src/object/line_ring_v.c:353  < -> <=
+src/object/line_ring_v.c: 61 killed, 20 survived, 27 don't build, 0 equivalent: 75.3%

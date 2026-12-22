@@ -1,0 +1,18 @@
+survived  src/object/item_box_air.c:187  3 -> 4
+survived  src/object/item_box_air.c:187  | -> &
+survived  src/object/item_box_air.c:187  | -> &
+survived  src/object/item_box_air.c:187  | -> &
+survived  src/object/item_box_air.c:238  1 -> 2
+survived  src/object/item_box_air.c:374  != -> ==
+survived  src/object/item_box_air.c:380  0 -> 1
+survived  src/object/item_box_air.c:434  > -> >=
+survived  src/object/item_box_air.c:493  >= -> >
+survived  src/object/item_box_air.c:501  3 -> 4
+survived  src/object/item_box_air.c:572  > -> >=
+survived  src/object/item_box_air.c:586  < -> <=
+survived  src/object/item_box_air.c:588  > -> >=
+survived  src/object/item_box_air.c:603  < -> <=
+survived  src/object/item_box_air.c:727  >= -> >
+survived  src/object/item_box_air.c:739  >= -> >
+survived  src/object/item_box_air.c:753  20 -> 21
+src/object/item_box_air.c: 164 killed, 17 survived, 33 don't build, 0 equivalent: 90.6%

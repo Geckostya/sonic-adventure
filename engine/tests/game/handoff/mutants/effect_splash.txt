@@ -1,0 +1,2 @@
+survived  src/effect/splash.c:172  < -> <=
+src/effect/splash.c: 40 killed, 1 survived, 10 don't build, 0 equivalent: 97.6%

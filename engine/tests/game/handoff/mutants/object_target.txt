@@ -1,0 +1,3 @@
+survived  src/object/target.c:115  0 -> 1
+survived  src/object/target.c:147  0 -> 1
+src/object/target.c: 31 killed, 2 survived, 5 don't build, 0 equivalent: 93.9%

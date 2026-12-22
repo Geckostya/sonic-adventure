@@ -1,0 +1,6 @@
+survived  src/object/kusa.c:114  0 -> 1
+survived  src/object/kusa.c:166  < -> <=
+survived  src/object/kusa.c:193  < -> <=
+survived  src/object/kusa.c:217  < -> <=
+survived  src/object/kusa.c:225  < -> <=
+src/object/kusa.c: 64 killed, 5 survived, 11 don't build, 0 equivalent: 92.8%

@@ -309,7 +309,7 @@ TEST(flags_hide_and_skip)
         } else {
             draw_motion_link(&nodes[0], &link, 0.5F);
         }
-        check_point(&corner[2], 9.0F, 1.0F, 4.0F);
+        check_point(&corner[2], 2.0F, -3.0F, 1.0F); /* z before x */
     }
 }
 

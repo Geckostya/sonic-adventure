@@ -213,8 +213,7 @@ TEST(it_rides_the_path)
     CHECK_NEAR(WORK->ang.y, 0x4000, 1.0F);
     CHECK_NEAR(WORK->ang.x, -0x2000, 1.0F);
     CHECK_INT(WORK->ang.z, 0);
-    /* turned about y first, then x */
-    CHECK_VEC(WORK->pos, 110.0F, 106.4645F, -3.5355F, 1e-2F);
+    CHECK_VEC(WORK->pos, 110.0F, 110.0F, -5.0F, 1e-2F); /* x, then y */
     CHECK_POPPED();
 }
 

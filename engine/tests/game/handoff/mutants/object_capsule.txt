@@ -1,0 +1,27 @@
+survived  src/object/capsule.c:216  || -> &&
+survived  src/object/capsule.c:217  || -> &&
+survived  src/object/capsule.c:218  || -> &&
+survived  src/object/capsule.c:219  || -> &&
+survived  src/object/capsule.c:220  || -> &&
+survived  src/object/capsule.c:227  1 -> 2
+survived  src/object/capsule.c:358  1 -> 2
+survived  src/object/capsule.c:398  0 -> 1
+survived  src/object/capsule.c:412  < -> <=
+survived  src/object/capsule.c:494  3 -> 4
+survived  src/object/capsule.c:496  1 -> 2
+survived  src/object/capsule.c:503  0 -> 1
+survived  src/object/capsule.c:520  | -> &
+survived  src/object/capsule.c:520  | -> &
+survived  src/object/capsule.c:521  1 -> 2
+survived  src/object/capsule.c:638  * -> /
+survived  src/object/capsule.c:641  * -> /
+survived  src/object/capsule.c:646  3 -> 4
+survived  src/object/capsule.c:719  * -> /
+survived  src/object/capsule.c:719  + -> -
+survived  src/object/capsule.c:719  > -> >=
+survived  src/object/capsule.c:720  > -> >=
+survived  src/object/capsule.c:742  0 -> 1
+survived  src/object/capsule.c:748  += -> -=
+survived  src/object/capsule.c:749  + -> -
+survived  src/object/capsule.c:749  0 -> 1
+src/object/capsule.c: 157 killed, 26 survived, 54 don't build, 0 equivalent: 85.8%

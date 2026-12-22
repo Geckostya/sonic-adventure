@@ -1,0 +1,26 @@
+survived  src/enemy/enemy.c:87  | -> &
+survived  src/enemy/enemy.c:100  2 -> 3
+survived  src/enemy/enemy.c:100  < -> <=
+survived  src/enemy/enemy.c:108  < -> <=
+survived  src/enemy/enemy.c:113  90 -> 91
+survived  src/enemy/enemy.c:116  < -> <=
+survived  src/enemy/enemy.c:117  < -> <=
+survived  src/enemy/enemy.c:203  0x80 -> 0x81
+survived  src/enemy/enemy.c:377  - -> +
+survived  src/enemy/enemy.c:414  - -> +
+survived  src/enemy/enemy.c:451  - -> +
+survived  src/enemy/enemy.c:472  += -> -=
+survived  src/enemy/enemy.c:505  1 -> 2
+survived  src/enemy/enemy.c:507  + -> -
+survived  src/enemy/enemy.c:522  < -> <=
+survived  src/enemy/enemy.c:664  0 -> 1
+survived  src/enemy/enemy.c:722  10 -> 11
+survived  src/enemy/enemy.c:726  * -> /
+survived  src/enemy/enemy.c:726  - -> +
+survived  src/enemy/enemy.c:728  * -> /
+survived  src/enemy/enemy.c:728  * -> /
+survived  src/enemy/enemy.c:728  * -> /
+survived  src/enemy/enemy.c:751  * -> /
+survived  src/enemy/enemy.c:764  > -> >=
+survived  src/enemy/enemy.c:766  < -> <=
+src/enemy/enemy.c: 230 killed, 25 survived, 24 don't build, 0 equivalent: 90.2%

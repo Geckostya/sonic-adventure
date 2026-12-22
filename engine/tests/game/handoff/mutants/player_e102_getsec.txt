@@ -1,0 +1,3 @@
+survived  src/player/e102_getsec.c:41  >= -> >
+survived  src/player/e102_getsec.c:78  + -> -
+src/player/e102_getsec.c: 21 killed, 2 survived, 2 don't build, 0 equivalent: 91.3%

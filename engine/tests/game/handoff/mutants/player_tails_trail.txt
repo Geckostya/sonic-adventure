@@ -1,0 +1,8 @@
+survived  src/player/tails_trail.c:115  - -> +
+survived  src/player/tails_trail.c:119  - -> +
+survived  src/player/tails_trail.c:125  - -> +
+survived  src/player/tails_trail.c:126  1 -> 2
+survived  src/player/tails_trail.c:194  - -> +
+survived  src/player/tails_trail.c:198  - -> +
+survived  src/player/tails_trail.c:204  - -> +
+src/player/tails_trail.c: 178 killed, 7 survived, 3 don't build, 0 equivalent: 96.2%

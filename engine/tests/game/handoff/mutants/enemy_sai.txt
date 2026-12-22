@@ -1,0 +1,29 @@
+survived  src/enemy/sai.c:201  - -> +
+survived  src/enemy/sai.c:202  - -> +
+survived  src/enemy/sai.c:203  - -> +
+survived  src/enemy/sai.c:205  < -> <=
+survived  src/enemy/sai.c:207  - -> +
+survived  src/enemy/sai.c:208  * -> /
+survived  src/enemy/sai.c:208  - -> +
+survived  src/enemy/sai.c:209  - -> +
+survived  src/enemy/sai.c:210  90 -> 91
+survived  src/enemy/sai.c:216  80 -> 81
+survived  src/enemy/sai.c:216  80 -> 81
+survived  src/enemy/sai.c:216  < -> <=
+survived  src/enemy/sai.c:216  > -> >=
+survived  src/enemy/sai.c:222  < -> <=
+survived  src/enemy/sai.c:234  1 -> 2
+survived  src/enemy/sai.c:334  > -> >=
+survived  src/enemy/sai.c:343  < -> <=
+survived  src/enemy/sai.c:359  - -> +
+survived  src/enemy/sai.c:359  - -> +
+survived  src/enemy/sai.c:372  - -> +
+survived  src/enemy/sai.c:372  - -> +
+survived  src/enemy/sai.c:390  > -> >=
+survived  src/enemy/sai.c:393  0 -> 1
+survived  src/enemy/sai.c:412  0x800 -> 0x801
+survived  src/enemy/sai.c:412  < -> <=
+survived  src/enemy/sai.c:447  - -> +
+survived  src/enemy/sai.c:703  + -> -
+survived  src/enemy/sai.c:883  drop !
+src/enemy/sai.c: 64 killed, 28 survived, 5 don't build, 0 equivalent: 69.6%

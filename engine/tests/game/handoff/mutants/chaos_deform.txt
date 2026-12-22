@@ -1,0 +1,9 @@
+survived  src/chaos/deform.c:201  > -> >=
+survived  src/chaos/deform.c:222  || -> &&
+survived  src/chaos/deform.c:247  1 -> 2
+survived  src/chaos/deform.c:298  0 -> 1
+survived  src/chaos/deform.c:299  0x400 -> 0x401
+survived  src/chaos/deform.c:300  0 -> 1
+survived  src/chaos/deform.c:301  0x200 -> 0x201
+survived  src/chaos/deform.c:311  0 -> 1
+src/chaos/deform.c: 50 killed, 8 survived, 22 don't build, 0 equivalent: 86.2%

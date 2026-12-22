@@ -1,0 +1,23 @@
+survived  src/object/piece.c:199  >= -> >
+survived  src/object/piece.c:204  >= -> >
+survived  src/object/piece.c:256  0 -> 1
+survived  src/object/piece.c:301  0x200 -> 0x201
+survived  src/object/piece.c:324  0 -> 1
+survived  src/object/piece.c:345  < -> <=
+survived  src/object/piece.c:347  < -> <=
+survived  src/object/piece.c:349  6 -> 7
+survived  src/object/piece.c:354  - -> +
+survived  src/object/piece.c:355  - -> +
+survived  src/object/piece.c:356  < -> <=
+survived  src/object/piece.c:374  1 -> 2
+survived  src/object/piece.c:523  <= -> <
+survived  src/object/piece.c:524  - -> +
+survived  src/object/piece.c:526  - -> +
+survived  src/object/piece.c:543  > -> >=
+survived  src/object/piece.c:552  * -> /
+survived  src/object/piece.c:552  -= -> +=
+survived  src/object/piece.c:554  * -> /
+survived  src/object/piece.c:554  -= -> +=
+survived  src/object/piece.c:595  >= -> >
+survived  src/object/piece.c:609  * -> /
+src/object/piece.c: 151 killed, 22 survived, 25 don't build, 0 equivalent: 87.3%

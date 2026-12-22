@@ -1,0 +1,1 @@
+src/draw/draw.c: 62 killed, 0 survived, 0 don't build, 0 equivalent: 100.0%

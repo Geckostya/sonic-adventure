@@ -1,0 +1,8 @@
+survived  src/object/dash_ring.c:142  > -> >=
+survived  src/object/dash_ring.c:179  0 -> 1
+survived  src/object/dash_ring.c:262  1 -> 2
+survived  src/object/dash_ring.c:263  90 -> 91
+survived  src/object/dash_ring.c:263  > -> >=
+survived  src/object/dash_ring.c:268  + -> -
+survived  src/object/dash_ring.c:270  1 -> 2
+src/object/dash_ring.c: 39 killed, 7 survived, 18 don't build, 0 equivalent: 84.8%

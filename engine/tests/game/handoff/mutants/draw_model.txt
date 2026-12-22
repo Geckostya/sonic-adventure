@@ -1,0 +1,12 @@
+survived  src/draw/model.c:141  & -> |
+survived  src/draw/model.c:141  + -> -
+survived  src/draw/model.c:141  - -> +
+survived  src/draw/model.c:141  1 -> 2
+survived  src/draw/model.c:172  0 -> 1
+survived  src/draw/model.c:172  0 -> 1
+survived  src/draw/model.c:172  0 -> 1
+survived  src/draw/model.c:237  > -> >=
+survived  src/draw/model.c:238  > -> >=
+survived  src/draw/model.c:245  > -> >=
+survived  src/draw/model.c:246  > -> >=
+src/draw/model.c: 56 killed, 11 survived, 2 don't build, 0 equivalent: 83.6%

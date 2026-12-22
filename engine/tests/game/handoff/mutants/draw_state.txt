@@ -1,0 +1,1 @@
+src/draw/state.c: 6 killed, 0 survived, 8 don't build, 0 equivalent: 100.0%

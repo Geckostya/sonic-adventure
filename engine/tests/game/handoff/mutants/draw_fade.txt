@@ -1,0 +1,20 @@
+survived  src/draw/fade.c:120  1 -> 2
+survived  src/draw/fade.c:220  255 -> 256
+survived  src/draw/fade.c:220  > -> >=
+survived  src/draw/fade.c:221  255 -> 256
+survived  src/draw/fade.c:223  255 -> 256
+survived  src/draw/fade.c:223  > -> >=
+survived  src/draw/fade.c:224  255 -> 256
+survived  src/draw/fade.c:226  0 -> 1
+survived  src/draw/fade.c:253  > -> >=
+survived  src/draw/fade.c:262  0 -> 1
+survived  src/draw/fade.c:298  255 -> 256
+survived  src/draw/fade.c:298  < -> <=
+survived  src/draw/fade.c:307  255 -> 256
+survived  src/draw/fade.c:307  < -> <=
+survived  src/draw/fade.c:559  0 -> 1
+survived  src/draw/fade.c:636  > -> >=
+survived  src/draw/fade.c:653  < -> <=
+survived  src/draw/fade.c:678  < -> <=
+survived  src/draw/fade.c:702  > -> >=
+src/draw/fade.c: 74 killed, 19 survived, 0 don't build, 0 equivalent: 79.6%

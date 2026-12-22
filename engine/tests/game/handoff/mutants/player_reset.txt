@@ -1,0 +1,1 @@
+src/player/reset.c: 1 killed, 0 survived, 1 don't build, 0 equivalent: 100.0%

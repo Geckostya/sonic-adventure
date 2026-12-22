@@ -1,0 +1,18 @@
+survived  src/object/bridge.c:275  < -> <=
+survived  src/object/bridge.c:352  4 -> 5
+survived  src/object/bridge.c:352  < -> <=
+survived  src/object/bridge.c:355  < -> <=
+survived  src/object/bridge.c:589  - -> +
+survived  src/object/bridge.c:590  - -> +
+survived  src/object/bridge.c:614  < -> <=
+survived  src/object/bridge.c:614  < -> <=
+survived  src/object/bridge.c:615  < -> <=
+survived  src/object/bridge.c:615  < -> <=
+survived  src/object/bridge.c:617  1 -> 2
+survived  src/object/bridge.c:623  < -> <=
+survived  src/object/bridge.c:623  < -> <=
+survived  src/object/bridge.c:625  < -> <=
+survived  src/object/bridge.c:625  < -> <=
+survived  src/object/bridge.c:627  1 -> 2
+survived  src/object/bridge.c:747  < -> <=
+src/object/bridge.c: 289 killed, 17 survived, 63 don't build, 0 equivalent: 94.4%

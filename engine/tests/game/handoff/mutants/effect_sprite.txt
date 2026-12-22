@@ -1,0 +1,3 @@
+survived  src/effect/sprite.c:151  1 -> 2
+survived  src/effect/sprite.c:203  4 -> 5
+src/effect/sprite.c: 142 killed, 2 survived, 15 don't build, 0 equivalent: 98.6%

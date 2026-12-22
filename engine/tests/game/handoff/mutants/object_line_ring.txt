@@ -1,0 +1,9 @@
+survived  src/object/line_ring.c:173  += -> -=
+survived  src/object/line_ring.c:174  += -> -=
+survived  src/object/line_ring.c:180  5 -> 6
+survived  src/object/line_ring.c:237  < -> <=
+survived  src/object/line_ring.c:252  <= -> <
+survived  src/object/line_ring.c:253  1 -> 2
+survived  src/object/line_ring.c:256  >= -> >
+survived  src/object/line_ring.c:278  1 -> 2
+src/object/line_ring.c: 47 killed, 8 survived, 47 don't build, 0 equivalent: 85.5%

@@ -1,0 +1,21 @@
+survived  src/enemy/amenbo.c:1184  1 -> 2
+survived  src/enemy/amenbo.c:1350  2 -> 3
+survived  src/enemy/amenbo.c:1350  < -> <=
+survived  src/enemy/amenbo.c:1353  - -> +
+survived  src/enemy/amenbo.c:1354  - -> +
+survived  src/enemy/amenbo.c:1355  - -> +
+survived  src/enemy/amenbo.c:1356  < -> <=
+survived  src/enemy/amenbo.c:1363  - -> +
+survived  src/enemy/amenbo.c:1364  - -> +
+survived  src/enemy/amenbo.c:1373  < -> <=
+survived  src/enemy/amenbo.c:1375  < -> <=
+survived  src/enemy/amenbo.c:1378  0 -> 1
+survived  src/enemy/amenbo.c:1378  < -> <=
+survived  src/enemy/amenbo.c:1437  < -> <=
+survived  src/enemy/amenbo.c:1441  < -> <=
+survived  src/enemy/amenbo.c:1466  > -> >=
+survived  src/enemy/amenbo.c:1479  > -> >=
+survived  src/enemy/amenbo.c:1488  > -> >=
+survived  src/enemy/amenbo.c:1591  1 -> 2
+survived  src/enemy/amenbo.c:1665  0 -> 1
+src/enemy/amenbo.c: 114 killed, 20 survived, 42 don't build, 0 equivalent: 85.1%
