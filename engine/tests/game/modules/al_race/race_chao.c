@@ -139,7 +139,7 @@ static void begin(int mode)
     WORK->submode = 0;
     WORK->timer = WORK->tick = 0;
     WORK->flags = 0;
-    collision_init(SELF, &shape, 0, 0, 1);
+    collision_init(SELF, &shape, 0, 1, 1);
     around.sides[SIDE_BELOW].level = -200.0F;
     around.sides[SIDE_ABOVE].level = 900.0F;
     around.sides[SIDE_MINUS_X].level = around.sides[SIDE_MINUS_Z].level =
