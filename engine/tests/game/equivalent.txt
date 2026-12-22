@@ -1417,3 +1417,15 @@ src/enemy/snake.c:916  < -> <=  # a distance of 0, whose negative is 0
 src/enemy/snake.c:1013  < -> <=  # the limit set to itself
 src/enemy/snake.c:1015  > -> >=  # the limit set to itself
 src/enemy/snake.c:1037  0 -> 1  # enemy_ignore reads nothing
+
+# src/draw/action_link.c: draw/action_link.c
+src/draw/action_link.c:114  0 -> 1  # the mask's bits are 0x40 or more
+src/draw/action_link.c:129  0 -> 1  # overwritten two lines on
+src/draw/action_link.c:238  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:291  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:439  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:697  4 -> 5  # more room
+src/draw/action_link.c:698  4 -> 5  # more room
+src/draw/action_link.c:933  3 -> 4  # more room
+src/draw/action_link.c:934  3 -> 4  # more room
+src/draw/action_link.c:935  3 -> 4  # more room
