@@ -6,6 +6,7 @@
 #define TESTS_GAME_ENEMY_ENEMIES_H
 
 #include "collision/collision.h"
+#include "effect/dust.h"
 #include "fakes/xmtrx.h"
 #include "player/player.h"
 
@@ -560,6 +561,17 @@ void dust_create(NJS_POINT3 *pos, const NJS_VECTOR *speed, Float scale)
     dust[dusts++ % DRAWS].scale = scale;
 }
 
+/* the puffs made from params, as given */
+static struct dust_params puffs[256];
+static const struct dust_params *puff_kinds[256];
+static int puff_count;
+
+void dust_create_from(struct dust_params *params)
+{
+    puff_kinds[puff_count % 256] = params;
+    puffs[puff_count++ % 256] = *params;
+}
+
 /* where the screen has every point */
 static NJS_POINT3 on_screen_at;
 
@@ -629,7 +641,7 @@ static void world_setup(void)
     sides[SIDE_BELOW].level = -FAR_OFF;
     floor_y = 0.0F;
     recorded = other_count = destroys = child_destroys = stops = 0;
-    flame_count = line_count = 0;
+    flame_count = line_count = puff_count = 0;
     destroyed = NULL;
     registered = NULL;
     made = kills = leaves = registers = shadows = draws = 0;

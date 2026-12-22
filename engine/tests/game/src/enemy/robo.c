@@ -36,16 +36,8 @@ void player_set_mode(Uint8 player, Uint8 mode)
     caught_mode = mode;
 }
 
-/* the puffs, as given */
-static struct dust_params puffs[256], trail;
-static const struct dust_params *puff_kinds[256];
-static int puff_count, trails;
-
-void dust_create_from(struct dust_params *params)
-{
-    puff_kinds[puff_count % 256] = params;
-    puffs[puff_count++ % 256] = *params;
-}
+static struct dust_params trail;
+static int trails;
 
 void panlight_create(struct dust_params *params)
 {
@@ -81,7 +73,7 @@ static void data_setup(void)
     player_zero.consts.trot_speed = 1.0F;
     jumped = FALSE;
     caught = caught_mode = -1;
-    puff_count = trails = 0;
+    trails = 0;
 }
 
 #define GRABBER (&tasks[0])
