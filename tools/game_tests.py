@@ -44,6 +44,9 @@ GAME_FLAGS = ['-std=gnu17', '-g', '-O0', '-fno-strict-aliasing', '-fwrapv', '-fn
               '-Wno-unused-variable', '-Wno-unused-parameter', '-Wno-unused-function',
               '-Wno-unused-but-set-variable', '-Wno-missing-field-initializers', '-Wno-sign-compare',
               '-Wno-incompatible-library-redeclaration', '-Wno-int-conversion',
+              # a local starts as 0xaa bytes (a Float as a NaN), so one left unset reads the same garbage on
+              # each run and not what an earlier call left on the stack
+              '-ftrivial-auto-var-init=pattern',
               '-DNONMATCHING', '-DGAME_TEST', '-include', 'engine/native/prelude.h',
               *(['-include', 'engine/tests/windows.h'] if WINDOWS else []),
               '-Iengine/include', '-Iengine/tests/game', '-Iengine/numeric', '-Isrc', '-Imodules', '-I.',
