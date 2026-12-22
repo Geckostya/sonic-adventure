@@ -1620,3 +1620,53 @@ TEST(the_palette_is_drawn_with_its_curves)
     light_editor_exec();
     CHECK_INT(shape_count, 11 + (4 * 255));
 }
+
+/* everything drawn and written since the last look, as one number */
+static Uint32 picture(void)
+{
+    Uint32 hash = 2166136261U;
+    int i, j;
+
+    for (i = 0; i < shape_count; i++) {
+        for (j = 0; j < 4; j++) {
+            hash = (hash ^ (Uint32)(int)(shapes[i].points[j].x * 8.0F)) *
+                   16777619U;
+            hash = (hash ^ (Uint32)(int)(shapes[i].points[j].y * 8.0F)) *
+                   16777619U;
+            hash = (hash ^ shapes[i].colors[j]) * 16777619U;
+        }
+        hash = (hash ^ (Uint32)(int)(shapes[i].pri * 64.0F)) * 16777619U;
+    }
+    for (i = 0; i < 30; i++) {
+        for (j = 0; j < 41; j++) {
+            hash = (hash ^ (Uint8)screen[i][j]) * 16777619U;
+        }
+    }
+    shape_count = 0;
+    memset(shapes, 0, sizeof shapes);
+    clear_screen();
+    return hash;
+}
+
+/* each box, line, color and letter of the palettes' editor: plain, on the
+ * other column and another entry, and with a run marked */
+TEST(the_palettes_picture_keeps_its_fingerprint)
+{
+    int i;
+
+    open_palettes();
+    for (i = 0; i < DRAW_PALETTE_ENTRIES * 2; i++) {
+        draw_palettes[0][i] = 0xff000000 | (Uint32)((i * 0x010305) & 0xffffff);
+    }
+    picture();
+    pad.on = 0;
+    light_editor_exec();
+    CHECK_INT(picture(), 0xafa82cb0);
+    palette_entry = 37;
+    palette_column = 1;
+    light_editor_exec();
+    CHECK_INT(picture(), 0x4678b1);
+    palette_entry = 60;
+    hold(PDD_DGT_ST, 1);
+    CHECK_INT(picture(), 0x15cfc4d1);
+}
