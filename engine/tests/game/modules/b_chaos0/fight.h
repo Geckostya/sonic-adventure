@@ -61,6 +61,8 @@ int sound_play(int se, int id, int priority, int volume)
     return 0;
 }
 
+/* and one whose boss is another task, OWN_SOUND_AT and its own */
+#ifndef OWN_SOUND_AT
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
@@ -73,6 +75,7 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
     say("sound %x;", se);
     return 0;
 }
+#endif
 
 int sound_play_at_for(int se, int id, int priority, int volume, Float x,
                       Float y, Float z, int steps)

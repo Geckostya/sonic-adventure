@@ -19,7 +19,7 @@ static struct child {
     struct task_motion motion;
     union {
         void *pointer;
-        char room[256];
+        char room[512];
     } record;
     struct collision_work collision;
     struct collision_shape shapes[8];
