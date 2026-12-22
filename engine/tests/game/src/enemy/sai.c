@@ -324,7 +324,7 @@ TEST(how_a_revving_sai_shakes)
     check_point(&dust[1].speed, 0.0F, 0.0F, 3.0F);
     CHECK_FLOAT(dust[0].scale, 0.7F);
     CHECK_FLOAT(dust[1].scale, 0.7F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     /* the last key leads round to the first */
     record->frame = 15.5F;
     sai_rev_shake(&work, record);
@@ -439,7 +439,7 @@ TEST(the_dust_turns_with_it)
     work.ang.z = 0x4000;
     sai_trail_dust(&work);
     check_point(&dust[4].pos, 0.0F, -1.0F, -4.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(how_the_treads_roll)
@@ -520,7 +520,7 @@ TEST(how_a_sai_is_animated)
     CHECK_PTR(meshset_minus.vertuv, sai_tread_minus_z_uvs);
     CHECK_FLOAT(material[0], 0.0F);
     CHECK_FLOAT(material[1], 0.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(how_a_revving_sai_is_animated)
@@ -630,7 +630,7 @@ TEST(the_second_steps_body)
     work.ang.z = 0x4000;
     sai_draw_body(&work, record);
     check_point(&drawn[2].x, 0.0F, 2.0F, 0.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(a_sais_callback)
@@ -670,7 +670,7 @@ TEST(a_sais_callback)
     draws = 0;
     self.draw(&self);
     check_point(&drawn[last].x, 0.0F, 2.0F, 0.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 #ifdef SA_US
@@ -813,5 +813,5 @@ TEST(a_sai_in_the_editor)
     CHECK_INT(sai_jet_materials->attr_texId, 1);
     CHECK_INT(work.tick, 4);
     CHECK_INT(registers, 0);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }

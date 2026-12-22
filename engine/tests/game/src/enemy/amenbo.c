@@ -464,7 +464,7 @@ static void check_drawn(Float x, Float y)
     check_point(&drawn[0].x, -x, 0.0F, 0.0F); /* a half turn in all */
     check_point(&drawn[0].y, 0.0F, y, 0.0F);
     check_point(&drawn[0].z, 0.0F, 0.0F, -x);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(how_an_amenbo_draws)
@@ -516,5 +516,5 @@ TEST(an_amenbo_in_the_editor)
     check_point(&drawn[0].at, 1.0F, 2.0F, 3.0F);
     check_point(&drawn[0].z, 1.0F, 0.0F, 0.0F);
     CHECK_INT(leaves, 0);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }

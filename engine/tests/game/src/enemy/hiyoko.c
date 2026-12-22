@@ -330,7 +330,7 @@ static void check_chick(Float size, Float out)
     int i;
 
     CHECK_INT(draws, 13);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     for (i = 0; i < 13; i++) {
         const struct part *part = &parts[i];
         NJS_VECTOR at = turned(part, part->at.x + (part->lift ? out : 0.0F),
@@ -392,7 +392,7 @@ TEST(a_hiyoko_in_the_editor)
     check_point(&drawn[13].z, 0.0F, 0.0F, 15.0F);
     CHECK_FLOAT(drawn[13].material[0], 0.2F);
     CHECK_FLOAT(drawn[13].material[2], 1.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     /* its bombs stand still there */
     bomb = task_create_child(TASK_WORK, hiyoko_bomb_step, &self);
     bomb->step(bomb);
@@ -617,7 +617,7 @@ TEST(a_bomb_goes_off)
     /* 2 and the growths' sum, which never turn back */
     CHECK_NEAR(shapes[1].radius, 2.0F + 32.8F, 0.01F);
     CHECK_FLOAT(BLAST_GROWTH(egg), 0.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     step_bomb();
     CHECK_INT(egg->mode, BOMB_GONE);
     CHECK_INT(kills, 0);

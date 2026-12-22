@@ -13,6 +13,7 @@
 #define FAR_OFF 1.0e6F
 
 static NJS_MATRIX stack[16];
+#define DEPTH 4 /* the matrix stack's, as each test starts */
 
 /* the enemy */
 static struct task self;
@@ -627,6 +628,10 @@ static void world_setup(void)
         randoms[i] = 0;
     }
     njInitMatrix(stack, 16, 0);
+    /* some to spare, for a pop too many to show */
+    for (i = 1; i < DEPTH; i++) {
+        njPushMatrix(NULL);
+    }
 }
 
 static void check_point(const NJS_POINT3 *point, Float x, Float y, Float z)

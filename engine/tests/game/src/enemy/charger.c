@@ -270,6 +270,28 @@ TEST(a_charger_is_touched_in_each_mode)
     }
 }
 
+TEST(which_way_it_knocks)
+{
+    start();
+    place(&work.pos, 100.0F, 10.0F, 50.0F);
+    place(&players[0].pos, 110.0F, 5.0F, 60.0F);
+    players[0].ang.y = 0x2000;
+    touch(1, 0, COLLISION_TOUCHING);
+    CHECK_NEAR(sent_ang[1], 0x2000, 1);
+    check_point(&sent, 2.5F, 1.2F, 0.0F);
+}
+
+TEST(across_its_heading)
+{
+    start();
+    work.ang.y = 0x2000;
+    place(&work.pos, 0.0F, 0.0F, 0.0F);
+    record->motion.speed.x = 1.0F;
+    record->motion.speed.z = 3.0F;
+    charger_move(&work, record);
+    check_point(&work.pos, 4.0F * 0.70711F, 0.0F, 2.0F * 0.70711F);
+}
+
 TEST(a_charger_goes)
 {
     start();
@@ -313,7 +335,7 @@ TEST(how_a_charger_draws)
     check_drawn(5, &marker_object, 96, 10, -10, 0.25F, 0.25F, 1, 1, 1);
     check_drawn(6, &marker_object, 96, 10, -12.55F, 0.05F, 0.05F, 0, 0, 0);
     CHECK_FLOAT(material[2], 1.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(a_charger_in_the_editor)
@@ -326,5 +348,5 @@ TEST(a_charger_in_the_editor)
     CHECK_INT(registers, 0);
     check_drawn(0, &marker_cylinder_object, 0, 10, 0, -1.25F, 0.5F, 0, 1, 0);
     CHECK_FLOAT(material[1], 1.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }

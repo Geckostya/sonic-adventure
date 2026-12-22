@@ -325,7 +325,7 @@ TEST(a_segments_burners)
     check_point(&flames[1].speed, -1.15F, 0.0F, -0.35F);
     CHECK_FLOAT(flames[0].scale, 1.0F);
     CHECK_FLOAT(flames[1].scale, 1.0F);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     /* another place burns without a sound */
     SEGMENT(SEG(4))->state[BURNING] = 1;
     SEG(4)->tick = 5;
@@ -376,7 +376,7 @@ TEST(how_a_segment_draws)
     in_view = FALSE;
     snake_segment_draw_part(SEG(3));
     CHECK_INT(draws, 2);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 TEST(a_hit_breaks_it_up)
@@ -545,7 +545,7 @@ TEST(a_snake_in_the_editor)
         CHECK_PTR(drawn[0].texlist, &e_snake_texlist);
         check_point(&drawn[0].at, 1.0F, 2.0F, 3.0F);
         check_point(&drawn[0].x, 1.0F, 0.0F, 0.0F);
-        CHECK_INT(_stack_size_, 1);
+        CHECK_INT(_stack_size_, DEPTH);
         CHECK_FLOAT(work.scl.z, radii[i]);
     }
 }

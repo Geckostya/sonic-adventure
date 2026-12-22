@@ -446,7 +446,7 @@ TEST(how_a_spina_draws)
     check_point(&drawn[1].z, 1.5F * njCos(eight),
                 -1.5F * njSin(eight) * njCos(eight),
                 -1.5F * njSin(eight) * njSin(eight));
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     in_view = FALSE;
     spina_draw_spinning(&work, record);
     CHECK_INT(draws, 2);
@@ -493,7 +493,7 @@ TEST(a_spinas_callback)
     CHECK_INT(memcmp(stepped, drawn, sizeof stepped), 0);
     CHECK_INT(record->phase, 0x5000);
     CHECK_INT(record->angles[SPINA_BOB], 0x3300);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
     /* the second picture stands half a turn on, its blade half a turn back */
     draws = 0;
     frame_redrawing = TRUE;
@@ -575,7 +575,7 @@ TEST(a_spina_a_in_the_editor)
     work.tick = 51;
     step();
     CHECK_INT(work.tick, 0);
-    CHECK_INT(_stack_size_, 1);
+    CHECK_INT(_stack_size_, DEPTH);
 }
 
 static void editors(void (*kind)(struct task *task), int blink)

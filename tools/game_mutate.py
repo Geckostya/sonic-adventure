@@ -8,7 +8,10 @@ test with each mutant ahead of the game's source, as tools/game_tests.py builds 
 killed where a case fails or crashes, survives where every case passes, and doesn't count where it doesn't build. A
 survivor runs again built with AddressSanitizer, which kills one that reads or writes out of bounds.
 
-    python3 tools/game_mutate.py [-j N] [--max N] [--lines A-B] TEST ...
+    python3 tools/game_mutate.py [-j N] [--max N] [--lines A-B] [--all] TEST ...
+
+A test that includes its own source, src/enemy/sai.c for tests/game/src/enemy/sai.c, mutates that one alone. --all
+takes the others it includes too, such as the helpers another test covers.
 
 It prints each survivor by file, line and change, and the score, killed over killed and survived. Code in a
 `#ifdef NONMATCHING` block's matching arm, or under `#ifdef DREAMCAST`, isn't mutated: the host never compiles it.
@@ -231,6 +234,7 @@ def main():
     parser.add_argument('-j', '--jobs', type=int, default=None)
     parser.add_argument('--max', type=int, help='at most this many mutants per source, chosen at random')
     parser.add_argument('--lines', type=parse_lines, help='only mutants on these lines, A-B')
+    parser.add_argument('--all', action='store_true', help="every source a test includes, not its own alone")
     parser.add_argument('--seed', type=int, default=1)
     args = parser.parse_args()
     tests = [t for t in game_tests.test_files() if any(want in t.relative_to(ROOT).as_posix() for want in args.tests)]
@@ -243,7 +247,11 @@ def main():
     failed = False
     equivalent = equivalent_mutants()
     for test in tests:
-        for source in included_sources(test):
+        sources = included_sources(test)
+        own = ROOT / test.relative_to(ROOT / 'engine/tests/game')
+        if own in sources and not args.all:
+            sources = [own]
+        for source in sources:
             found = mutants(source.read_text(), source.relative_to(game_tests.ROOT).as_posix())
             if args.lines:
                 found = [m for m in found if args.lines[0] <= m[3] <= args.lines[1]]
