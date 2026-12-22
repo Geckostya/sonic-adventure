@@ -167,8 +167,14 @@ TEST(points_go_back)
     memset(points, 0, sizeof points);
     deform_step(deform); /* idle: they stay */
     CHECK_FLOAT(points[3][8].y, 0.0F);
+    deform->unk_18 = deform->unk_1c = deform->unk_24 = 7;
     fun_8c0fce40(deform);
     CHECK_INT(deform->mode, DEFORM_HOLD);
+    CHECK_FLOAT(deform->unk_0c, 1.0F);
+    CHECK_FLOAT(deform->unk_10, 0.98F);
+    CHECK_INT(deform->unk_18, 0);
+    CHECK_INT(deform->unk_1c, 0);
+    CHECK_INT(deform->unk_24, 0x200);
     deform_step(deform);
     CHECK_FLOAT(points[3][8].y, 0.0F);
     CHECK_INT(deform->mode, DEFORM_HOLD);
@@ -239,12 +245,14 @@ TEST(a_turned_node_melts_down)
 TEST(moved_points_are_used)
 {
     struct deform *deform = setup();
-    NJS_POINT3 moved[2];
+    NJS_POINT3 moved[2], others[9];
 
     deform->nodes[0].moved = moved;
+    deform->nodes[3].moved = others;
     deform_use_moved(deform);
     CHECK_PTR(models[0].points, moved);
     CHECK_PTR(models[1].points, NULL);
+    CHECK_PTR(models[3].points, others);
     CHECK_PTR(models[2].points, points[2]); /* its node has no model */
     deform_free(deform);
 }

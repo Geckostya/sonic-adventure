@@ -45,16 +45,18 @@ void stage_place_player(struct task_work *placed)
     placed->pos.z = 20.0F;
 }
 
-/* the ground slopes up along x, by half, from 100 */
+/* the ground slopes up along x and z from 100, by its slopes. ground_from is
+ * the lowest height it is asked for from */
 static NJS_POINT3 ground_at;
-static Float ground_slope;
+static Float ground_slope, ground_slope_z, ground_from;
 
 Float ground_below(Float x, Float y, Float z, struct angles *slope)
 {
     ground_at.x = x;
     ground_at.y = y;
     ground_at.z = z;
-    return 100.0F + (x * ground_slope);
+    ground_from = y < ground_from ? y : ground_from;
+    return 100.0F + (x * ground_slope) + (z * ground_slope_z);
 }
 
 static Uint16 made_flags;
@@ -101,7 +103,7 @@ static void setup(void)
     blob_model.mats = &blob_material;
     full = FALSE;
     blocks = places = 0;
-    ground_slope = 0.0F;
+    ground_slope = ground_slope_z = 0.0F;
     njInitMatrix(stack, 8, 0);
 }
 
@@ -209,9 +211,11 @@ static void puddle_free(void)
 {
     int i;
 
+    memset(points, 0x41, sizeof points);
     chaos.puddle_mode = PUDDLE_FREE;
     chaos_puddle_deform(&work, &chaos, &puddle);
     CHECK_INT(blocks, 0);
+    check_point(&points[8], 0.0F, 8.0F, 0.0F);
     for (i = 0; i < 8; i++) {
         check_point(&points[i], 5.0F * njCos(i * 0x2000), (Float)i,
                     5.0F * njSin(i * 0x2000));
@@ -262,13 +266,40 @@ TEST(a_puddle_trails)
     CHECK_NEAR(points[0].x, 5.0F - 16.0F, 0.01F);
     /* a reset puts the trail at the work */
     chaos.puddle_mode = PUDDLE_RESET;
+    memset(points, 0x41, sizeof points);
     chaos_puddle_deform(&work, &chaos, &puddle);
     CHECK_INT(chaos.puddle_mode, PUDDLE_FLOW);
+    for (i = 1; i < POINTS; i++) {
+        CHECK_FLOAT(points[i].y, (Float)i);
+    }
+    check_point(&points[8], 0.0F, 8.0F, 0.0F);
     CHECK_NEAR(points[0].x, 5.0F, 0.01F);
     work.pos.z = 47.0F;
     chaos_puddle_deform(&work, &chaos, &puddle);
     CHECK_NEAR(points[0].x, 5.0F, 0.01F);
     CHECK_NEAR(points[0].z, -7.0F, 0.01F);
+    puddle_free();
+}
+
+/* the trail's steps lie 5 degrees apart, past a quarter turn off */
+TEST(a_puddles_trail_by_the_angle)
+{
+    int i;
+
+    puddle_setup();
+    work.ang.y = 0;
+    puddle_points[0].ang = 0x4000 + 100;
+    puddle_points[4].ang = 0x4000 + 911;
+    puddle_points[6].ang = -0x4000 - 911;
+    for (i = 1; i <= 20; i++) {
+        work.pos.x = 30.0F + (Float)i;
+        points[8].x = points[8].y = points[8].z = 55.0F;
+        chaos_puddle_deform(&work, &chaos, &puddle);
+    }
+    CHECK_NEAR(points[0].x, 5.0F, 0.01F);
+    CHECK_NEAR(points[4].x, -5.0F - 1.0F, 0.01F);
+    CHECK_NEAR(points[6].x, -1.0F, 0.01F);
+    check_point(&points[8], 0.0F, 8.0F, 0.0F);
     puddle_free();
 }
 
@@ -279,7 +310,9 @@ TEST(a_puddle_follows_the_ground)
 
     puddle_setup();
     ground_slope = 0.05F; /* 101.25 to 101.75 under the rim */
+    ground_from = 1000.0F;
     chaos_puddle_deform(&work, &chaos, &puddle);
+    CHECK_FLOAT(ground_from, 103.0F);
     CHECK_FLOAT(ground_at.y, 103.1F);
     CHECK_NEAR(work.pos.y, 100.1F, 0.001F);
     for (i = 0; i < 8; i++) {
@@ -306,18 +339,48 @@ TEST(a_puddle_follows_the_ground)
     /* between two rim points, by its share of the way, and by its weight */
     puddle_points[1].ang = 0x1000;
     puddle_points[1].weight = 0.5F;
-    normals[0].y = 0.0F; /* one that doesn't face up keeps its height */
+    normals[0].y = 0.01F; /* one that doesn't face up keeps its height */
     chaos_puddle_deform(&work, &chaos, &puddle);
     CHECK_NEAR(points[0].y, 0.0F, 0.001F);
     CHECK_NEAR(points[1].y,
                1.0F + (0.25F * (puddle_ground[0] + puddle_ground[1])) + 0.125F,
                0.01F);
+    puddle_points[1].ang = 0x3000;
+    puddle_points[1].weight = 1.0F;
+    puddle_ground[1] = 10.0F;
+    puddle_ground[2] = 20.0F;
+    chaos_puddle_deform(&work, &chaos, &puddle);
+    CHECK_NEAR(points[1].y,
+               1.0F + (0.5F * (puddle_ground[1] + puddle_ground[2])), 0.01F);
+    puddle_points[1].ang = 0x2001; /* the least past the rim's point */
+    puddle_ground[1] = 0.0F;
+    puddle_ground[2] = 8192.0F;
+    chaos_puddle_deform(&work, &chaos, &puddle);
+    CHECK_NEAR(points[1].y, 1.0F + puddle_ground[1] + 1.0F, 0.01F);
+    for (i = 1; i < 3; i++) {
+        puddle_ground[i] = 0.0F;
+    }
 #endif
     /* and down again as slowly */
     ground_slope = 0.0F;
     chaos_puddle_deform(&work, &chaos, &puddle);
     CHECK_NEAR(work.pos.y, 101.15F, 0.001F);
     CHECK_NEAR(puddle_ground[0], 0.4F, 0.001F);
+    puddle_free();
+}
+
+TEST(a_puddle_follows_a_slope_along_z)
+{
+    int i;
+
+    puddle_setup();
+    ground_slope_z = 0.05F; /* 101.75 to 102.25 */
+    for (i = 0; i < 40; i++) {
+        chaos_puddle_deform(&work, &chaos, &puddle);
+    }
+    CHECK_NEAR(work.pos.y, 101.75F, 0.001F);
+    CHECK_NEAR(puddle_ground[2], 0.5F, 0.001F);
+    CHECK_NEAR(puddle_ground[6], 0.0F, 0.001F);
     puddle_free();
 }
 
@@ -347,7 +410,10 @@ TEST(the_axes_draw)
     setup();
     color.color = 0x12345678;
     chaos_axis_color.color = 0x55667788;
+    njPushMatrix(NULL);
     chaos_draw_axes(3.0F, &color);
+    CHECK_INT(_stack_size_, 2);
+    njPopMatrix(1);
     CHECK_INT(line_color.color, 0x12345678);
     check_point(&line_scale, 3.0F, 3.0F, 3.0F);
     chaos_draw_axes(1.0F, NULL);
@@ -505,8 +571,11 @@ TEST(a_draws_beginning)
     material_set = NULL;
     chaos_draw_begin();
     CHECK(material_set != NULL);
-    CHECK(control & NJD_CONTROL_3D_CONSTANT_ATTR);
-    CHECK(control & NJD_CONTROL_3D_ENABLE_ALPHA);
+    CHECK(control ==
+          (NJD_CONTROL_3D_CONSTANT_TEXTURE_MATERIAL |
+           NJD_CONTROL_3D_MODEL_CLIP | NJD_CONTROL_3D_DEPTH_QUEUE |
+           NJD_CONTROL_3D_OFFSET_MATERIAL | NJD_CONTROL_3D_ENABLE_ALPHA |
+           NJD_CONTROL_3D_CONSTANT_ATTR));
     CHECK(attr_and == 0xffffffff);
     CHECK_INT(attr_or, NJD_FILTER_BILINEAR);
 }

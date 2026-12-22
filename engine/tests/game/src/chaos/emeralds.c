@@ -204,6 +204,38 @@ TEST(an_emerald_goes_home_and_ends)
     CHECK(VARS(&works[0])->scale <= 0.0F);
 }
 
+TEST(an_emerald_at_the_very_edges)
+{
+    struct task *task = setup();
+
+    steps(task, GROW_STEPS);
+    home.x = home.y = home.z = 0.0F;
+    works[0].pos = home;
+    works[0].pos.x = 2.0F * EMERALD_SPEED;
+    works[0].mode = EMERALD_RETURN;
+    CHECK_FLOAT(njDistanceP2P(&home, &works[0].pos), 2.0F * EMERALD_SPEED);
+    steps(task, 1);
+    CHECK_INT(works[0].mode, EMERALD_RETURN);
+    works[0].mode = EMERALD_SHRINK;
+    VARS(&works[0])->scale = 1.0F / SCALE_PARTS;
+    steps(task, 1);
+    CHECK_FLOAT(VARS(&works[0])->scale, 0.0F);
+    CHECK_INT(kills, 1);
+}
+
+TEST(the_first_slot)
+{
+    struct task *task;
+
+    setup();
+    task = chaos_emerald_create(&home, 0);
+    CHECK_PTR(chaos_emerald_slots[0], task);
+    chaos_emerald_return_all();
+    CHECK_INT(works[1].mode, EMERALD_RETURN);
+    chaos_emerald_clear();
+    CHECK_PTR(chaos_emerald_slots[0], NULL);
+}
+
 TEST(an_emerald_draws_on_the_first_step)
 {
     struct task *task = setup();

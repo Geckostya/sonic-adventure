@@ -127,6 +127,7 @@ TEST(blobs_lie_round_the_work)
     check_point(&blob_pos[1], 0.0F, 2.0F, 12.5F);
     check_point(&blob_pos[2], -12.5F, 3.0F, 0.0F);
     check_point(&blob_pos[3], 0.0F, 4.0F, -12.5F);
+    check_point(&asked[0], 112.5F, 53.0F, 200.0F);
     check_point(&asked[1], 100.0F, 53.0F, 212.5F);
     for (i = 0; i < 4; i++) {
         CHECK_NEAR(blob_size[i], 0.7F, 0.001F);
@@ -225,6 +226,13 @@ TEST(a_puddles_life)
     pos.z = 5.0F;
     puddle_move(&pos, &scale);
     CHECK_NEAR((Float)asked_to, 8192.0F, 1.0F);
+    pos.x = 0.0F;
+    pos.z = -5.0F;
+    puddle_move(&pos, &scale);
+    CHECK_NEAR((Float)asked_to, -24576.0F, 1.0F);
+    pos.x = 10.0F;
+    pos.z = 5.0F;
+    puddle_move(&pos, &scale);
     task.step(&task);
     CHECK_INT(stub_calls("chaos_animate_surface"), 1);
     CHECK_INT(deform_calls, 2);

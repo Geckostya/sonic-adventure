@@ -64,4 +64,11 @@ TEST(points_follow_the_marks_up_to_the_end)
     CHECK_NEAR(boss_points[0].pos.x, 112.0F, 0.01F);
     CHECK_NEAR(boss_points[0].last.x, 112.0F, 0.01F);
     CHECK_FLOAT(boss_points[0].pos.y, 0.0F);
+    CHECK_NEAR(boss_points[0].pos.z, 0.0F, 0.01F);
+    chaos_current_form = 0;
+    njPushMatrix(NULL);
+    chaos_track_points(&work, marks, 0.0F); /* a quarter turn: x to -z */
+    CHECK_INT(_stack_size_, 2);
+    CHECK_NEAR(boss_points[0].pos.x, 100.0F, 0.01F);
+    CHECK_NEAR(boss_points[0].pos.z, -12.0F, 0.01F);
 }

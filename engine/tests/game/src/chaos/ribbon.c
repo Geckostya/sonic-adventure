@@ -131,6 +131,7 @@ static void setup(void)
     full = FALSE;
     frame_step = 0;
     ribbon.scale = 0.0F;
+    ribbon_sprite.ang = 5;
     memset(ribbon_hidden, 1, 64);
     for (i = 0; i < 16; i++) {
         ribbon_sizes[i] = 1.0F + (Float)i;
@@ -154,6 +155,7 @@ TEST(a_ribbons_start)
     CHECK_FLOAT(ribbon_extra_rate, 0.0F);
     CHECK_PTR(ribbon_sprite.tlist, &chaos_effect_texlist);
     CHECK_PTR(ribbon_sprite.tanim, ribbon_texanim);
+    CHECK_INT(ribbon_sprite.ang, 0);
     for (i = 0; i < 64; i++) {
         CHECK_INT(ribbon_hidden[i], 0);
     }
@@ -202,6 +204,13 @@ static void spawns(void (*spawn)(void), Angle *ang)
     randoms[0] = RAND_MAX;
     spawn();
     CHECK_INT(made, 5);
+    /* half the sine, half as many */
+    setup();
+    *ang = 0x1555 - 182;
+    random_count = 1;
+    randoms[0] = RAND_MAX;
+    spawn();
+    CHECK_INT(made, 2);
     setup();
     *ang = -182;
     spawn();
@@ -274,6 +283,25 @@ TEST(a_beads_start)
     CHECK_NEAR(bead->sway, 0.1F, 0.0001F);
     CHECK_FLOAT(bead->size, 9.0F);
     CHECK_NEAR(bead->swell, 0.16F, 0.0001F);
+}
+
+/* its speed goes by how far the last point lies from the first */
+TEST(a_beads_speed_on_another_strand)
+{
+    static NJS_POINT3 other[7] = {{1.0F, 3.0F, 0.0F},
+                                  {0.0F, 0.0F, 0.0F},
+                                  {0.0F, 0.0F, 0.0F},
+                                  {0.0F, 0.0F, 0.0F},
+                                  {10.0F, 20.0F, 5.0F},
+                                  {777.0F, 777.0F, 777.0F},
+                                  {50.0F, 60.0F, 70.0F}};
+    struct ribbon_bead *bead = bead_setup();
+
+    bead->path = other;
+    random_count = 1;
+    randoms[0] = HALF;
+    ribbon_bead_step(&tasks[0]);
+    CHECK_NEAR(bead->speed, 0.17F / 26.0F, 0.00001F);
 }
 
 TEST(a_beads_run)
