@@ -488,3 +488,4 @@ src/player/fishing.c:2095  0x2000 -> 0x2001  # ang is never below 0x2800 here
 src/player/fishing.c:2095  > -> >=  # ang is never below 0x2800 here
 src/player/fishing.c:2098  0x6000 -> 0x6001  # ang is never past 0x5800 here
 src/player/fishing.c:2098  < -> <=  # ang is never past 0x5800 here
+src/player/fishing.c:2251  &= -> |=  # fishing_flags is set to 0 a few lines on, before any read

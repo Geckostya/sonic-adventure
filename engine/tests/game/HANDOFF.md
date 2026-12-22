@@ -155,3 +155,88 @@ rule to make target»): корневой `Makefile` читает `engine/engine.
 
 На Linux сначала прогнать весь набор без изменений: ожидания снимались на
 Windows, где `long` 32-битный, поэтому часть падений там может быть от платформы.
+
+## Linux, облако (22 декабря, вечер)
+
+Работа шла в облачной сессии на Ubuntu 24.04 (clang 18, x86-64), ветка та же,
+`claude/functional-tests`. Всё запушено.
+
+### Что сделано
+
+- **Обычный прогон на Linux зелёный:** 20 066 проверок, 0 падений, 1586 файлов.
+  Причины падений были в каркасе, не в игре:
+  - `fakes/fault.h` и `fakes/dreamcast_memory.h` были только под Windows. На
+    Linux память даёт `mmap`, а падение ловит обработчик SIGSEGV в `check.c`,
+    который спрашивает `fault.h` через `game_fault_hook`. `fault.h` теперь
+    разбирает и EVEX (memcpy glibc на AVX-512).
+  - `RAND_MAX` glibc 2^31-1, поэтому `RAND_SCALE` выходил отрицательным и
+    выбор наугад «до попадания» не кончался. Вне Windows тесты получают
+    `RAND_MAX` 0x7fff и `rand` как в Windows (`fakes/rand.h`, `rand.c`,
+    `srand.c`), так что ожидания, снятые на Windows, совпадают.
+  - `same_place.h` и случаи «только 32 бита» смотрят и на `__LP64__`
+    (Linux не определяет `_WIN64`): `#if !defined(_WIN64) && !defined(__LP64__)`.
+  - `hud_counters` читал спрайт со стека уже вернувшейся функции;
+    `player_accel` берёт `atan2f` через double, как Windows: glibc в одном
+    курсе отличается последним битом; `sound.c` не знал `intptr_t`.
+  - 17 дымовых тестов модулей падали и на Windows бы падали (идут по нулям до
+    метки конца, ждут сервер карты памяти, делят на ноль, берут motion/extra
+    размещённой задачи за свою большую запись). Они в `src/smoke/left_out.txt`
+    с причинами, файлы перегенерированы `tools/gen_smoke_tests.py`.
+  - Два бага игры добавлены в `FINDINGS.md` (раздел «Found on Linux»):
+    двойное освобождение в `advertise/bitmap_test` и обрезание указателя до
+    32 бит в `al_race/scoreboard.c:standings_index_of` (касается порта).
+  - `make game-test`, `game-coverage`, `game-mutate` снова работают:
+    `game-%` добавлено в `ENGINE_GOALS` корневого `Makefile`.
+- **ASan на Linux:** 12 236 прошли. Нужен пакет `libclang-rt-18-dev`.
+  Проверка утечек выключена (`__asan_default_options` в `check.c`): на
+  Windows её нет, а игра и тесты оставляют блоки до выхода. ASan на Linux
+  держит адреса от 0x7fff8000 под свою тень, а там железо консоли
+  (0xa05f0000, 0xff000000, 0xffd80000, 0xe1000000, 0x8cca0000). Случай,
+  которому они нужны, выходит с кодом 77, и `game_tests.py` считает его
+  отдельно («can't run under AddressSanitizer here»), а `game_mutate.py` не
+  считает убийством. Так выпало 7 831 случай: все дымовые (`smoke.h`
+  отображает железо) и случаи `src/draw/text`, `src/object/download`.
+  ASan нашёл 5 переполнений в самих тестах (iron_ball, playable, movie,
+  select, hud_fakes), исправлены. Тесты `shooting/{carrier, carrier_hodai,
+  kirai, scenery, camera, tornado}` под ASan проходят (пункт 3 «Осталось»).
+- **Рыбалка (`player/fishing.c`):** 80,7 % (было 64,1 %): 1122 убито,
+  269 выжили, 61 эквивалентный. Лог: `handoff/mutants/player_fishing.txt`.
+  Новые случаи: цель, катушки, повороты удочки, натяжение, качание наживки,
+  заброс, HUD. Фейки `sound_play` и `camera_override` теперь проверяют нули в
+  аргументах. `lure()` сбрасывает `pad_sticks`, иначе случаи не проходили
+  в одном процессе (так их сначала гоняет `game_mutate.py`).
+
+### Что осталось
+
+1. Рыбалка: 269 выживших. До строки 1830 их 6, это границы чисел с плавающей
+   точкой, которых поворот не даёт ровно. 1830–2700: 83 (вода, дно, стены
+   `fishing_lure_swim`/`drift`, `fishing_find_surfaces`, приз). После 2700:
+   179, их ещё не разбирали.
+2. Остальная очередь задачи А (`save/mail`, `debug/fog_editor`, ...) и пункты
+   2, 4–7 раздела «Осталось» выше не тронуты.
+3. В `equivalent.txt` для рыбалки записаны только мутанты, которые
+   доказуемо ничего не меняют. Причина у каждого в строке.
+
+### Команды на Linux
+
+    make stub-includes                       # один раз в свежем клоне
+    python3 tools/game_tests.py              # всё, около 20 минут на 4 ядрах
+    python3 tools/game_tests.py --asan       # нужен libclang-rt-18-dev
+    python3 tools/game_mutate.py -j 4 --lines 1830-2700 engine/tests/game/src/player/fishing.c
+    GAME_TESTS=player/fishing make game-test
+
+`clang-format` из Ubuntu 24.04 (18) не читает `.clang-format` репозитория
+(ключ `NumericLiteralCase`), поэтому новые тесты отформатированы вручную.
+Перед коммитом на ПК стоит прогнать `t.sh` или `clang-format -i` на
+изменённых файлах тестов.
+
+### Только на Windows
+
+- `--m32` (цель i686-w64-windows-gnu и `C:/msys64/mingw32`).
+- ASan для дымовых тестов и для `src/draw/text`, `src/object/download`:
+  на Linux их адреса заняты тенью ASan.
+- Полный прогон на Windows после этих правок не делался. Правки каркаса
+  закрыты `#ifdef _WIN32` или не меняют поведение на Windows, но
+  `player_accel.c` теперь задаёт свой `atan2f` и на Windows (через double,
+  ожидания с ним совпадают), а `select.c` при пустом сценарии затемнения
+  возвращает 0 вместо чтения перед массивом. Стоит прогнать всё на ПК.
