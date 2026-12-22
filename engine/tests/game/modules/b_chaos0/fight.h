@@ -116,7 +116,7 @@ void chaos_steer(struct task_work *work, void *unused, void *record)
 void chaos_effect_splash(struct task_work *work, int count, Float size,
                          Float height)
 {
-    CHECK_PTR(work, &boss_body);
+    CHECK(work != NULL);
     say("splash %d %g %g;", count, size, height);
 }
 

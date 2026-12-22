@@ -1,0 +1,95 @@
+/* the tasks a boss makes, each with a work, a record and shapes, and the
+ * heap their records come from. define OWN_TASK_KILL before fight.h, and
+ * include this after it */
+#ifndef TESTS_GAME_B_CHAOS0_CHILDREN_H
+#define TESTS_GAME_B_CHAOS0_CHILDREN_H
+
+#include <string.h>
+
+#include "collision/collision.h"
+#include "system/task.h"
+
+#define CHILDREN 256
+static struct child {
+    struct task task;
+    union {
+        struct task_work work;
+        char room[256];
+    } body;
+    struct task_motion motion;
+    union {
+        void *pointer;
+        char room[256];
+    } record;
+    struct collision_work collision;
+    struct collision_shape shapes[8];
+} children[CHILDREN];
+static int made, records, killed, registered;
+static Bool no_tasks, no_memory;
+
+#define CHILD(i) (&children[i].body.work)
+#define STEP_CHILD(i) children[i].task.step(&children[i].task)
+
+static void children_begin(void)
+{
+    memset(children, 0, sizeof children);
+    made = records = killed = registered = 0;
+    no_tasks = no_memory = FALSE;
+}
+
+struct task *task_create(Uint16 flags, int level,
+                         void (*step)(struct task *task))
+{
+    struct child *child;
+
+    CHECK(flags & TASK_WORK);
+    CHECK(level > 0);
+    if (no_tasks) {
+        return NULL;
+    }
+    CHECK(made < CHILDREN);
+    child = &children[made++];
+    child->task.work = &child->body.work;
+    child->task.motion = &child->motion;
+    child->task.step = step;
+    return &child->task;
+}
+
+void *heap_calloc(int count, int size)
+{
+    if (no_memory) {
+        return NULL;
+    }
+    CHECK(records < CHILDREN);
+    CHECK(count * size <= (int)sizeof children[0].record);
+    return &children[records++].record;
+}
+
+void task_kill(struct task *task)
+{
+    CHECK((struct child *)task >= children);
+    CHECK((struct child *)task < children + CHILDREN);
+    killed++;
+}
+
+void collision_init(struct task *task, const struct collision_shape *shapes,
+                    Uint8 kind, int unused, Uint8 count)
+{
+    struct child *child = (struct child *)task;
+
+    (void)unused;
+    CHECK(count <= 8);
+    memcpy(child->shapes, shapes, count * sizeof *shapes);
+    child->collision.kind = kind;
+    child->collision.count = count;
+    child->collision.shapes = child->shapes;
+    child->body.work.collision = &child->collision;
+}
+
+void collision_register(struct task_work *work)
+{
+    CHECK(work != NULL);
+    registered++;
+}
+
+#endif
