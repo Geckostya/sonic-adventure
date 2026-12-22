@@ -6,9 +6,9 @@
  * has none of. through a null pointer, at most 64KB past it, a read then reads
  * zeros, a write goes to room of its own, even through a pointer that read the
  * zeros, and a call returns 0. an access that
- * goes further still faults. the registers are a 64-bit build's: in a 32-bit
- * one it only prints. on Windows a vectored handler catches the fault, on
- * Linux check.c's SIGSEGV handler, through game_fault_hook */
+ * goes further still faults. on Windows a vectored handler catches the fault,
+ * in a 64-bit or a 32-bit build. on Linux check.c's SIGSEGV handler does,
+ * through game_fault_hook, in a 64-bit one alone */
 #ifndef FAULT_H
 #define FAULT_H
 
@@ -24,11 +24,19 @@ __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size,
                                                    unsigned long type,
                                                    unsigned long protect);
 
+#ifdef _WIN64
 /* CONTEXT's registers, as indices of 8 bytes: RAX and on in the order an
  * instruction numbers them, and RIP */
 #define FAULT_RAX 15
 #define FAULT_RIP 31
 #define FAULT_REGISTER(registers, n) (&(registers)[FAULT_RAX + (n)])
+#else
+/* the same of 4 bytes, EAX and on, and EIP, which CONTEXT has in no such
+ * order */
+#define FAULT_RIP 46
+static const unsigned char fault_places[8] = {44, 43, 42, 41, 49, 45, 40, 39};
+#define FAULT_REGISTER(registers, n) (&(registers)[fault_places[(n)]])
+#endif
 #else
 #include <signal.h>
 #include <sys/mman.h>
@@ -107,16 +115,12 @@ static int fault_base(const unsigned char *code, int write)
 }
 
 /* a fault through a null pointer goes on with zeros. FALSE for any other */
-static int fault_give_zeros(unsigned long long *registers, size_t kind,
-                            size_t address)
+static int fault_give_zeros(size_t *registers, size_t kind, size_t address)
 {
-    unsigned long long *stack, *base_register;
+    size_t *stack, *base_register;
     size_t page = (size_t)fault_page;
     int base;
 
-    if (sizeof(void *) != 8) {
-        return 0;
-    }
     if (kind == 1 && address - page < 2 * FAULT_NULL_END) {
         /* what was read as zeros is written back, by |= or += */
         base = fault_base((const unsigned char *)registers[FAULT_RIP], 1);
@@ -135,14 +139,13 @@ static int fault_give_zeros(unsigned long long *registers, size_t kind,
     }
     if (kind == 8) {
         /* a call through a null pointer */
-        stack = (unsigned long long *)*FAULT_REGISTER(registers, FAULT_RSP);
+        stack = (size_t *)*FAULT_REGISTER(registers, FAULT_RSP);
         registers[FAULT_RIP] = *stack;
-        *FAULT_REGISTER(registers, FAULT_RSP) += 8;
+        *FAULT_REGISTER(registers, FAULT_RSP) += sizeof(size_t);
         *FAULT_REGISTER(registers, 0) = 0;
         return 1;
     }
-    base = fault_base((const unsigned char *)registers[FAULT_RIP],
-                      kind == 1);
+    base = fault_base((const unsigned char *)registers[FAULT_RIP], kind == 1);
     if (base < 0 || *FAULT_REGISTER(registers, base) >= FAULT_NULL_END) {
         return 0;
     }
@@ -165,8 +168,7 @@ static long __stdcall fault(void *pointers)
         return 0;
     }
     if (fault_zeros &&
-        fault_give_zeros(((unsigned long long **)pointers)[1], how[0],
-                         how[1])) {
+        fault_give_zeros(((size_t **)pointers)[1], how[0], how[1])) {
         return -1;
     }
 #ifndef __SANITIZE_ADDRESS__
@@ -174,7 +176,7 @@ static long __stdcall fault(void *pointers)
            (unsigned long long)(*at - (size_t)GetModuleHandleA(NULL)),
            how[0] == 1   ? "write to"
            : how[0] == 8 ? "call of"
-                            : "read of",
+                         : "read of",
            (unsigned long long)how[1]);
 #endif
     return 0;
@@ -195,13 +197,12 @@ __attribute__((constructor)) static void fault_install(void)
  * 1 a write, 8 a call */
 static int fault(void *info, void *context)
 {
-    unsigned long long *registers =
-        (unsigned long long *)((ucontext_t *)context)->uc_mcontext.gregs;
+    size_t *registers = (size_t *)((ucontext_t *)context)->uc_mcontext.gregs;
     size_t address = (size_t)((siginfo_t *)info)->si_addr;
-    size_t kind = (registers[FAULT_ERR] & 0x10) || address == registers[FAULT_RIP]
-                      ? 8
-                  : (registers[FAULT_ERR] & 2) ? 1
-                                               : 0;
+    size_t kind =
+        (registers[FAULT_ERR] & 0x10) || address == registers[FAULT_RIP] ? 8
+        : (registers[FAULT_ERR] & 2)                                     ? 1
+                                                                         : 0;
 
     if (fault_zeros && fault_give_zeros(registers, kind, address)) {
         return 1;
