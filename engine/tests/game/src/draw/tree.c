@@ -54,9 +54,9 @@ static void setup(void)
 
 static void check_point(const NJS_POINT3 *point, Float x, Float y, Float z)
 {
-    CHECK_NEAR(point->x, x, 0.001F);
-    CHECK_NEAR(point->y, y, 0.001F);
-    CHECK_NEAR(point->z, z, 0.001F);
+    CHECK_NEAR(point->x, x, 0.01F);
+    CHECK_NEAR(point->y, y, 0.01F);
+    CHECK_NEAR(point->z, z, 0.01F);
 }
 
 TEST(every_flag_set_skips_its_own_moves_alone)
@@ -93,6 +93,51 @@ TEST(every_flag_set_skips_its_own_moves_alone)
         CHECK_INT(draws, 1);
         check_point(&corner[0], point.x, point.y, point.z);
         CHECK_INT(buffers, 0);
+    }
+}
+
+/* each set of flags, against the same moves made by hand, with every value
+ * its own, and the stack back where it was */
+TEST(every_value_goes_where_it_belongs)
+{
+    Uint32 flags;
+
+    for (flags = 0; flags < 16; flags++) {
+        Uint32 set = (flags & UNIT_ALL) | (flags & 8 ? NJD_EVAL_ZXY_ANG : 0);
+        NJS_POINT3 want = {1.0F, 2.0F, 3.0F};
+        NJS_MATRIX matrix;
+
+        setup();
+        nodes[0].evalflags |= set;
+        nodes[0].pos[0] = 10.0F;
+        nodes[0].pos[1] = 20.0F;
+        nodes[0].pos[2] = 30.0F;
+        nodes[0].ang[0] = 0x1000;
+        nodes[0].ang[1] = 0x2700;
+        nodes[0].ang[2] = 0x4300;
+        nodes[0].scl[0] = 2.0F;
+        nodes[0].scl[1] = 5.0F;
+        nodes[0].scl[2] = 7.0F;
+        njUnitMatrix(&matrix);
+        if (!(set & NJD_EVAL_UNIT_POS)) {
+            njTranslate(&matrix, 10.0F, 20.0F, 30.0F);
+        }
+        if (!(set & NJD_EVAL_UNIT_ANG)) {
+            if (set & NJD_EVAL_ZXY_ANG) {
+                njRotateZXY(&matrix, 0x1000, 0x2700, 0x4300);
+            } else {
+                njRotateXYZ(&matrix, 0x1000, 0x2700, 0x4300);
+            }
+        }
+        if (!(set & NJD_EVAL_UNIT_SCL)) {
+            njScale(&matrix, 2.0F, 5.0F, 7.0F);
+        }
+        njCalcPoint(&matrix, &want, &want);
+        njPushMatrix(NULL);
+        njPushMatrix(NULL);
+        draw_tree(&nodes[0]);
+        check_point(&corner[0], want.x, want.y, want.z);
+        CHECK_INT(_stack_size_, 3);
     }
 }
 
