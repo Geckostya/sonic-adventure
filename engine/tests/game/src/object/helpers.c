@@ -299,6 +299,21 @@ TEST(debug_draws)
     CHECK_INT(draws, 3);
 }
 
+/* ways that turn an arrow about x */
+TEST(arrows_turned_up)
+{
+    NJS_POINT3 pos = {10.0F, 20.0F, 30.0F};
+    NJS_VECTOR way = {0.0F, 3.0F, 4.0F};
+
+    setup();
+    arrow_draw(&pos, &way);
+    check_point(&tip[0], 11.0F, 20.0F + 0.8F + 3.0F, 30.0F - 0.6F + 4.0F);
+    way.y = 4.0F;
+    way.z = 3.0F;
+    arrow_draw_y(&pos, &way);
+    check_point(&tip[1], 11.0F, 20.0F + 4.0F - 0.6F, 30.0F + 3.0F + 0.8F);
+}
+
 TEST(a_touch_reports_on_the_second_call)
 {
     static struct collision_work own, other;
@@ -433,6 +448,35 @@ TEST(a_polygon_holds_what_lies_inside)
     }
 }
 
+TEST(a_polygon_facing_x)
+{
+    NJS_POINT3 square[4] = {{5.0F, 0.0F, 0.0F},
+                            {5.0F, 4.0F, 0.0F},
+                            {5.0F, 4.0F, 4.0F},
+                            {5.0F, 0.0F, 4.0F}};
+    NJS_VECTOR toward = {1.0F, 0.0F, 0.0F};
+    NJS_POINT3 point = {5.0F, 2.0F, 2.0F};
+
+    CHECK_INT(polygon_contains(&point, square, &toward, 4), TRUE);
+    point.z = 4.5F;
+    CHECK_INT(polygon_contains(&point, square, &toward, 4), FALSE);
+}
+
+/* each turn must come to more than a millionth */
+TEST(a_polygon_with_the_least_turns)
+{
+    NJS_POINT3 corners[4] = {{1.0F, 0.0F, 0.0F},
+                             {0.0F, 1.0F, 0.0F},
+                             {-1.0F, 0.0F, 0.0F},
+                             {0.0F, -1.0F, 0.0F}};
+    NJS_VECTOR toward = {0.0F, 0.0F, 0.000001F};
+    NJS_POINT3 point = {0.0F, 0.0F, 0.0F};
+
+    CHECK_INT(polygon_contains(&point, corners, &toward, 4), FALSE);
+    toward.z = 0.0000011F;
+    CHECK_INT(polygon_contains(&point, corners, &toward, 4), TRUE);
+}
+
 TEST(a_polygon_of_seven)
 {
     NJS_POINT3 corners[7];
@@ -565,6 +609,21 @@ TEST(an_empty_world_pool_marks_the_task)
     CHECK_INT(work.flags, 0);
 }
 
+TEST(a_world_object_is_tested_near_a_player)
+{
+    static NJS_MODEL model;
+    static NJS_OBJECT object;
+
+    setup_task();
+    model.r = 5.0F;
+    object.model = &model;
+    is_near = 1;
+    object_world_test(&work, &object);
+    CHECK_FLOAT(near_range, 5.0F + WORLD_REACH);
+    CHECK(work.flags & WORLD_TESTED);
+    is_near = 0;
+}
+
 TEST(shapes_on_and_off)
 {
     static struct collision_work collision;
@@ -682,6 +741,16 @@ TEST(a_jump_lands_where_it_aims)
         CHECK_INT(jump_landed(&jump), JUMP_OFF_TARGET);
         CHECK_INT(jump.steps, -2);
     }
+}
+
+TEST(a_jump_lands_nearer_than_its_range)
+{
+    struct jump jump = {0};
+
+    jump.target.x = LANDED_RANGE;
+    CHECK_INT(jump_landed(&jump), JUMP_OFF_TARGET);
+    jump.target.x = LANDED_RANGE * 0.999F;
+    CHECK_INT(jump_landed(&jump), JUMP_ON_TARGET);
 }
 
 static Uint16 stage_act;
@@ -846,4 +915,54 @@ TEST(a_task_before_a_mirror_draws_again)
     work.pos.y = 5.0F; /* past its edge */
     mirror_draw(&task, draw);
     CHECK_INT(reflections, 1);
+}
+
+/* the task's reflections in a mirror that stood at x, y, 0 */
+static int reflected(Float x, Float y, Angle ang_x, Angle ang_y, Float at_x,
+                     Float at_y, Float at_z)
+{
+    setup_mirror();
+    work.pos.x = x;
+    work.pos.y = y;
+    work.ang.x = ang_x;
+    work.ang.y = ang_y;
+    CHECK_INT(mirror_add(&work, &mirror_model), TRUE);
+    work.pos.x = at_x;
+    work.pos.y = at_y;
+    work.pos.z = at_z;
+    reflections = 0;
+    mirror_draw(&task, draw);
+    return reflections;
+}
+
+TEST(a_mirror_faces_any_way)
+{
+    CHECK_INT(reflected(0.0F, 0.0F, 0, 0, 1.0F, 1.0F, 3.0F), 1);
+    CHECK_INT(reflected(0.0F, 0.0F, 0, 0, 1.0F, 1.0F, 0.0F), 0); /* on it */
+    /* facing x, then y */
+    CHECK_INT(reflected(100.0F, 0.0F, 0, 0x4000, 103.0F, 1.0F, -2.0F), 1);
+    CHECK_INT(reflected(100.0F, 0.0F, 0, 0x4000, 97.0F, 1.0F, -2.0F), 0);
+    CHECK_INT(reflected(0.0F, 100.0F, -0x4000, 0, 1.0F, 103.0F, -1.0F), 1);
+    CHECK_INT(reflected(0.0F, 100.0F, -0x4000, 0, 1.0F, 97.0F, -1.0F), 0);
+}
+
+/* what an earlier stage's mirrors left past the counts is not read */
+TEST(only_the_mirrors_and_quads_counted_reflect)
+{
+    setup_mirror();
+    mirror_add(&work, &mirror_model);
+    mirror_add(&work, &mirror_model);
+    work.pos.x = 6.0F;
+    work.pos.y = 1.0F;
+    work.pos.z = 3.0F;
+    reflections = 0;
+    mirror_draw(&task, draw);
+    CHECK_INT(reflections, 2);
+    draws = 0;
+    mirrors.count = 1;
+    mirror_draw(&task, draw);
+    CHECK_INT(reflections, 3);
+    mirrors.mirrors[0].count = 1; /* it is over the second */
+    mirror_draw(&task, draw);
+    CHECK_INT(reflections, 3);
 }

@@ -1086,3 +1086,9 @@ src/object/bridge.c:352  4 -> 5  # a fifth corner lies in padding
 src/object/bridge.c:352  < -> <=  # a fifth corner lies in padding
 src/object/bridge.c:355  < -> <=  # the last two are set after
 src/object/bridge.c:747  < -> <=  # the limit is set to itself
+
+# src/object/helpers.c: more room, and a plane by any of its corners
+src/object/helpers.c:317  3 -> 4  # more room
+src/object/helpers.c:338  3 -> 4  # more room
+src/object/helpers.c:412  8 -> 9  # more room
+src/object/helpers.c:613  0 -> 1  # each corner is on the plane
