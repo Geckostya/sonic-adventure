@@ -18,14 +18,15 @@ says so:
   draw/motion.c, b_chaos2 trail, b_e101_r and b_robo effects, b_robo fence, stg09
   helpers, staff_roll). From their commit messages.
 - `mission_sprites[3]`, read past the array's three, is real: it crashes on the
-  mission result screen. Fixed in Geckostya/opensa (us-text), still there in the
-  original project. That this copy reads it is checked by reading (hud.c).
+  mission result screen. Fixed in Geckostya/opensa (us-text) and in the
+  original project (290fb187). That this copy reads it is checked by reading
+  (hud.c).
 - enemy_take_hit and stg06's aclift.c read `hit->shapes[hit_shape]` where
   hit_shape can come from another object and pass its number of shapes. Needs a
   test of `hit_shape < hit->count`.
 - Final Egg's object list was read 20 bytes early. Fixed in opensa d1de4a8 and
   in the original project 0d8ff05. On the US disc the E HIYOKO row points to
-  robo_init, not hiyoko_step, and 0d8ff05 doesn't change that.
+  robo_init, not hiyoko_step, which 290fb187 repairs there.
 - (Found here, not passed on.) Sonic, asked to hang from a task while he
   circles one, or to circle or hold one while he hangs, forgets the task he was
   just given, and the next step reads through NULL. Latent: the game's own
