@@ -1092,3 +1092,15 @@ src/object/helpers.c:317  3 -> 4  # more room
 src/object/helpers.c:338  3 -> 4  # more room
 src/object/helpers.c:412  8 -> 9  # more room
 src/object/helpers.c:613  0 -> 1  # each corner is on the plane
+
+# src/object/hint.c: the host's layout, and more room
+src/object/hint.c:186  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:187  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:188  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:189  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:190  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:230  1 -> 2  # more room
+src/object/hint.c:612  1 -> 2  # more room
+
+# src/object/hint.c: a center at 0
+src/object/hint.c:516  + -> -  # the shape's center is at z 0

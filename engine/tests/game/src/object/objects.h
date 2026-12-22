@@ -367,8 +367,15 @@ void draw_attr_clear(Uint32 and_attr, Uint32 or_attr)
 }
 #endif
 
+static NJS_POINT3 viewed_at; /* draw_in_view's last sphere */
+static Float viewed_radius;
+
 Bool draw_in_view(Float x, Float y, Float z, Float radius)
 {
+    viewed_at.x = x;
+    viewed_at.y = y;
+    viewed_at.z = z;
+    viewed_radius = radius;
     return !out_of_view;
 }
 

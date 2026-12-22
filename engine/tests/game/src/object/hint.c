@@ -196,7 +196,9 @@ static void begin(void)
     hint_object[0].model = &box_model;
     box_model.mats = box_mats;
     box_model.nbMat = 12;
+    box_model.r = 6.0F;
     box_mats[3].diffuse.color = 0x12345678;
+    box_mats[11].attrflags = 0x55aa;
     box_mats[LAMP_MATERIAL].diffuse.color = 0xffffffff;
     unit_init(&the_camera);
     camera_work = &the_camera.body.work;
@@ -251,6 +253,8 @@ TEST(its_model_is_a_copy_with_the_lamp_off)
     CHECK(RECORD->model->mats != box_mats);
     CHECK_INT(RECORD->model->nbMat, 12);
     CHECK_INT(RECORD->model->mats[3].diffuse.color, 0x12345678);
+    CHECK_FLOAT(RECORD->model->r, 6.0F);
+    CHECK_INT(RECORD->model->mats[11].attrflags, 0x55aa);
     CHECK_INT(lamp_color(), 0xff000000);
     CHECK_INT(box_mats[LAMP_MATERIAL].diffuse.color, 0xffffffff);
 }
@@ -335,6 +339,18 @@ TEST(its_front_is_30_degrees_each_way)
         hint_step(SELF);
         CHECK_INT(BOX->mode, sides[i].wakes ? HINT_NEAR : HINT_WAIT);
     }
+}
+
+/* the reach and the front hold their edges */
+TEST(just_in_reach_and_just_in_front)
+{
+    started();
+    stand(20.0F, 0.0F);
+    CHECK(hint_aim_and_test_reach(SELF, 20.0F));
+    RECORD->home = RECORD->aim - FACING;
+    CHECK(hint_aim_and_test_reach(SELF, 20.0F));
+    RECORD->home--;
+    CHECK(!hint_aim_and_test_reach(SELF, 20.0F));
 }
 
 TEST(its_front_turns_with_its_home)
@@ -459,6 +475,46 @@ TEST(a_turn_home_is_done_only_once_slow)
     CHECK_INT(BOX->ang.y, 78);
 }
 
+/* the turn that eases a speed to just TURN_SLOW */
+static int turn_to_slow(Angle speed)
+{
+    int turn;
+
+    for (turn = 0; turn < TURN_CLOSE; turn++) {
+        if (speed + TURN_EASE(speed, turn) == TURN_SLOW) {
+            return turn;
+        }
+    }
+    CHECK(!"no such turn");
+    return 0;
+}
+
+TEST(a_turn_at_its_limits)
+{
+    started();
+    RECORD->aim = TURN_CLOSE;
+    CHECK(!hint_turn_to_player(SELF));
+    RECORD->turn = TURN_SLOW;
+    BOX->ang.y = 0;
+    RECORD->aim = turn_to_slow(TURN_SLOW);
+    CHECK(hint_turn_to_player(SELF));
+    CHECK_INT(RECORD->turn, TURN_SLOW);
+    BOX->ang.y = 0;
+    RECORD->home = turn_to_slow(TURN_SLOW);
+    CHECK(!hint_turn_home(SELF));
+    CHECK_INT(RECORD->turn, TURN_SLOW);
+    BOX->ang.y = 0;
+    RECORD->turn = 0;
+    RECORD->home = TURN_CLOSE;
+    CHECK(!hint_turn_home(SELF));
+    /* and back to a home of 0 */
+    BOX->ang.y = 0x2000;
+    RECORD->turn = 0;
+    RECORD->home = 0;
+    CHECK(!hint_turn_home(SELF));
+    CHECK_INT(RECORD->turn, -78);
+}
+
 TEST(a_talk_turns_it_then_shows_its_message)
 {
     started();
@@ -541,6 +597,9 @@ TEST(the_camera_looks_from_the_players_side)
     BOX->camera_height = 7.0F;
     hint_take_camera(SELF);
     CHECK_VEC(camera_work->scl, 16.0F, 27.0F, 38.0F, 1e-3F);
+    BOX->camera_distance = 0.1F; /* the nearest it takes */
+    hint_take_camera(SELF);
+    CHECK_VEC(camera_work->scl, 10.06F, 27.0F, 30.08F, 1e-3F);
 }
 
 TEST(it_bobs_a_frame_at_a_time)
@@ -583,6 +642,8 @@ TEST(it_draws_with_a_shadow_that_shrinks)
     BOX->ang.y = 0x4000;
     RECORD->lift = -50.0F;
     hint_draw(SELF);
+    CHECK_VEC(viewed_at, 7.5F, 18.5F, 30.0F, 0.0F);
+    CHECK_FLOAT(viewed_radius, 7.0F);
     CHECK_INT(draws, 2);
     CHECK_PTR(drawn[0].what, RECORD->model);
     CHECK_VEC(drawn[0].at, 10.0F, 20.0F, 30.0F, 1e-4F);
@@ -662,6 +723,7 @@ TEST(the_lamp_fades_on_in_six_frames)
 {
     started();
     lamp_task = hint_lamp_on(SELF);
+    CHECK_INT(MADE(0)->flags, 0);
     CHECK_INT(lamp_color(), 0xff000000);
     lamp_step(1);
     CHECK_INT(lamp_color(), 0xff1d1d1d);
