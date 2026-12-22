@@ -356,6 +356,7 @@ TEST(a_spina_is_hit)
         CHECK_INT(work.mode, SPINA_GONE);
         CHECK_INT(piece_taken, 10);
         CHECK_INT(animals, 1);
+        CHECK_INT(animal_kind, 5);
         check_point(&animal_at, work.pos.x, work.pos.y, work.pos.z);
         CHECK_INT(kills, 1);
         CHECK_INT(registers, 0);
@@ -539,8 +540,25 @@ TEST(a_spina_keeps_low)
     CHECK_FLOAT(work.pos.y, 12.0F);
 }
 
+/* its name blinks above its notes */
+static void check_name(int limit, int column, const char *on, const char *off)
+{
+    placing = TRUE;
+    prints = 0;
+    work.tick = (Uint8)limit;
+    step();
+    check_print(0, column, 8, off);
+    prints = 0;
+    step();
+    check_print(0, column, 8, on);
+}
+
 TEST(a_spina_a_in_the_editor)
 {
+    static const char *const notes[6] = {
+        "->              ", "->  OBJECT ANG  ", "->  EMERALD     ",
+        "->  SEARCH RANGE", "->              ", "->              "};
+
     start(spina_a_step);
     edit_mode = 1;
     work.ang.y = 0x4000;
@@ -560,15 +578,24 @@ TEST(a_spina_a_in_the_editor)
     placing = TRUE;
     step();
     CHECK_INT(prints, 7);
+    check_notes(1, notes);
     CHECK_INT(work.tick, 1);
+    work.tick = 50;
+    step();
+    CHECK_INT(work.tick, 51);
     work.tick = 51;
     step();
     CHECK_INT(work.tick, 0);
     CHECK_INT(_stack_size_, DEPTH);
+    check_name(25, 12, "<< SPINNA A >>", "<<          >>");
 }
 
 static void editors(void (*kind)(struct task *task), int blink)
 {
+    static const char *const notes[6] = {"-> PHASE       ", "-> OBJECT ANG  ",
+                                         "-> SPEED&EME   ", "-> X WIDTH     ",
+                                         "-> Y WIDTH     ", "-> Z WIDTH     "};
+
     start(kind);
     edit_mode = 1;
     work.timer = 0;
@@ -595,6 +622,7 @@ static void editors(void (*kind)(struct task *task), int blink)
     placing = TRUE;
     step();
     CHECK_INT(prints, 7);
+    check_notes(1, notes);
     work.tick = (Uint8)(blink + 1);
     step();
     CHECK_INT(work.tick, 0);
@@ -606,5 +634,114 @@ static void editors(void (*kind)(struct task *task), int blink)
 TEST(the_others_in_the_editor)
 {
     editors(spina_b_step, 50);
+    check_name(25, 4, "< SPINNA B (BIRIBIRI NASHI) >",
+               "<                           >");
     editors(spina_c_step, 8);
+    check_name(4, 4, "< SPINNA C (BIRIBIRI ARI) >",
+               "<                        >");
+}
+
+TEST(just_at_its_range_a_spina_is_home)
+{
+    start(spina_a_step);
+    work.pos.x = 110.0F; /* 60 and its scl.x from home */
+    spina_mark_far(&work, record);
+    CHECK_INT(work.flags, 0);
+}
+
+TEST(a_spina_a_follows_the_height)
+{
+    start(spina_a_step);
+    players[0].pos.y = 47.0F; /* 6 on is over it */
+    step();
+    CHECK_NEAR(HEIGHT(record), 50.2F, 0.0001F);
+    start(spina_a_step);
+    players[0].pos.y = 44.0F;
+    record->motion.speed.z = 1.0F;
+    step();
+    CHECK_NEAR(HEIGHT(record), 49.8F, 0.0001F);
+    CHECK_NEAR(work.pos.z, 31.0F, 0.0001F);
+}
+
+/* just at the range of each sound, it is quiet */
+TEST(just_at_the_sounds_ranges)
+{
+    void (*kinds[3])(struct task *task) = {spina_a_step, spina_b_step,
+                                           spina_c_step};
+    int i, pass;
+
+    for (i = 0; i < 4; i++) {
+        NJS_POINT3 at = {10.0F, 50.0F, 30.0F};
+
+        /* it lands where it did as the player stood by there */
+        for (pass = 0; pass < 4; pass++) {
+            start(kinds[i % 3]);
+            place(&work.scl, 0.0F, 0.0F, 0.0F);
+            players[0].pos = at;
+            players[0].pos.z += i == 3 ? 0.0F : 240.0F;
+            if (i == 3) {
+                break;
+            }
+            work.submode = SPINA_RESTING;
+            step();
+            if (pass == 3) {
+                CHECK_FLOAT(enemy_player_distance2(&work, 0), 57600.0F);
+                CHECK_INT(sounds, 0);
+            }
+            at = work.pos;
+        }
+    }
+    start(spina_c_step);
+    place(&work.scl, 0.0F, 0.0F, 0.0F);
+    players[0].pos = work.pos;
+    players[0].pos.z += 120.0F;
+    step();
+    CHECK_INT(sounds, 1);
+    CHECK_INT(sound_last, SE_BLADE);
+}
+
+/* the way of a length, a pitch and a yaw in degrees, from a place */
+static void check_way(int line, Float length, Float pitch, Float yaw)
+{
+    Angle up = (Angle)turn_of(pitch), round = (Angle)turn_of(yaw);
+
+    CHECK_NEAR(lines[line].to.x - lines[line].from.x,
+               length * njCos(up) * njCos(round), 0.01F);
+    CHECK_NEAR(lines[line].to.y - lines[line].from.y, length * njSin(up),
+               0.01F);
+    CHECK_NEAR(lines[line].to.z - lines[line].from.z,
+               length * njCos(up) * njSin(round), 0.01F);
+}
+
+TEST(a_forks_every_way)
+{
+    static const int eighths[8] = {3, 1, 2, 1, 2, 4, 6, 7};
+    int pass, i;
+
+    for (pass = 0; pass < 2; pass++) {
+        start(spina_c_step);
+        for (i = 0; i < 8; i++) {
+            randoms[i] = UNIT / 8 * eighths[i];
+        }
+        random_count = 8;
+        random_next = line_count = 0;
+        if (pass == 0) {
+            step();
+        } else {
+            spina_draw_sparks(&work);
+        }
+        check_way(0, 7.5F, 22.5F, 45.0F);
+        check_way(1, 6.0F, 67.5F, 65.0F);
+        check_way(2, 2.75F, 37.5F, 35.0F);
+    }
+}
+
+TEST(a_spring_pulls_from_where_it_is)
+{
+    start(spina_a_step);
+    work.mode = SPINA_SPRING;
+    place(&record->motion.speed, 0.0F, 0.0F, 0.0F);
+    place(&work.pos, 5.0F, 40.0F, 40.0F);
+    step();
+    check_point(&record->motion.speed, 0.3F, 1.0F, -0.6F);
 }

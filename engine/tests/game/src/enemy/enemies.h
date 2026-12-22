@@ -38,6 +38,24 @@ static void place(NJS_POINT3 *point, Float x, Float y, Float z)
     point->z = z;
 }
 
+/* the value that a step of plus takes to just sum */
+static inline Float just_before(Float sum, Float plus)
+{
+    volatile Float value = sum - plus, after;
+    int i;
+
+    value = nextafterf(nextafterf(value, -FAR_OFF), -FAR_OFF);
+    for (i = 0; i < 5; i++) {
+        after = value + plus;
+        if (after == sum) {
+            return value;
+        }
+        value = nextafterf(value, FAR_OFF);
+    }
+    CHECK(FALSE);
+    return 0.0F;
+}
+
 /* memory */
 #define RECORDS 16
 static struct lockon_target record_blocks[RECORDS];
@@ -464,8 +482,11 @@ void explosion_create(struct task_work *of, Float scale)
     explosion_create_at(of->pos.x, of->pos.y, of->pos.z, scale);
 }
 
+static int animal_kind;
+
 void animal_create_random(int unused, Float x, Float y, Float z)
 {
+    animal_kind = unused;
     animal_at.x = x;
     animal_at.y = y;
     animal_at.z = z;
@@ -525,6 +546,7 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
 int sound_play_at_for(int se, int id, int priority, int volume, Float x,
                       Float y, Float z, int updates)
 {
+    CHECK_INT(updates, 1);
     sound_at.x = x;
     sound_at.y = y;
     sound_at.z = z;
@@ -660,10 +682,31 @@ void vibration_start(int pad, int power, int freq, int time)
 
 /* text */
 static int prints;
+static struct {
+    Int loc;
+    const char *text;
+} printed[32];
 
 void njPrintC(Int loc, const char *s)
 {
-    prints++;
+    printed[prints % 32].loc = loc;
+    printed[prints++ % 32].text = s;
+}
+
+static inline void check_print(int at, int column, int row, const char *text)
+{
+    CHECK_INT(printed[at].loc, NJM_LOCATION(column, row));
+    CHECK_STR(printed[at].text, text);
+}
+
+/* the notes beside the editor's values, one to a row, from printed[at] on */
+static inline void check_notes(int at, const char *const *texts)
+{
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        check_print(at + i, 17, 16 + i, texts[i]);
+    }
 }
 
 static int placing;

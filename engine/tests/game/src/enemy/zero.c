@@ -3136,24 +3136,6 @@ TEST(reach_goes_by_the_height_between)
     }
 }
 
-/* the speed that a step of plus takes to just sum */
-static Float speed_before(Float sum, Float plus)
-{
-    volatile Float speed = sum - plus, after;
-    int i;
-
-    speed = nextafterf(nextafterf(speed, 0.0F), 0.0F);
-    for (i = 0; i < 5; i++) {
-        after = speed + plus;
-        if (after == sum) {
-            return speed;
-        }
-        speed = nextafterf(speed, 9.0F);
-    }
-    CHECK(FALSE);
-    return 0.0F;
-}
-
 TEST(just_at_a_pace)
 {
     int i;
@@ -3166,7 +3148,7 @@ TEST(just_at_a_pace)
         step();
         CHECK_NEAR(SPEED(&work).x, 0.4F, 0.0001F);
         place(&AMY->pos, -90.0F, 0.0F, 0.0F);
-        SPEED(&work).x = speed_before(0.625F, 0.04F);
+        SPEED(&work).x = just_before(0.625F, 0.04F);
         step();
         CHECK_FLOAT(SPEED(&work).x, 0.625F);
     }

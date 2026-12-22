@@ -785,3 +785,31 @@ src/enemy/zero.c:3207  == -> !=  # the step's end sets the phase back
 src/enemy/zero.c:3216  0 -> 1  # the step's end sets the phase back
 src/enemy/zero.c:3216  == -> !=  # the step's end sets the phase back
 src/enemy/zero.c:3240  < -> <=  # the bound set to itself
+
+# src/enemy/spina.c: bounds set to themselves, and halves that round alike
+src/enemy/spina.c:386  > -> >=  # the bound set to itself
+src/enemy/spina.c:388  < -> <=  # the bound set to itself
+src/enemy/spina.c:396  > -> >=  # the bound set to itself
+src/enemy/spina.c:398  < -> <=  # the bound set to itself
+src/enemy/spina.c:521  0x340 -> 0x341  # half of it is the same
+src/enemy/spina.c:522  0x240 -> 0x241  # half of it is the same
+src/enemy/spina.c:523  0x300 -> 0x301  # half of it is the same
+src/enemy/spina.c:524  0x3000 -> 0x3001  # half of it is the same
+src/enemy/spina.c:563  > -> >=  # the bound set to itself
+src/enemy/spina.c:847  0 -> 1  # read and dropped
+src/enemy/spina.c:934  0 -> 1  # read and dropped
+
+# src/enemy/saru.c: bounds set to themselves, and what no draw shows
+src/enemy/saru.c:2224  < -> <=  # 0 set to 0
+src/enemy/saru.c:2264  2 -> 3  # nothing draws in the flash
+src/enemy/saru.c:2368  > -> >=  # the bound set to itself
+src/enemy/saru.c:2486  <= -> <  # 1 set to 1
+src/enemy/saru.c:2505  0xff00 -> 0xff01  # the shift drops it
+src/enemy/saru.c:2719  > -> >=  # the bound set to itself
+src/enemy/saru.c:2727  * -> /  # by 1
+src/enemy/saru.c:3170  120 -> 121  # saru_react has turned it from one so near already
+src/enemy/saru.c:3170  > -> >=  # saru_react has turned it from one so near already
+src/enemy/saru.c:3171  * -> /  # saru_react has turned it from one so near already
+src/enemy/saru.c:3206  120 -> 121  # saru_react has turned it from one so near already
+src/enemy/saru.c:3206  > -> >=  # saru_react has turned it from one so near already
+src/enemy/saru.c:3207  * -> /  # saru_react has turned it from one so near already

@@ -199,7 +199,7 @@ TEST(a_saru_starts)
     CHECK_FLOAT(HELD_SCALE(record), 0.0F);
     CHECK((record->flags & (ENEMY_KEEP_ON_LEDGE | ENEMY_SHADOW)) ==
           (ENEMY_KEEP_ON_LEDGE | ENEMY_SHADOW));
-    CHECK_INT(record->flags & ENEMY_BLENDING, 0);
+    CHECK_INT(record->flags & (ENEMY_BLENDING | ENEMY_ON_GROUND), 0);
     CHECK_PTR(self.step, saru_step);
     CHECK_PTR(self.draw, saru_draw);
     CHECK_PTR(self.destructor, saru_destroy);
@@ -240,6 +240,8 @@ TEST(a_ring_of_dust)
                     30.0F - njSin(i * 0x2000));
         check_point(&puffs[i].speed, 0.5F * njCos(i * 0x2000), 0.0F,
                     -0.5F * njSin(i * 0x2000));
+        CHECK_NEAR(puffs[i].speed.x, 0.5F * njCos(i * 0x2000), 2.0e-5F);
+        CHECK_NEAR(puffs[i].speed.z, -0.5F * njSin(i * 0x2000), 2.0e-5F);
     }
     CHECK_INT(_stack_size_, DEPTH);
 }
@@ -279,6 +281,7 @@ static void check_saru(const void *what, Float frame, Float y)
     CHECK_FLOAT(drawn[0].material[0], 0.0F);
     check_point(&drawn[0].at, 1.0F, y, 3.0F);
     check_point(&drawn[0].x, 0.0F, 0.0F, 0.96F);
+    CHECK_NEAR(drawn[0].x.x, 0.0F, 2.0e-5F);
     check_point(&drawn[0].y, 0.0F, 1.44F, 0.0F);
     check_point(&drawn[0].z, -0.96F, 0.0F, 0.0F);
     CHECK_INT(_stack_size_, DEPTH);
@@ -415,6 +418,7 @@ TEST(what_a_saru_holds)
         /* at the hand, half a turn from the saru, and half grown */
         check_point(&drawn[1].at, 1.0F - 3.6F, 2.0F + 2.4F + 0.5F, 3.0F + 1.2F);
         check_point(&drawn[1].x, 0.0F, 0.0F, 0.5F);
+        CHECK_NEAR(drawn[1].x.x, 0.0F, 1.0e-5F);
         check_point(&drawn[1].y, 0.0F, 0.5F, 0.0F);
         CHECK_NEAR(HELD_SCALE(record), 0.5F, 0.0001F);
         CHECK_INT(made, 0);
@@ -639,7 +643,7 @@ static void check_play(int mode, Float rate, int rolled, int to, int ticks,
     step();
     CHECK_INT(work.mode, mode);
     CHECK_INT(puff_count, 0);
-    record->frame = (Float)last - rate + 0.01F;
+    record->frame = just_before((Float)last, rate);
     record->next_action = NULL;
     step();
     CHECK_FLOAT(record->frame, 9.9F);
@@ -702,7 +706,7 @@ static void after_face(Float x, Float y, int rolled)
     work.submode = (Sint8)arms;
     rolls(rolled, rolled, rolled);
     place(&players[0].pos, 20.0F + x, y, 0.0F);
-    record->frame = 9.6F;
+    record->frame = just_before(10.0F, 0.45F);
     record->next_frame = 7.0F;
     saru_face(&work, record);
     CHECK_FLOAT(record->frame, 9.9F);
@@ -942,6 +946,7 @@ TEST(a_saru_is_beaten)
     check_point(&explosion_at, 1.0F, 7.0F, 3.0F);
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 3);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(made, 8 + DEBRIS_COUNT);
     CHECK_INT(piece_taken, 5);
@@ -1014,7 +1019,7 @@ TEST(a_bomb_starts)
         CHECK_INT(OF_BOMB->collision->kind, COLLISION_ENEMY);
         CHECK_INT(OF_BOMB->collision->count, 3);
         CHECK_FLOAT(OF_BOMB->collision->radius, 40.0F);
-        CHECK_INT(OF_BOMB->collision->flags & COLLISION_TARGET, 0);
+        CHECK_INT(OF_BOMB->collision->flags, 0);
         CHECK_INT(OF_BOMB->collision->shapes[0].flags & SHAPE_OFF,
                   arms == SARU_BOMB ? 0 : SHAPE_OFF);
         CHECK_INT(OF_BOMB->collision->shapes[1].flags & SHAPE_OFF, SHAPE_OFF);
@@ -1484,6 +1489,10 @@ TEST(the_blasts_dome)
 
 TEST(a_saru_in_the_editor)
 {
+    static const char *const notes[6] = {
+        "-> POSITION    ",        "->             ",
+        "-> 00STRONG FFWEAK&EME", "-> [+ NOCOLLI][- COLLI]",
+        "-> [+ BOMB][- TOGE]",    "-> RADIUS      "};
     int i;
 
     start();
@@ -1513,7 +1522,13 @@ TEST(a_saru_in_the_editor)
     CHECK_PTR(drawn[0].texlist, &e_saru_texlist);
     check_point(&drawn[0].at, 100.0F, 200.0F, 280.0F);
     check_point(&drawn[0].x, 1.2F, 0.0F, 0.0F);
+    CHECK_NEAR(drawn[0].x.z, 0.0F, 2.0e-5F);
+    check_print(0, 8, 8, "<      >");
+    check_print(1, 6, 9, "sclY >= 1000.0 DE BOMB NAGEMASEN");
+    check_notes(2, notes);
+    prints = 8;
     step();
+    check_print(8, 8, 8, "< SARU >");
     CHECK_INT(prints, 15);
     work.tick = 50;
     step();
@@ -1522,4 +1537,125 @@ TEST(a_saru_in_the_editor)
     CHECK_INT(work.tick, 0);
     CHECK_INT(registers, 0);
     CHECK_INT(_stack_size_, DEPTH);
+}
+
+TEST(just_at_a_range_from_home)
+{
+    int i;
+
+    start();
+    rolls(UNIT / 8, UNIT / 8, UNIT / 8);
+    for (i = 0; i < 3; i++) {
+        Float x = i == 0 ? 160.0F : i == 1 ? 100.0F : 40.0F;
+
+        place(&players[0].pos, x, 0.0F, 0.0F);
+        saru_choose_heading(&work, record);
+        CHECK_INT(record->heading, (Angle)(atan2f(x, 0.0F) * ANGLE_PER_RADIAN) +
+                                       (i == 2 ? 0x4000 : -0x4000));
+    }
+}
+
+TEST(the_strongest_saru_never_stays)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        enter(SARU_WAIT);
+        WEAKNESS(&work) = 0;
+        work.tick = 9;
+        TASK_TIMER(&work) = 10;
+        rolls(i * UNIT / 2, 0, 0);
+        saru_wait(&work, record);
+        CHECK_INT(work.mode, i ? SARU_TURN_ON : SARU_TURN_BACK);
+    }
+}
+
+TEST(a_saru_throws_by_the_height_between)
+{
+    enter(SARU_FACE);
+    work.pos.y = 50.0F;
+    place(&players[0].pos, 120.0F, 50.0F, 0.0F);
+    record->frame = 9.6F;
+    saru_face(&work, record);
+    CHECK_INT(work.mode, SARU_THROW);
+}
+
+/* one stride's end, on an action's last frame just come */
+static void stride(int mode, int timer)
+{
+    enter(mode);
+    record->action = &saru_walk_action;
+    record->heading = 0x8000;
+    record->frame = just_before(12.0F, mode == SARU_WALK_BACK ? 1.2F : 0.8F);
+    TASK_TIMER(&work) = (Sint16)timer;
+}
+
+TEST(just_as_a_stride_ends)
+{
+    static const int modes[2] = {SARU_WALK_ON, SARU_WALK_BACK};
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        Angle ang;
+        NJS_POINT3 at;
+
+        stride(modes[i], 0);
+        step();
+        CHECK_FLOAT(record->frame, 0.0F);
+        CHECK_INT(puff_count, 8);
+        CHECK_INT(work.mode, modes[i]);
+        ang = work.ang.x;
+        at = work.pos;
+        /* its heading is a sixteenth of a turn on */
+        stride(modes[i], 0);
+        record->heading = ang + 0x1000;
+        step();
+        CHECK_INT(work.mode, modes[i]);
+        /* it tires, by no other player and by none just 25 off */
+        stride(modes[i], 121);
+        players[1].pos = at;
+        player_work[1] = &players[1];
+        step();
+        CHECK_INT(work.mode, SARU_FACE);
+        stride(modes[i], 121);
+        players[0].pos = at;
+        players[0].pos.y += 25.0F;
+        step();
+        CHECK_INT(work.mode, SARU_FACE);
+    }
+    enter(SARU_CHEER);
+    record->frame = just_before(10.0F, 0.4F);
+    step();
+    CHECK_INT(puff_count, 8);
+    enter(SARU_THROW);
+    record->action = &saru_throw_action;
+    record->frame = just_before(14.0F, 0.3F);
+    step();
+    CHECK_INT(work.mode, SARU_WAIT);
+}
+
+TEST(a_bombs_sparks_and_its_last_blink)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        bomb(SARU_BOMB, i ? BOMB_LIE : BOMB_FLY);
+        rolls(UNIT / 4, UNIT / 2, UNIT * 3 / 4);
+        if (i) {
+            saru_bomb_draw_lying(OF_BOMB, BOMB_RECORD);
+        } else {
+            saru_bomb_draw(OF_BOMB, BOMB_RECORD);
+        }
+        check_point(&sparks[0].speed, 0.3F, 0.63F, -0.3F);
+    }
+    OF_BOMB->submode = 1;
+    OF_BOMB->tick = 2;
+    saru_bomb_draw_lying(OF_BOMB, BOMB_RECORD);
+    CHECK_INT(OF_BOMB->submode, 0);
+    bomb(SARU_BOMB, BOMB_BLAST);
+    OF_BOMB->scl.x = 25.0F;
+    OF_BOMB->scl.y = just_before(-1.0F, -0.05F);
+    step_bomb();
+    CHECK_FLOAT(OF_BOMB->scl.y, -1.0F);
+    CHECK_INT(OF_BOMB->mode, BOMB_BLAST);
 }
