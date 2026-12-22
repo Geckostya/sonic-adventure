@@ -1,16 +1,26 @@
-/* src/object/rocket.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): rocket_h_step,
- * rocket_v_step */
+/* src/object/rocket.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "object/rocket.c"
 
 #include "src/smoke/smoke.h"
 
+TEST(rocket_h_step_runs)
+{
+    fault_zeros = 1;
+    smoke_run(rocket_h_step, 60);
+}
+
 TEST(rocket_hs_step_runs)
 {
     smoke_run(rocket_hs_step, 60);
+}
+
+TEST(rocket_v_step_runs)
+{
+    fault_zeros = 1;
+    smoke_run(rocket_v_step, 60);
 }
 
 TEST(rocket_vs_step_runs)

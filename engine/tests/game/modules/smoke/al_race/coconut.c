@@ -1,0 +1,12 @@
+/* modules/al_race/coconut.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
+#include "check.h"
+
+#include "al_race/coconut.c"
+
+#include "src/smoke/smoke.h"
+
+TEST(coconut_init_runs)
+{
+    smoke_run(coconut_init, 60);
+}

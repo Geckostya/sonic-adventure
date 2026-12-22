@@ -8,7 +8,9 @@
  *
  * the host has none of the game's data: every model, motion and table the
  * disc would give is zeros. a function that walks such data faults on its
- * null pointers, and its test names it among those it leaves out */
+ * null pointers, so needs_data.txt names it and its case sets fault_zeros,
+ * which reads zeros through them. left_out.txt names those zeros don't do
+ * for */
 #ifndef SMOKE_H
 #define SMOKE_H
 
@@ -16,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fakes/dreamcast_memory.h"
 #include "fakes/fault.h"
 #include "fakes/xmtrx.h"
 #include "camera/camera.h"
@@ -112,6 +115,22 @@ NJS_OBJECT *world_object_alloc(void)
     object->scl[0] = object->scl[1] = object->scl[2] = 1.0F;
     return object;
 }
+
+#ifndef SMOKE_OWN_ADD_WORLD
+/* its world object, which copies the model's node */
+NJS_OBJECT *object_add_world(NJS_OBJECT *model, struct task *task,
+                             Sint32 flags)
+{
+    NJS_OBJECT *object = world_object_alloc();
+
+    (void)flags;
+    object->model = model->model;
+    object->pos[0] = task->work->pos.x;
+    object->pos[1] = task->work->pos.y;
+    object->pos[2] = task->work->pos.z;
+    return object;
+}
+#endif
 #endif
 
 #ifndef SMOKE_OWN_PLAYER
@@ -131,6 +150,11 @@ int player_get_character(Uint8 player)
 }
 #endif
 
+#ifndef SMOKE_OWN_CAMERA
+static struct camera_state smoke_camera_state;
+struct camera_state *const camera_state = &smoke_camera_state;
+#endif
+
 static NJS_MATRIX smoke_matrices[16];
 static struct task smoke_player_task;
 static struct task_work smoke_player_work;
@@ -143,6 +167,13 @@ static PDS_PERIPHERAL smoke_pads[PAD_PORTS];
  * standing 20 ahead of the origin */
 static void smoke_boot(void)
 {
+    /* the graphics chip's registers, the CPU's, the timers', the stage's
+     * files and the work area */
+    dreamcast_map(0xa05f0000, 0x10000);
+    dreamcast_map(0xff000000, 0x10000);
+    dreamcast_map(0xffd80000, 0x10000);
+    dreamcast_map(0x0cb60000, 0x40000);
+    dreamcast_map(0x0cd00000, 0x200000);
     memset(&smoke_context, 0, sizeof smoke_context);
     _nj_current_ctx_ = &smoke_context;
     heap_init();
@@ -216,7 +247,7 @@ static void smoke_idle(struct task *task)
 
 /* a placed task with every record, a collision of one sphere touching
  * nothing, at the origin: what a smoke call passes for a task or a work */
-static struct task *smoke_task(void (*step)(struct task *task))
+static struct task *smoke_placed(void (*step)(struct task *task))
 {
     static const struct collision_shape sphere = {0};
     struct task *task;

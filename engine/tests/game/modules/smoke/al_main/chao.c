@@ -1,0 +1,41 @@
+/* modules/al_main/chao.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
+#include "check.h"
+
+#include "al_main/chao.c"
+
+#include "src/smoke/smoke.h"
+
+TEST(alife_chao_alloc_runs)
+{
+    smoke_boot();
+    alife_chao_alloc(smoke_placed(smoke_idle), (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(alife_chao_create_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    alife_chao_create((void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(fun_0c9002ac_runs)
+{
+    smoke_boot();
+    fun_0c9002ac(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(alife_chao_remove_runs)
+{
+    smoke_run(alife_chao_remove, 60);
+}
+
+TEST(alife_chao_create_garden_runs)
+{
+    smoke_boot();
+    alife_chao_create_garden(0);
+    smoke_frames(60);
+}

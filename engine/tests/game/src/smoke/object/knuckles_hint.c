@@ -1,5 +1,5 @@
-/* src/object/knuckles_hint.c smoke: each exported function, a task function as
- * a placed root step, any other called with zeros, then its tasks run */
+/* src/object/knuckles_hint.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "object/knuckles_hint.c"

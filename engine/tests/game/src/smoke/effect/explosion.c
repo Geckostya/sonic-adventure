@@ -1,5 +1,5 @@
-/* src/effect/explosion.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
+/* src/effect/explosion.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "effect/explosion.c"
@@ -9,7 +9,7 @@
 TEST(explosion_create_runs)
 {
     smoke_boot();
-    explosion_create(smoke_task(smoke_idle)->work, 1.0F);
+    explosion_create(smoke_placed(smoke_idle)->work, 1.0F);
     smoke_frames(60);
 }
 

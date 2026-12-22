@@ -1,5 +1,5 @@
-/* src/debug/fog_editor.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
+/* src/debug/fog_editor.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "debug/fog_editor.c"
@@ -37,7 +37,7 @@ TEST(fun_8c0a8d62_runs)
 TEST(fog_editor_set_tables_runs)
 {
     smoke_boot();
-    fog_editor_set_tables((void *)&smoke_zeros, 0);
+    fog_editor_set_tables((void *)&smoke_zeros, 1);
     smoke_frames(60);
 }
 

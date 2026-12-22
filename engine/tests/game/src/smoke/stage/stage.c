@@ -1,7 +1,5 @@
 /* src/stage/stage.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * stage_step_action, stage_step_field */
 #include "check.h"
 
 #include "stage/stage.c"
@@ -26,6 +24,22 @@ TEST(boot_new_game_runs)
 {
     smoke_boot();
     boot_new_game();
+    smoke_frames(60);
+}
+
+TEST(stage_step_action_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    stage_step_action();
+    smoke_frames(60);
+}
+
+TEST(stage_step_field_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    stage_step_field();
     smoke_frames(60);
 }
 
@@ -165,7 +179,7 @@ TEST(stage_get_entrance_runs)
 TEST(stage_place_player_runs)
 {
     smoke_boot();
-    stage_place_player(smoke_task(smoke_idle)->work);
+    stage_place_player(smoke_placed(smoke_idle)->work);
     smoke_frames(60);
 }
 

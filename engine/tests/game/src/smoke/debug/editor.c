@@ -9,6 +9,6 @@
 TEST(placement_editing_runs)
 {
     smoke_boot();
-    placement_editing(smoke_task(smoke_idle));
+    placement_editing(smoke_placed(smoke_idle));
     smoke_frames(60);
 }

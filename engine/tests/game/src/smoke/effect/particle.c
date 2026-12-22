@@ -1,12 +1,19 @@
-/* src/effect/particle.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): particle_init,
- * particle_free_all */
+/* src/effect/particle.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/left_out.txt): particle_free_all */
 #include "check.h"
 
 #include "effect/particle.c"
 
 #include "src/smoke/smoke.h"
+
+TEST(particle_init_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    particle_init((void *)&smoke_zeros, 1);
+    smoke_frames(60);
+}
 
 TEST(particle_alloc_runs)
 {

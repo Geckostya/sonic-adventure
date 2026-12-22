@@ -1,8 +1,6 @@
 /* src/draw/text.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): text_print,
- * text_print_front, text_print_number, text_print_binary, text_print_hex,
- * text_print_float, text_printf, text_draw_cells */
+/* left out, as they walk the disc's data (smoke/left_out.txt): text_print, text_print_front, text_print_number, text_print_binary, text_print_hex, text_print_float, text_printf, text_draw_cells */
 #include "check.h"
 
 #include "draw/text.c"

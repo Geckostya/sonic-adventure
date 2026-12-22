@@ -1,5 +1,5 @@
-/* src/object/switch.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
+/* src/object/switch.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "object/switch.c"

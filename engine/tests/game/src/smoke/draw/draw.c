@@ -23,8 +23,7 @@ TEST(draw_line_runs)
 TEST(draw_line_colored_runs)
 {
     smoke_boot();
-    draw_line_colored(1.0F, 1.0F, 1.0F, (void *)&smoke_zeros, 1.0F, 1.0F, 1.0F,
-                      (void *)&smoke_zeros);
+    draw_line_colored(1.0F, 1.0F, 1.0F, (void *)&smoke_zeros, 1.0F, 1.0F, 1.0F, (void *)&smoke_zeros);
     smoke_frames(60);
 }
 
@@ -38,6 +37,6 @@ TEST(draw_line_v_runs)
 TEST(draw_highlight_near_runs)
 {
     smoke_boot();
-    draw_highlight_near(smoke_task(smoke_idle)->work, 0);
+    draw_highlight_near(smoke_placed(smoke_idle)->work, 0);
     smoke_frames(60);
 }

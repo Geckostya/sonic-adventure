@@ -1,7 +1,5 @@
-/* src/object/download.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): download_start
- */
+/* src/object/download.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "object/download.c"
@@ -12,6 +10,14 @@ TEST(download_reset_runs)
 {
     smoke_boot();
     download_reset();
+    smoke_frames(60);
+}
+
+TEST(download_start_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    download_start();
     smoke_frames(60);
 }
 

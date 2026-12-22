@@ -28,6 +28,6 @@ TEST(ring_lose_runs)
 TEST(ring_scatter_runs)
 {
     smoke_boot();
-    ring_scatter(1.0F, 1.0F, 1.0F, 0);
+    ring_scatter(1.0F, 1.0F, 1.0F, 1);
     smoke_frames(60);
 }

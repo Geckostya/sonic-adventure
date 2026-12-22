@@ -1,5 +1,5 @@
-/* src/object/tikal_light.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
+/* src/object/tikal_light.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "object/tikal_light.c"
@@ -9,15 +9,14 @@
 TEST(tikal_light_create_runs)
 {
     smoke_boot();
-    tikal_light_create(smoke_task(smoke_idle), (void *)&smoke_zeros,
-                       (void *)&smoke_zeros);
+    tikal_light_create(smoke_placed(smoke_idle), (void *)&smoke_zeros, (void *)&smoke_zeros);
     smoke_frames(60);
 }
 
 TEST(tikal_light_set_runs)
 {
     smoke_boot();
-    tikal_light_set(smoke_task(smoke_idle), 1.0F, 1.0F);
+    tikal_light_set(smoke_placed(smoke_idle), 1.0F, 1.0F);
     smoke_frames(60);
 }
 

@@ -5,6 +5,7 @@
 #define TEST_AL_RACE_THINGS_H
 
 #include "src/object/objects.h"
+#include "system/task_desc.h"
 
 static struct task *hitter; /* the Chao that touches it, or null */
 static int hitter_lane = -1;

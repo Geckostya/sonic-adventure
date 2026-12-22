@@ -16,8 +16,7 @@ TEST(debug_menu_create_runs)
 TEST(debug_menu_select_runs)
 {
     smoke_boot();
-    debug_menu_select(smoke_task(smoke_idle), (void *)&smoke_zeros, 0,
-                      (void *)smoke_noop);
+    debug_menu_select(smoke_placed(smoke_idle), (void *)&smoke_zeros, 1, (void *)smoke_noop);
     smoke_frames(60);
 }
 

@@ -1,14 +1,12 @@
-# functions the smoke tests leave out: each walks data the disc gives (a model, a motion, a table) or a record
-# its caller builds, which the host has only as zeros, so it faults on a null pointer or runs off a table
-# before it does anything else. one a line: name  # what it reads
-bridge_init  # its parts' model's points
+# functions that walk data the disc gives (a model, a motion, a table) or a record another source builds, which the
+# host has only as zeros, so they read through a null pointer: their smoke cases read zeros there. a module's
+# function is named with its source. one a line: name  # what it reads
 bridge_step_whole  # its object's model's points
 bridge_step_broken  # its object's model's points
 object_step_draw  # the action's motion
 object_step_draw_range  # the action's motion
 object_draw_action  # the action's motion
 iron_ball_init  # its object's model's radius
-level_item_step  # the wave object's model's materials
 placement_manager_step  # the stage's placement file's count
 rocket_h_step  # the launcher's action's motion
 rocket_v_step  # the launcher's action's motion
@@ -16,57 +14,25 @@ toge_init  # the bubble object's child's model
 bridge_draw_broken_task  # its object's model's points
 dust_rise_step  # the pool's animation, which its caller passes
 dust_step  # the pool's animation, which its caller passes
-blast_dome_set_alpha  # the dome model's materials
-crash_stars_step  # its models, drawn through the SDK's model queue
 invincibility_start  # its models, drawn through the SDK's model queue
 particle_init  # a particle buffer its caller passes
-particle_free_all  # the particle buffer particle_init was given
 sprite_bind  # a frame table ended by a negative texture, and its texture list
 sprite_step  # a frame table ended by a negative texture
 sprite_draw_at  # a frame table ended by a negative texture
 sprite_create  # a frame table ended by a negative texture
 sprite_pool_add  # a pool task its caller made
-deform_free  # a block its caller allocated
 chaos_emerald_create  # the boss's work, which the module sets
 chaos_spot_step  # the boss's task, which the module keeps
-chaos_create_child  # the boss's task, which the module keeps
 chaos_light_create  # the SDK's light list, which the disc's library keeps
 light_stage_step  # the SDK's light list, which the disc's library keeps
-animal_start_goma  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_pen  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_tuba  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_kuja  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_oum  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_koar  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_wara  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_banb  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_usa  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_mogu  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_zou  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_lion  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_gori  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_suka  # the animal its creator allocates; animal/animal.c tests give one
-animal_start_rako  # the animal its creator allocates; animal/animal.c tests give one
-chaos_setup  # the puddle's model or texture list
 chaos_puddle_deform  # the puddle's model or texture list
-chaos_animate_surface  # the puddle's model or texture list
-puddle_create  # the puddle's model or texture list
-puddle_move  # the task puddle_create made
 chaos_face_off  # the boss's parameter table, which chaos_setup's caller passes
 chaos_steer  # the boss's parameter table, which chaos_setup's caller passes
 chaos_face_player  # the boss's parameter table, which chaos_setup's caller passes
-host_load_file  # waits for the development host to answer
-host_save_file  # waits for the development host to answer
-fun_8c010a9e  # waits for the development host to answer
-fun_8c010ae4  # waits for the development host to answer
 draw_action  # an object tree or an action's motion its caller passes
 draw_action_link  # an object tree or an action's motion its caller passes
 draw_action_like_ninja  # an object tree or an action's motion its caller passes
 motion_step  # an object tree or an action's motion its caller passes
-pose_draw_player  # an object tree or an action's motion its caller passes
-pose_draw_player_node  # an object tree or an action's motion its caller passes
-pose_action  # an object tree or an action's motion its caller passes
-draw_tree  # an object tree or an action's motion its caller passes
 action_advance  # an object tree or an action's motion its caller passes
 quad_draw  # a loaded texture list its caller passes
 screen_quad_draw  # a loaded texture list its caller passes
@@ -77,19 +43,7 @@ screen_viewer_create  # a loaded texture list its caller passes
 screen_texture_size  # a loaded texture list its caller passes
 screen_texture_index  # a loaded texture list its caller passes
 screen_box_draw  # a loaded texture list its caller passes
-text_print  # Kamui's vertex buffer and store queues
-text_print_front  # Kamui's vertex buffer and store queues
-text_print_number  # Kamui's vertex buffer and store queues
-text_print_binary  # Kamui's vertex buffer and store queues
-text_print_hex  # Kamui's vertex buffer and store queues
-text_print_float  # Kamui's vertex buffer and store queues
-text_printf  # Kamui's vertex buffer and store queues
-text_draw_cells  # Kamui's vertex buffer and store queues
 amenbo_start  # its action's motion or its model
-sai_step  # its action's motion or its model
-robo_init  # its action's motion or its model
-uni_a_start  # its action's motion or its model
-uni_b_start  # its action's motion or its model
 leon_start  # its action's motion or its model
 model_start_world  # its action's motion or its model
 model_start_action  # its action's motion or its model
@@ -98,17 +52,741 @@ object_world_test  # its action's motion or its model
 object_world_add_sized  # its action's motion or its model
 bridge_edit_draw  # its action's motion or its model
 bridge_collapse  # its action's motion or its model
-level_item_create  # its action's motion or its model
 mirror_add  # its action's motion or its model
 players_near  # a center its caller passes by pointer
 download_start  # the console's settings, from the BIOS
-panel_jump  # the panel it touches, whose task the touching record names
-object_collision_init  # a shape table with a count its caller passes
 stage_step_action  # Kamui's registers
 stage_step_field  # Kamui's registers
-chao_find_empty  # an empty record: US clears the one it finds without checking, so with none it writes through NULL (chao/chao.c tests both)
 chaos_track_points  # marks its caller passes, ending at a negative node (chaos/track_points.c tests it)
 lens_create  # the ghosts, whose list a GHOST_END ends (effect/lens.c tests it)
 lens_draw  # the ghosts, whose list a GHOST_END ends (effect/lens.c tests it)
-sprite_play_seek  # frames, whose list a SPRITE_END ends (effect/sprite.c tests it)
 sparkle_create_glint  # not data: the step that ends a glint leaves its frame past the table, which a draw in the same frame reads (effect/sparkle.c tests it)
+adv00/back_door.c:back_door_init  # modules/adv00/back_door.c:77 reads `(back_door_action->motion->nbFrame - 1));`
+adv00/casino_ornament.c:casino_ornament_init  # modules/adv00/casino_ornament.c:141 reads `count = object->model->nbMat;`
+adv00/clock.c:clock_step  # modules/adv00/clock.c:67 reads `njTranslate(NULL, hand->pos[0], hand->pos[1], hand->pos[2]);`
+adv00/elevator_box.c:elevator_box_in_init  # modules/adv00/elevator_box.c:127 reads `(elevator_box_action->motion->nbFrame - 1));`
+adv00/elevators.c:highway_elevator_init  # modules/adv00/elevators.c:422 reads `draw_model(object->model);`
+adv00/elevators.c:hotel_elevator_init  # modules/adv00/elevators.c:422 reads `draw_model(object->model);`
+adv00/elevators.c:lookout_elevator_init  # modules/adv00/elevators.c:422 reads `draw_model(object->model);`
+adv00/folding_door.c:folding_door_init  # modules/adv00/folding_door.c:83 reads `(folding_door_action->motion->nbFrame - 1));`
+adv00/hidden_door.c:hidden_door_init  # modules/adv00/hidden_door.c:75 reads `njTranslate(NULL, -VARS(work)->slide - LEAF_WIDTH, object->pos[1],`
+adv00/land_time.c:land_time_set  # modules/adv00/land_time.c:219 reads `textures[i].object->model->mats[textures[i].material].attr_texId =`
+adv00/office_door.c:office_door_init  # modules/adv00/office_door.c:266 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+adv00/parked_car.c:parked_car_init  # modules/adv00/parked_car.c:178 reads `parked_car_object.model->mats[CAR_LIGHTS].attr_texId = CAR_LIGHTS_TEXT`
+adv00/planets.c:planets_init  # modules/adv00/planets.c:97 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+adv00/shop1_door.c:shop1_door_init  # modules/adv00/shop1_door.c:103 reads `(shop1_door_action->motion->nbFrame - 1)) +`
+adv00/shop1_lamp.c:shop1_lamp_step  # modules/adv00/shop1_lamp.c:112 reads `MODEL(work)->object->model->mats[LAMP_MATERIAL].attr_texId =`
+adv00/shop1_sign.c:shop1_sign_step  # modules/adv00/shop1_sign.c:79 reads `MODEL(work)->object->model->mats[SIGN_FACE].attr_texId =`
+adv00/station_door.c:station_door_init  # modules/adv00/station_door.c:353 reads `njTranslate(NULL, leaf->pos[0], leaf->pos[1], leaf->pos[2]);`
+adv00/twinkle_a_door.c:twinkle_a_door_init  # modules/adv00/twinkle_a_door.c:70 reads `(twinkle_a_door_action->motion->nbFrame - 1)) +`
+adv00/twinkle_b_door.c:twinkle_b_door_init  # modules/adv00/twinkle_b_door.c:70 reads `(twinkle_b_door_action->motion->nbFrame - 1)) +`
+adv0100/door.c:egg_carrier_door_step  # modules/adv0100/door.c:222 reads `draw_model(object->model);`
+adv0100/door.c:egg_carrier_doors_step  # modules/adv0100/door.c:222 reads `draw_model(object->model);`
+adv0100/elevator.c:egg_carrier_elevator_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+adv0100/gunsight.c:egg_carrier_gunsight_step  # modules/adv0100/gunsight.c:294 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+adv0100/heli.c:egg_carrier_heli_draw  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+adv0100/move_seat.c:egg_carrier_move_seat_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+adv0100/pool_water.c:egg_carrier_pool_water_step  # modules/adv0100/pool_water.c:129 reads `material = object->model->mats;`
+adv0100/side_lift.c:egg_carrier_side_lift_step  # modules/adv0100/side_lift.c:373 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+adv0100/sky.c:egg_carrier_sky_step  # modules/adv0100/sky.c:306 reads `uv = object->model->meshsets->vertuv;`
+adv0100/station.c:egg_carrier_station_step  # modules/adv0100/station.c:237 reads `button = station_button_object->model->mats;`
+adv0130/blift.c:egg_carrier_blift_step  # modules/adv0130/blift.c:156 reads `if (player_in_range(&work->pos, solid->model->r + TESTED_REACH)) {`
+adv0130/bridge.c:egg_carrier_bridge_step  # modules/adv0130/bridge.c:175 reads `work->pos = VARS(work)->object->model->center;`
+adv0130/cleaner.c:egg_carrier_cleaner_step  # modules/adv0130/cleaner.c:331 reads `Float last = cleaner_action.motion->nbFrame - 1;`
+adv0130/station.c:egg_carrier_station_step  # modules/adv0100/station.c:237 reads `button = station_button_object->model->mats;`
+adv0130/tarai.c:egg_carrier_tarai_step  # modules/adv0130/tarai.c:370 reads `uv = tarai_tile_object.child->model->meshsets->vertuv;`
+adv02/block_entry.c:block_entry_step  # engine/tests/game/fakes/calc.c:11 reads `NJS_POINT3 p = *ps;`
+adv02/chaos_emerald.c:mystic_ruins_chaos_emerald_step  # modules/adv02/chaos_emerald.c:147 reads `object->evalflags = from->evalflags;`
+adv02/dig_place_1.c:dig_place_1_step  # modules/adv02/dig_place_1.c:214 reads `if (VARS(work)->frame >= dig_place_1_action->motion->nbFrame - 1.0F) {`
+adv02/dig_place_2.c:dig_place_2_step  # modules/adv02/dig_place_2.c:211 reads `if (VARS(work)->frame >= dig_place_2_action->motion->nbFrame - 1.0F) {`
+adv02/egg_stand.c:egg_stand_step  # modules/adv02/egg_stand.c:179 reads `collision->shapes[LID_SHAPE].ang.y = part->ang[1];`
+adv02/hidden_gate.c:hidden_gate_step  # modules/adv02/hidden_gate.c:216 reads `shape->center.x = x + post->pos[0] + post->child->pos[0];`
+adv02/master_emerald.c:mystic_ruins_master_emerald_step  # sdk/ninja/njModelS.c:4785 reads `rotation[0] = (light_matrix[0] * view_matrix[0]) +`
+adv02/monkey_cage.c:monkey_cage_step  # modules/adv02/monkey_cage.c:551 reads `monkey_cage_actions[work->tick]->motion->nbFrame - 1.0F) {`
+adv02/mystic_ruins.c:mystic_ruins_step  # modules/adv02/mystic_ruins.c:717 reads `object->model->mats[0].attr_texId =`
+adv02/runway.c:runway_step  # modules/adv02/runway.c:203 reads `shape->center = *(NJS_POINT3 *)tree->pos;`
+adv02/train.c:train_start  # modules/adv02/train.c:320 reads `VARS(work)->object->model->r + NEAR_MARGIN)) {`
+adv02/truck.c:truck_step  # modules/adv02/truck.c:212 reads `data = truck_tracks[VARS(work)->track]->motion->mdata;`
+advertise/advertise.c:advertise_step  # modules/advertise/advertise.c:114 reads `result = ADVERTISE_WORK()->result;`
+advertise/card_screen.c:card_screen_create  # modules/advertise/card_screen.c:192 reads `if (ADVERTISE_WORK()->screen == SCREEN_CARD &&`
+advertise/card_screen.c:card_screen_next_mode  # modules/advertise/card_screen.c:274 reads `((struct card_screen *)card_screen_task->extra)->next = SCREEN_MODE;`
+advertise/character_select.c:character_select_create  # modules/advertise/character_select.c:528 reads `if (ADVERTISE_WORK()->screen == SCREEN_CHARACTER &&`
+advertise/character_select.c:character_select_set_next  # modules/advertise/character_select.c:614 reads `((struct character_select *)character_select_task->extra)->next = next`
+advertise/drive_select.c:drive_select_back_options  # modules/advertise/drive_select.c:633 reads `((struct drive_select *)drive_select_task->extra)->back = SCREEN_OPTIO`
+advertise/drive_select.c:drive_select_create  # modules/advertise/drive_select.c:550 reads `if (ADVERTISE_WORK()->screen == SCREEN_DRIVE &&`
+advertise/file_select.c:file_select_create  # modules/advertise/file_select.c:503 reads `if (ADVERTISE_WORK()->screen == SCREEN_FILE &&`
+advertise/file_select.c:file_select_next_options  # modules/advertise/file_select.c:587 reads `((struct file_select *)file_select_task->extra)->next = SCREEN_OPTIONS`
+advertise/game_bug.c:game_bug_create  # modules/advertise/game_bug.c:85 reads `if (ADVERTISE_WORK()->screen == SCREEN_GAME_BUG &&`
+advertise/mini_game_select.c:mini_game_menu_draw  # modules/advertise/mini_game_select.c:74 reads `struct mini_game_select *work = mini_game_select_task->extra;`
+advertise/mini_game_select.c:mini_game_select_create  # modules/advertise/mini_game_select.c:359 reads `if (ADVERTISE_WORK()->screen == SCREEN_TRIAL_MINI_GAME &&`
+advertise/mode_select.c:mode_select_back_card  # modules/advertise/mode_select.c:389 reads `((struct mode_select *)mode_select_task->extra)->back = SCREEN_CARD;`
+advertise/mode_select.c:mode_select_create  # modules/advertise/mode_select.c:306 reads `if (ADVERTISE_WORK()->screen == SCREEN_MODE &&`
+advertise/options.c:options_create  # modules/advertise/options.c:458 reads `if (ADVERTISE_WORK()->screen == SCREEN_OPTIONS &&`
+advertise/preview.c:preview_reset_pose  # modules/advertise/preview.c:466 reads `struct preview *preview = preview_task->extra;`
+advertise/preview.c:preview_set_chosen  # modules/advertise/preview.c:461 reads `((struct preview *)preview_task->extra)->chosen = chosen;`
+advertise/screen.c:screen_go  # modules/advertise/screen.c:297 reads `struct advertise_work *work = ADVERTISE_WORK();`
+advertise/screen.c:screen_go_wheel  # modules/advertise/screen.c:297 reads `struct advertise_work *work = ADVERTISE_WORK();`
+advertise/sound_test.c:sound_test_create  # modules/advertise/sound_test.c:554 reads `if (ADVERTISE_WORK()->screen == SCREEN_SOUND_TEST &&`
+advertise/textures.c:textures_load_screen  # modules/advertise/textures.c:265 reads `if (ADVERTISE_WORK()->last_screen != SCREEN_NONE) {`
+advertise/textures.c:textures_switch  # modules/advertise/textures.c:290 reads `if (ADVERTISE_WORK()->screen > 0 && ADVERTISE_WORK()->screen < SCREENS`
+advertise/trial_stage_select.c:trial_stage_menu_draw  # modules/advertise/trial_stage_select.c:89 reads `struct trial_stage_select *work = trial_stage_select_task->extra;`
+advertise/trial_stage_select.c:trial_stage_select_create  # modules/advertise/trial_stage_select.c:372 reads `if (ADVERTISE_WORK()->screen == SCREEN_TRIAL_STAGE &&`
+al_garden00/door.c:garden_door_init  # modules/al_garden00/door.c:95 reads `(garden_door_action->motion->nbFrame - 1));`
+al_garden00/door.c:garden_flags_load  # modules/al_garden00/door.c:247 reads `event_flags[i] = *saved;`
+al_garden00/elevator.c:elevator_init  # modules/al_garden00/elevator.c:227 reads `draw_model(door->model);`
+al_garden00/fountain.c:fountain_step  # modules/al_garden00/fountain.c:77 reads `meshset = object->model->meshsets;`
+al_garden02/mine_cart.c:mine_cart_step  # modules/al_garden02/mine_cart.c:99 reads `FRAME(work) = mine_cart_actions[0].motion->nbFrame - 1;`
+al_main/alife.c:alife_entry_touching  # modules/al_main/alife.c:556 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/behavior.c:alife_behave  # modules/al_main/behavior.c:343 reads `if (record->type == CHAO_CHILD && record->growth < 0.18F) {`
+al_main/behavior.c:alife_go_to_place  # modules/al_main/behavior.c:196 reads `if (chao->record->hunger > 150) {`
+al_main/card.c:alife_save  # sdk/ninja/njMem.c:28 reads `switch (*(Uint32 *)dst = *(const Uint32 *)src) {`
+al_main/card.c:alife_save_wait  # sdk/ninja/njMem.c:28 reads `switch (*(Uint32 *)dst = *(const Uint32 *)src) {`
+al_main/court.c:alife_breed  # modules/al_main/court.c:240 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/court.c:alife_court  # modules/al_main/court.c:174 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/face.c:alife_face_init  # modules/al_main/face.c:134 reads `if (record->kind < TRAIT_LOW) {`
+al_main/face.c:alife_face_step  # modules/al_main/face.c:284 reads `if (chao->record->type != CHAO_CHAOS) {`
+al_main/hold.c:alife_try_hold  # modules/al_main/hold.c:71 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/hurt.c:alife_hurt  # modules/al_main/hurt.c:158 reads `if (chao->record->agres > 0) {`
+al_main/hurt.c:alife_take_hit  # modules/al_main/hurt.c:51 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/icon.c:alife_icon_draw  # modules/al_main/icon.c:715 reads `if (chao->record->type != CHAO_CHAOS) {`
+al_main/icon.c:alife_icon_step  # modules/al_main/icon.c:702 reads `if (chao->record->type != CHAO_CHAOS) {`
+al_main/mood.c:fun_0c911e14  # modules/al_main/mood.c:250 reads `if (chao->record->curio < 0) {`
+al_main/mood.c:fun_0c912120  # modules/al_main/mood.c:348 reads `if (chao->record->agres < 0) {`
+al_main/motion.c:alife_motion_step  # modules/al_main/motion.c:60 reads `motion->frame += entry->speed * motion->rate;`
+al_main/move.c:alife_go  # modules/al_main/move.c:74 reads `Uint16 run = chao->record->skills.run;`
+al_main/move.c:alife_go_to_player  # modules/al_main/move.c:74 reads `Uint16 run = chao->record->skills.run;`
+al_main/move.c:alife_join_court  # modules/al_main/move.c:729 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/move.c:fun_0c915b00  # modules/al_main/move.c:29 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/move.c:fun_0c9170c0  # modules/al_main/move.c:74 reads `Uint16 run = chao->record->skills.run;`
+al_main/move.c:fun_0c917140  # modules/al_main/move.c:74 reads `Uint16 run = chao->record->skills.run;`
+al_main/move.c:fun_0c917240  # modules/al_main/move.c:74 reads `Uint16 run = chao->record->skills.run;`
+al_main/shape.c:alife_grow_step  # modules/al_main/shape.c:1234 reads `if (record->h_pos > 1.5F) {`
+al_main/shape.c:alife_shape_blend  # modules/al_main/shape.c:909 reads `Float h_pos = chao->record->h_pos;`
+al_main/shape.c:alife_shape_init  # modules/al_main/shape.c:876 reads `type = chao->record->type;`
+al_main/shape.c:alife_shape_set_parts  # modules/al_main/shape.c:719 reads `Uint8 type = record->type;`
+al_main/shape.c:alife_shape_set_wins  # modules/al_main/shape.c:1190 reads `Uint8 wins = chao->record->race_wins;`
+al_main/sleep.c:alife_sleep  # modules/al_main/sleep.c:44 reads `if (chao->record->curio > 0 || chao->record->agres > 0) {`
+al_main/status.c:status_clamp  # modules/al_main/status.c:799 reads `if (record->life > 9999) {`
+al_main/status.c:status_evolve  # modules/al_main/status.c:715 reads `Float h_pos = record->h_pos;`
+al_main/status.c:status_give_parts  # modules/al_main/status.c:826 reads `Uint8 type = chao->record->type;`
+al_main/status.c:status_in_minimal  # modules/al_main/status.c:1341 reads `if (record->minimal & MINIMAL_BIT(kind)) {`
+al_main/status.c:status_lean  # modules/al_main/status.c:1187 reads `if (record->type == CHAO_CHILD) {`
+al_main/status.c:status_require_minimal  # modules/al_main/status.c:1318 reads `struct task_work *work = chao->task->work;`
+al_main/take_animal.c:alife_take_animal  # modules/al_main/take_animal.c:99 reads `struct alife_entry *entry = chao->task->extra;`
+al_main/take_animal.c:alife_try_take_animal  # modules/al_main/take_animal.c:52 reads `struct alife_entry *entry = chao->task->extra;`
+al_race/body.c:race_chao_show  # modules/al_race/body.c:150 reads `if (racer->flags & RACER_SHOWN) {`
+al_race/entrant_chao.c:entrant_chao_step  # modules/al_race/entrant_chao.c:112 reads `if (entrant->flags & ENTRANT_SHOW) {`
+al_race/gate.c:gate_get_far_side  # modules/al_race/gate.c:171 reads `pos->x = from[0] - (njCos((Angle)ang) * GATE_FAR_SIDE);`
+al_race/race_chao.c:race_chao_node_pos  # modules/al_race/race_chao.c:2881 reads `action.motion = motion->table[motion->current].motion;`
+al_race/race_game.c:race_game_create  # modules/al_race/race_game.c:616 reads `race_course.distances[game->kind]);`
+al_race/race_game.c:race_game_free  # src/system/task.c:704 reads `} else if ((after->next != NULL || after->prev != NULL) &&`
+al_race/race_path.c:race_path_locate  # modules/al_race/race_path.c:78 reads `path_find_nearest(paths[path->count], point, NULL, &position->distance`
+al_race/racer.c:racer_go_to  # modules/al_race/racer.c:681 reads `VECTOR_DIFF(&delta, &racer->work->pos, target);`
+al_race/streamer.c:streamer_create  # engine/tests/game/fakes/calc.c:11 reads `NJS_POINT3 p = *ps;`
+al_race/tune.c:tune_step  # modules/al_race/tune.c:76 reads `njPrintC(TUNE_LABEL_AT, entry->label);`
+b_chaos0/clock.c:chaos0_clock_step  # modules/b_chaos0/clock.c:73 reads `njTranslate(NULL, hand->pos[0], hand->pos[1], hand->pos[2]);`
+b_chaos0/event_modes.c:chaos0_event_form  # modules/b_chaos0/event_modes.c:27 reads `if (work->mode != BOSS_FORM) {`
+b_chaos0/event_modes.c:chaos0_event_melt  # modules/b_chaos0/event_modes.c:16 reads `if (work->mode != BOSS_MELT) {`
+b_chaos0/patrol_car.c:chaos0_patrol_car_step  # modules/b_chaos0/patrol_car.c:314 reads `if (chaos_record->camera_mode == CAMERA_MODE_CHAOS_P) {`
+b_chaos0/rain.c:chaos0_rain_start  # modules/b_chaos0/rain.c:167 reads `if (boss_work->pos.y - player_work[0]->pos.y <= BOSS_ABOVE) {`
+b_chaos0/wobble.c:chaos0_wobble_step  # modules/b_chaos0/wobble.c:131 reads `count = model->nbPoint;`
+b_chaos2/ball.c:chaos2_burst  # modules/b_chaos2/ball.c:1036 reads `size * chaos_params->full_scale * (1.0F + wave);`
+b_chaos2/ball.c:chaos2_round  # modules/b_chaos2/ball.c:296 reads `point = object->model->points;`
+b_chaos2/camera.c:chaos2_camera_step  # modules/b_chaos2/camera.c:21 reads `camera_state->target.x = boss_work->pos.x;`
+b_chaos2/effects.c:chaos2_land_fade_step  # modules/b_chaos2/effects.c:237 reads `draw_tree(entry->object);`
+b_chaos2/event_modes.c:chaos2_event_form  # modules/b_chaos2/event_modes.c:29 reads `if (work->mode != BOSS_FORM) {`
+b_chaos2/event_modes.c:chaos2_event_melt  # modules/b_chaos2/event_modes.c:18 reads `if (work->mode != BOSS_MELT) {`
+b_chaos4/pads.c:pads_create  # modules/b_chaos4/pads.c:571 reads `STALK_VARS(work)->frame = (Float)stalk_action->motion->nbFrame;`
+b_chaos4/swamp.c:swamp_create  # modules/b_chaos4/swamp.c:160 reads `swamp->speeds = heap_calloc(waves_object.model->nbPoint, sizeof(Float)`
+b_chaos4/sweep.c:chaos4_sweep_draw  # modules/b_chaos4/sweep.c:296 reads `spin->x = (Angle)(spin->x * SPRING_KEEP);`
+b_chaos4/sweep.c:chaos4_sweep_shapes  # modules/b_chaos4/sweep.c:375 reads `if (record->draw & DRAW_ARM) {`
+b_chaos4/util.c:chaos4_turn  # modules/b_chaos4/util.c:126 reads `switch (record->turn) {`
+b_chaos6/bomb.c:chaos6_bomb_ring_step  # modules/b_chaos6/bomb.c:1477 reads `bomb_ring_points[i].x = boss_work->pos.x + (RING_RADIUS * njCos(ang));`
+b_chaos6/bomb.c:chaos6_bomb_step  # modules/b_chaos6/bomb.c:1294 reads `if (bomb->frame >= action->motion->nbFrame - 1.0F) {`
+b_chaos6/boss.c:chaos6_bombs_paused  # modules/b_chaos6/boss.c:2579 reads `if (boss_work->mode == BOSS_START || boss_work->mode == BOSS_CHASE ||`
+b_chaos6/boss.c:chaos6_inhale_pull  # modules/b_chaos6/boss.c:2595 reads `if (boss->mode != BOSS_INHALE) {`
+b_chaos6/boss.c:chaos6_set_mode  # modules/b_chaos6/boss.c:2625 reads `if (mode != work->mode) {`
+b_chaos6/debris.c:chaos6_debris_scatter  # engine/tests/game/fakes/calc.c:30 reads `vd->x += vs->x;`
+b_chaos6/eggman.c:chaos6_eggman_drop_bomb  # modules/b_chaos6/eggman.c:932 reads `if (boss_work->mode == BOSS_START) {`
+b_chaos6/eggman.c:chaos6_eggman_step  # modules/b_chaos6/eggman.c:920 reads `work->pos = chaos_params->center;`
+b_chaos6/event_modes.c:chaos6_event_form  # modules/b_chaos6/event_modes.c:26 reads `if (work->mode != BOSS_FORM) {`
+b_chaos6/event_modes.c:chaos6_event_melt  # modules/b_chaos6/event_modes.c:15 reads `if (work->mode != BOSS_MELT) {`
+b_chaos6/frog.c:chaos6_frog_camera  # modules/b_chaos6/frog.c:188 reads `struct task_work *work = frog_task->work;`
+b_chaos6/inhale.c:chaos6_inhale_step  # modules/b_chaos6/inhale.c:72 reads `TURN_VIA(njRotateY, 0x4000 - boss_work->ang.y, ang);`
+b_chaos6/jets.c:chaos6_jets_step  # engine/tests/game/fakes/calc.c:30 reads `vd->x += vs->x;`
+b_chaos7/axel.c:chaos7_axel_panel_step  # modules/b_chaos7/axel.c:132 reads `VARS(work)->action->motion->nbFrame) {`
+b_chaos7/ball.c:chaos7_ball_create  # modules/b_chaos7/ball.c:370 reads `work->pos = boss_work->pos;`
+b_chaos7/boss.c:chaos7_knock_player_back  # modules/b_chaos7/boss.c:1444 reads `Angle heading = -boss_work->ang.y + 0x8000;`
+b_chaos7/boss.c:chaos7_set_mode  # modules/b_chaos7/boss.c:1423 reads `if (mode != work->mode) {`
+b_chaos7/breath.c:chaos7_breath_create  # modules/b_chaos7/breath.c:198 reads `breath_flare_frame_mats[frame] = breath_flare_object.model->mats[0];`
+b_chaos7/breath.c:chaos7_breath_light_start  # modules/b_chaos7/breath.c:456 reads `x = boss_work->pos.x - player->pos.x;`
+b_chaos7/camera.c:chaos7_camera_entry  # modules/b_chaos7/camera.c:61 reads `Float x = player_work[0]->pos.x - boss_work->pos.x;`
+b_chaos7/chaos7.c:chaos7_restart  # src/system/task.c:885 reads `if (task->step == task_destroy_children) {`
+b_chaos7/chaos7.c:chaos7_sky_step  # modules/b_chaos7/chaos7.c:418 reads `sea->model->mats[0].attr_texId = work->tick;`
+b_chaos7/damage.c:chaos7_damage_ripple_start  # modules/b_chaos7/damage.c:512 reads `TURN_VIA(njRotateY, -boss_work->ang.y + NJM_DEG_ANG(180), ang);`
+b_chaos7/damage.c:chaos7_mist_start  # engine/tests/game/fakes/calc.c:37 reads `vd->x -= vs->x;`
+b_chaos7/death.c:chaos7_death_1_start  # modules/b_chaos7/death.c:112 reads `material = (&death_1_object)->model->mats;`
+b_chaos7/death.c:chaos7_death_2_start  # modules/b_chaos7/death.c:170 reads `material = (&death_2_object)->model->mats;`
+b_chaos7/death.c:chaos7_death_3_start  # modules/b_chaos7/death.c:228 reads `material = (&death_3_object)->model->mats;`
+b_chaos7/event_modes.c:chaos7_event_mode_1  # modules/b_chaos7/event_modes.c:16 reads `if (work->mode != BOSS_READY) {`
+b_chaos7/event_modes.c:chaos7_event_mode_13  # modules/b_chaos7/event_modes.c:36 reads `if (work->mode != BOSS_MODE_13) {`
+b_chaos7/event_modes.c:chaos7_event_mode_14  # modules/b_chaos7/event_modes.c:46 reads `if (work->mode != BOSS_MODE_14) {`
+b_chaos7/event_modes.c:chaos7_event_mode_2  # modules/b_chaos7/event_modes.c:26 reads `if (work->mode != BOSS_MODE_2) {`
+b_chaos7/event_modes.c:chaos7_event_ray  # modules/b_chaos7/event_modes.c:56 reads `if (work->mode == BOSS_EVENT_RAY) {`
+b_chaos7/ray.c:chaos7_ray_flash_start  # modules/b_chaos7/ray.c:631 reads `(&ray_flash_object)->model->mats->attr_texId =`
+b_chaos7/ray.c:chaos7_ray_ripple_start  # modules/b_chaos7/ray.c:466 reads `(&ray_ripple_object)->model->mats->attr_texId =`
+b_chaos7/ray.c:chaos7_ray_start  # modules/b_chaos7/ray.c:304 reads `body->model->mats->attr_texId =`
+b_chaos7/super.c:super_aura_start  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+b_chaos7/super.c:super_dash_start  # modules/b_chaos7/super.c:1830 reads `Uint32 count = object->model->nbPoint;`
+b_chaos7/tentacle.c:chaos7_tentacle_step  # modules/b_chaos7/tentacle.c:396 reads `frames = VARS(work)->action->motion->nbFrame;`
+b_e101_r/beam.c:e101_mk2_beam_init  # modules/b_e101_r/beam.c:110 reads `((NJS_TEXMEMLIST *)e101_r_texlist->textures[BEAM_TEXTURE].texaddr)`
+b_e101_r/camera.c:e101_r_camera_step  # modules/b_e101_r/camera.c:94 reads `Float dx = pos->x - origin->x;`
+b_e101_r/effects.c:e101_mk2_jets_create  # modules/b_e101_r/effects.c:359 reads `->textures[jet_frames[i].texture]`
+b_e101_r/glow.c:e101_mk2_glow_step  # modules/b_e101_r/glow.c:45 reads `((NJS_OBJECT *)(e101_r_models + GLOW_OBJECT))->model->mats[0].attr_tex`
+b_egm1/barrier.c:egg_hornet_barrier_init  # modules/b_egm1/barrier.c:49 reads `NJS_MATERIAL *material = model->mats;`
+b_egm1/barrier.c:egg_hornet_barrier_step  # modules/b_egm1/barrier.c:40 reads `NJS_MATERIAL *material = model->mats;`
+b_egm1/debris.c:egg_hornet_debris_create  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+b_egm1/ground.c:clods_set_mode  # modules/b_egm1/ground.c:300 reads `struct clods *clods = clods_task->extra;`
+b_egm1/ground.c:dust_ring_set_mode  # modules/b_egm1/ground.c:154 reads `struct dust_ring *ring = dust_ring_task->extra;`
+b_egm1/ground.c:egg_hornet_node_matrix  # modules/b_egm1/ground.c:91 reads `NJS_ACTION *action = record->motion.actions[record->motion.current].ac`
+b_egm1/ground.c:egg_hornet_shadow  # modules/b_egm1/ground.c:91 reads `NJS_ACTION *action = record->motion.actions[record->motion.current].ac`
+b_egm1/jets.c:egg_hornet_jets_create  # modules/b_egm1/jets.c:137 reads `count = flame_objects[i]->model->nbPoint;`
+b_egm1/jets.c:egg_hornet_jets_done_steps  # modules/b_egm1/jets.c:439 reads `struct jets *jets = jets_task->extra;`
+b_egm1/jets.c:egg_hornet_jets_set_mode  # modules/b_egm1/jets.c:431 reads `struct jets *jets = jets_task->extra;`
+b_egm1/shots.c:egg_hornet_volley_create  # modules/b_egm1/shots.c:87 reads `TURN_MATRIX(njRotateY, &matrix, work->ang.y);`
+b_egm1/util.c:spline_value  # modules/b_egm1/util.c:229 reads `width = knots[low + 1] - knots[low];`
+b_egm1/viewer.c:egg_hornet_viewer_create  # modules/b_egm1/viewer.c:90 reads `if (record->motion.state != MOTION_BLENDING) {`
+b_egm1/viewer.c:viewer_boss_get_action  # modules/b_egm1/viewer.c:158 reads `struct egg_hornet *record = viewer_boss_task->extra;`
+b_egm1/viewer.c:viewer_boss_set_action  # modules/b_egm1/viewer.c:151 reads `struct egg_hornet *record = viewer_boss_task->extra;`
+b_egm1/viewer.c:viewer_boss_work  # modules/b_egm1/viewer.c:175 reads `return viewer_boss_task->work;`
+b_egm1/wreck.c:wreck_smoke_set_mode  # modules/b_egm1/wreck.c:123 reads `struct smoke *smoke = smoke_task->extra;`
+b_egm2/blast.c:egg_walker_blast_create  # modules/b_egm2/blast.c:144 reads `blast_ball_object->model->mats->attr_texId =`
+b_egm2/cannons.c:egg_walker_cannons  # modules/b_egm2/cannons.c:272 reads `VECTOR_DIFF(&to, &player_work[0]->pos, egg_walker_part_pos(0));`
+b_egm2/egg_walker.c:egg_walker_aim_turret  # modules/b_egm2/egg_walker.c:544 reads `VECTOR_DIFF(&delta, &player_work[0]->pos, egg_walker_part_pos(0));`
+b_egm2/egg_walker.c:egg_walker_create  # modules/b_egm2/egg_walker.c:647 reads `if (boss->motion.state != MOTION_BLENDING) {`
+b_egm2/flames.c:egg_walker_flames  # modules/b_egm2/flames.c:214 reads `VECTOR_DIFF(&to, &player_work[0]->pos, egg_walker_part_pos(0));`
+b_egm2/leg_pose.c:egg_walker_close  # modules/b_egm2/leg_pose.c:779 reads `hit = work->collision->shapes + i + PART_LEGS;`
+b_egm2/leg_pose.c:egg_walker_leg_copies_draw  # engine/tests/game/fakes/transform.c:28 reads `sum += (*m)[4 * k + row] * (*by)[4 * column + k];`
+b_egm2/leg_pose.c:egg_walker_leg_copies_init  # modules/b_egm2/leg_pose.c:194 reads `pose->ang1 = copy->root->child->child->ang;`
+b_egm2/leg_pose.c:egg_walker_legs_rest  # modules/b_egm2/leg_pose.c:895 reads `(pose->rest_ang0[j] - pose->ang0[j]) / blend_left;`
+b_egm2/leg_pose.c:egg_walker_legs_walk  # modules/b_egm2/leg_pose.c:853 reads `((delta = ((Angle)walk_poses[i][0][j] - pose->ang0[j]) &`
+b_egm2/legs.c:egg_walker_stomp_create  # modules/b_egm2/legs.c:343 reads `task->work->pos = *egg_walker_part_pos(foot + PART_FEET);`
+b_egm2/ornament.c:ornament_step  # modules/b_egm2/ornament.c:126 reads `count = object->model->nbMat;`
+b_egm2/ornament.c:tree_attr_or  # modules/b_egm2/ornament.c:104 reads `count = object->model->nbMat;`
+b_egm2/parts.c:egg_walker_parts_update  # modules/b_egm2/parts.c:204 reads `work->collision->shapes[i].center.x = part_positions[i].x;`
+b_egm3/camera.c:eggmobile3_camera_step  # modules/b_egm3/camera.c:132 reads `struct task_work *boss = egg_viper_task->work;`
+b_egm3/egg_viper.c:egg_viper_arena_step  # modules/b_egm3/egg_viper.c:4486 reads `struct task_work *boss = egg_viper_task->work;`
+b_egm3/egg_viper.c:egg_viper_needle_step  # modules/b_egm3/egg_viper.c:2323 reads `struct task_work *boss_work = egg_viper_task->work;`
+b_egm3/egg_viper.c:egg_viper_segment_step  # modules/b_egm3/egg_viper.c:2831 reads `struct task_work *boss_work = egg_viper_task->work;`
+b_egm3/egg_viper.c:egg_viper_spline_point  # modules/b_egm3/egg_viper.c:4915 reads `width = knots[low + 1] - knots[low];`
+b_egm3/egg_viper_event.c:egg_viper_event_fly  # modules/b_egm3/egg_viper_event.c:199 reads `egg_viper_task->work->mode = VIPER_FLY;`
+b_egm3/egg_viper_event.c:egg_viper_event_open  # modules/b_egm3/egg_viper_event.c:179 reads `egg_viper_task->work->mode = VIPER_OPEN;`
+b_egm3/egg_viper_event.c:egg_viper_event_shut  # modules/b_egm3/egg_viper_event.c:194 reads `egg_viper_task->work->mode = VIPER_SHUT;`
+b_egm3/eggmobile3.c:eggmobile3_step  # modules/b_egm3/eggmobile3.c:287 reads `add_solid(task, floor_panel_solids[FLOOR_END_PANEL]->model);`
+b_egm3/floor.c:floor_panel_step  # modules/b_egm3/floor.c:150 reads `if (player_in_range(&work->pos, panel->solid->model->r + SOLID_REACH))`
+b_robo/beam.c:erobo_beam_reached  # engine/tests/game/fakes/calc.c:83 reads `NJS_VECTOR d = {p1->x - p2->x, p1->y - p2->y, p1->z - p2->z};`
+b_robo/debris.c:erobo_debris_create  # modules/b_robo/debris.c:108 reads `if (object->child != NULL) {`
+b_robo/effects.c:erobo_effects_start  # modules/b_robo/effects.c:393 reads `((NJS_TEXMEMLIST *)erobo_textures->textures[zap_frames[i].texture]`
+b_robo/erobo.c:erobo_get_arm_end  # modules/b_robo/erobo.c:614 reads `struct erobo *boss = erobo_task->extra;`
+b_robo/erobo.c:erobo_get_heading  # modules/b_robo/erobo.c:632 reads `struct task_work *work = erobo_task->work;`
+b_robo/erobo.c:erobo_set_hand_shape  # modules/b_robo/erobo.c:623 reads `struct task_work *work = erobo_task->work;`
+b_robo/marker.c:erobo_marker_create  # engine/tests/game/fakes/calc.c:11 reads `NJS_POINT3 p = *ps;`
+b_robo/shock_wave.c:erobo_shock_wave_create  # modules/b_robo/shock_wave.c:121 reads `((NJS_OBJECT *)(erobo_models + RING_OBJECT))->model->mats->attr_texId `
+b_robo/tuning.c:erobo_tuning_step  # modules/b_robo/tuning.c:68 reads `njPrintC(NJM_LOCATION(0, 11), entry->label);`
+minicart/cart_dash_panel.c:cart_dash_panel_step  # modules/minicart/cart_dash_panel.c:176 reads `(&cart_dash_panel_object)->model->meshsets[ARROW_MESHSET].vertuv;`
+minicart/cart_jump_panel.c:cart_jump_panel_step  # modules/minicart/cart_jump_panel.c:194 reads `(&cart_jump_panel_object)->model->meshsets[ARROW_MESHSET].vertuv;`
+movie/sdk/dct_fz.c:DCT_FzTrans6Blk  # modules/movie/sdk/dct_fz.c:121 reads `param->sparse(coef, *block);`
+movie/sdk/gsc_gl.c:execRequest  # modules/movie/sdk/gsc_gl.c:398 reads `nsct = MIN(hn->tr_sct, mwg_gsc_wk.req_sct - done);`
+movie/sdk/gsc_gl.c:isPauseOffStm  # modules/movie/sdk/gsc_gl.c:279 reads `if (hn->used == FALSE) {`
+movie/sdk/gsc_gl.c:isReqRdStm  # modules/movie/sdk/gsc_gl.c:330 reads `if ((hn = &tbl[no])->used == FALSE) {`
+movie/sdk/gsc_gl.c:mwGscFinishG  # modules/movie/sdk/gsc_gl.c:689 reads `if (hn->stat == GSC_STAT_EXEC) {`
+movie/sdk/gsc_gl.c:mwGscReset  # modules/movie/sdk/gsc_gl.c:689 reads `if (hn->stat == GSC_STAT_EXEC) {`
+movie/sdk/gsc_sj.c:mwGscSjGetDataBsize  # modules/movie/sdk/gsc_sj.c:33 reads `bytes = sj->vtbl->GetNumData(sj, id);`
+movie/sdk/gsc_sj.c:mwGscSjGetFreeBsize  # modules/movie/sdk/gsc_sj.c:33 reads `bytes = sj->vtbl->GetNumData(sj, id);`
+movie/sdk/gsc_sj.c:mwGscSjGetFreeChunk  # modules/movie/sdk/gsc_sj.c:94 reads `sj->vtbl->GetChunk(sj, SJ_LIN_FREE, nbyte, &got);`
+movie/sdk/gsc_sj.c:mwGscSjIsGetFreeChunk  # modules/movie/sdk/gsc_sj.c:33 reads `bytes = sj->vtbl->GetNumData(sj, id);`
+movie/sdk/gsc_sj.c:mwGscSjPutDataChunk  # modules/movie/sdk/gsc_sj.c:109 reads `sj->vtbl->PutChunk(sj, SJ_LIN_DATA, &first);`
+movie/sdk/gsc_sj.c:mwGscSjReset  # modules/movie/sdk/gsc_sj.c:124 reads `sj->vtbl->Reset(sj);`
+movie/sdk/mps_lib.c:MPS_Create  # modules/movie/sdk/mps_lib.c:182 reads `nhn = MPSLIB_libwork->nhn;`
+movie/sdk/mps_lib.c:MPS_Finish  # modules/movie/sdk/mps_lib.c:69 reads `nhn = MPSLIB_libwork->nhn;`
+movie/sdk/mps_lib.c:mpslib_SearchFreeHn  # modules/movie/sdk/mps_lib.c:182 reads `nhn = MPSLIB_libwork->nhn;`
+movie/sdk/mpvadec.c:mpvdec_DecGsc  # modules/movie/sdk/mpvadec.c:449 reads `OPEN_READER(data);`
+movie/sdk/mpvadec.c:mpvdec_DecPsc  # modules/movie/sdk/mpvadec.c:507 reads `OPEN_READER(data);`
+movie/sdk/mpvadec.c:mpvdec_DecShc  # modules/movie/sdk/mpvadec.c:331 reads `OPEN_READER(data);`
+movie/sdk/mpvadec.c:mpvdec_DecSlice  # modules/movie/sdk/mpvadec.c:788 reads `LOAD_WORD(word);`
+movie/sdk/mpvadec.c:mpvdec_MotionSub  # modules/movie/sdk/mpvadec.c:1312 reads `entry = mpvvlc_motion_0[code];`
+movie/sdk/mwrnv.c:mwRnvDestroy  # modules/movie/sdk/mwrnv.c:102 reads `rnv->sj_tex->vtbl->Destroy(rnv->sj_tex);`
+movie/sdk/mwrnv.c:mwRnvStop  # modules/movie/sdk/mwrnv.c:147 reads `rnv->sj_tex->vtbl->Reset(rnv->sj_tex);`
+movie/sdk/mwsfd.c:mwPlyGetBright  # modules/movie/sdk/mwsfd.c:964 reads `return MWSFD(mwply)->bright;`
+movie/sdk/mwsfd.c:mwPlyGetBrightOfst  # modules/movie/sdk/mwsfd.c:969 reads `return MWSFD(mwply)->bright_ofst;`
+movie/sdk/mwsfd.c:mwPlySetFastHalfpel  # modules/movie/sdk/mwsfd.c:915 reads `struct sfd_handle *sfd = MWSFD(mwply)->sfd;`
+movie/sdk/mwsfd.c:mwSfdGetOutPan  # modules/movie/sdk/mwsfd.c:993 reads `return ADXT_GetOutPan(MWSFD(mwply)->adxt, chno);`
+movie/sdk/mwsfd.c:mwSfdGetOutVol  # modules/movie/sdk/mwsfd.c:983 reads `return ADXT_GetOutVol(MWSFD(mwply)->adxt);`
+movie/sdk/mwsfd.c:mwSfdGetTime  # modules/movie/sdk/mwsfd.c:905 reads `if (MWSFD(mwply)->adxt != NULL) {`
+movie/sdk/mwsfd.c:mwSfdSetOutPan  # modules/movie/sdk/mwsfd.c:988 reads `ADXT_SetOutPan(MWSFD(mwply)->adxt, chno, pan);`
+movie/sdk/mwsfd.c:mwSfdSetOutVol  # modules/movie/sdk/mwsfd.c:978 reads `ADXT_SetOutVol(MWSFD(mwply)->adxt, vol);`
+movie/sdk/mwsfd.c:mwSfdStartFname  # modules/movie/sdk/mwsfd.c:282 reads `stream = MWSFD(mwply)->stream;`
+movie/sdk/mwsfd.c:mwSfdStop  # modules/movie/sdk/mwsfd.c:326 reads `sfd = ply->sfd;`
+movie/sdk/mwsfdsub.c:mwPlySfdSjDestroy  # modules/movie/sdk/mwsfdsub.c:360 reads `stream->vtbl->Destroy(stream);`
+movie/sdk/rnv_disp.c:mwRnvCheckSj  # modules/movie/sdk/rnv_disp.c:428 reads `rnv->sj_tex->vtbl->GetNumData(rnv->sj_tex, SJ_LIN_DATA) / txfrm_size;`
+movie/sdk/rnv_tex.c:mwRnvGetNumRoomTex  # modules/movie/sdk/rnv_tex.c:110 reads `nbyte = rnv->sj_tex->vtbl->GetNumData(rnv->sj_tex, SJ_LIN_FREE);`
+movie/sdk/sfd_adxt.c:SFADXT_Destroy  # modules/movie/sdk/sfd_adxt.c:433 reads `sj->vtbl->Destroy(sj);`
+movie/sdk/sfd_adxt.c:SFADXT_ExecServer  # modules/movie/sdk/sfd_adxt.c:138 reads `sj->vtbl->GetChunk(sj, SJ_LIN_FREE, SFADXT_CHUNK_MAX, &ck);`
+movie/sdk/sfd_tim.c:SFD_GetTime  # ??:0 reads ``
+movie/sdk/sfd_tim.c:SFTIM_GetTime  # ??:0 reads ``
+movie/sdk/sfd_tim.c:SFTIM_Tc2Time  # ??:0 reads ``
+movie/sdk/sfd_trn.c:SFTRN_InitHn  # modules/movie/sdk/sfd_trn.c:96 reads `sftrn_InitTrData(&tr[i], trif[i]);`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetBufPtr  # modules/movie/sdk/sjrbf_gl.c:650 reads `return rbf->buf;`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetBufSize  # modules/movie/sdk/sjrbf_gl.c:657 reads `return rbf->bsize;`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetNumData  # modules/movie/sdk/sjrbf_gl.c:205 reads `nbyte = rbf->free_len;`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetUuid  # modules/movie/sdk/sjrbf_gl.c:174 reads `return rbf->uuid;`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetXtrSize  # modules/movie/sdk/sjrbf_gl.c:664 reads `return rbf->xsize;`
+shooting/boss.c:boss_step  # modules/shooting/boss.c:381 reads `work->pos.x = shooting_path[point].x;`
+shooting/camera.c:shooting_camera_follow  # modules/shooting/camera.c:170 reads `camera_state->target.x = shooting_path[ahead].x + turned.x;`
+shooting/camera.c:shooting_camera_swing  # modules/shooting/camera.c:236 reads `swing_target.x = camera_state->target.x = swing_work->pos.x;`
+shooting/camera.c:shooting_camera_watch  # modules/shooting/camera.c:84 reads `camera_state->pos.x = shooting_path[watch_point].x;`
+shooting/carrier_hodai.c:carrier_hodai_step  # modules/shooting/carrier_hodai.c:223 reads `struct task_work *carrier = task->parent->work;`
+shooting/event.c:shooting_event1_step  # modules/shooting/event.c:106 reads `if (VARS(work)->frame >= (&event1_camera)->motion->nbFrame) {`
+shooting/event.c:shooting_event2_step  # modules/shooting/event.c:170 reads `if (VARS(work)->frame >= (&event2_camera)->motion->nbFrame) {`
+shooting/fire.c:fire_l_step  # modules/shooting/fire.c:100 reads `struct task_work *parent = task->parent->work;`
+shooting/fire.c:pom_step  # modules/shooting/fire.c:207 reads `struct task_work *parent = task->parent->work;`
+shooting/hud.c:shooting_score_hit  # modules/shooting/hud.c:139 reads `struct task *by = work->collision->hit->owner;`
+shooting/scene_renzako.c:scene_renzako_step  # modules/shooting/scene_renzako.c:166 reads `int begin = *shooting_scenes[scene].begin;`
+shooting/scene_zako.c:scene_shot_step  # modules/shooting/scene_zako.c:437 reads `struct task_work *gun = task->parent->work;`
+shooting/scene_zako.c:scene_zako_step  # modules/shooting/scene_zako.c:184 reads `int begin = *shooting_scenes[scene].begin;`
+shooting/scenery.c:shooting_scenery_step  # modules/shooting/scenery.c:204 reads `uv = act1_cloud_object.model->meshsets->vertuv;`
+shooting/shooting.c:shooting_act1_step  # modules/shooting/shooting.c:434 reads `for (i = 0; scenes[i].path; i++) {`
+shooting/shooting.c:shooting_act2_step  # modules/shooting/shooting.c:434 reads `for (i = 0; scenes[i].path; i++) {`
+shooting/shot.c:shooting_shot_step  # modules/shooting/shot.c:127 reads `struct task_work *tornado = task->parent->work;`
+shooting/tornado.c:shooting_player_step  # modules/shooting/tornado.c:215 reads `work->collision->shapes->radius = record->consts.radius;`
+stg01/bobbing_rock.c:beach_bobbing_rock_step  # modules/stg01/bobbing_rock.c:304 reads `if (player_in_range(&work->pos, object->model->r + WORLD_NEAR)) {`
+stg01/crash.c:beach_crash_step  # modules/stg01/crash.c:132 reads `if (VARS(work)->frame >= beach_crash_tails_action->motion->nbFrame - 1`
+stg01/fish.c:fish_bass_step  # modules/stg01/fish.c:1129 reads `FISH_VARS(work)->action->motion->nbFrame) {`
+stg01/fish.c:fish_generator_step  # modules/stg01/fish.c:1129 reads `FISH_VARS(work)->action->motion->nbFrame) {`
+stg01/jump.c:beach_jump_step  # modules/stg01/jump.c:162 reads `if (copy->model->r > 20.0F) {`
+stg01/path_camera.c:beach_path_camera_0  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_1  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_2  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_3  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_4  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_5  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_6  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/path_camera.c:beach_path_camera_7  # modules/stg01/path_camera.c:307 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg01/sea.c:beach_sea_init  # modules/stg01/sea.c:113 reads `point = beach_sea_grid_object.model->points;`
+stg01/seagull.c:beach_seagull_step  # modules/stg01/seagull.c:144 reads `if (work->scl.x >= (Float)((&beach_seagull_action)->motion->nbFrame - `
+stg01/springboard.c:beach_springboard_step  # modules/stg01/springboard.c:662 reads `draw_model(object->model);`
+stg01/waterfall.c:beach_waterfall_step  # modules/stg01/waterfall.c:98 reads `meshset = object->model->meshsets;`
+stg02/bridge.c:windy_bridge_piece_start  # modules/stg02/bridge.c:331 reads `parent = task->parent->work;`
+stg02/eagle.c:windy_eagle_step  # modules/stg02/eagle.c:132 reads `(Float)((&windy_eagle_action)->motion->nbFrame - 1)) {`
+stg02/rope_bridge.c:windy_falling_bridge_2_step  # modules/stg02/rope_bridge.c:295 reads `points = BRIDGE_VARS(work)->object->model->points;`
+stg02/rope_bridge.c:windy_falling_bridge_step  # modules/stg02/rope_bridge.c:295 reads `points = BRIDGE_VARS(work)->object->model->points;`
+stg02/rope_bridge.c:windy_yure_step  # modules/stg02/rope_bridge.c:540 reads `if (YURE_VARS(work)->frame >= action->motion->nbFrame) {`
+stg02/rotors.c:windy_big_flower_step  # modules/stg02/rotors.c:240 reads `njTranslate(NULL, child->pos[0], child->pos[1], child->pos[2]);`
+stg02/rotors.c:windy_fence_c_step  # modules/stg02/rotors.c:240 reads `njTranslate(NULL, child->pos[0], child->pos[1], child->pos[2]);`
+stg02/rotors.c:windy_propeller_a_step  # modules/stg02/rotors.c:240 reads `njTranslate(NULL, child->pos[0], child->pos[1], child->pos[2]);`
+stg02/rotors.c:windy_propeller_b_step  # modules/stg02/rotors.c:240 reads `njTranslate(NULL, child->pos[0], child->pos[1], child->pos[2]);`
+stg02/run_path.c:windy_run_path_step  # modules/stg02/run_path.c:95 reads `work->scl.y = VARS(work)->path->length - RUN_END_MARGIN;`
+stg02/tree.c:windy_tree_step  # modules/stg02/tree.c:63 reads `if (VARS(work)->frame >= action->motion->nbFrame) {`
+stg02/wind_path.c:windy_spin_path_step  # modules/stg02/wind_path.c:167 reads `first.x = PATH_VARS(work)->path->points[0].pos.x;`
+stg02/wind_path.c:windy_wind_path_step  # modules/stg02/wind_path.c:64 reads `first.x = PATH_VARS(work)->path->points[0].pos.x;`
+stg03/buyon.c:buyon_part_0_step  # modules/stg03/buyon.c:835 reads `struct task_work *parent = task->parent->work;`
+stg03/buyon.c:buyon_part_1_step  # modules/stg03/buyon.c:894 reads `struct task_work *parent = task->parent->work;`
+stg03/buyon.c:buyon_part_2_step  # modules/stg03/buyon.c:948 reads `struct task_work *parent = task->parent->work;`
+stg03/buyon.c:buyon_part_3_step  # modules/stg03/buyon.c:1005 reads `struct task_work *parent = task->parent->work;`
+stg03/buyon.c:buyon_part_4_step  # modules/stg03/buyon.c:1061 reads `struct task_work *parent = task->parent->work;`
+stg03/cart_dash_panel.c:cart_dash_panel_step  # modules/stg03/cart_dash_panel.c:176 reads `(&cart_dash_panel_object)->model->meshsets[ARROW_MESHSET].vertuv;`
+stg03/cart_jump_panel.c:cart_jump_panel_step  # modules/stg03/cart_jump_panel.c:193 reads `(&cart_jump_panel_object)->model->meshsets[ARROW_MESHSET].vertuv;`
+stg03/cart_stopper.c:cart_stopper_start  # modules/stg03/cart_stopper.c:180 reads `stopper_radius = stopper_frame->model->r * 2.0F;`
+stg03/doors.c:double_door_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg03/go_round.c:go_round_step  # modules/stg03/go_round.c:331 reads `go_round_object->model->mats->attr_texId = LAMPS_LIT_TEXTURE;`
+stg03/pirates.c:pirates_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg03/pit.c:pit_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg03/scenery.c:twinkle_flag_1_step  # modules/stg03/scenery.c:614 reads `FLAG(work)->action->motion->nbFrame) {`
+stg03/scenery.c:twinkle_flag_2_step  # modules/stg03/scenery.c:614 reads `FLAG(work)->action->motion->nbFrame) {`
+stg03/scenery.c:twinkle_flag_lamp_step  # modules/stg03/scenery.c:744 reads `FLAG(work)->action->motion->nbFrame) {`
+stg03/scenery.c:twinkle_lamp_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg04/barrier.c:barrier_step  # sdk/ninja/njModelS.c:4785 reads `rotation[0] = (light_matrix[0] * view_matrix[0]) +`
+stg04/escalator.c:escalator_1_step  # modules/stg04/escalator.c:74 reads `if (player_in_range(&work->pos, (object->model->r * 2.0F) + NEAR_MARGI`
+stg04/escalator.c:escalator_2_step  # modules/stg04/escalator.c:119 reads `if (player_in_range(&work->pos, (object->model->r * 2.0F) + NEAR_MARGI`
+stg04/fountain.c:fountain_step  # modules/stg04/fountain.c:216 reads `njTranslate(NULL, child->pos[0], child->pos[1], child->pos[2]);`
+stg04/group.c:raft_a_group_step  # modules/stg04/group.c:491 reads `if (player_in_range(&work->pos, object->model->r + NEAR_MARGIN)) {`
+stg04/neon.c:neon_1_step  # modules/stg04/neon.c:101 reads `NJS_MATERIAL *mats = MODEL(work)->object->model->mats;`
+stg04/neon.c:neon_2_step  # modules/stg04/neon.c:101 reads `NJS_MATERIAL *mats = MODEL(work)->object->model->mats;`
+stg04/neon.c:neon_3_step  # modules/stg04/neon.c:101 reads `NJS_MATERIAL *mats = MODEL(work)->object->model->mats;`
+stg04/neon.c:neon_4_step  # modules/stg04/neon.c:101 reads `NJS_MATERIAL *mats = MODEL(work)->object->model->mats;`
+stg04/paternoster.c:paternoster_step  # modules/stg04/paternoster.c:277 reads `draw_model(wheel->model);`
+stg04/path_camera.c:highway_path_camera_0  # modules/stg04/path_camera.c:270 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg04/path_camera.c:highway_path_camera_1  # modules/stg04/path_camera.c:270 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg04/path_camera.c:highway_path_camera_2  # modules/stg04/path_camera.c:270 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg04/path_camera.c:highway_path_camera_3  # modules/stg04/path_camera.c:270 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg04/path_camera.c:highway_path_camera_4  # modules/stg04/path_camera.c:270 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg04/platform.c:platform_fly_step  # modules/stg04/platform.c:293 reads `(Float)FLY(work)->action->motion->nbFrame) {`
+stg04/searchlight.c:searchlight_step  # modules/stg04/searchlight.c:92 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+stg05/debris.c:debris_create  # modules/stg05/debris.c:77 reads `motion->radius = scale * debris_objects[model]->model->r;`
+stg05/lava.c:lava_e102_step  # modules/stg05/lava.c:331 reads `model->mats->attr_texId = lava_anim_frame;`
+stg05/lava.c:lava_pool_step  # modules/stg05/lava.c:267 reads `(&lava_pool_object)->model->r * (work->scl.x + 1.0F);`
+stg05/mountain.c:fun_0c91335e  # modules/stg05/mountain.c:597 reads `if (world->model->r > 20.0F) {`
+stg05/mountain.c:mountain_sky_step  # modules/stg05/mountain.c:797 reads `center_x = object->model->center.x;`
+stg05/propeller.c:mountain_propeller_step  # modules/stg05/propeller.c:151 reads `mountain_propeller_world_object[0].model->r +`
+stg05/puff.c:mountain_puff_create  # src/system/task.c:774 reads `child->next = parent->child;`
+stg05/relay.c:relay_step  # modules/stg05/relay.c:32 reads `FRAMES(work) = relay_action.motion->nbFrame;`
+stg05/rock_burst.c:rock_burst_create  # modules/stg05/rock_burst.c:476 reads `motion->center.x = work->pos.x + model->center.x;`
+stg05/rubble.c:pole_step  # modules/stg05/rubble.c:567 reads `if (player_in_range(&work->pos, world->model->r + NEAR_MARGIN)) {`
+stg05/rubble.c:rubble_b_step  # modules/stg05/rubble.c:432 reads `if (world->model->r > 20.0F) {`
+stg05/rubble.c:rubble_step  # modules/stg05/rubble.c:193 reads `if (world->model->r > 20.0F) {`
+stg05/scaffold.c:scaffold_step  # ??:0 reads ``
+stg05/spider.c:mountain_spider_b_step  # modules/stg05/spider.c:321 reads `motion->height = VARS(work)->action->object->pos[1] * work->scl.x;`
+stg06/aclift.c:aclift_step  # modules/stg06/aclift.c:2699 reads `lamp->model->mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_LOADED;`
+stg06/blast.c:sky_deck_blast_create  # modules/stg06/blast.c:133 reads `ADDITIVE(blast_cloud_object.model->mats);`
+stg06/blast.c:sky_deck_blast_create_level  # modules/stg06/blast.c:133 reads `ADDITIVE(blast_cloud_object.model->mats);`
+stg06/blast.c:sky_deck_burst_create  # modules/stg06/blast.c:354 reads `shape = work->collision->shapes;`
+stg06/cannon_s1.c:cannon_s1_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg06/cannon_s2.c:cannon_s2_step  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg06/crane.c:crane_step  # modules/stg06/crane.c:182 reads `center.x = shape->model->center.x;`
+stg06/escalator.c:escalator_step  # modules/stg06/escalator.c:100 reads `(Float)ACTION(work)->action->motion->nbFrame) {`
+stg06/path.c:sky_deck_path_join_step  # modules/stg06/path.c:50 reads `HIGH(work).x = LOW(work).x = path->points[0].pos.x;`
+stg06/rane.c:ana_a_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:ana_b_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_a_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_b_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_c_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_d_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_e_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/rane.c:rane_f_step  # modules/stg06/rane.c:270 reads `if (player_in_range(&work->pos, VARS(work)->world->model->r + RANE_NEA`
+stg06/robo.c:robo_a_step  # modules/stg06/robo.c:176 reads `(Float)VARS(work)->action->motion->nbFrame) {`
+stg06/shards.c:shards_destroy  # modules/stg06/shards.c:98 reads `heap_free(work->list->entries);`
+stg06/shards.c:shards_draw  # modules/stg06/shards.c:143 reads `for (i = 0; i < work->list->count; ++i) {`
+stg06/shards.c:shards_init  # modules/stg06/shards.c:143 reads `for (i = 0; i < work->list->count; ++i) {`
+stg06/shards.c:shards_step  # modules/stg06/shards.c:143 reads `for (i = 0; i < work->list->count; ++i) {`
+stg06/shell.c:sky_deck_shell_fire  # modules/stg06/shell.c:340 reads `ADDITIVE(shell_trail_object.model->mats);`
+stg06/shell.c:sky_deck_shell_fire_at  # modules/stg06/shell.c:326 reads `if (work->record->spec->flags & SHELL_HARMLESS) {`
+stg06/shots.c:shot_free  # src/system/task.c:704 reads `} else if ((after->next != NULL || after->prev != NULL) &&`
+stg06/shots.c:shots_step  # modules/stg06/shots.c:312 reads `if (collision->flags & COLLISION_HIT) {`
+stg06/sky_deck.c:base_l_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_0_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_1_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_2_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_3_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_4_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_5_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_6_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:block_7_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:branch_l_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:branch_s_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:cold_fan_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:cover_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:ctrltower_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:cyl_s_start  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:edge_0_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:edge_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:flap01_start  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:flap02_start  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:flap_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c90226c  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c902284  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022b4  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022cc  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022d2  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022d8  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022de  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:fun_0c9022e4  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:lantern_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:launcher_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:lc_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:pole_l_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:pole_s_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:rail_l_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:rail_s_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:rest_45_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:rest_6_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:rest_9_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:screw_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:scroll_draw  # modules/stg06/sky_deck.c:3860 reads `from = model->meshsets->vertuv;`
+stg06/sky_deck.c:sky_deck_model_world  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:sky_deck_sky_step  # modules/stg06/sky_deck.c:857 reads `from = object->model->meshsets->vertuv;`
+stg06/sky_deck.c:stop_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:tank_h_start  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg06/sky_deck.c:tower_i_step  # modules/stg06/sky_deck.c:1735 reads `center.vector.x = shape->model->center.x;`
+stg07/footholds.c:ruin_foothold_1_step  # modules/stg07/footholds.c:69 reads `if (player_in_range(&work->pos, object->model->r + FOOTHOLD_REACH)) {`
+stg07/footholds.c:ruin_foothold_2_step  # modules/stg07/footholds.c:69 reads `if (player_in_range(&work->pos, object->model->r + FOOTHOLD_REACH)) {`
+stg07/footholds.c:ruin_foothold_3_step  # modules/stg07/footholds.c:69 reads `if (player_in_range(&work->pos, object->model->r + FOOTHOLD_REACH)) {`
+stg07/footholds.c:ruin_foothold_wall_1_step  # modules/stg07/footholds.c:69 reads `if (player_in_range(&work->pos, object->model->r + FOOTHOLD_REACH)) {`
+stg07/footholds.c:ruin_foothold_wall_2_step  # modules/stg07/footholds.c:69 reads `if (player_in_range(&work->pos, object->model->r + FOOTHOLD_REACH)) {`
+stg07/gravity_panel.c:gravity_panel_step  # modules/stg07/gravity_panel.c:195 reads `gravity_panel_object.model->r + TEST_REACH)) {`
+stg07/gravity_panel.c:panel_switch_step  # modules/stg07/gravity_panel.c:195 reads `gravity_panel_object.model->r + TEST_REACH)) {`
+stg07/jump_stand.c:jump_stand_step  # modules/stg07/jump_stand.c:99 reads `if (player_in_range(&work->pos, object->model->r + STAND_REACH)) {`
+stg07/path_camera.c:ruin_path_camera_0  # modules/stg07/path_camera.c:225 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg07/path_camera.c:ruin_path_camera_1  # modules/stg07/path_camera.c:225 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg07/roll_path.c:ruin_path_roll_step  # modules/stg07/roll_path.c:69 reads `ROLL_END(work) = PATH_VARS(work)->path->length - ROLL_SHORT;`
+stg07/rraf.c:rraf_step  # modules/stg07/rraf.c:330 reads `if (player_in_range(&work->pos, world->model->r + RRAF_REACH)) {`
+stg07/snake.c:ruin_path_snake_step  # modules/stg07/snake.c:276 reads `request.curve.keys = path->points;`
+stg07/snake_gate.c:snake_gate_step  # modules/stg07/snake_gate.c:88 reads `if (player_in_range(&work->pos, world->model->r + GATE_REACH)) {`
+stg07/sw_door.c:sw_door_step  # modules/stg07/sw_door.c:173 reads `mats = sw_door_panel_object.model->mats;`
+stg07/tap.c:tap_step  # modules/stg07/tap.c:71 reads `for (i = 0; (&tap_water_model)->meshsets->nbMesh * 4 > i; i++) {`
+stg07/waterfall.c:waterfall_step  # modules/stg07/waterfall.c:114 reads `meshset = object->model->meshsets;`
+stg08/big_bone.c:big_bone_step  # modules/stg08/big_bone.c:42 reads `if (player_in_range(&work->pos, object->model->r + BONE_NEAR)) {`
+stg08/big_icicle.c:big_icicle_ring  # modules/stg08/big_icicle.c:353 reads `Float landing = icicle->landing;`
+stg08/big_icicle.c:big_icicle_step  # ??:0 reads ``
+stg08/big_icicle.c:futa_l_step  # engine/tests/game/fakes/calc.c:60 reads `return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);`
+stg08/big_icicle.c:futa_m2_step  # engine/tests/game/fakes/calc.c:60 reads `return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);`
+stg08/big_icicle.c:futa_m_step  # engine/tests/game/fakes/calc.c:60 reads `return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);`
+stg08/pillars.c:icecap_pillar_10c_step  # modules/stg08/pillars.c:226 reads `if (player_in_range(&work->pos, object->model->r + PILLAR_NEAR)) {`
+stg08/snow_board.c:snow_board_step  # modules/stg08/snow_board.c:166 reads `stage_task->work->flags = ICECAP_BOARD_TAKEN;`
+stg08/snow_rocks.c:snow_mount_a_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_mount_b_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_mount_c_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_mount_d_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_new_a_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_rock_a_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_rock_b_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_rock_c_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_rock_d_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_a_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_b_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_c_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_d_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_e_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_rocks.c:snow_stone_f_step  # modules/stg08/snow_rocks.c:84 reads `if (player_in_range(&work->pos, object->model->r + ROCK_NEAR)) {`
+stg08/snow_trail.c:icecap_trail_create  # ??:0 reads ``
+stg08/water_rock.c:water_rock_a_start  # ??:0 reads ``
+stg08/water_rock.c:water_rock_b_start  # ??:0 reads ``
+stg08/water_rock.c:water_rock_c_start  # ??:0 reads ``
+stg08/windmill.c:windmill_step  # modules/stg08/windmill.c:86 reads `blades = child->model;`
+stg09/burst_statue.c:statue_shard_1_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/burst_statue.c:statue_shard_2_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/burst_statue.c:statue_shard_3_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/burst_statue.c:statue_shard_4_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/burst_statue.c:statue_shard_5_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/burst_statue.c:statue_shard_6_step  # modules/stg09/burst_statue.c:967 reads `radius = (model = object->model)->r * scale;`
+stg09/card_sign.c:card_sign_step  # modules/stg09/card_sign.c:125 reads `draw_model(object->model);`
+stg09/counter.c:counter_step  # modules/stg09/counter.c:327 reads `Uint32 *lamp = &object->model->mats[LAMP_MATERIAL].attr_texId;`
+stg09/cowgirl.c:cowgirl_step  # modules/stg09/cowgirl.c:275 reads `if (VARS(work)->frame >= cowgirl_action.motion->nbFrame) {`
+stg09/helpers.c:motion_prop_start  # modules/stg09/helpers.c:1210 reads `if (work->scl.x >= MOTION(work)->action->motion->nbFrame - 1) {`
+stg09/helpers.c:pushed_prop_start  # modules/stg09/helpers.c:1323 reads `last = (Float)(PUSHED(work)->action->motion->nbFrame - 1);`
+stg09/helpers.c:scroll_prop_start  # modules/stg09/helpers.c:658 reads `rows->own = (NJS_TEX *)rows->meshset->vertuv;`
+stg09/helpers.c:scroll_sound_prop_start  # modules/stg09/helpers.c:658 reads `rows->own = (NJS_TEX *)rows->meshset->vertuv;`
+stg09/helpers.c:shift_motion_prop_start  # modules/stg09/helpers.c:1681 reads `work->timer = MODEL_REACH(action->object->model);`
+stg09/helpers.c:shift_prop_start  # modules/stg09/helpers.c:1494 reads `if (out_of_view(&work->pos, SHIFT(work)->object->model->r + VIEW_MARGI`
+stg09/helpers.c:shift_solid_prop_start  # modules/stg09/helpers.c:1494 reads `if (out_of_view(&work->pos, SHIFT(work)->object->model->r + VIEW_MARGI`
+stg09/helpers.c:shift_world_prop_start  # modules/stg09/helpers.c:1598 reads `work->timer = MODEL_REACH(object->model);`
+stg09/helpers.c:swap_solid_prop_start  # modules/stg09/helpers.c:1707 reads `if (out_of_view(&work->pos, SWAP(work)->object->model->r + VIEW_MARGIN`
+stg09/helpers.c:swap_turn_prop_start  # modules/stg09/helpers.c:1824 reads `casino_world_add(task, object, MODEL_REACH(object->model), 0);`
+stg09/helpers.c:swap_world_prop_start  # modules/stg09/helpers.c:1877 reads `casino_world_add(task, object, MODEL_REACH(object->model), 0);`
+stg09/helpers.c:texture_swap_save  # modules/stg09/helpers.c:741 reads `rows->own = rows->material->attr_texId;`
+stg09/helpers.c:unlit_prop_start  # modules/stg09/helpers.c:1011 reads `count = object->model->nbMat;`
+stg09/helpers.c:uv_scroll_save  # modules/stg09/helpers.c:658 reads `rows->own = (NJS_TEX *)rows->meshset->vertuv;`
+stg09/helpers.c:uv_shift_make  # modules/stg09/helpers.c:615 reads `rows->own = (NJS_TEX *)rows->meshset->vertuv;`
+stg09/helpers.c:world_prop_start  # modules/stg09/helpers.c:1178 reads `work->timer = (Uint16)MODEL_REACH(object->model);`
+stg09/kaz.c:kaz_a_step  # modules/stg09/kaz.c:525 reads `frames = kaz_a_action.motion->nbFrame;`
+stg09/lamp.c:lamp_blue_step  # modules/stg09/lamp.c:75 reads `if (VARS(work)->frame >= VARS(work)->action->motion->nbFrame - 1) {`
+stg09/lamp.c:lamp_green_step  # modules/stg09/lamp.c:75 reads `if (VARS(work)->frame >= VARS(work)->action->motion->nbFrame - 1) {`
+stg09/lamp.c:lamp_red_step  # modules/stg09/lamp.c:75 reads `if (VARS(work)->frame >= VARS(work)->action->motion->nbFrame - 1) {`
+stg09/lamp.c:lamp_yellow_step  # modules/stg09/lamp.c:75 reads `if (VARS(work)->frame >= VARS(work)->action->motion->nbFrame - 1) {`
+stg09/lion.c:lion_step  # ??:0 reads ``
+stg09/path_camera.c:casino_path_camera_0  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_1  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_2  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_3  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_4  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_5  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_6  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/path_camera.c:casino_path_camera_7  # modules/stg09/path_camera.c:306 reads `Float high_x = low_x = path->points[first].pos.x;`
+stg09/pirate_a.c:pirate_a_step  # modules/stg09/pirate_a.c:318 reads `if (PIRATE_VARS(work)->frame >= pirate_a_action.motion->nbFrame) {`
+stg09/pirate_a.c:pirate_halfway  # modules/stg09/pirate_a.c:462 reads `*at = state->pos.point;`
+stg09/pirate_b.c:pirate_b_step  # modules/stg09/pirate_b.c:321 reads `if (PIRATE_VARS(work)->frame >= pirate_b_action.motion->nbFrame) {`
+stg09/pirate_c.c:pirate_c_step  # modules/stg09/pirate_c.c:318 reads `if (PIRATE_VARS(work)->frame >= pirate_c_action.motion->nbFrame) {`
+stg09/pirate_s.c:pirate_s_step  # modules/stg09/pirate_s.c:318 reads `if (PIRATE_VARS(work)->frame >= pirate_s_action.motion->nbFrame) {`
+stg09/props.c:telepot_step  # modules/stg09/props.c:765 reads `draw_model(telepot_object.child->model);`
+stg09/roll_up.c:roll_down_left_step  # modules/stg09/roll_up.c:168 reads `if (player_in_range(&work->pos, object->model->r + 20.0F)) {`
+stg09/roll_up.c:roll_up_left_step  # modules/stg09/roll_up.c:134 reads `if (player_in_range(&work->pos, object->model->r + 20.0F)) {`
+stg09/roll_up.c:roll_up_right_step  # modules/stg09/roll_up.c:113 reads `if (player_in_range(&work->pos, object->model->r + 20.0F)) {`
+stg09/shower.c:shower_step  # modules/stg09/shower.c:260 reads `meshset = object->model->meshsets;`
+stg09/sign_c.c:sign_c_step  # modules/stg09/sign_c.c:145 reads `if (VARS(work)->frame >= sign_c_action.motion->nbFrame) {`
+stg09/sling.c:sling_left_step  # modules/stg09/sling.c:149 reads `if (player_in_range(&work->pos, object->model->r + 20.0F)) {`
+stg09/sling.c:sling_right_step  # modules/stg09/sling.c:195 reads `if (player_in_range(&work->pos, object->model->r + 20.0F)) {`
+stg09/ts_door.c:ts_door_step  # modules/stg09/ts_door.c:302 reads `if (frame >= motion->nbFrame - 1.0F) {`
+stg09/tube.c:tube_a_step  # modules/stg09/tube.c:91 reads `copy->model = object->model;`
+stg09/tube.c:tube_b_step  # modules/stg09/tube.c:91 reads `copy->model = object->model;`
+stg09/tube.c:tube_c_step  # modules/stg09/tube.c:91 reads `copy->model = object->model;`
+stg09/water_drop.c:water_drop_add  # engine/tests/game/fakes/transform.c:54 reads `njTranslate(m, v->x, v->y, v->z);`
+stg10/color_door.c:color_door2_step  # modules/stg10/color_door.c:190 reads `draw_model(object->model);`
+stg10/color_door.c:color_door_step  # modules/stg10/color_door.c:190 reads `draw_model(object->model);`
+stg10/conveyor_stop.c:conveyor_stop_step  # modules/stg10/conveyor_stop.c:125 reads `if (VARS(work)->frame >= action->motion->nbFrame) {`
+stg10/debris.c:debris_bounce  # modules/stg10/debris.c:161 reads `motion->speed.y *= -body->bounce;`
+stg10/debris.c:debris_drag  # modules/stg10/debris.c:93 reads `drag = -motion->body->drag;`
+stg10/debris.c:debris_move  # modules/stg10/debris.c:130 reads `drag = -body->drag;`
+stg10/discharge_lamp.c:discharge_lamp_step  # modules/stg10/discharge_lamp.c:339 reads `if (state->frame >= LAST_FRAME(action = &discharge_lamp_action)) {`
+stg10/elastic_fence.c:elastic_fence_start  # modules/stg10/elastic_fence.c:694 reads `draw_model(object->model);`
+stg10/run_path.c:final_run_path_step  # modules/stg10/run_path.c:60 reads `first.x = PATH_VARS(work)->path->points[0].pos.x;`
+stg10/side_arm_fixed.c:side_arm_fixed_step  # modules/stg10/side_arm_fixed.c:109 reads `} else if (VARS(work)->frame > side_arm_action->motion->nbFrame - 1.0F`
+stg10/target.c:target_box_step  # modules/stg10/target.c:1123 reads `njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);`
+stg10/up_arm_fixed.c:up_arm_fixed_step  # modules/stg10/up_arm_fixed.c:109 reads `} else if (VARS(work)->frame > up_arm_action->motion->nbFrame - 1.0F) `
+stg10/updraft.c:updraft_step  # modules/stg10/updraft.c:133 reads `if (VARS(work)->frame >= FRAMES) {`
+stg12/blue_light.c:shelter_blue_light_step  # modules/stg12/blue_light.c:50 reads `last = (Float)(shelter_blue_light_action->motion->nbFrame - 1);`
+stg12/box_hole.c:box_hole_step  # modules/stg12/box_hole.c:161 reads `if (VARS(work)->frame >= box_hole_action->motion->nbFrame) {`
+stg12/cargo_top.c:cargo_top_step  # modules/stg12/cargo_top.c:127 reads `last = cargo_top_action->motion->nbFrame - 1;`
+stg12/cargo_top.c:cargo_top_train_step  # modules/stg12/cargo_top.c:127 reads `last = cargo_top_action->motion->nbFrame - 1;`
+stg12/computer.c:computer_step  # modules/stg12/computer.c:130 reads `if (VARS(work)->frame >= computer_action->motion->nbFrame) {`
+stg12/crane.c:shelter_crane_step  # modules/stg12/crane.c:490 reads `draw_model(body->model);`
+stg12/dam_spill.c:shelter_dam_spill_start  # modules/stg12/dam_spill.c:98 reads `shelter_dam_spill_object.model->meshsets[0].vertuv[i].tex.v;`
+stg12/dam_water.c:shelter_dam_water_start  # modules/stg12/dam_water.c:50 reads `count = shelter_dam_water_object.model->nbPoint;`
+stg12/daruma.c:daruma_step  # modules/stg12/daruma.c:204 reads `if (VARS(work)->frame >= daruma_part_a_action->motion->nbFrame) {`
+stg12/gate_1.c:gate_1_step  # modules/stg12/gate_1.c:209 reads `right = left->sibling;`
+stg12/light_4.c:shelter_light_4_step  # modules/stg12/light_4.c:126 reads `if (VARS(work)->frame >= shelter_light_4_action->motion->nbFrame) {`
+stg12/lower_water.c:shelter_lower_water_start  # modules/stg12/lower_water.c:252 reads `shelter_lower_water_object.model->mats->attr_texId = work->submode;`
+stg12/robo_tv.c:robo_tv_step  # modules/stg12/robo_tv.c:223 reads `uv = robo_tv_screen_object.model->meshsets[0].vertuv;`
+stg12/stairs.c:stairs_step  # modules/stg12/stairs.c:248 reads `njTranslate(NULL, node->pos[0], node->pos[1], node->pos[2]);`
+stg12/sub_tv.c:sub_tv_step  # modules/stg12/sub_tv.c:130 reads `uv = sub_tv_screen_2_object.model->meshsets[0].vertuv;`
+stg12/upper_water.c:shelter_upper_water_start  # modules/stg12/upper_water.c:206 reads `shelter_upper_water_object.model->mats[0].attr_texId = TASK_TIMER(work`
+stg12/water_column.c:water_column_start  # modules/stg12/water_column.c:135 reads `sheet = water_column_action->object->child;`
+stg12/water_surface.c:shelter_water_surface_start  # modules/stg12/water_surface.c:165 reads `->model->mats->attr_texId;`
+stg12/water_tank.c:water_tank_start  # modules/stg12/water_tank.c:192 reads `last = (Float)(shelter_blue_light_action->motion->nbFrame - 1);`
+stg12/waterfall.c:shelter_waterfall_start  # modules/stg12/waterfall.c:137 reads `shelter_waterfall_object.model->meshsets[0].vertuv[i].tex.v;`
+summary/tutorial.c:tutorial_controls  # modules/summary/tutorial.c:1053 reads `return tutorial->controls;`
+summary/tutorial_screen.c:tutorial_screen_start  # modules/summary/tutorial_screen.c:304 reads `struct tutorial_back *back = work->back_task->extra;`
+adv00/shop2_fence.c:shop2_fence_step  # modules/adv00/shop2_fence.c:103 writes through a null pointer: `MODEL(work)->object->child->pos[1] = 0.0F;`
+adv0100/cannon.c:egg_carrier_cannon_step  # modules/adv0100/cannon.c:395 writes through a null pointer: `CANNON(task)->object->child->ang[0] = ang;`
+advertise/card.c:card_open  # sdk/shinobi/syChain.c:128 writes through a null pointer: `USER_VECT(EVENT_IML4) = (Uint32)syChainClx1Handler;`
+al_garden00/door.c:garden_flags_clear  # modules/al_garden00/door.c:236 writes through a null pointer: `*saved = 0;`
+al_garden00/door.c:garden_flags_save  # modules/al_garden00/door.c:258 writes through a null pointer: `*saved = event_flags[i];`
+al_main/animal.c:alife_animal_create  # modules/al_main/animal.c:723 writes through a null pointer: `record->motion.speed = *velocity;`
+al_main/card.c:card_drives_start  # sdk/shinobi/syChain.c:128 writes through a null pointer: `USER_VECT(EVENT_IML4) = (Uint32)syChainClx1Handler;`
+al_main/shape.c:alife_shape_free  # modules/al_main/shape.c:697 writes through a null pointer: `shape->objects[index]->model = NULL;`
+al_main/tree.c:alife_fruit_create  # modules/al_main/tree.c:815 writes through a null pointer: `record->motion.speed = *velocity;`
+al_race/body.c:race_chao_clear_gait  # modules/al_race/body.c:71 writes through a null pointer: `racer->gait = GAIT_FOOT;`
+al_race/racer.c:racer_entry_step  # modules/al_race/racer.c:273 writes through a null pointer: `work->pos = racer_entry_places[racer->lane];`
+al_race/racer.c:racer_face_target  # modules/al_race/racer.c:500 writes through a null pointer: `VECTOR_COPY(&chao->target, target);`
+animal_start_banb  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_goma  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_gori  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_koar  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_kuja  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_lion  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_mogu  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_oum  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_pen  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_rako  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_suka  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_tuba  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_usa  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_wara  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+animal_start_zou  # src/animal/animal.c:660 writes through a null pointer: `animal->kind = kind;`
+b_chaos0/event_modes.c:chaos0_event_action  # modules/b_chaos0/event_modes.c:39 writes through a null pointer: `chaos->motion.wanted = ACTION_EVENT;`
+b_chaos2/event_modes.c:chaos2_event_action  # modules/b_chaos2/event_modes.c:41 writes through a null pointer: `chaos->motion.wanted = ACTION_EVENT;`
+b_chaos4/leap.c:chaos4_leap  # modules/b_chaos4/leap.c:50 writes through a null pointer: `record->move = MOVE_STILL;`
+b_chaos4/sickle.c:chaos4_sickle  # modules/b_chaos4/sickle.c:164 writes through a null pointer: `record->move = MOVE_STILL;`
+b_chaos4/surface.c:chaos4_surface  # modules/b_chaos4/surface.c:53 writes through a null pointer: `record->turn = TURN_PLAYER;`
+b_chaos4/sweep.c:chaos4_sweep  # modules/b_chaos4/sweep.c:124 writes through a null pointer: `record->turn = TURN_PLAYER;`
+b_e101/boss.c:e101_create  # modules/b_e101/boss.c:317 writes through a null pointer: `extra->motion.wanted = ACTION_STAND;`
+b_e101_r/e101_mk2.c:e101_mk2_create  # modules/b_e101_r/e101_mk2.c:362 writes through a null pointer: `boss->motion.wanted = ACTION_HOVER;`
+b_egm1/jets.c:egg_hornet_jets_kill  # src/system/task.c:293 writes through a null pointer: `task->step = task_destroy;`
+b_egm1/util.c:spline_set_path  # modules/b_egm1/util.c:195 writes through a null pointer: `distance[0] = 0.0F;`
+b_egm1/viewer.c:viewer_boss_kill  # src/system/task.c:293 writes through a null pointer: `task->step = task_destroy;`
+b_egm3/egg_viper.c:egg_viper_spline_init  # modules/b_egm3/egg_viper.c:4878 writes through a null pointer: `spline->knots[0] = 0.0F;`
+b_egm3/egg_viper_event.c:egg_viper_event_kill  # src/system/task.c:293 writes through a null pointer: `task->step = task_destroy;`
+b_robo/erobo.c:erobo_create  # modules/b_robo/erobo.c:533 writes through a null pointer: `boss->motion.wanted = ACTION_STAND;`
+blast_dome_set_alpha  # src/effect/blast_dome.c:186 writes through a null pointer: `dome_model.mats->diffuse.argb.a = alpha * 255.0F;`
+bridge_init  # src/object/bridge.c:401 writes through a null pointer: `parts->params = &bridge_default_params;`
+chao_find_empty  # ??:0 writes through a null pointer
+chaos_animate_surface  # src/chaos/chaos.c:563 writes through a null pointer: `texture->texaddr = chaos_surface_textures[chaos->frame].texa`
+chaos_create_child  # src/chaos/chaos.c:543 writes through a null pointer: `task->work->pos = parent->work->pos;`
+chaos_setup  # src/chaos/chaos.c:155 writes through a null pointer: `(*(NJS_OBJECT (*)[1])&chaos_puddle)->model->mats->attr_texId`
+minicart/e_cart.c:cart_set_boost  # modules/minicart/e_cart.c:610 writes through a null pointer: `cart_current->boost = boost;`
+minicart/e_cart.c:enemy_cart_step  # modules/minicart/e_cart.c:982 writes through a null pointer: `*cart_digit_texids[cart_current->look][0] = TEXTURE_NO_DIGIT`
+movie/sdk/gsc_gl.c:setExecServerVin  # sdk/ninja/kmcalbac_kamui_lib.c:104 writes through a null pointer: `((struct kmi_device_extension *)device)->callback[slot].func`
+movie/sdk/mpv_frm.c:MPV_DecodeFrm  # ??:0 writes through a null pointer
+movie/sdk/mwmng.c:mwMngInit  # sdk/ninja/kmcalbac_kamui_lib.c:104 writes through a null pointer: `((struct kmi_device_extension *)device)->callback[slot].func`
+movie/sdk/mwsfd.c:mwPlyFinishSofdec  # sdk/ninja/kmcalbac_kamui_lib.c:85 writes through a null pointer: `device->callback[WAIT_VSYNC_CALLBACK].function = callback_wa`
+movie/sdk/mwsfd.c:mwPlyInitSofdec  # sdk/ninja/kmcalbac_kamui_lib.c:104 writes through a null pointer: `((struct kmi_device_extension *)device)->callback[slot].func`
+movie/sdk/mwsfd.c:mwPlySetBright  # modules/movie/sdk/mwsfd.c:946 writes through a null pointer: `ply->bright = val;`
+movie/sdk/mwsfd.c:mwPlySetBrightOfst  # modules/movie/sdk/mwsfd.c:956 writes through a null pointer: `ply->bright_ofst = val;`
+movie/sdk/mwsfd.c:mwPlySetDispPos  # modules/movie/sdk/mwsfd.c:924 writes through a null pointer: `ply->disp_lx = lx;`
+movie/sdk/mwsfd.c:mwPlySetDispSize  # modules/movie/sdk/mwsfd.c:934 writes through a null pointer: `ply->disp_sx = sx;`
+movie/sdk/sfd_mpv.c:SFMPV_GetRead  # modules/movie/sdk/sfd_mpv.c:919 writes through a null pointer: `*(struct sfd_frm **)arg1 = NULL;`
+movie/sdk/sfd_vom.c:SFVOM_GetRead  # modules/movie/sdk/sfd_vom.c:164 writes through a null pointer: `*frm = NULL;`
+movie/sdk/sjrbf_gl.c:mwSjRbfEntryErrFunc  # modules/movie/sdk/sjrbf_gl.c:182 writes through a null pointer: `rbf->err_func = func;`
+movie/sdk/sjrbf_gl.c:mwSjRbfReset  # modules/movie/sdk/sjrbf_gl.c:190 writes through a null pointer: `rbf->data_len = 0;`
+panel_jump  # src/object/panel.c:206 writes through a null pointer: `panel->mode = PANEL_LEFT;`
+particle_free_all  # src/effect/particle.c:33 writes through a null pointer: `buffer[i].next = &buffer[i + 1];`
+puddle_move  # src/chaos/puddle.c:226 writes through a null pointer: `work->ang.y = angle_approach(work->ang.y, ang, NJM_DEG_ANG(5`
+sai_step  # src/enemy/sai.c:923 writes through a null pointer: `sai_tread_plus_z_model->meshsets->vertuv = plus_z;`
+stg01/sea_surface.c:beach_sea_surface_remove  # src/system/task.c:293 writes through a null pointer: `task->step = task_destroy;`
+stg02/e103.c:e103_start  # modules/stg02/e103.c:315 writes through a null pointer: `e103->motion.wanted = ACTION_IDLE;`
+stg03/buyon.c:buyon_step  # modules/stg03/buyon.c:1167 writes through a null pointer: `record->sight_angle = NJM_DEG_ANG(30);`
+stg03/cart.c:cart_set_boost  # modules/stg03/cart.c:600 writes through a null pointer: `cart_current->boost = boost;`
+stg03/cart.c:cart_step  # modules/stg03/cart.c:979 writes through a null pointer: `*cart_digit_texids[cart_current->look][0] = TEXTURE_NO_DIGIT`
+stg05/e104.c:e104_step  # modules/stg05/e104.c:328 writes through a null pointer: `e104->motion.current = e104->motion.wanted = ACTION_STAND;`
+stg05/lava.c:lava_step  # modules/stg05/lava.c:161 writes through a null pointer: `mountain_work->pos.y = LAVA_LEVEL;`
+stg06/cannon_b.c:cannon_b_step  # modules/stg06/cannon_b.c:333 writes through a null pointer: `work->target->id = work->id;`
+stg06/cannon_h2.c:cannon_h2_step  # modules/stg06/cannon_h2.c:341 writes through a null pointer: `work->target->id = (int)work->recoil;`
+stg06/connect_0.c:connect_0_start  # modules/stg06/connect_0.c:268 writes through a null pointer: `PLATFORM_VARS(work)->target->id = (int)work->scl.x;`
+stg06/cyl_0.c:cyl_0_start  # modules/stg06/cyl_0.c:274 writes through a null pointer: `CYLINDER_VARS(work)->target->id = (int)work->scl.x;`
+stg06/cyl_1.c:cyl_1_start  # modules/stg06/cyl_1.c:274 writes through a null pointer: `CYLINDER_VARS(work)->target->id = (int)work->scl.x;`
+stg06/cyl_2.c:cyl_2_start  # modules/stg06/cyl_2.c:273 writes through a null pointer: `CYLINDER_VARS(work)->target->id = (int)work->scl.x;`
+stg06/edge_1.c:edge_1_start  # modules/stg06/edge_1.c:312 writes through a null pointer: `PLATFORM_VARS(work)->target->id = (int)work->scl.x;`
+stg06/talap_0.c:talap_0_start  # modules/stg06/talap_0.c:298 writes through a null pointer: `PLATFORM_VARS(work)->target->id = (int)work->scl.x;`
+stg06/talap_1.c:talap_1_start  # modules/stg06/talap_1.c:247 writes through a null pointer: `PLATFORM_VARS(work)->target->id = (int)work->scl.x;`
+stg08/snow_slide.c:snow_slide_step  # modules/stg08/snow_slide.c:837 writes through a null pointer: `(&lower_slide_cover_model)->mats->attr_texId = 0;`
+stg08/snowman.c:snowman_step  # modules/stg08/snowman.c:788 writes through a null pointer: `HEAD_SPEED(record) = 0x200;`
+stg09/helpers.c:texture_swap_restore  # modules/stg09/helpers.c:757 writes through a null pointer: `rows->material->attr_texId = rows->own;`
+stg09/helpers.c:texture_swap_use  # modules/stg09/helpers.c:749 writes through a null pointer: `rows->material->attr_texId = rows->texture;`
+stg09/helpers.c:uv_scroll_move  # modules/stg09/helpers.c:673 writes through a null pointer: `rows->meshset->vertuv = (NJS_COLOR *)room;`
+stg09/helpers.c:uv_scroll_restore  # modules/stg09/helpers.c:683 writes through a null pointer: `rows->meshset->vertuv = (NJS_COLOR *)rows->own;`
+stg09/helpers.c:uv_shift_restore  # modules/stg09/helpers.c:636 writes through a null pointer: `rows->meshset->vertuv = (NJS_COLOR *)rows->own;`
+stg09/helpers.c:uv_shift_use  # modules/stg09/helpers.c:628 writes through a null pointer: `rows->meshset->vertuv = (NJS_COLOR *)rows->shifted;`
+stg10/gacha_robot.c:gacha_robot_step  # modules/stg10/gacha_robot.c:1358 writes through a null pointer: `model->mats->diffuse.argb.a = (int)(alpha * 255.0F);`
+tikal_prog/tikal.c:tikal_player_step  # modules/tikal_prog/tikal.c:233 writes through a null pointer: `record->anim.actions = tikal_actions;`
+b_egm1/util.c:spline_set_values  # modules/b_egm1/util.c:144 writes through a null pointer: `coefficients[0] = coefficients[last] = 0.0F;`
+b_egm2/jump.c:egg_walker_jump  # src/system/task.c:691 writes through a null pointer: `next->prev = prev;`
+level_item_create  # src/object/level_item.c:464 writes through a null pointer: `level_item_wave_object->model->mats->attrflags &=`
+level_item_step  # src/object/level_item.c:464 writes through a null pointer: `level_item_wave_object->model->mats->attrflags &=`
+puddle_create  # src/chaos/puddle.c:214 writes through a null pointer: `object->model->mats->attrflags |= NJD_FLAG_USE_ALPHA;`
+stg06/cannon_s.c:cannon_s_step  # modules/stg06/cannon_s.c:154 writes through a null pointer: `work->collision->radius = CANNON_REACH;`
+text_draw_cells  # src/draw/text.c:541 writes through a null pointer: `TEXT_OPEN();`
+text_print  # src/draw/text.c:324 writes through a null pointer: `TEXT_OPEN();`
+text_print_binary  # src/draw/text.c:433 writes through a null pointer: `TEXT_OPEN();`
+text_print_float  # src/draw/text.c:482 writes through a null pointer: `TEXT_OPEN();`
+text_print_front  # src/draw/text.c:345 writes through a null pointer: `TEXT_OPEN();`
+text_print_hex  # src/draw/text.c:457 writes through a null pointer: `TEXT_OPEN();`
+text_print_number  # src/draw/text.c:365 writes through a null pointer: `TEXT_OPEN();`
+text_printf  # src/draw/text.c:324 writes through a null pointer: `TEXT_OPEN();`
+adv00/street_light.c:street_light_init  # modules/adv00/street_light.c:60 writes through a null pointer: `street_light_object.child->model->mats[0].attrflags |= QUAD_`
+adv00/traffic.c:traffic_start  # modules/adv00/traffic.c:307 writes through a null pointer: `police_car_object.model->mats[5].attrflags &= ~NJD_FLAG_IGNO`
+adv00/twinkle_elevator.c:twinkle_elevator_init  # modules/adv00/twinkle_elevator.c:327 writes through a null pointer: `model->model->mats[0].attrflags |= NJD_FLAG_DOUBLE_SIDE;`
+al_main/chao.c:alife_chao_create  # modules/al_main/chao.c:526 writes through a null pointer: `entry->flags &= ~ENTRY_LET_GO;`
+al_main/hold.c:alife_hold  # modules/al_main/hold.c:136 writes through a null pointer: `entry->flags &= ~ENTRY_LET_GO;`
+al_main/status.c:status_add_minimal  # modules/al_main/status.c:1082 writes through a null pointer: `chao->record->minimal |= MINIMAL_BIT(kind);`
+al_main/status.c:status_eat_fruit  # modules/al_main/status.c:437 writes through a null pointer: `like->like += amount;`
+al_main/status.c:status_give_skills  # modules/al_main/status.c:1047 writes through a null pointer: `record->skills.swim += animal_skill_bonuses[kind][0];`
+al_main/status.c:status_hurt  # modules/al_main/status.c:465 writes through a null pointer: `like->like -= amount;`
+al_main/status.c:status_raise_like  # modules/al_main/status.c:437 writes through a null pointer: `like->like += amount;`
+al_race/race_game.c:race_game_step  # modules/al_race/race_game.c:425 writes through a null pointer: `places->timer++;`
+b_chaos0/wobble.c:chaos0_blink  # modules/b_chaos0/wobble.c:86 writes through a null pointer: `material->attrflags &= ~NJD_SA_MASK;`
+b_chaos0/wobble.c:chaos0_wobble_push  # modules/b_chaos0/wobble.c:217 writes through a null pointer: `chaos0_wobble_motion->speed.z += push;`
+b_chaos4/hit.c:chaos4_hit  # modules/b_chaos4/hit.c:115 writes through a null pointer: `record->draw &= ~DRAW_BODY;`
+b_chaos4/split.c:chaos4_split  # modules/b_chaos4/split.c:237 writes through a null pointer: `record->draw &= ~DRAW_BODY;`
+b_chaos6/defense.c:chaos6_defense_step  # modules/b_chaos6/defense.c:107 writes through a null pointer: `(&chaos6_defense_object)->model->mats[0].attrflags |= NJD_FL`
+b_chaos7/fall.c:chaos7_fall_0_step  # modules/b_chaos7/fall.c:114 writes through a null pointer: `VARS(work)->object->model->meshsets[0].vertuv[i].tex.v -=`
+b_egm1/egg_hornet.c:egg_hornet_create  # modules/b_egm1/egg_hornet.c:389 writes through a null pointer: `record->tilt_phase += tilt_speed;`
+minicart/e_cart.c:cart_release  # modules/minicart/e_cart.c:564 writes through a null pointer: `shape->flags &= ~SHAPE_OFF;`
+movie/sdk/rnv_disp.c:mwRnvDispMbTexture  # sdk/ninja/kmvtxlst_kamui_lib.c:111 writes through a null pointer: `SEND(pBufferDesc, list, pBufferDesc->pGlobalParam, size);`
+movie/sdk/rnv_disp.c:mwRnvDispMovieTexture  # sdk/ninja/kmvtxlst_kamui_lib.c:111 writes through a null pointer: `SEND(pBufferDesc, list, pBufferDesc->pGlobalParam, size);`
+movie/sdk/sjrbf_gl.c:mwSjRbfPutChunk  # modules/movie/sdk/sjrbf_gl.c:477 writes through a null pointer: `rbf->rd_put += ck->len;`
+movie/sdk/sjrbf_gl.c:mwSjRbfUngetChunk  # modules/movie/sdk/sjrbf_gl.c:522 writes through a null pointer: `rbf->wr_get -= ck->len;`
+stg03/bowling.c:bowling_step  # modules/stg03/bowling.c:812 writes through a null pointer: `VARS(work)->object->model->meshsets[0].vertuv[i].tex.v +=`
+stg03/cart.c:cart_release  # modules/stg03/cart.c:554 writes through a null pointer: `shape->flags &= ~SHAPE_OFF;`
+stg03/catapult.c:catapult_step  # modules/stg03/catapult.c:328 writes through a null pointer: `first->pos[0] -= 0.5F;`
+stg03/monitor.c:monitor_step  # modules/stg03/monitor.c:149 writes through a null pointer: `VARS(work)->object->model->meshsets[SCREEN_MESHSET].vertuv[i`
+stg04/crane.c:crane_step  # modules/stg04/crane.c:284 writes through a null pointer: `moving->attrflags &= ~NJD_FLAG_IGNORE_LIGHT;`
+stg04/missile.c:highway_missile_step  # modules/stg04/missile.c:186 writes through a null pointer: `uv->tex.v += VARS(work)->scroll.speed;`
+stg06/debris.c:sky_deck_hop  # modules/stg06/debris.c:122 writes through a null pointer: `other->pos.y += 1.0F;`
+stg06/hatch.c:hatch_piece_0_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_1_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_2_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_3_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_4_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_5_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/hatch.c:hatch_piece_8_step  # modules/stg06/hatch.c:556 writes through a null pointer: `task->parent->work->tick |= HATCH_PIECE_NEAR;`
+stg06/robo.c:robo_b_step  # modules/stg06/robo.c:513 writes through a null pointer: `.attrflags |= NJD_FLAG_USE_ALPHA;`
+stg06/sky_deck.c:homing_step  # modules/stg06/sky_deck.c:4183 writes through a null pointer: `work->collision->flags &= ~COLLISION_TARGET;`
+stg09/table_neon.c:table_neon_wall_step  # modules/stg09/table_neon.c:151 writes through a null pointer: `uv->tex.v += SCROLL_V;`

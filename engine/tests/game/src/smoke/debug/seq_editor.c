@@ -1,5 +1,5 @@
-/* src/debug/seq_editor.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
+/* src/debug/seq_editor.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "debug/seq_editor.c"

@@ -1,9 +1,5 @@
 /* src/draw/screen.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * screen_quad_draw, screen_quad_draw_sized, screen_quad_draw_scaled,
- * screen_quad_draw_matrix, screen_viewer_create, screen_texture_size,
- * screen_texture_index, screen_box_draw */
 #include "check.h"
 
 #include "draw/screen.c"
@@ -59,6 +55,38 @@ TEST(screen_quad_set_translucent_runs)
     smoke_frames(60);
 }
 
+TEST(screen_quad_draw_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_quad_draw(0, 1.0F, 1.0F, 1.0F);
+    smoke_frames(60);
+}
+
+TEST(screen_quad_draw_sized_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_quad_draw_sized(0, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F);
+    smoke_frames(60);
+}
+
+TEST(screen_quad_draw_scaled_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_quad_draw_scaled(0, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F);
+    smoke_frames(60);
+}
+
+TEST(screen_quad_draw_matrix_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_quad_draw_matrix(0, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
 TEST(screen_parts_draw_runs)
 {
     smoke_boot();
@@ -77,6 +105,30 @@ TEST(screen_blend_runs)
 {
     smoke_boot();
     screen_blend(0, 0);
+    smoke_frames(60);
+}
+
+TEST(screen_viewer_create_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_viewer_create((void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(screen_texture_size_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_texture_size((void *)&smoke_zeros, 0, (void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(screen_texture_index_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_texture_index((void *)&smoke_zeros, 0);
     smoke_frames(60);
 }
 
@@ -124,6 +176,14 @@ TEST(screen_palettes_grays_runs)
 {
     smoke_boot();
     screen_palettes_grays();
+    smoke_frames(60);
+}
+
+TEST(screen_box_draw_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    screen_box_draw(1.0F, 1.0F, 1.0F, 1.0F, 1.0F);
     smoke_frames(60);
 }
 

@@ -1,7 +1,5 @@
-/* src/chaos/emeralds.c smoke: each exported function, a task function as a
- * placed root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * chaos_emerald_create */
+/* src/chaos/emeralds.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
 #include "check.h"
 
 #include "chaos/emeralds.c"
@@ -12,6 +10,14 @@ TEST(chaos_emerald_clear_runs)
 {
     smoke_boot();
     chaos_emerald_clear();
+    smoke_frames(60);
+}
+
+TEST(chaos_emerald_create_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_emerald_create((void *)&smoke_zeros, 0);
     smoke_frames(60);
 }
 

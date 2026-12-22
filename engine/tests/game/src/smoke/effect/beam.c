@@ -16,31 +16,27 @@ TEST(beam_create_runs)
 TEST(beam_draw_ray_runs)
 {
     smoke_boot();
-    beam_draw_ray((void *)&smoke_zeros, (void *)&smoke_zeros,
-                  (void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F);
+    beam_draw_ray((void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F);
     smoke_frames(60);
 }
 
 TEST(beam_draw_line_runs)
 {
     smoke_boot();
-    beam_draw_line((void *)&smoke_zeros, (void *)&smoke_zeros,
-                   (void *)&smoke_zeros, (void *)&smoke_zeros);
+    beam_draw_line((void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros);
     smoke_frames(60);
 }
 
 TEST(beam_draw_ray_textured_runs)
 {
     smoke_boot();
-    beam_draw_ray_textured((void *)&smoke_zeros, (void *)&smoke_zeros,
-                           (void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F);
+    beam_draw_ray_textured((void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F);
     smoke_frames(60);
 }
 
 TEST(beam_draw_line_textured_runs)
 {
     smoke_boot();
-    beam_draw_line_textured((void *)&smoke_zeros, (void *)&smoke_zeros,
-                            (void *)&smoke_zeros, (void *)&smoke_zeros);
+    beam_draw_line_textured((void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros);
     smoke_frames(60);
 }

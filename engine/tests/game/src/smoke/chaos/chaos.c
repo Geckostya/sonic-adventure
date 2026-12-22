@@ -1,8 +1,5 @@
 /* src/chaos/chaos.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): chaos_setup,
- * chaos_face_off, chaos_puddle_deform, chaos_track_points, chaos_create_child,
- * chaos_animate_surface */
 #include "check.h"
 
 #include "chaos/chaos.c"
@@ -16,6 +13,30 @@ TEST(chaos_list_nodes_runs)
     smoke_frames(60);
 }
 
+TEST(chaos_setup_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_setup(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros, 0);
+    smoke_frames(60);
+}
+
+TEST(chaos_face_off_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_face_off(smoke_placed(smoke_idle)->work);
+    smoke_frames(60);
+}
+
+TEST(chaos_puddle_deform_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_puddle_deform(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
 TEST(chaos_draw_axes_runs)
 {
     smoke_boot();
@@ -23,11 +44,34 @@ TEST(chaos_draw_axes_runs)
     smoke_frames(60);
 }
 
+TEST(chaos_track_points_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_track_points(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros, 1.0F);
+    smoke_frames(60);
+}
+
 TEST(chaos_create_task_runs)
 {
     smoke_boot();
-    chaos_create_task(0, (void *)smoke_noop, smoke_task(smoke_idle),
-                      (void *)&smoke_zeros);
+    chaos_create_task(0, (void *)smoke_noop, smoke_placed(smoke_idle), (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(chaos_create_child_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_create_child(0, (void *)smoke_noop, smoke_placed(smoke_idle), (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(chaos_animate_surface_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chaos_animate_surface((void *)&smoke_zeros);
     smoke_frames(60);
 }
 

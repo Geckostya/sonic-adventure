@@ -30,8 +30,7 @@ TEST(ribbon_place_nodes_runs)
 TEST(ribbon_init_runs)
 {
     smoke_boot();
-    ribbon_init(smoke_task(smoke_idle)->work, (void *)&smoke_zeros,
-                (void *)&smoke_zeros);
+    ribbon_init(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros, (void *)&smoke_zeros);
     smoke_frames(60);
 }
 

@@ -14,7 +14,6 @@ TEST(brain_once_step_runs)
 TEST(brain_create_runs)
 {
     smoke_boot();
-    brain_create(smoke_task(smoke_idle), 1.0F, (void *)&smoke_zeros,
-                 (void *)&smoke_zeros);
+    brain_create(smoke_placed(smoke_idle), 1.0F, (void *)&smoke_zeros, (void *)&smoke_zeros);
     smoke_frames(60);
 }

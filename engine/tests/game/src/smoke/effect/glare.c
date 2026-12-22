@@ -9,7 +9,6 @@
 TEST(glare_draw_runs)
 {
     smoke_boot();
-    glare_draw((void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F,
-               (void *)&smoke_zeros);
+    glare_draw((void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F, (void *)&smoke_zeros);
     smoke_frames(60);
 }

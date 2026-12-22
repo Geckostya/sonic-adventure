@@ -16,6 +16,6 @@ TEST(flare_create_runs)
 TEST(flare_setup_runs)
 {
     smoke_boot();
-    flare_setup(smoke_task(smoke_idle));
+    flare_setup(smoke_placed(smoke_idle));
     smoke_frames(60);
 }

@@ -1,7 +1,5 @@
 /* src/draw/model.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * draw_action_like_ninja */
 #include "check.h"
 
 #include "draw/model.c"
@@ -117,6 +115,14 @@ TEST(draw_tree_like_ninja_runs)
 {
     smoke_boot();
     draw_tree_like_ninja((void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(draw_action_like_ninja_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    draw_action_like_ninja((void *)&smoke_zeros, 1.0F);
     smoke_frames(60);
 }
 

@@ -1,6 +1,6 @@
 /* src/chaos/deform.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt): deform_free */
+/* left out, as they walk the disc's data (smoke/left_out.txt): deform_free */
 #include "check.h"
 
 #include "chaos/deform.c"
@@ -17,7 +17,7 @@ TEST(deform_step_runs)
 TEST(deform_create_runs)
 {
     smoke_boot();
-    deform_create((void *)&smoke_zeros, smoke_task(smoke_idle)->work);
+    deform_create((void *)&smoke_zeros, smoke_placed(smoke_idle)->work);
     smoke_frames(60);
 }
 

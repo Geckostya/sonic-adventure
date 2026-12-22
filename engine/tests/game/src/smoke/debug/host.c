@@ -1,7 +1,6 @@
 /* src/debug/host.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * host_load_file, host_save_file, fun_8c010a9e, fun_8c010ae4 */
+/* left out, as they walk the disc's data (smoke/left_out.txt): host_load_file, host_save_file, fun_8c010a9e, fun_8c010ae4 */
 #include "check.h"
 
 #include "debug/host.c"

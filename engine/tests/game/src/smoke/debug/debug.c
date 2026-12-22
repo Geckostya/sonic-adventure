@@ -16,7 +16,7 @@ TEST(debug_set_flag_runs)
 TEST(debug_draw_axes_runs)
 {
     smoke_boot();
-    debug_draw_axes(smoke_task(smoke_idle)->work);
+    debug_draw_axes(smoke_placed(smoke_idle)->work);
     smoke_frames(60);
 }
 

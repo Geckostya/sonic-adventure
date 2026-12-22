@@ -1,7 +1,5 @@
 /* src/chao/chao.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * chao_find_empty */
 #include "check.h"
 
 #include "chao/chao.c"
@@ -102,8 +100,15 @@ TEST(chao_reborn_runs)
 TEST(chao_breed_runs)
 {
     smoke_boot();
-    chao_breed((void *)&smoke_zeros, (void *)&smoke_zeros,
-               (void *)&smoke_zeros);
+    chao_breed((void *)&smoke_zeros, (void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(chao_find_empty_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    chao_find_empty();
     smoke_frames(60);
 }
 

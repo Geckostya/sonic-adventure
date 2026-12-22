@@ -10,7 +10,7 @@
 TEST(spina_keep_low_runs)
 {
     smoke_boot();
-    spina_keep_low(smoke_task(smoke_idle)->work);
+    spina_keep_low(smoke_placed(smoke_idle)->work);
     smoke_frames(60);
 }
 

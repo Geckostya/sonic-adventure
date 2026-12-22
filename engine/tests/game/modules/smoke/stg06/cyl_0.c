@@ -1,0 +1,13 @@
+/* modules/stg06/cyl_0.c smoke: each exported function, a task function as a placed
+ * root step, any other called with zeros, then its tasks run */
+#include "check.h"
+
+#include "stg06/cyl_0.c"
+
+#include "src/smoke/smoke.h"
+
+TEST(cyl_0_start_runs)
+{
+    fault_zeros = 1;
+    smoke_run(cyl_0_start, 60);
+}

@@ -1,12 +1,26 @@
 /* src/effect/dust.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/needs_data.txt):
- * dust_rise_step, dust_step */
 #include "check.h"
 
 #include "effect/dust.c"
 
 #include "src/smoke/smoke.h"
+
+TEST(dust_rise_step_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    dust_rise_step((void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
+
+TEST(dust_step_runs)
+{
+    fault_zeros = 1;
+    smoke_boot();
+    dust_step((void *)&smoke_zeros, (void *)&smoke_zeros);
+    smoke_frames(60);
+}
 
 TEST(dust_create_runs)
 {

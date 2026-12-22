@@ -16,8 +16,7 @@ TEST(draw_object_runs)
 TEST(point_toward_runs)
 {
     smoke_boot();
-    point_toward((void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F,
-                 (void *)&smoke_zeros);
+    point_toward((void *)&smoke_zeros, (void *)&smoke_zeros, 1.0F, (void *)&smoke_zeros);
     smoke_frames(60);
 }
 
