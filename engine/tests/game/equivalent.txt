@@ -415,3 +415,57 @@ src/draw/pose.c:99  < -> <=  # a sixth factor and a fifth both reach the case th
 src/draw/pose.c:338  < -> <=  # pose_count never passes POSE_NODES
 src/draw/pose.c:356  > -> >=  # POSE_NODES is held to POSE_NODES
 src/draw/pose.c:387  > -> >=  # POSE_NODES is held to POSE_NODES
+
+# src/player/fishing.c (Linux, Dec 22)
+src/player/fishing.c:467  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:468  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:469  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:470  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:471  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:472  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:473  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:474  3 -> 4  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  3 -> 4  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:480  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:481  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:481  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:482  0x80ffffff -> 0x81000000  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:489  0x80ffffff -> 0x81000000  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:503  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:504  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:504  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:505  0x80ff0000 -> 0x80ff0001  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:512  0x80ff0000 -> 0x80ff0001  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:552  0 -> 1  # the slope the sweep may fill goes only to fishing_steep, and a turn of 1 is as flat as 0
+src/player/fishing.c:565  + -> -  # move.y is always 0
+src/player/fishing.c:577  >= -> >  # at the bound both sides set the same height
+src/player/fishing.c:680  0xd500 -> 0xd501  # ang is the bearing less a Sint16 heading, so never below -0x7fff
+src/player/fishing.c:680  > -> >=  # ang is the bearing less a Sint16 heading, so never below -0x7fff
+src/player/fishing.c:899  1 -> 2  # fishing_hud_show returns earlier in a field, so this never runs
+src/player/fishing.c:900  1 -> 2  # fishing_hud_show returns earlier in a field, so this never runs
+src/player/fishing.c:1015  0 -> 1  # the gauge draws without NJD_SPRITE_ANGLE, so its angle isn't read
+src/player/fishing.c:1029  * -> /  # sprite.sy isn't read after: the polygon is the bar
+src/player/fishing.c:1035  4 -> 5  # njDrawPolygon2D takes its count from its argument, not num
+src/player/fishing.c:1176  > -> >=  # at the bound both sides set the same line out
+src/player/fishing.c:1179  <= -> <  # at the bound both sides set the same line out
+src/player/fishing.c:1361  0 -> 1  # fishing_lure_fly never reads the slope its sweep fills
+src/player/fishing.c:1429  > -> >=  # at 0 the step down and back up give 0 again
+src/player/fishing.c:1432  < -> <=  # at 0 the step up is undone by the stop below 0.1
+src/player/fishing.c:1435  < -> <=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1435  > -> >=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1438  > -> >=  # at 0 the step down and back up give 0 again
+src/player/fishing.c:1441  < -> <=  # at 0 the step up is undone by the stop below 0.1
+src/player/fishing.c:1444  < -> <=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1444  > -> >=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1450  < -> <=  # rand() * RAND_SCALE is a multiple of 1/32768, which 0.8 isn't
+src/player/fishing.c:1458  < -> <=  # at -0.1 both sides leave -0.1
+src/player/fishing.c:1462  < -> <=  # at -0.05 both sides leave -0.05
