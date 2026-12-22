@@ -111,8 +111,7 @@ TEST(a_hiyoko_wanders)
     work.pos.x = 90.0F;
     step();
     CHECK_INT(work.submode, 0);
-    work.pos.x = 101.0F; /* 101 itself is near */
-    work.pos.z = 0.0F;
+    place(&work.pos, 101.0F, 0.0F, 0.0F); /* 101 itself is near */
     hiyoko_mark_far(&work, record);
     CHECK_INT(work.submode, 0);
     /* it heeds no player it hasn't seen */
