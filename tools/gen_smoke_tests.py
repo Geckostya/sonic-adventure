@@ -24,6 +24,11 @@ def listed(path):
 
 
 needs = listed('engine/tests/game/src/smoke/needs_data.txt')
+given = {}
+for line in open('engine/tests/game/src/smoke/given.txt', encoding='utf-8'):
+    if line.strip() and not line.startswith('#'):
+        cells = [cell.strip() for cell in line.split('|')]
+        given[cells[0]] = cells[1:]
 left_out = listed('engine/tests/game/src/smoke/left_out.txt')
 # a count or a number of steps, which callers never give as 0
 COUNTS = re.compile(r'(^|_)(steps|count|frames|time|length|duration|divisions|scale|number_of\w*)$')
@@ -82,12 +87,15 @@ def split(params):
     return parts
 
 
-def call(name, ret, params, zeros):
+def call(name, ret, params, zeros, gift):
+    arguments, before = gift
+    before = '    %s\n' % before if before else ''
     zeros = '    fault_zeros = 1;\n' if zeros else ''
     if ret == 'void' and re.fullmatch(r'struct task \*\s*\w*', params):
         return zeros + '    smoke_run(%s, 60);\n' % name
     args = [a for a in (argument(p) for p in split(params)) if a is not None]
-    return zeros + '    smoke_boot();\n    %s(%s);\n    smoke_frames(60);\n' % (name, ', '.join(args))
+    return (zeros + '    smoke_boot();\n' + before
+            + '    %s(%s);\n    smoke_frames(60);\n' % (name, arguments or ', '.join(args)))
 
 
 def names_of(src):
@@ -126,9 +134,11 @@ for src, jp, us in sources:
     if 'object_add_world' in every:
         out += '#define SMOKE_OWN_ADD_WORLD\n'
     out += '#include "src/smoke/smoke.h"\n'
+    if rel in given:
+        out += '\n%s\n' % given[rel][0]
     for n in names:
         ret, params = jp.get(n, us.get(n))
-        case = '\nTEST(%s_runs)\n{\n%s}\n' % (n, call(n, ret, params, key(n) in needs))
+        case = '\nTEST(%s_runs)\n{\n%s}\n' % (n, call(n, ret, params, key(n) in needs, given.get(key(n), ('', ''))))
         if n in jp and n not in us:
             case = '\n#ifndef SA_US' + case + '#endif\n'
         elif n in us and n not in jp:

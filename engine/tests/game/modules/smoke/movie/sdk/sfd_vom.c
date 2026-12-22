@@ -23,7 +23,7 @@ TEST(SFVOM_Finish_runs)
 TEST(SFVOM_ExecServer_runs)
 {
     smoke_boot();
-    SFVOM_ExecServer((void *)&smoke_zeros, 0, 0, 0);
+    SFVOM_ExecServer(heap_calloc(1, 0x10000), 0, 0, 0);
     smoke_frames(60);
 }
 
@@ -94,6 +94,6 @@ TEST(SFVOM_GetRead_runs)
 TEST(SFVOM_AddRead_runs)
 {
     smoke_boot();
-    SFVOM_AddRead((void *)&smoke_zeros, 0, 0, 0);
+    SFVOM_AddRead(heap_calloc(1, 0x10000), 0, 0, 0);
     smoke_frames(60);
 }

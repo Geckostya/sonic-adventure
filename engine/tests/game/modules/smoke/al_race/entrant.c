@@ -9,7 +9,7 @@
 TEST(entrant_init_runs)
 {
     smoke_boot();
-    entrant_init((void *)&smoke_zeros, (void *)&smoke_zeros);
+    entrant_init((void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000]);
     smoke_frames(60);
 }
 
@@ -44,7 +44,7 @@ TEST(entrant_remove_runs)
 TEST(entrant_reset_runs)
 {
     smoke_boot();
-    entrant_reset((void *)&smoke_zeros, (void *)&smoke_zeros);
+    entrant_reset((void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000]);
     smoke_frames(60);
 }
 

@@ -31,7 +31,7 @@ TEST(SFTRN_InitHn_runs)
 TEST(SFTRN_CallTrSetup_runs)
 {
     smoke_boot();
-    SFTRN_CallTrSetup((void *)&smoke_zeros, 0);
+    SFTRN_CallTrSetup(heap_calloc(1, 0x10000), 0);
     smoke_frames(60);
 }
 

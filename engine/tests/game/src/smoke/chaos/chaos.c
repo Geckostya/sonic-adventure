@@ -48,6 +48,7 @@ TEST(chaos_track_points_runs)
 {
     fault_zeros = 1;
     smoke_boot();
+    ((struct boss_mark *)&smoke_zeros)[2].node = -1;
     chaos_track_points(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros, 1.0F);
     smoke_frames(60);
 }

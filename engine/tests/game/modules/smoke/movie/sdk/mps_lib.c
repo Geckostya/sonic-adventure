@@ -73,7 +73,7 @@ TEST(mpslib_SetErrFnSub_runs)
 TEST(MPS_GetErrInf_runs)
 {
     smoke_boot();
-    MPS_GetErrInf((void *)&smoke_zeros, (void *)&smoke_zeros);
+    MPS_GetErrInf((void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000]);
     smoke_frames(60);
 }
 

@@ -10,6 +10,7 @@ TEST(lens_draw_runs)
 {
     fault_zeros = 1;
     smoke_boot();
+    lens_ghosts[10].texture = GHOST_END;
     lens_draw((void *)&smoke_zeros);
     smoke_frames(60);
 }
@@ -18,6 +19,7 @@ TEST(lens_create_runs)
 {
     fault_zeros = 1;
     smoke_boot();
+    lens_ghosts[10].texture = GHOST_END;
     lens_create((void *)&smoke_zeros);
     smoke_frames(60);
 }

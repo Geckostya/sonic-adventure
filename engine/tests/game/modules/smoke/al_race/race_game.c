@@ -26,7 +26,7 @@ TEST(race_game_free_runs)
 {
     fault_zeros = 1;
     smoke_boot();
-    race_game_free((void *)&smoke_zeros);
+    race_game_free(heap_calloc(1, 0x4000));
     smoke_frames(60);
 }
 

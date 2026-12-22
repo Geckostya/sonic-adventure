@@ -15,7 +15,7 @@ TEST(shot_free_runs)
 {
     fault_zeros = 1;
     smoke_boot();
-    shot_free((void *)&smoke_zeros);
+    shot_free(heap_calloc(1, 0x4000));
     smoke_frames(60);
 }
 

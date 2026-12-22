@@ -1,0 +1,22 @@
+# What a smoke case is given in place of zeros: NAME | ARGUMENTS | STATEMENTS
+# to run before the call. Either may be empty. A source in place of NAME gives
+# its file a definition instead. tools/gen_smoke_tests.py reads it.
+#
+# lists whose end mark comes from the disc
+chaos_track_points | | ((struct boss_mark *)&smoke_zeros)[2].node = -1;
+lens_draw | | lens_ghosts[10].texture = GHOST_END;
+lens_create | | lens_ghosts[10].texture = GHOST_END;
+# two records, which the zeros' one block would overlay
+al_race/entrant.c:entrant_init | (void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000] |
+al_race/entrant.c:entrant_reset | (void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000] |
+movie/sdk/mps_lib.c:MPS_GetErrInf | (void *)&smoke_zeros, (void *)&smoke_zeros.bytes[0x2000] |
+# blocks the function frees
+al_race/race_game.c:race_game_free | heap_calloc(1, 0x4000) |
+stg06/shots.c:shot_free | heap_calloc(1, 0x4000) |
+# the movie player's record, longer than the zeros
+movie/sdk/sfd_aoap.c:SFAOAP_ExecServer | heap_calloc(1, 0x10000), 0, 0, 0 |
+movie/sdk/sfd_trn.c:SFTRN_CallTrSetup | heap_calloc(1, 0x10000), 0 |
+movie/sdk/sfd_vom.c:SFVOM_ExecServer | heap_calloc(1, 0x10000), 0, 0, 0 |
+movie/sdk/sfd_vom.c:SFVOM_AddRead | heap_calloc(1, 0x10000), 0, 0, 0 |
+# results a stub would leave unset
+stg12/handle_meter.c | void handle_get_turns(int key, int *right, int *left) { *right = 1; *left = key & 3; } |

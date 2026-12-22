@@ -23,7 +23,7 @@ TEST(SFAOAP_Finish_runs)
 TEST(SFAOAP_ExecServer_runs)
 {
     smoke_boot();
-    SFAOAP_ExecServer((void *)&smoke_zeros, 0, 0, 0);
+    SFAOAP_ExecServer(heap_calloc(1, 0x10000), 0, 0, 0);
     smoke_frames(60);
 }
 

@@ -6,6 +6,8 @@
 
 #include "src/smoke/smoke.h"
 
+void handle_get_turns(int key, int *right, int *left) { *right = 1; *left = key & 3; }
+
 TEST(handle_meter_step_runs)
 {
     smoke_run(handle_meter_step, 60);
