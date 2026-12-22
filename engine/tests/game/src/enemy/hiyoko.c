@@ -18,6 +18,16 @@ static int test_rand(void)
 
 #include "src/enemy/enemies.h"
 
+/* the count of bombs, as it's printed */
+static int count_at, count_shown, count_digits;
+
+void njPrintD(Int loc, Int val, Int digit)
+{
+    count_at = loc;
+    count_shown = val;
+    count_digits = digit;
+}
+
 static void start(void)
 {
     world_setup();
@@ -60,7 +70,9 @@ TEST(a_hiyoko_starts)
     work.ang.x = work.ang.y = work.ang.z = 4;
     work.scl.x = 9.0F;
     VARS(&work)->bombs = 3;
+    work.submode = 9;
     hiyoko_step(&self);
+    CHECK_INT(work.submode, 0);
     CHECK_INT(collision.kind, COLLISION_ENEMY);
     CHECK_INT(collision.count, 2);
     CHECK_INT(work.mode, HIYOKO_WANDER);
@@ -85,6 +97,9 @@ TEST(a_hiyoko_wanders)
     CHECK_INT(registers, 1);
     CHECK_FLOAT(leave_range, 3240000.0F);
     CHECK_FLOAT(shadow_scale, 3.0F);
+    CHECK_INT(count_at, NJM_LOCATION(40, 40));
+    CHECK_INT(count_shown, 0);
+    CHECK_INT(count_digits, 4);
     check_point(&record->last_pos, 1.6F, 2.0F, 0.0F);
     work.pos.x = 100.5F;
     step();
@@ -96,6 +111,15 @@ TEST(a_hiyoko_wanders)
     work.pos.x = 90.0F;
     step();
     CHECK_INT(work.submode, 0);
+    work.pos.x = 101.0F; /* 101 itself is near */
+    work.pos.z = 0.0F;
+    hiyoko_mark_far(&work, record);
+    CHECK_INT(work.submode, 0);
+    /* it heeds no player it hasn't seen */
+    place(&players[0].pos, 101.0F, 0.0F, -500.0F);
+    work.ang.y = 0;
+    hiyoko_turn(&work, record);
+    CHECK_INT(work.ang.y, 0);
 }
 
 TEST(how_a_hiyoko_moves)
@@ -113,6 +137,13 @@ TEST(how_a_hiyoko_moves)
     record->motion.accel.x = -5.0F;
     hiyoko_move(&work, record);
     CHECK_FLOAT(record->motion.speed.x, 0.3F);
+    record->motion.accel.x = record->motion.accel.z = 0.0F;
+    record->motion.speed.x = 1.0F;
+    record->motion.speed.z = 2.0F;
+    work.ang.y = 0;
+    place(&work.pos, 0.0F, 0.0F, 0.0F);
+    hiyoko_move(&work, record);
+    check_point(&work.pos, 1.0F, 0.0F, 2.0F);
 }
 
 TEST(a_step_up_sends_it_back)
@@ -125,6 +156,12 @@ TEST(a_step_up_sends_it_back)
     floor_y = 0.6F;
     hiyoko_keep_height(&work, record);
     check_point(&work.pos, 7.0F, 8.0F, 9.0F);
+    /* 0.3 + 2 - 2 falls short of 0.3 as a float, which is no matter */
+    place(&work.pos, 1.0F, 0.0F, 3.0F);
+    floor_y = 0.3F;
+    hiyoko_keep_height(&work, record);
+    check_point(&work.pos, 1.0F, 2.3F, 3.0F);
+    place(&work.pos, 7.0F, 0.0F, 9.0F);
     floor_y = -50.0F; /* down is no matter */
     hiyoko_keep_height(&work, record);
     check_point(&work.pos, 7.0F, -48.0F, 9.0F);
@@ -161,6 +198,7 @@ TEST(a_hiyoko_sees_and_lays)
     CHECK_NEAR((Uint16)laid->ang.y, 0x4000, 16);
     CHECK_INT(laid->ang.x, 0);
     CHECK_INT(laid->ang.z, 0);
+    CHECK_INT(count_shown, 1);
     /* a failed create counts all the same */
     TASK_TIMER(&work) = 26;
     room = 0;
@@ -186,6 +224,13 @@ TEST(a_hiyoko_sees_and_lays)
     VARS(&work)->bombs = 0;
     step();
     CHECK_INT(work.mode, HIYOKO_LAY);
+    /* a bomb before its first step */
+    start();
+    TASK_TIMER(&work) = 26;
+    hiyoko_lay_bomb(&self, &work);
+    CHECK_INT(works[0].mode, BOMB_INIT);
+    CHECK_INT(works[0].submode, 0);
+    CHECK_INT(TASK_TIMER(&works[0]), 0);
 }
 
 TEST(a_player_hits_it)
@@ -222,6 +267,7 @@ TEST(a_player_hits_it)
     CHECK_FLOAT(explosion_scale, 1.4F);
     CHECK_INT(made, 8);
     CHECK_INT(animals, 1);
+    CHECK_INT(animal_kind, 7);
     check_point(&animal_at, 1.0F, 17.0F, 3.0F);
     CHECK_INT(kills, 1);
     CHECK_PTR(self.step, task_destroy_children);
@@ -237,6 +283,10 @@ TEST(how_it_knocks_the_player)
     check_point(&record->motion.speed, 0.6F, 0.8F, 0.0F);
     check_point(&sped, -0.9F, 1.3F, 0.0F);
     CHECK_INT(sped_player, 0);
+    place(&work.pos, 14.0F, 26.0F, 30.0F);
+    place(&players[0].pos, 11.0F, 22.0F, 30.0F);
+    hiyoko_knock_back(&work, record);
+    check_point(&record->motion.speed, 0.6F, 0.8F, 0.0F);
 }
 
 TEST(how_it_springs)
@@ -253,7 +303,9 @@ TEST(an_attack_explodes_it)
 {
     start();
     hit_by(COLLISION_ATTACK);
+    TASK_TIMER(&work) = 9;
     step();
+    CHECK_INT(TASK_TIMER(&work), 0);
     CHECK_INT(work.mode, HIYOKO_EXPLODE);
     CHECK_INT(speeds, 0);
     /* gone already, it only leaves its animal */
@@ -319,9 +371,9 @@ static NJS_VECTOR turned(const struct part *part, Float x, Float y, Float z)
 
 static void check_close(const NJS_VECTOR *v, NJS_VECTOR want, Float scale)
 {
-    CHECK_NEAR(v->x, want.x * scale, 0.0002F);
-    CHECK_NEAR(v->y, want.y * scale, 0.0002F);
-    CHECK_NEAR(v->z, want.z * scale, 0.0002F);
+    CHECK_NEAR(v->x, want.x * scale, 0.0001F * scale);
+    CHECK_NEAR(v->y, want.y * scale, 0.0001F * scale);
+    CHECK_NEAR(v->z, want.z * scale, 0.0001F * scale);
 }
 
 /* the 13 parts as drawn at size about the origin, the eyes out by more */
@@ -408,7 +460,13 @@ TEST(a_bomb_starts)
     egg = bomb->work;
     place(&egg->pos, 1.0F, 2.0F, 3.0F);
     egg->timer = 5;
+    egg->submode = 5;
+    BOMB(egg)->steps = 5;
+    players[0].mode = 9;
     bomb->step(bomb);
+    CHECK_INT(players[0].mode, 9);
+    CHECK_INT(egg->submode, 0);
+    CHECK_INT(BOMB(egg)->steps, 0);
     fuse = LOCKON_TARGET(bomb);
     CHECK_INT(egg->mode, BOMB_WALK);
     CHECK_INT(others[0].kind, COLLISION_ENEMY);
@@ -476,6 +534,19 @@ TEST(how_a_bomb_sways)
     fuse->motion.accel.x = -9.0F;
     hiyoko_bomb_hop(egg, fuse);
     CHECK_FLOAT(fuse->motion.speed.x, 1.2F);
+    /* straight along x, and across it */
+    SWAY(fuse) = 0;
+    egg->ang.y = 0;
+    fuse->motion.speed.z = 2.0F;
+    fuse->motion.accel.z = 0.0F;
+    place(&egg->pos, 0.0F, 0.0F, 0.0F);
+    egg->flags = BOMB_ON_GROUND;
+    TASK_TIMER(egg) = 200;
+    random_count = 1;
+    randoms[0] = UNIT / 2;
+    hiyoko_bomb_hop(egg, fuse);
+    check_point(&egg->pos, 1.2F, 1.0F, 2.0F);
+    CHECK_INT(HOP_WAIT(egg), 75);
 }
 
 TEST(how_a_bomb_lands)
@@ -496,6 +567,23 @@ TEST(how_a_bomb_lands)
     fuse->motion.speed.y = -1.3F;
     hiyoko_bomb_land(egg, fuse);
     CHECK_FLOAT(fuse->motion.speed.y, 0.0F);
+    /* a speed that bounces to just 0.8 stays */
+    fuse->motion.speed.y = -1.33333F;
+    while (fuse->motion.speed.y * -0.6F < 0.8F) {
+        fuse->motion.speed.y = nextafterf(fuse->motion.speed.y, -FAR_OFF);
+    }
+    CHECK(fuse->motion.speed.y * -0.6F == 0.8F);
+    egg->pos.y = -1.0F;
+    hiyoko_bomb_land(egg, fuse);
+    CHECK_FLOAT(fuse->motion.speed.y, 0.8F);
+    /* level with the floor isn't on it, and 2 under it still lands */
+    egg->pos.y = 0.0F;
+    hiyoko_bomb_land(egg, fuse);
+    CHECK_INT(egg->flags, 0);
+    place(&egg->pos, 1.0F, -2.0F, 3.0F);
+    hiyoko_bomb_land(egg, fuse);
+    check_point(&egg->pos, 1.0F, 0.0F, 3.0F);
+    CHECK_INT(egg->flags, BOMB_ON_GROUND);
     /* a wall sends it back */
     place(&fuse->last_pos, 7.0F, 8.0F, 9.0F);
     egg->pos.y = -2.1F;
@@ -510,6 +598,13 @@ TEST(what_lights_a_bomb)
     place(&players[0].pos, 33.0F, 0.0F, 0.0F);
     hiyoko_bomb_light_when_near(egg, fuse);
     CHECK_INT(egg->mode, BOMB_WALK);
+    players[0].pos.x = 32.0F; /* 32 itself is far */
+    player_work[2] = &players[1]; /* as is any third player */
+    hiyoko_bomb_light_when_near(egg, fuse);
+    CHECK_INT(egg->mode, BOMB_WALK);
+    CHECK_INT(hiyoko_bomb_player_near(egg), 0);
+    player_work[2] = NULL;
+    players[0].pos.x = 33.0F;
     player_work[1] = &players[1];
     place(&players[1].pos, 0.0F, 0.0F, 31.0F);
     hiyoko_bomb_light_when_near(egg, fuse);
@@ -520,6 +615,8 @@ TEST(what_lights_a_bomb)
     CHECK_INT(hiyoko_bomb_player_near(egg), 0);
     place(&players[1].pos, 0.0F, 19.0F, 0.0F);
     CHECK_INT(hiyoko_bomb_player_near(egg), 1);
+    players[1].pos.y = 20.0F;
+    CHECK_INT(hiyoko_bomb_player_near(egg), 0);
     player_work[1] = NULL;
     CHECK_INT(hiyoko_bomb_player_near(egg), 0);
     player_work[0] = NULL;

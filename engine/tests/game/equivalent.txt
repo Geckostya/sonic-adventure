@@ -883,3 +883,31 @@ src/enemy/uni.c:1810  0 -> 1  # read and dropped
 src/enemy/uni.c:1862  3 -> 4  # never used
 src/enemy/uni.c:1931  0 -> 1  # read and dropped
 src/enemy/uni.c:1976  3 -> 4  # never used
+
+# src/enemy/hiyoko.c: bounds set to themselves, and what's never read or run
+src/enemy/hiyoko.c:250  > -> >=  # set to the bound it equals
+src/enemy/hiyoko.c:252  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:403  > -> >=  # a floor is never at itself plus 4
+src/enemy/hiyoko.c:439  0 -> 1  # draws nothing, or never runs
+src/enemy/hiyoko.c:696  0 -> 1  # read and dropped
+src/enemy/hiyoko.c:813  += -> -=  # the speed is set to HOP_SPEED just after
+src/enemy/hiyoko.c:821  > -> >=  # set to the bound it equals
+src/enemy/hiyoko.c:823  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:1129  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:1142  0 -> 1  # read and dropped
+src/enemy/hiyoko.c:1153  0 -> 1  # draws nothing, or never runs
+
+# src/enemy/sai.c: a test that always passes, clamps, and a loop whose result is dropped
+src/enemy/sai.c:207  - -> +  # every angle passes the test
+src/enemy/sai.c:208  * -> /  # every angle passes the test
+src/enemy/sai.c:208  - -> +  # every angle passes the test
+src/enemy/sai.c:209  - -> +  # every angle passes the test
+src/enemy/sai.c:210  90 -> 91  # every angle passes the test
+src/enemy/sai.c:216  80 -> 81  # every angle passes the test
+src/enemy/sai.c:216  < -> <=  # every angle passes the test
+src/enemy/sai.c:216  > -> >=  # every angle passes the test
+src/enemy/sai.c:222  < -> <=  # never reached
+src/enemy/sai.c:334  > -> >=  # a signed byte never gets there
+src/enemy/sai.c:343  < -> <=  # set to the bound it equals
+src/enemy/sai.c:390  > -> >=  # set to the bound it equals
+src/enemy/sai.c:703  + -> -  # the point is dropped

@@ -186,12 +186,14 @@ TEST(a_sai_meets_an_object)
     place(&record->last_pos, 1.0F, 2.0F, 3.0F);
     place(&work.pos, 5.0F, 6.0F, 7.0F);
     TASK_TIMER(&work) = 40;
+    record->turn_speed = 9;
     collision.flags = COLLISION_HIT;
     touching.kind = COLLISION_OBJECT;
     collision.hit = &touching;
     SPEED(record) = 0.3F;
     sai_drive(&work, record);
     CHECK_INT(work.mode, SAI_TURN);
+    CHECK_INT(record->turn_speed, 0);
     CHECK_INT(TASK_TIMER(&work), 0);
     check_point(&work.pos, 1.0F, 6.0F, 3.0F);
     /* toward -x and +z, the angle from +z */
@@ -228,6 +230,11 @@ TEST(a_sai_turns)
         step();
     }
     CHECK_INT(work.ang.y, i * 0xf0);
+    work.mode = SAI_TURN;
+    work.ang.y = 0;
+    record->aim_y = 0xf0 + 0x800; /* 0x800 itself isn't near enough */
+    sai_turn(&work, record);
+    CHECK_INT(work.mode, SAI_TURN);
     CHECK_INT(i, 60); /* less than 0x800 short of it */
     /* @bug: a turn the other way ends at once */
     work.mode = SAI_TURN;
@@ -277,6 +284,11 @@ TEST(a_sai_looks)
     players[1].pos.y = -9999.0F;
     sai_look(&work, record, &players[1]);
     CHECK_INT(work.mode, SAI_REV);
+    work.mode = SAI_DRIVE;
+    work.pos.y = players[0].pos.y = 6000.0F;
+    players[1].pos.y = -6000.0F;
+    sai_look(&work, record, &players[1]);
+    CHECK_INT(work.mode, SAI_DRIVE);
 }
 
 TEST(a_sai_revs)
@@ -684,9 +696,17 @@ TEST(a_sais_callback_out_of_view)
     CHECK_INT(draws, 0);
 }
 #else
+static int jet_images[4];
+
+static void note_jet(void)
+{
+    jet_images[draws & 3] = sai_jet_materials->attr_texId;
+}
+
 TEST(the_second_pictures_sai)
 {
     start();
+    draw_hook = note_jet;
     frame_redrawing = TRUE;
     work.tick = 6;
     record->frame = 4.0F;
@@ -695,6 +715,7 @@ TEST(the_second_pictures_sai)
     self.draw(&self);
     CHECK_INT(draws, 2);
     CHECK_PTR(drawn[0].what, &sai_jet_object);
+    CHECK_INT(jet_images[1], 2); /* as the tick before drew it */
     CHECK_FLOAT(drawn[1].frame, 3.75F);
     CHECK_INT(work.tick, 6);
     CHECK_INT(sai_jet_materials->attr_texId, 77);
@@ -705,6 +726,8 @@ TEST(the_second_pictures_sai)
     draws = 0;
     self.draw(&self);
     CHECK_INT(draws, 1);
+    CHECK_INT(jet_images[1], 0);
+    draw_hook = NULL;
     CHECK_INT(work.tick, 6);
     CHECK_INT(sai_jet_materials->attr_texId, 77);
     frame_redrawing = FALSE;
@@ -782,6 +805,27 @@ TEST(what_nothing_calls)
     CHECK_INT(sai_sees(&work, &players[0], record), FALSE);
     place(&players[0].pos, 0.0F, 0.0F, 101.0F);
     CHECK_INT(sai_sees(&work, &players[0], record), FALSE);
+    /* a little way off, from far out */
+    place(&work.pos, 1000.0F, 2000.0F, 3000.0F);
+    place(&players[0].pos, 1050.0F, 2050.0F, 3050.0F);
+    CHECK_INT(sai_sees(&work, &players[0], record), TRUE);
+    place(&players[0].pos, 1100.0F, 2000.0F, 3000.0F);
+    CHECK_INT(sai_sees(&work, &players[0], record), FALSE);
+    place(&record->home, 1000.0F, 2000.0F, 3010.0F);
+    sai_aim_home(&work, record); /* +z */
+    CHECK_NEAR((Sint16)record->aim_y, -0x4000, 1);
+    place(&record->home, 1010.0F, 2000.0F, 3000.0F);
+    sai_aim_home(&work, record); /* +x */
+    CHECK_NEAR((Sint16)record->aim_y, 0, 1);
+    random_count = 1;
+    randoms[0] = UNIT / 2;
+    sai_aim_random(&work, record);
+    CHECK_NEAR((Sint16)record->aim_y, 0x4000, 1);
+    place(&record->home, 1000.0F, 2000.0F, 3010.0F);
+    sai_aim_random(&work, record);
+    CHECK_NEAR((Sint16)record->aim_y, 0, 1);
+    random_count = 0;
+    place(&work.pos, 0.0F, 0.0F, 0.0F);
     place(&record->home, 0.0F, 0.0F, -10.0F);
     sai_aim_home(&work, record);
     CHECK_NEAR(record->aim_y, 0x4000, 1);
