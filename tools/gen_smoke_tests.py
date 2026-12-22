@@ -122,7 +122,10 @@ for src, jp, us in sources:
     for companion in COMPANIONS.get(rel.split('/')[0], []):
         if companion != rel:
             out += '#include "%s"\n' % companion
-    out += '\n#include "src/smoke/smoke.h"\n'
+    out += '\n'
+    if 'object_add_world' in every:
+        out += '#define SMOKE_OWN_ADD_WORLD\n'
+    out += '#include "src/smoke/smoke.h"\n'
     for n in names:
         ret, params = jp.get(n, us.get(n))
         case = '\nTEST(%s_runs)\n{\n%s}\n' % (n, call(n, ret, params, key(n) in needs))

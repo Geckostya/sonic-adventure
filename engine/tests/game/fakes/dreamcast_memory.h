@@ -15,14 +15,26 @@ __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size,
                                                    unsigned long type,
                                                    unsigned long protect);
 
-/* size bytes of zeros at address, a multiple of 64 KB */
+/* size bytes of zeros at address, a multiple of 64 KB. a test that maps the
+ * same address again has it cleared */
 static unsigned char *dreamcast_map(unsigned address, size_t size)
 {
+    static unsigned mapped[16];
+    static int maps;
     void *at = (void *)(size_t)address;
+    int i;
 
+    for (i = 0; i < maps; i++) {
+        if (mapped[i] == address) {
+            return memset(at, 0, size);
+        }
+    }
     if (VirtualAlloc(at, size, 0x3000, 0x04) != at) {
         printf("no memory at %08x\n", address);
         exit(2);
+    }
+    if (maps < 16) {
+        mapped[maps++] = address;
     }
     return at;
 }
