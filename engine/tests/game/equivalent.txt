@@ -957,3 +957,6 @@ src/object/ring.c:505  0 -> 1  # dropped
 src/object/ring.c:812  > -> >=  # set to the bound it equals
 src/object/ring.c:817  > -> >=  # set to the bound it equals
 src/object/ring.c:819  < -> <=  # set to the bound it equals
+
+# src/object/rocket.c: a step that never blinks
+src/object/rocket.c:787  > -> >=  # step 30 isn't a fourth step

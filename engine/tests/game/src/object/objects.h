@@ -5,7 +5,6 @@
 #ifndef TESTS_GAME_OBJECT_OBJECTS_H
 #define TESTS_GAME_OBJECT_OBJECTS_H
 
-#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +16,7 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#include "src/object/just_before.h"
 #include "system/pad.h"
 #include "system/task.h"
 #include "vmu/vibration.h"
@@ -378,24 +378,6 @@ static void place(NJS_POINT3 *point, Float x, Float y, Float z)
     point->x = x;
     point->y = y;
     point->z = z;
-}
-
-/* the value that a step of plus takes to just sum */
-__attribute__((unused)) static Float just_before(Float sum, Float plus)
-{
-    volatile Float value = sum - plus, after;
-    int i;
-
-    value = nextafterf(nextafterf(value, -1.0e9F), -1.0e9F);
-    for (i = 0; i < 5; i++) {
-        after = value + plus;
-        if (after == sum) {
-            return value;
-        }
-        value = nextafterf(value, 1.0e9F);
-    }
-    CHECK(FALSE);
-    return 0.0F;
 }
 
 /* call first in each case. the object stands at 10, 20, 30 and player 0

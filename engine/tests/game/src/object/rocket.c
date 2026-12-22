@@ -46,6 +46,7 @@ static int test_rand(void)
 #undef const
 
 #include "fakes/xmtrx.h"
+#include "src/object/just_before.h"
 
 #define FRAMES 5 /* of the launcher's action, and of the rockets' */
 
@@ -77,6 +78,25 @@ Bool placement_try_leave(struct task *task)
     return leaving;
 }
 
+/* the set editor's notes, in order */
+static struct {
+    Int at;
+    const char *text;
+} notes[8];
+static int note_count;
+
+void njPrintC(Int at, const char *text)
+{
+    notes[note_count & 7].at = at;
+    notes[note_count++ & 7].text = text;
+}
+
+static void check_note(int i, int row, const char *text)
+{
+    CHECK_INT(notes[i].at, NJM_LOCATION(17, row));
+    CHECK_STR(notes[i].text, text);
+}
+
 void object_step_draw(struct task *task)
 {
     draws++;
@@ -98,10 +118,12 @@ void object_world_follow(struct task_work *work, NJS_OBJECT *object)
 }
 
 static Angle climb;
+static Float aimed_up;
 
 void vector_aim_x(NJS_VECTOR *vector, Angle *ang_y, Angle *ang_z)
 {
     CHECK_PTR(vector, &scratch_vector);
+    aimed_up = vector->y;
     *ang_y = (Angle)(atan2f(-vector->z, vector->x) * ANGLE_PER_RADIAN);
     *ang_z = climb;
 }
@@ -151,6 +173,9 @@ void task_kill(struct task *task)
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
+    CHECK_INT(id, 0);
+    CHECK_INT(priority, 0);
+    CHECK_INT(volume, 0);
     last_sound = se;
     sounds++;
     return 0;
@@ -158,6 +183,9 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
 
 int sound_play(int se, int id, int priority, int volume)
 {
+    CHECK_INT(id, 0);
+    CHECK_INT(priority, 0);
+    CHECK_INT(volume, 0);
     last_sound = se;
     sounds++;
     return 0;
@@ -183,6 +211,7 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
 {
     CHECK_PTR(shapes, &rocket_shape);
     CHECK_INT(kind, COLLISION_OBJECT);
+    CHECK_INT(unused, 1);
     CHECK_INT(count, 1);
 }
 
@@ -389,6 +418,7 @@ static void setup(void)
     shapes_off = restores = overrides = switch_offs = follows = puffs = 0;
     jet_count = world_removes = world_frees = character = frame_step = 0;
     pool_full = FALSE;
+    note_count = 0;
     climb = 0;
     frame_redrawing = 0;
     njInitMatrix(stack, 8, 0);
@@ -469,10 +499,36 @@ TEST(a_launcher_opens_and_closes)
         CHECK_INT(rockets_made, kinds[i].switched ? 1 : 2);
         CHECK_INT(switch_offs, kinds[i].switched);
         launcher.mode = LAUNCHER_READY;
+        launcher.state = 0;
+        switch_on = FALSE;
+        steps(kinds[i].step, 1);
+        CHECK_INT(launcher.mode, LAUNCHER_READY);
+        switch_on = TRUE;
         launcher.state = LAUNCHER_FIRED;
         steps(kinds[i].step, 1);
         CHECK_INT(launcher.mode, LAUNCHER_OPEN);
         CHECK_INT(launcher.state, 0);
+    }
+}
+
+/* just at the last frame it has opened, and just at the first it closes a
+ * step more */
+TEST(a_launcher_at_its_ends)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        setup();
+        steps(kinds[i].step, 1);
+        launcher.mode = LAUNCHER_OPEN;
+        launcher.frame = just_before(FRAMES - 1.0F, LAUNCHER_PACE);
+        steps(kinds[i].step, 1);
+        CHECK_INT(launcher.mode, LAUNCHER_WAIT);
+        launcher.mode = LAUNCHER_CLOSE;
+        launcher.frame = LAUNCHER_PACE;
+        steps(kinds[i].step, 1);
+        CHECK_INT(launcher.mode, LAUNCHER_CLOSE);
+        CHECK_FLOAT(launcher.frame, 0.0F);
     }
 }
 
@@ -496,12 +552,15 @@ TEST(a_launcher_in_the_set_editor_opens_empty)
 
     for (i = 0; i < 4; i++) {
         setup();
-        stub_reset();
         editing = switch_on = TRUE;
         steps(kinds[i].step, 2);
         CHECK_INT(launcher.mode, LAUNCHER_OPEN);
         CHECK_INT(rockets_made, 0);
-        CHECK_INT(stub_calls("njPrintC"), kinds[i].switched ? 4 : 2);
+        CHECK_INT(note_count, kinds[i].switched ? 4 : 2);
+        if (kinds[i].switched) {
+            check_note(0, 16, "<- ID Number");
+        }
+        check_note(kinds[i].switched, 19, "Target Position");
         CHECK_INT(draws, 2);
     }
     /* nor does one without a task to spare make a rocket */
@@ -523,6 +582,7 @@ TEST(a_launcher_aims_at_its_target)
     world_full = TRUE;
     steps(rocket_h_step, 1);
     CHECK_FLOAT(extra.reach, 1600.0F);
+    CHECK_FLOAT(aimed_up, 20.0F);
     CHECK_INT(launcher.ang.y, 0x4000);
     CHECK_INT(follows, 0);
     CHECK_PTR(launcher.world, NULL);
@@ -589,6 +649,9 @@ TEST(a_new_rocket)
     CHECK_FLOAT(motion.count, 100.0F);
     CHECK_NEAR(motion.speed.y, 0.05F, 0.0001F);
     CHECK_PTR(rockets[0], NULL);
+    setup();
+    steps(rocket_v_step, 1);
+    check_point(&rocket.pos, 104.0F, 20.0F, 10.0F);
 }
 
 TEST(rockets_take_the_first_free_slot)
@@ -618,6 +681,25 @@ TEST(rockets_take_the_first_free_slot)
     rocket_reset();
     CHECK_PTR(rockets[0], NULL);
     CHECK_PTR(rockets[9], NULL);
+}
+
+/* the player's hands 1 along, 2 up and 3 across from its feet, and those
+ * off the grip */
+static void stand(int player, Float x, Float y, Float z)
+{
+    rocket_grip_hands[2].x = 1.0F;
+    rocket_grip_hands[2].y = 2.0F;
+    rocket_grip_hands[2].z = 3.0F;
+    riders[player].pos.x = motion.grip.x + x - 1.0F;
+    riders[player].pos.y = motion.grip.y + y - 2.0F;
+    riders[player].pos.z = motion.grip.z + z - 3.0F;
+}
+
+static void place_grip(Float x, Float y, Float z)
+{
+    grip_at.x = x;
+    grip_at.y = y;
+    grip_at.z = z;
 }
 
 /* a rocket risen and waiting, its grip 3 along and 1 up from it */
@@ -660,6 +742,37 @@ TEST(a_rocket_rises)
     CHECK_INT(kills, 0);
 }
 
+/* the grip off the rocket every way, as it waits and as it takes off */
+TEST(a_grip_off_every_way)
+{
+    setup();
+    place_grip(3.0F, 1.0F, 2.0F);
+    steps(rocket_h_step, 1);
+    rocket_steps(101);
+    CHECK_INT(rocket.mode, ROCKET_WAIT);
+    check_point(&motion.grip, rocket.pos.x + 3.0F, rocket.pos.y + 1.0F, 12.0F);
+    stand(0, 0.0F, 0.0F, 0.0F);
+    rocket_steps(8);
+    CHECK_INT(rocket.mode, ROCKET_TAKE_OFF);
+    CHECK_NEAR(rocket.pos.z, motion.grip.z - 2.0F, 0.001F);
+    rocket.frame = just_before(FRAMES - 1.0F, 0.2F);
+    rocket_steps(1);
+    CHECK_INT(rocket.mode, ROCKET_FLY);
+}
+
+/* the rocket's speed stops at its top, and it flies along its heading */
+TEST(a_rocket_moves)
+{
+    setup();
+    steps(rocket_h_step, 1);
+    rocket.ang.y = 0x4000;
+    rocket.ang.z = 0;
+    motion.grip.x = FLY_SPEED;
+    rocket_move(&rocket_task);
+    CHECK_FLOAT(motion.grip.x, FLY_SPEED);
+    check_point(&rocket.pos, 100.0F, 20.0F, 10.0F - FLY_SPEED);
+}
+
 TEST(a_rocket_ends_with_its_launcher)
 {
     setup_waiting(FALSE);
@@ -670,18 +783,6 @@ TEST(a_rocket_ends_with_its_launcher)
     motion.launcher = NULL; /* another task in its launcher's place */
     rocket_steps(1);
     CHECK_INT(kills, 2);
-}
-
-/* the player's hands 1 along, 2 up and 3 across from its feet, and those
- * off the grip */
-static void stand(int player, Float x, Float y, Float z)
-{
-    rocket_grip_hands[2].x = 1.0F;
-    rocket_grip_hands[2].y = 2.0F;
-    rocket_grip_hands[2].z = 3.0F;
-    riders[player].pos.x = motion.grip.x + x - 1.0F;
-    riders[player].pos.y = motion.grip.y + y - 2.0F;
-    riders[player].pos.z = motion.grip.z + z - 3.0F;
 }
 
 TEST(a_rocket_takes_a_rider_near_its_grip)
@@ -709,6 +810,16 @@ TEST(a_rocket_takes_a_rider_near_its_grip)
                 CHECK_PTR(rocket.rider, &rider_tasks[j]);
             }
         }
+    }
+    /* the ranges' ends are in reach */
+    for (i = 0; i < 2; i++) {
+        setup_waiting(FALSE);
+        motion.grip.x = 100.0F;
+        motion.grip.y = 30.0F;
+        motion.grip.z = 10.0F;
+        stand(0, i == 0 ? TAKE_RANGE : 0.0F, i == 0 ? 0.0F : TAKE_HEIGHT, 0.0F);
+        rocket_steps(1);
+        CHECK_INT(rocket.mode, ROCKET_PULL);
     }
     setup_waiting(FALSE);
     stand(0, 0.0F, 0.0F, 0.0F);
@@ -746,7 +857,7 @@ TEST(a_rider_faces_along_the_rocket)
 
 TEST(a_rider_is_pulled_onto_the_grip)
 {
-    Float y;
+    Float y, launched_from;
 
     setup_waiting(FALSE);
     stand(0, 4.0F, 1.6F, -2.0F);
@@ -763,8 +874,10 @@ TEST(a_rider_is_pulled_onto_the_grip)
     CHECK_NEAR(rocket.pos.y, y + 1.0F, 0.001F);
     CHECK_INT(shapes_off, 0);
     y = motion.grip.y;
+    launched_from = rocket.pos.y;
     rocket_steps(1);
     CHECK_INT(rocket.mode, ROCKET_TAKE_OFF);
+    CHECK_NEAR(rocket.pos.y, launched_from + 1.6F, 0.001F);
     CHECK_NEAR(motion.grip.y, y + 1.6F, 0.001F);
     CHECK_NEAR(riders[0].pos.x, motion.grip.x - 1.0F, 0.001F);
     CHECK_NEAR(riders[0].pos.y, motion.grip.y - 2.0F, 0.001F);
@@ -996,6 +1109,7 @@ TEST(a_rocket_up_waits_for_its_rider_to_land)
             CHECK_INT(draws, i % 4 != 0);
         }
         CHECK_INT(rocket.mode, ROCKET_END);
+        riders[j == 3].pos.y = 40.0F; /* just at the target isn't below */
         rocket_steps(5);
         CHECK_INT(kills, 0);
         if (j == 0) {
