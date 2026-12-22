@@ -19,8 +19,12 @@ for name in sys.argv[1:]:
         exe = ROOT / f"build/game-tests/plain/{game}/tests/src/player/{name}/test.exe"
         out = subprocess.run([str(exe), TEST], capture_output=True, text=True,
                              env=None, check=False).stdout
-        size = int(re.search(r"entries (\d+)", out).group(1))
-        requests = int(re.search(r"requests (\d+)", out).group(1))
+        if not re.search(r"entries \d+", out):
+            print(name, game, "matches its pins already")
+            size = requests = 0
+        else:
+            size = int(re.search(r"entries (\d+)", out).group(1))
+            requests = int(re.search(r"requests (\d+)", out).group(1))
         pins = [0] * size
         for kind, at, got in re.findall(
                 r"(request|situation) (\d+): (0x[0-9a-f]+), pinned", out):
@@ -29,6 +33,8 @@ for name in sys.argv[1:]:
         blocks = re.findall(r"#(?:ifdef SA_US|else)\n(.*?)(?=#)", old, re.S)
         if len(blocks) == 2:
             was = [int(x, 16) for x in re.findall(r"0x[0-9a-f]+", blocks[game == "jp"])]
+            pins += [0] * (len(was) - size)
+            size = len(pins)
             pins = [p or (was[i] if i < len(was) else 0) for i, p in enumerate(pins)]
         text.append(line)
         for i in range(0, size, 5):

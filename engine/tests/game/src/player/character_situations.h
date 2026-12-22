@@ -9,10 +9,12 @@
 #define CHARACTER_SITUATIONS_H
 
 #include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 #include "event/event.h"
+
+/* by hand: check.h has used printf before stdio.h could name it anew */
+char *getenv(const char *name);
+int fflush(void *stream);
 
 /* what it plays and stops, in order */
 static Uint32 heard;
@@ -26,6 +28,15 @@ int sound_play(int se, int id, int priority, int volume)
 void sound_stop(int se)
 {
     heard = (heard * 33U) + (Uint32)se;
+}
+
+/* the same draws on every system, from the start in each run */
+static Uint32 drawn;
+
+int rand(void)
+{
+    drawn = (drawn * 1103515245U) + 12345U;
+    return (int)((drawn >> 16) & 0x7fff);
 }
 
 #define REQUESTS (PLAYER_MODE_DOWN + 1)
@@ -248,6 +259,7 @@ static Uint32 situation_run(step_fn *step, int character, int modes, int mode,
     touched_work.pos.x = 9.0F;
     touched_work.pos.y = 2.0F;
     heard = 0;
+    drawn = 1;
     work.mode = (Sint8)mode;
     work.pos.x = 1.0F;
     work.pos.y = airborne ? 6.0F : 0.0F;
@@ -269,7 +281,13 @@ static Uint32 situation_run(step_fn *step, int character, int modes, int mode,
             }
             if (request == PLAYER_MODE_HOLD) {
                 PLAYER_VARS(&work)->arg.carry = &prop_task;
-            } else {
+            } else if (request == PLAYER_MODE_PATH ||
+                       request == PLAYER_MODE_PATH_SPIN ||
+                       request == PLAYER_MODE_JOIN_PATH ||
+                       request == PLAYER_MODE_PATH_SLIDE ||
+                       request == PLAYER_MODE_HANG ||
+                       request == PLAYER_MODE_LEDGE) {
+                /* no others: some characters count in its place */
                 PLAYER_VARS(&work)->arg.path = &straight_path;
             }
         }
@@ -327,6 +345,12 @@ static int run_caught(struct crash *crash)
     if (crash->record[0] != 0xc0000005U && crash->record[0] != 0xc0000094U) {
         return 0;
     }
+    {
+        extern char __ImageBase;
+
+        printf("crash at %llx\n",
+               *rip - (unsigned long long)(size_t)&__ImageBase);
+    }
     *rsp = (*rsp & ~15ULL) - 8;
     *rip = (unsigned long long)(size_t)run_crashed;
     return -1;
@@ -356,6 +380,7 @@ static void situations_sweep(step_fn *step_given, int character_given, int modes
     /* a crash's jump back leaves only what's in memory */
     static volatile int at, mode, script;
     static volatile Uint32 hash;
+    Uint32 run;
     static step_fn *volatile step;
     static volatile int character, modes;
     static Uint32 *volatile out;
@@ -396,15 +421,20 @@ static void situations_sweep(step_fn *step_given, int character_given, int modes
                                mode, at < REQUESTS ? at : 0,
                                at < REQUESTS ? SITUATIONS : at - REQUESTS,
                                script);
-                        fflush(stdout);
+                        fflush(NULL);
                         continue;
                     }
                 }
-                hash ^= situation_run(step, character, modes, mode, request,
-                                      situation, script, script & 1,
-                                      request ? 12
-                                      : lengthy ? 300
-                                                : 40);
+                run = situation_run(step, character, modes, mode, request,
+                                    situation, script, script & 1,
+                                    request ? 12
+                                    : lengthy ? 300
+                                              : 40);
+                if (tracing) {
+                    printf("run %d %d %d 0x%08x\n", at, mode, script,
+                           (unsigned)run);
+                }
+                hash ^= run;
                 hash *= 16777619U;
             }
         }

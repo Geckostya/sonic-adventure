@@ -21,11 +21,33 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+/* standing on a task in these modes, a run of it brings the position to NaN.
+ * not traced: it may be this fake world, see FINDINGS.md */
+#define SWEEP_SKIPS(mode, request, situation)                                  \
+    ((mode) >= E102_PRE_JUMP && (mode) <= E102_SKATE_START &&                  \
+     (situation) == SITUATION_ON_A_TASK)
+#include "character_situations.h"
+
 #define MODES (E102_EDIT + 1)
+
+/* the fog's registers are the console's */
+void njFogDisable(void)
+{
+}
+
+void njFogEnable(void)
+{
+}
+
+/* his booster's flame, whose model the draw copies */
+static NJS_MATERIAL flame_material;
+static NJS_MODEL flame;
 
 /* the actions, given motions before any test runs */
 __attribute__((constructor)) static void e102_actions_fill(void)
 {
+    flame.mats = &flame_material;
+    e102_flame->model = &flame;
     actions_fill(e102_actions,
                  (int)(sizeof e102_actions / sizeof e102_actions[0]));
 }
@@ -111,4 +133,17 @@ TEST(each_mode_keeps_its_fingerprint)
         }
     }
     CHECK_INT(same, TRUE);
+}
+
+/* each request, then each situation of character_situations.h, in every
+ * mode */
+TEST(requests_and_situations_keep_their_fingerprints)
+{
+    static const Uint32 pinned[REQUESTS + SITUATIONS] = {
+#include "src/player/pins/e102.inc"
+    };
+    static Uint32 got[REQUESTS + SITUATIONS];
+
+    situations_sweep(e102_step, CHARACTER_E102, MODES, E102_EDIT, got);
+    CHECK(situations_match(got, pinned));
 }

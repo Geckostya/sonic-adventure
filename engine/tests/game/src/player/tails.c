@@ -21,6 +21,8 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+#include "character_situations.h"
+
 #define MODES (TAILS_EDIT + 1)
 
 /* the actions, given motions before any test runs */
@@ -113,4 +115,17 @@ TEST(each_mode_keeps_its_fingerprint)
         }
     }
     CHECK_INT(same, TRUE);
+}
+
+/* each request, then each situation of character_situations.h, in every
+ * mode */
+TEST(requests_and_situations_keep_their_fingerprints)
+{
+    static const Uint32 pinned[REQUESTS + SITUATIONS] = {
+#include "src/player/pins/tails.inc"
+    };
+    static Uint32 got[REQUESTS + SITUATIONS];
+
+    situations_sweep(tails_step, CHARACTER_TAILS, MODES, TAILS_EDIT, got);
+    CHECK(situations_match(got, pinned));
 }

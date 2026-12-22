@@ -753,10 +753,11 @@ TEST(a_lamp_told_the_same_goes_on)
 }
 
 /* 5.9999999F, which SHC reads as just under 6, is 6 to the host's compiler.
- * so on the port a lamp turned back fades for a frame more than the image's
+ * the game's own builds truncate it as SHC does, so only here, in a plain
+ * build, a lamp turned back fades for a frame more than the image's
  * 5 less its timer: here 3 frames, not 2. the third takes the level below 0,
  * and the gray's byte wraps, a flash of one frame before it goes dark */
-TEST(on_the_port_a_lamp_turned_back_flashes)
+TEST(in_a_plain_build_a_lamp_turned_back_flashes)
 {
     struct hint_lamp *lamp;
 

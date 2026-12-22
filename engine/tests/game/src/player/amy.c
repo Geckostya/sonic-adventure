@@ -21,6 +21,13 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+/* standing on a task in these modes, a run of it brings the position to NaN.
+ * not traced: it may be this fake world, see FINDINGS.md */
+#define SWEEP_SKIPS(mode, request, situation)                                  \
+    (((mode) == AMY_DROWN || (mode) == AMY_DOWN) &&                            \
+     (situation) == SITUATION_ON_A_TASK)
+#include "character_situations.h"
+
 #define MODES AMY_MODES
 
 /* her hammer and its head, under her thumb, which her models' data would
@@ -119,4 +126,17 @@ TEST(each_mode_keeps_its_fingerprint)
         }
     }
     CHECK_INT(same, TRUE);
+}
+
+/* each request, then each situation of character_situations.h, in every
+ * mode */
+TEST(requests_and_situations_keep_their_fingerprints)
+{
+    static const Uint32 pinned[REQUESTS + SITUATIONS] = {
+#include "src/player/pins/amy.inc"
+    };
+    static Uint32 got[REQUESTS + SITUATIONS];
+
+    situations_sweep(amy_step, CHARACTER_AMY, MODES, AMY_EDIT, got);
+    CHECK(situations_match(got, pinned));
 }

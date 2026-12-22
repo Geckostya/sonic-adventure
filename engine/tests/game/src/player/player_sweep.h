@@ -187,7 +187,15 @@ Bool path_sample(struct path *path, struct path_sample *sample)
     if (sample->distance < 0.0F || sample->distance > path->length) {
         return FALSE;
     }
-    memset(&sample->pos, 0, sizeof sample->pos);
+    {
+        Float distance = sample->distance;
+
+        memset(sample, 0, sizeof *sample);
+        sample->distance = distance;
+    }
+    sample->up.y = 1.0F;
+    sample->smooth_up.y = 1.0F;
+    sample->ahead.x = 1.0F;
     sample->pos.x = sample->distance;
     sample->pos.z = 3.0F;
     sample->pos_copy = sample->pos;

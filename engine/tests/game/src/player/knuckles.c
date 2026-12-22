@@ -21,6 +21,12 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+/* as he digs, his steps and depth lie where the path's address does */
+#define SWEEP_SKIPS(mode, request, situation)                                 \
+    (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&            \
+     (situation) == SITUATION_ON_A_PATH)
+#include "character_situations.h"
+
 #define MODES (KNUCKLES_EDIT + 1)
 
 /* the actions, given motions before any test runs */
@@ -45,7 +51,8 @@ TEST(the_start_readies_the_character_standing)
 
 TEST(left_alone_standing_it_stays_on_the_floor)
 {
-    CHECK_INT(character_after(knuckles_step, CHARACTER_KNUCKLES, 0, 30), KNUCKLES_STAND);
+    CHECK_INT(character_after(knuckles_step, CHARACTER_KNUCKLES, 0, 30),
+              KNUCKLES_STAND);
     CHECK_FLOAT(work.pos.y, 0.0F);
     CHECK(work.flags & PLAYER_ON_LAND);
 }
@@ -109,4 +116,18 @@ TEST(each_mode_keeps_its_fingerprint)
         }
     }
     CHECK_INT(same, TRUE);
+}
+
+/* each request, then each situation of character_situations.h, in every
+ * mode */
+TEST(requests_and_situations_keep_their_fingerprints)
+{
+    static const Uint32 pinned[REQUESTS + SITUATIONS] = {
+#include "src/player/pins/knuckles.inc"
+    };
+    static Uint32 got[REQUESTS + SITUATIONS];
+
+    situations_sweep(knuckles_step, CHARACTER_KNUCKLES, MODES, KNUCKLES_EDIT,
+                     got);
+    CHECK(situations_match(got, pinned));
 }
