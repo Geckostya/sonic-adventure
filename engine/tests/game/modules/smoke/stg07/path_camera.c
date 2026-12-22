@@ -1,22 +1,11 @@
 /* modules/stg07/path_camera.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/left_out.txt): ruin_path_camera_0, ruin_path_camera_1 */
 #include "check.h"
 
 #include "stg07/path_camera.c"
 
 #include "src/smoke/smoke.h"
-
-TEST(ruin_path_camera_0_runs)
-{
-    fault_zeros = 1;
-    smoke_run(ruin_path_camera_0, 60);
-}
-
-TEST(ruin_path_camera_1_runs)
-{
-    fault_zeros = 1;
-    smoke_run(ruin_path_camera_1, 60);
-}
 
 TEST(ruin_path_camera_flat_distance_squared_runs)
 {

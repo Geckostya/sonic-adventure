@@ -1,8 +1,9 @@
 b_egm3/egg_viper.c:egg_viper_tree_matrices  # walks a tree its caller passes
 b_egm3/egg_viper.c:sprite_task_draw  # reads a sprite its creator sets
-e its first
 b_egm2/jump.c:egg_walker_jump  # writes a record laid out for 32-bit pointers past its 64-bit place
 b_egm3/egg_viper.c:egg_viper_spline_init  # a spline of no points writes before its first
+stg07/path_camera.c:ruin_path_camera_0  # samples a path of no points past its room
+stg07/path_camera.c:ruin_path_camera_1  # samples a path of no points past its room
 movie/sdk/mwsfd.c:mwPlyFinishSofdec  # calls the sound library's code in the image
 movie/sdk/mwsfd.c:mwPlyInitSofdec  # calls the sound library's code in the image
 stg03/buyon.c:buyon_step  # writes a record laid out for 32-bit pointers past its 64-bit place

@@ -129,10 +129,12 @@ struct task *task_create_child(Uint16 flags, void (*step)(struct task *task),
     return child;
 }
 
+#ifndef OWN_STEP_CHILDREN
 void task_step_children(struct task *task)
 {
     say("step children;");
 }
+#endif
 
 void task_destroy_children(struct task *task)
 {
