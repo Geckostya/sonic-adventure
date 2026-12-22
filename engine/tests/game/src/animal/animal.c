@@ -20,6 +20,16 @@ static Float floor_level, wall_level, floor_up;
 static Float shadow_level;
 static Angle last_turn;
 static int destroyed;
+static int sound_args[3];
+static int look_player, look_steps;
+static NJS_MATRIX body_matrix, barrier_matrix;
+/* where the test sets them, the sides each object gives in turn */
+static struct surface given[2][SIDES];
+static int given_count, given_next;
+static int dusts;
+static Angle approach_target, approach_step;
+static NJS_POINT3 dust_pos;
+static NJS_VECTOR dust_speed;
 
 int rand(void)
 {
@@ -58,18 +68,23 @@ Bool placement_try_leave(struct task *task)
 
 void draw_action(NJS_ACTION *action, Float frame)
 {
+    njGetMatrix(&body_matrix);
     bodies++;
 }
 
 void draw_tree(NJS_OBJECT *object)
 {
     CHECK_PTR(object, &al_barria_object);
+    njGetMatrix(&barrier_matrix);
     barriers++;
 }
 
 int sound_play(int se, int id, int priority, int volume)
 {
     sounds[sound_count++ & 7] = se;
+    sound_args[0] = id;
+    sound_args[1] = priority;
+    sound_args[2] = volume;
     return 0;
 }
 
@@ -77,7 +92,32 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
     sounds[sound_count++ & 7] = se;
+    sound_args[0] = id;
+    sound_args[1] = priority;
+    sound_args[2] = volume;
     return 0;
+}
+
+void player_look_at_task(Uint8 player, struct task *task, int steps)
+{
+    look_player = player;
+    look_steps = steps;
+}
+
+void dust_create(NJS_POINT3 *pos, const NJS_VECTOR *speed, Float scale)
+{
+    dusts++;
+    dust_pos = *pos;
+    dust_speed = *speed;
+    CHECK_FLOAT(scale, 0.005F);
+}
+
+/* logs the turn asked for, and makes it at once */
+Angle angle_approach(Angle ang, Angle target, Angle step)
+{
+    approach_target = target;
+    approach_step = step;
+    return target;
 }
 
 Float shadow_draw(struct task_work *work, Float scale)
@@ -92,6 +132,11 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
 {
     struct surface *side;
 
+    if (given_count > 0) {
+        memcpy(query->sides, given[given_next++ % given_count],
+               sizeof query->sides);
+        return TRUE;
+    }
     memset(query->sides, 0, sizeof query->sides);
     if (floor_there) {
         side =
@@ -152,6 +197,10 @@ static void setup(void)
     shadow_level = -1000.0F;
     last_turn = 0;
     destroyed = 0;
+    look_player = look_steps = -1;
+    sound_args[0] = sound_args[1] = sound_args[2] = -1;
+    memset(given, 0, sizeof given);
+    given_count = given_next = dusts = 0;
     frame_step = 0;
     world_count = 1;
     memset(world_objects, 0, sizeof world_objects);
@@ -210,6 +259,852 @@ TEST(create_without_a_start_makes_nothing)
     CHECK_PTR(animal_create(0.0F, 0.0F, 0.0F, NULL), NULL);
     CHECK_PTR(task_levels[4], NULL);
     CHECK_PTR(animal_create_custom(NULL, NULL), NULL);
+}
+
+TEST(the_player_looks_at_a_new_animal)
+{
+    setup();
+    animal_create(0.0F, 0.0F, 0.0F, animal_start_goma);
+    CHECK_INT(look_player, 0);
+    CHECK_INT(look_steps, 300);
+}
+
+/* an animal and its work with no task, out of its barrier in the open */
+static struct animal lone;
+static struct task_work lone_work;
+
+static void still(struct animal *animal, struct task_work *work)
+{
+}
+
+static void alone(int kind)
+{
+    setup();
+    memset(&lone, 0, sizeof lone);
+    memset(&lone_work, 0, sizeof lone_work);
+    lone.kind = kind;
+    lone.spec = &animal_specs[kind];
+    lone.move = still;
+    lone.barrier_scale.x = lone.barrier_scale.y = lone.barrier_scale.z = 1.0F;
+    lone_work.mode = 99; /* aims nowhere */
+    VARS(&lone_work)->animal = &lone;
+    floor_there = FALSE;
+}
+
+TEST(what_it_starts_with)
+{
+    alone(ANIMAL_GOMA);
+    memset(&lone, 0x5a, sizeof lone);
+    lone_work.pos.x = 7.0F;
+    random_value = (RAND_MAX + 1) / 2;
+    CHECK_INT(animal_init(&lone, &lone_work, ANIMAL_GOMA), TRUE);
+    CHECK_INT(lone.bumps, 0);
+    CHECK_FLOAT(lone.frame, 15.0F);
+    CHECK_INT(lone.seed, 127);
+    CHECK_FLOAT(lone.radius, 10.0F);
+    CHECK(lone.target.x != 7.0F); /* only one that stays aims here yet */
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_BARRIER);
+}
+
+TEST(a_blocked_flag_is_told_by_the_words_size)
+{
+    setup();
+    started(ANIMAL_GOMA, 0.0F, 30.0F, 0.0F);
+    leaving = TRUE;
+    FLAGS(only_task()->work) = 1500;
+    task_step_all();
+    CHECK(task_levels[4] != NULL);
+    CHECK_INT(FLAGS(only_task()->work), 1500);
+    FLAGS(only_task()->work) = 1501;
+    task_step_all();
+    CHECK(task_levels[4] == NULL || only_task()->step != animal_step);
+}
+
+/* the turn toward its speed: a quarter of the shorter way */
+static int turned(int from, Float x, Float z)
+{
+    lone_work.ang.y = from;
+    lone.speed.x = x;
+    lone.speed.y = 0.0F;
+    lone.speed.z = z;
+    animal_move(&lone, &lone_work);
+    return lone_work.ang.y - from;
+}
+
+TEST(it_turns_a_quarter_of_the_shorter_way)
+{
+    int east = (int)(atan2f(0.5F, 0.0F) * ANGLE_PER_RADIAN);
+
+    alone(ANIMAL_GOMA);
+    CHECK(abs(east - 0x4000) <= 1);
+    CHECK_INT(turned(east - 0x1001, 0.5F, 0.0F), 0x400);
+    CHECK_INT(turned(east - 0x1000, 0.5F, 0.0F), 0x400);
+    CHECK_INT(turned(east + 0x1000, 0.5F, 0.0F), -0x400);
+    CHECK_INT(turned(east + 0x7000, 0.5F, 0.0F), -0x1c00);
+    CHECK_INT(turned(east + 0xb000, 0.5F, 0.0F), 0x1400);
+    CHECK_INT(turned(east - 0x1c000, 0.5F, 0.0F), -0x1000);
+    CHECK_INT(turned(east - 0x13000, 0.5F, 0.0F), 0xc00);
+    CHECK_INT(turned(east - 0x1000, 0.02F, 0.0F), 0); /* too slow to turn */
+    CHECK_INT(turned(east - 0x1000, 0.021F, 0.0F), 0x400);
+}
+
+TEST(its_speed_moves_it_and_wears_off)
+{
+    alone(ANIMAL_GOMA);
+    lone_work.pos.x = 5.0F;
+    lone.speed.x = 1.0F;
+    lone.speed.z = -2.0F;
+    lone.accel.x = 0.5F;
+    animal_move(&lone, &lone_work);
+    CHECK_FLOAT(lone.last_pos.x, 5.0F);
+    CHECK_FLOAT(lone_work.pos.x, 6.0F);
+    CHECK_FLOAT(lone_work.pos.z, -2.0F);
+    CHECK_NEAR(lone.speed.x, 1.5F * 0.66413F, 1e-5F);
+    CHECK_NEAR(lone.speed.z, -2.0F * 0.66413F, 1e-5F);
+    CHECK_FLOAT(lone.accel.x, 0.0F);
+}
+
+TEST(only_its_flags_change_how_it_is_hit)
+{
+    alone(ANIMAL_GOMA);
+    lone_work.collision = &smoke_player_collision;
+    smoke_player_collision.flags = COLLISION_HIT;
+    smoke_player_collision.hit = &smoke_player_collision;
+    smoke_player_collision.kind = COLLISION_PLAYER;
+    VARS(&lone_work)->age = HIT_AGE;
+    animal_take_hit(&lone, &lone_work, NULL);
+    CHECK_INT(sparks, 0);
+    VARS(&lone_work)->age = HIT_AGE + 1;
+    animal_take_hit(&lone, &lone_work, NULL);
+    CHECK_INT(sparks, 1);
+    CHECK(!sparks_grounded);
+    CHECK_INT(sound_args[0] | sound_args[1] | sound_args[2], 0);
+}
+
+TEST(a_barrier_gone_wobbles_no_more)
+{
+    alone(ANIMAL_GOMA);
+    lone.barrier_scale.x = 1.4F;
+    animal_barrier_step(&lone, &lone_work);
+    CHECK_FLOAT(lone.barrier_scale.x, 1.4F);
+}
+
+TEST(only_one_staying_in_its_barrier_keeps_its_target)
+{
+    static const int flags[3] = {0, ANIMAL_STAY, ANIMAL_BARRIER};
+    int i;
+
+    alone(ANIMAL_GOMA);
+    lone_work.mode = MODE_FOLLOW;
+    for (i = 0; i < 3; i++) {
+        lone.target.x = 0.0F;
+        FLAGS(&lone_work) = flags[i];
+        animal_aim(&lone, &lone_work);
+        CHECK_FLOAT(lone.target.x, 20.0F);
+    }
+    lone.target.x = 0.0F;
+    FLAGS(&lone_work) = ANIMAL_STAY | ANIMAL_BARRIER;
+    animal_aim(&lone, &lone_work);
+    CHECK_FLOAT(lone.target.x, 0.0F);
+}
+
+/* the target's move at random 0: -4 against a speed above 0, 1 otherwise */
+TEST(a_blocked_wanderer_turns_against_its_speed)
+{
+    static const Float speeds[3] = {-1.0F, 0.0F, 1.0F};
+    int x, z;
+
+    alone(ANIMAL_GOMA);
+    lone_work.mode = MODE_WANDER;
+    for (x = 0; x < 3; x++) {
+        for (z = 0; z < 3; z++) {
+            lone.target.x = lone.target.z = 100.0F;
+            lone.speed.x = speeds[x];
+            lone.speed.z = speeds[z];
+            FLAGS(&lone_work) = ANIMAL_AIMED | ANIMAL_BLOCKED;
+            animal_aim(&lone, &lone_work);
+            CHECK_FLOAT(lone.target.x, x == 2 ? 96.0F : 101.0F);
+            CHECK_FLOAT(lone.target.z, z == 2 ? 96.0F : 101.0F);
+        }
+    }
+}
+
+/* CHECK where a fleeing animal at dx, dz from the player aims, from itself */
+#define CHECK_FLEES(flee, dx, dz, aim_x, aim_z)                                \
+    do {                                                                       \
+        lone_work.mode = (flee);                                               \
+        lone_work.pos.x = player_work[0]->pos.x + (dx);                        \
+        lone_work.pos.y = player_work[0]->pos.y;                               \
+        lone_work.pos.z = player_work[0]->pos.z + (dz);                        \
+        animal_aim(&lone, &lone_work);                                         \
+        CHECK_INT(lone_work.mode, (flee)); /* it isn't blocked */              \
+        CHECK_NEAR(lone.target.x - lone_work.pos.x, (aim_x), 1e-4F);           \
+        CHECK_NEAR(lone.target.y - lone_work.pos.y, 0.0F, 1e-4F);              \
+        CHECK_NEAR(lone.target.z - lone_work.pos.z, (aim_z), 1e-4F);           \
+    } while (0)
+
+TEST(each_way_to_flee)
+{
+    alone(ANIMAL_GOMA);
+    random_value = RAND_MAX;
+    CHECK_FLEES(MODE_FLEE, 0.0F, 10.0F, 0.0F, 8.0F);
+    CHECK_FLEES(MODE_FLEE_90, 0.0F, 10.0F, 8.0F, 0.0F);
+    CHECK_FLEES(MODE_FLEE_270, 0.0F, 10.0F, -8.0F, 0.0F);
+    CHECK_FLEES(MODE_FLEE_90, -10.0F, 0.0F, 0.0F, 8.0F);
+    /* from 5 away in, along the world's axes */
+    CHECK_FLEES(MODE_FLEE, 0.0F, 5.0F, 8.0F, 0.0F);
+    CHECK_FLEES(MODE_FLEE_90, 0.0F, 3.0F, 0.0F, -8.0F);
+    CHECK_FLEES(MODE_FLEE_270, 0.0F, 3.0F, 0.0F, 8.0F);
+}
+
+static Float turn_sin(int ang)
+{
+    return sinf(ang * (6.2831853F / 65536.0F));
+}
+
+static Float turn_cos(int ang)
+{
+    return cosf(ang * (6.2831853F / 65536.0F));
+}
+
+#define DEGREE (65536.0F / 360.0F)
+
+TEST(a_walker_weaves_round_its_target)
+{
+    int seed;
+
+    alone(ANIMAL_GOMA); /* turns 5 degrees */
+    for (seed = 0; seed < 16; seed++) {
+        int orbit = 0x1000 + (seed * 0x1100);
+        int next = orbit + (int)(((seed & 1) + (seed & 4) + 5) * DEGREE);
+        Float to_x = 3.0F + (10.0F * turn_cos(orbit));
+        Float to_z = -4.0F + (10.0F * turn_sin(orbit));
+        Float ang = atan2f(to_z, to_x) + (turn_sin(next) * 0.7853982F);
+
+        lone.seed = seed;
+        lone.orbit = orbit;
+        lone.radius = 10.0F;
+        lone.target.x = 53.0F;
+        lone.target.z = 56.0F;
+        lone_work.pos.x = 50.0F;
+        lone_work.pos.z = 60.0F;
+        lone.accel.y = 0.0F;
+        lone.speed.x = lone.speed.z = 9.0F;
+        animal_walk(&lone, &lone_work);
+        CHECK_INT(lone.orbit, next);
+        CHECK_FLOAT(lone.radius, 10.0F);
+        if ((to_x * to_x) + (to_z * to_z) > 25.0F) {
+            CHECK_NEAR(lone.speed.x, 0.25F * cosf(ang), 2e-4F);
+            CHECK_NEAR(lone.speed.z, 0.25F * sinf(ang), 2e-4F);
+        } else {
+            CHECK_FLOAT(lone.speed.x, 9.0F);
+        }
+        CHECK_NEAR(lone.accel.y, GRAVITY, 1e-6F);
+    }
+    /* just 5 away is there; the step its barrier breaks clears the radius */
+    FLAGS(&lone_work) = ANIMAL_BREAKING;
+    lone.speed.x = 9.0F;
+    lone.target.x = 55.0F;
+    lone.target.z = 60.0F;
+    animal_walk(&lone, &lone_work);
+    CHECK_FLOAT(lone.radius, 0.0F);
+    CHECK_FLOAT(lone.speed.x, 9.0F);
+    lone.target.x = 55.1F;
+    animal_walk(&lone, &lone_work);
+    CHECK(lone.speed.x != 9.0F);
+}
+
+TEST(a_chaser_circles_its_target)
+{
+    int seed, reverse;
+
+    alone(ANIMAL_PEN); /* turns 1 degree */
+    for (seed = 0; seed < 16; seed++) {
+        for (reverse = 0; reverse < 2; reverse++) {
+            int step = (int)(((seed & 3) + 1) * DEGREE);
+            int orbit = 0x2000 + (seed * 0x1500);
+            Float radius;
+
+            lone.seed = seed;
+            lone.orbit = orbit;
+            FLAGS(&lone_work) = reverse ? ANIMAL_REVERSE : 0;
+            lone.target.x = 53.0F;
+            lone.target.z = 56.0F;
+            lone_work.pos.x = 40.0F;
+            lone_work.pos.z = 65.0F;
+            lone.accel.x = 1.0F;
+            lone.accel.y = 0.0F;
+            lone.accel.z = -1.0F;
+            animal_chase(&lone, &lone_work);
+            orbit += ((seed & 4) != 0) != reverse ? -step : step;
+            CHECK_INT(lone.orbit, orbit);
+            radius = 18.0F + (5.0F * turn_cos(orbit / 4));
+            CHECK_NEAR(lone.radius, radius, 0.01F);
+            CHECK_NEAR(lone.accel.x,
+                       1.0F + ((13.0F + (radius * turn_cos(orbit))) * 0.01F),
+                       2e-4F);
+            CHECK_NEAR(lone.accel.y, GRAVITY, 1e-6F);
+            CHECK_NEAR(lone.accel.z,
+                       -1.0F + ((-9.0F + (radius * turn_sin(orbit))) * 0.01F),
+                       2e-4F);
+        }
+    }
+}
+
+/* across just STRIDE_SQUARED squared, with a rise */
+static void at_a_stride(NJS_VECTOR *speed)
+{
+    int i;
+
+    speed->x = 0.5F;
+    speed->y = 1.0F;
+    speed->z = 0.748F;
+    for (i = 0; ACROSS_SQUARED(speed) != STRIDE_SQUARED; i++) {
+        CHECK(i < 100000);
+        speed->z = nextafterf(speed->z, 1.0F);
+    }
+}
+
+static void check_strided(void)
+{
+    CHECK_NEAR(sqrtf(VECTOR_SQUARED(&lone.speed)), STRIDE_SPEED, 1e-5F);
+#ifdef SA_US
+    CHECK_INT(dusts, 0);
+#else
+    CHECK_INT(dusts, 1);
+    CHECK_FLOAT(dust_pos.y, lone_work.pos.y - 0.2F);
+    CHECK_NEAR(dust_speed.x, lone.speed.z * -0.8F, 1e-6F);
+    CHECK_NEAR(dust_speed.y, 0.0001F, 1e-7F);
+    CHECK_NEAR(dust_speed.z, lone.speed.x * -0.8F, 1e-6F);
+#endif
+}
+
+TEST(a_galloper_in_the_air_neither_stops_nor_strides)
+{
+    alone(ANIMAL_LION);
+    lone.frame = 14.0F;
+    lone.speed.x = 3.0F;
+    animal_gallop(&lone, &lone_work);
+    CHECK_INT(FLAGS(&lone_work), 0);
+    CHECK_FLOAT(lone.speed.x, 3.0F);
+
+    FLAGS(&lone_work) = ANIMAL_GROUND;
+    lone.frame = 15.0F; /* the pause's last */
+    animal_gallop(&lone, &lone_work);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_GROUND | ANIMAL_STOP);
+
+    FLAGS(&lone_work) = ANIMAL_GROUND;
+    lone.frame = 16.0F;
+    at_a_stride(&lone.speed);
+    animal_gallop(&lone, &lone_work);
+    check_strided();
+}
+
+TEST(a_hopper_leaps_toward_its_circle)
+{
+    static const int kinds[2] = {ANIMAL_USA, ANIMAL_WARA};
+    static const Float up[2] = {2.25F, 3.6F}, across[2] = {2.8F, 3.6F};
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        Float to_x, to_z, far;
+
+        alone(kinds[i]);
+        lone.frame = 4.0F;
+        lone.target.x = 53.0F;
+        lone.target.z = 56.0F;
+        lone_work.pos.x = 20.0F;
+        lone_work.pos.y = 10.0F;
+        lone_work.pos.z = 90.0F;
+        animal_hop(&lone, &lone_work); /* not in the air */
+        CHECK_INT(FLAGS(&lone_work), 0);
+        CHECK_FLOAT(lone_work.pos.y, 10.0F);
+        CHECK_NEAR(lone.accel.y, GRAVITY, 1e-6F);
+
+        FLAGS(&lone_work) = ANIMAL_GROUND;
+        lone.accel.y = 0.0F;
+        at_a_stride(&lone.speed);
+        lone.speed.y = 5.0F; /* the leap clears it */
+        animal_hop(&lone, &lone_work);
+        CHECK_NEAR(lone_work.pos.y, 10.01F, 1e-5F);
+        to_x = 33.0F + (lone.radius * turn_cos(lone.orbit));
+        to_z = -34.0F + (lone.radius * turn_sin(lone.orbit));
+        far = sqrtf((to_x * to_x) + (to_z * to_z));
+        CHECK_NEAR(lone.accel.x, across[i] * to_x / far, 1e-3F);
+        CHECK_NEAR(lone.accel.y, GRAVITY + up[i], 1e-5F);
+        CHECK_NEAR(lone.accel.z, across[i] * to_z / far, 1e-3F);
+        check_strided();
+    }
+}
+
+TEST(a_flier_bobs_round_its_target)
+{
+    int seed, way;
+
+    for (seed = 0; seed < 16; seed++) {
+        /* in its barrier, out of it, and fleeing reversed */
+        for (way = 0; way < 3; way++) {
+            int kind = seed & 1 ? ANIMAL_TUBA : ANIMAL_KUJA;
+            int turn = way == 0 ? 1 : seed & 1 ? 3 : 2;
+            int step = (int)(((seed & 3) + turn) * DEGREE);
+            Float pull = (seed & 1) && way != 0 ? 0.05F : 0.01F;
+            int orbit = 0x1000 + (seed * 0x1500);
+            Float radius;
+
+            alone(kind);
+            lone.seed = seed;
+            lone.orbit = orbit;
+            FLAGS(&lone_work) = way == 0   ? ANIMAL_BARRIER | ANIMAL_FLEES
+                                : way == 1 ? 0
+                                           : ANIMAL_REVERSE | ANIMAL_FLEES;
+            lone.target.x = 53.0F;
+            lone.target.y = 30.0F;
+            lone.target.z = 56.0F;
+            lone_work.pos.x = 40.0F;
+            lone_work.pos.y = 25.0F;
+            lone_work.pos.z = 65.0F;
+            animal_fly(&lone, &lone_work);
+            orbit += ((seed & 8) != 0) != (way == 2) ? -step : step;
+            CHECK_INT(lone.orbit, orbit);
+            radius = 22.0F + (5.0F * turn_cos(orbit / 4));
+            CHECK_NEAR(lone.radius, radius, 0.01F);
+            CHECK_NEAR(lone.accel.x,
+                       (13.0F + (radius * turn_cos(orbit))) * pull, 1e-3F);
+            CHECK_NEAR(lone.accel.y,
+                       (13.0F + (4.0F * turn_sin(orbit * 2))) * pull, 1e-3F);
+            CHECK_NEAR(lone.accel.z,
+                       (-9.0F + (radius * turn_sin(orbit))) * pull, 1e-3F);
+            CHECK_FLOAT(lone.target.y, way == 2 ? 30.0F + 0.08F : 30.0F);
+        }
+    }
+}
+
+/* the lone animal, at 10, 50, 20 with speed on both axes, against one wall
+ * at level whose normal is out along the axis and up. TRUE where it bumps */
+static Bool bumps_wall(enum side side, Float out, Float up, Float level,
+                       Float speed)
+{
+    struct surface *wall = &given[0][side];
+    Bool on_x = side == SIDE_MINUS_X || side == SIDE_PLUS_X;
+
+    memset(given, 0, sizeof given);
+    given_count = 1;
+    wall->found = TRUE;
+    wall->level = level;
+    wall->normal.y = up;
+    *(on_x ? &wall->normal.x : &wall->normal.z) = out;
+    random_value = RAND_MAX;
+    lone.bumps = 0;
+    lone_work.pos.x = 10.0F;
+    lone_work.pos.y = 50.0F;
+    lone_work.pos.z = 20.0F;
+    lone.speed.x = lone.speed.z = speed;
+    memset(&lone.accel, 0, sizeof lone.accel);
+    lone.barrier_scale.x = 1.0F;
+    lone.barrier_scale.y = 1.0F;
+    lone.barrier_scale.z = 0.5F;
+    animal_collide(&lone, &lone_work);
+    CHECK_FLOAT(on_x ? lone.speed.z : lone.speed.x, speed);
+    if (lone.bumps != 0) {
+        CHECK_INT(lone.bumps, 1);
+        CHECK_FLOAT(on_x ? lone.accel.x : lone.accel.z, out);
+    } else {
+        CHECK_FLOAT(on_x ? lone.speed.x : lone.speed.z, speed);
+        CHECK_FLOAT(lone.accel.x, 0.0F);
+        CHECK_FLOAT(lone.accel.z, 0.0F);
+    }
+    return lone.bumps != 0;
+}
+
+TEST(each_wall_meets_the_near_edge_of_its_box)
+{
+    static const enum side sides[4] = {SIDE_MINUS_X, SIDE_PLUS_X, SIDE_MINUS_Z,
+                                       SIDE_PLUS_Z};
+    int i, barrier;
+
+    alone(ANIMAL_KUJA);
+    lone.move = animal_fly;
+    for (barrier = 0; barrier < 2; barrier++) {
+        FLAGS(&lone_work) = barrier ? ANIMAL_BARRIER : 0;
+        for (i = 0; i < 4; i++) {
+            Bool on_x = i < 2, minus = !(i & 1);
+            Float at = on_x ? 10.0F : 20.0F;
+            Float reach = !barrier ? 2.0F : on_x ? 8.0F : 4.0F;
+            /* what a speed of 0.5 toward the wall and away moves */
+            Float toward = minus ? -0.5F : 0.5F, kept = on_x ? -0.1F : -0.5F;
+            /* facing up the axis, the wall stops the box's low edge, and
+             * facing down it, the high edge */
+            Float low = at - reach + 0.5F, high = at + reach + 0.5F;
+
+            CHECK(bumps_wall(sides[i], 1.0F, 0.0F, low + 0.25F, 0.5F));
+            CHECK_NEAR(on_x ? lone.speed.x : lone.speed.z,
+                       minus ? 0.5F : 0.5F * kept, 1e-6F);
+            CHECK(!bumps_wall(sides[i], 1.0F, 0.0F, low, 0.5F));
+            CHECK(bumps_wall(sides[i], -1.0F, 0.0F, high - 0.25F, 0.5F));
+            CHECK(!bumps_wall(sides[i], -1.0F, 0.0F, high, 0.5F));
+            CHECK(bumps_wall(sides[i], minus ? 1.0F : -1.0F, 0.0F, at, toward));
+            CHECK_NEAR(on_x ? lone.speed.x : lone.speed.z, toward * kept,
+                       1e-6F);
+            CHECK(bumps_wall(sides[i], minus ? 1.0F : -1.0F, 0.0F, at, 0.0F));
+            CHECK(!signbit(on_x ? lone.speed.x : lone.speed.z));
+            /* a wall that faces neither way is taken for the side it's on */
+            if (minus) {
+                CHECK(bumps_wall(sides[i], 0.0F, 0.0F, low + 0.25F, 0.5F));
+                CHECK(!bumps_wall(sides[i], 0.0F, 0.0F, low, 0.5F));
+            } else {
+                CHECK(bumps_wall(sides[i], 0.0F, 0.0F, high - 0.25F, 0.5F));
+                CHECK(!bumps_wall(sides[i], 0.0F, 0.0F, high, 0.5F));
+            }
+            /* and one that leans just 25 degrees is no wall */
+            CHECK(!bumps_wall(sides[i], minus ? 1.0F : -1.0F, njCos(STEEP), at,
+                              0.5F));
+        }
+    }
+}
+
+/* the lone animal at 0, 10, 0, falling 1, over the sides given */
+static void drops_on(int objects)
+{
+    given_count = world_count = objects;
+    given_next = 0;
+    random_value = RAND_MAX;
+    lone_work.pos.x = lone_work.pos.z = 0.0F;
+    lone_work.pos.y = 10.0F;
+    lone.speed.y = -1.0F;
+    lone.bumps = 0;
+    animal_collide(&lone, &lone_work);
+}
+
+TEST(a_floor_holds_it_from_two_above)
+{
+    struct surface *below, *above;
+
+    alone(ANIMAL_KUJA);
+    lone.move = animal_fly;
+    below = &given[0][SIDE_BELOW];
+    above = &given[0][SIDE_ABOVE];
+    below->found = TRUE;
+    below->level = 7.0F; /* it comes to just 2 above */
+    below->normal.y = 1.0F;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_FLOOR);
+    CHECK_FLOAT(lone_work.pos.y, 10.0F);
+    below->level = 7.5F;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_FLOOR | ANIMAL_GROUND);
+    CHECK_FLOAT(lone_work.pos.y, 9.5F);
+    CHECK_FLOAT(lone.speed.y, 0.0F);
+    CHECK_FLOAT(lone.barrier_scale.y, 1.0F); /* it has no barrier */
+    below->normal.y = 0.0F; /* no floor faces sideways */
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), 0);
+    below->normal.y = 1.0F;
+    below->found = FALSE;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), 0);
+    above->found = TRUE;
+    above->level = 11.0F;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), 0);
+    above->normal.y = 1.0F;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_FLOOR | ANIMAL_GROUND);
+    CHECK_FLOAT(lone_work.pos.y, 13.0F);
+}
+
+TEST(a_floor_presses_the_barrier_flat)
+{
+    alone(ANIMAL_KUJA);
+    lone.move = animal_fly;
+    FLAGS(&lone_work) = ANIMAL_BARRIER;
+    given[0][SIDE_BELOW].found = TRUE;
+    given[0][SIDE_BELOW].level = 9.0F;
+    given[0][SIDE_BELOW].normal.y = 1.0F;
+    drops_on(1);
+    CHECK_NEAR(lone.barrier_scale.x, 1.3F, 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.y, 0.85F, 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.z, 0.85F, 1e-5F);
+    /* on the wall too, every axis is pressed as much as widened */
+    given[0][SIDE_PLUS_X].found = TRUE;
+    given[0][SIDE_PLUS_X].normal.x = -1.0F;
+    lone.barrier_scale.x = lone.barrier_scale.y = lone.barrier_scale.z = 1.0F;
+    drops_on(1);
+    CHECK_NEAR(lone.barrier_scale.x, 1.0F, 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.y, 1.0F, 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.z, 1.0F, 1e-5F);
+}
+
+TEST(the_first_of_two_level_floors_is_the_one_it_stands_on)
+{
+    alone(ANIMAL_GOMA);
+    given[0][SIDE_BELOW].found = given[1][SIDE_BELOW].found = TRUE;
+    given[0][SIDE_BELOW].normal.y = 1.0F;
+    given[1][SIDE_BELOW].normal.y = 0.5F;
+    FLAGS(&lone_work) = ANIMAL_GROUND;
+    drops_on(2);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_FLOOR);
+    given[1][SIDE_BELOW].level = 1.0F; /* a higher one too steep */
+    FLAGS(&lone_work) = ANIMAL_GROUND;
+    drops_on(2);
+    CHECK(FLAGS(&lone_work) & ANIMAL_BLOCKED);
+    /* just 50 degrees is not too steep */
+    given[0][SIDE_BELOW].normal.y = njCos(TOO_STEEP);
+    FLAGS(&lone_work) = ANIMAL_GROUND;
+    drops_on(1);
+    CHECK_INT(FLAGS(&lone_work), ANIMAL_FLOOR);
+}
+
+TEST(no_bumps_reverse_nothing)
+{
+    alone(ANIMAL_KUJA);
+    lone.move = animal_fly;
+    given_count = 1;
+    animal_collide(&lone, &lone_work); /* random 0, and 0 bumps */
+    CHECK_INT(FLAGS(&lone_work), 0);
+}
+
+TEST(the_barrier_springs_toward_the_other_axes)
+{
+    alone(ANIMAL_GOMA);
+    lone.barrier_scale.x = 0.8F;
+    lone.barrier_scale.y = 1.0F;
+    lone.barrier_scale.z = 1.4F;
+    lone.barrier_speed.x = 0.1F;
+    wobble_barrier(&lone, &lone_work);
+    /* means of 1.2, 1.1 and 0.9 */
+    CHECK_NEAR(lone.barrier_speed.x, 0.12F * 0.832065F, 1e-5F);
+    CHECK_NEAR(lone.barrier_speed.y, 0.005F * 0.832065F, 1e-5F);
+    CHECK_NEAR(lone.barrier_speed.z, -0.025F * 0.832065F, 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.x, 0.8F + (0.12F * 0.832065F), 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.y, 1.0F + (0.005F * 0.832065F), 1e-5F);
+    CHECK_NEAR(lone.barrier_scale.z, 1.4F - (0.025F * 0.832065F), 1e-5F);
+}
+
+/* CHECK that two matrices send the axes and the origin alike */
+#define CHECK_MATRIX(actual, expected)                                         \
+    do {                                                                       \
+        int corner;                                                            \
+        for (corner = 0; corner < 4; corner++) {                               \
+            NJS_POINT3 from = {0.0F, 0.0F, 0.0F}, one, two;                    \
+            if (corner < 3) {                                                  \
+                (&from.x)[corner] = 1.0F;                                      \
+            }                                                                  \
+            njCalcPoint((actual), &from, &one);                                \
+            njCalcPoint((expected), &from, &two);                              \
+            CHECK_NEAR(one.x, two.x, 1e-3F);                                   \
+            CHECK_NEAR(one.y, two.y, 1e-3F);                                   \
+            CHECK_NEAR(one.z, two.z, 1e-3F);                                   \
+        }                                                                      \
+    } while (0)
+
+TEST(where_and_how_it_draws)
+{
+    struct animal_spec spec = {0, 0, 0x1000, 2.0F, 1.0F, NULL};
+    NJS_MATRIX expected, before, after;
+
+    alone(ANIMAL_GOMA);
+    lone.spec = &spec;
+    VARS(&lone_work)->action = &goma_action;
+    FLAGS(&lone_work) = ANIMAL_BARRIER;
+    lone_work.pos.x = 10.0F;
+    lone_work.pos.y = 20.0F;
+    lone_work.pos.z = 30.0F;
+    lone_work.ang.y = 0x2000;
+    lone.orbit = 0x0800;
+    lone.barrier_scale.x = 0.8F;
+    lone.barrier_scale.y = 1.2F;
+    lone.barrier_scale.z = 0.9F;
+    njUnitMatrix(NULL);
+    njPushMatrix(NULL); /* so that a pop too many shows */
+    njTranslate(NULL, 1.0F, 2.0F, 3.0F);
+    njGetMatrix(&before);
+    animal_draw(&lone, &lone_work);
+    njGetMatrix(&after);
+    CHECK_MEM(&after, &before, sizeof after);
+    CHECK_INT(bodies, 1);
+    CHECK_INT(barriers, 1);
+
+    njSetMatrix(&expected, &before);
+    njTranslate(&expected, 10.0F, 18.0F, 30.0F);
+    njRotateY(&expected, 0x3000);
+    njScale(&expected, 2.0F, 2.0F, 2.0F);
+    CHECK_MATRIX(&body_matrix, &expected);
+
+    /* a point is turned about x, y and z in turn, then scaled */
+    njSetMatrix(&expected, &before);
+    njTranslate(&expected, 10.0F, 21.2F, 30.0F);
+    njScale(&expected, 0.8F, 1.2F, 0.9F);
+    njRotateZ(&expected, 0x3000);
+    njRotateY(&expected, 0x3800);
+    njRotateX(&expected, 0x0800);
+    CHECK_MATRIX(&barrier_matrix, &expected);
+    njPopMatrix(1);
+}
+
+TEST(only_a_record_of_its_own_is_freed)
+{
+    static struct {
+        Uint8 before[64];
+        struct animal_spec spec;
+        Uint8 after[64];
+    } held, kept;
+    struct task_work *work;
+
+    setup();
+    work = started(ANIMAL_GOMA, 0.0F, 30.0F, 0.0F);
+    memset(&held, 0x5a, sizeof held);
+    kept = held;
+    VARS(work)->animal->spec = &held.spec;
+    animal_destroy(only_task());
+    CHECK_MEM(&held, &kept, sizeof held);
+}
+
+/* loose and thrown alike, but that a loose one sinks 1 more */
+TEST(what_a_garden_step_does)
+{
+    int thrown;
+
+    for (thrown = 0; thrown < 2; thrown++) {
+        struct task_work *work;
+        struct task_motion *motion;
+        Float sunk = thrown ? 0.0F : 1.0F;
+
+        setup();
+        stage = STAGE_ALIFE_SS << 8;
+        work = started(ANIMAL_GOMA, 0.0F, 30.0F, 0.0F);
+        motion = only_task()->motion;
+        work->mode = thrown ? GARDEN_THROWN : GARDEN_LOOSE;
+        work->pos.x = 0.0F;
+        work->pos.y = 30.0F;
+        work->ang.x = work->ang.z = 77;
+        motion->speed.x = motion->speed.z = 2.0F;
+        motion->speed.y = 1.0F;
+        steps(1);
+        CHECK_INT(work->mode, thrown ? GARDEN_THROWN : GARDEN_LOOSE);
+        CHECK_INT(work->ang.x, 0);
+        CHECK_INT(work->ang.z, 0);
+        CHECK_FLOAT(work->pos.x, 2.0F);
+        CHECK_NEAR(work->pos.y, 30.95F - sunk, 1e-4F);
+        CHECK_NEAR(motion->speed.y, 0.95F, 1e-6F);
+        CHECK_FLOAT(motion->speed.x, 2.0F);
+
+        /* just on the floor, it doesn't bounce */
+        work->pos.y = 30.0F;
+        shadow_level = 28.0F - sunk;
+        motion->speed.y = 0.05F;
+        steps(1);
+        CHECK_FLOAT(work->pos.y, 30.0F - sunk);
+        CHECK_FLOAT(motion->speed.x, 2.0F);
+
+        /* in it, it's set on it, and slowed; at no speed it doesn't turn */
+        work->pos.y = 30.0F;
+        shadow_level = 29.0F;
+        motion->speed.y = 0.05F;
+        steps(1);
+        CHECK_FLOAT(work->pos.y, 31.0F);
+        CHECK_NEAR(motion->speed.x, 1.4F, 1e-6F);
+        CHECK_NEAR(motion->speed.z, 1.4F, 1e-6F);
+        CHECK(!signbit(motion->speed.y));
+        motion->speed.y = -0.95F;
+        steps(1);
+        CHECK_NEAR(motion->speed.y, 0.6F, 1e-6F);
+        task_destroy_all();
+    }
+}
+
+TEST(a_garden_animates_it_too)
+{
+    struct task_work *work;
+    struct animal *animal;
+
+    setup();
+    stage = STAGE_ALIFE_SS << 8;
+    work = started(ANIMAL_TUBA, 0.0F, 30.0F, 0.0F); /* a frame a step */
+    animal = VARS(work)->animal;
+    animal->frame = 28.0F;
+    steps(1);
+    CHECK_FLOAT(animal->frame, 29.0F);
+    steps(1);
+    CHECK_FLOAT(animal->frame, 30.0F);
+    steps(1);
+    CHECK_FLOAT(animal->frame, 1.0F);
+}
+
+TEST(held_it_comes_to_just_the_players_way)
+{
+    alone(ANIMAL_GOMA);
+    lone_work.flags = CARRY_HELD;
+    player_work[0]->ang.y = 0x1000;
+    animal_garden_held(&lone, &lone_work);
+    CHECK_INT(approach_target, 0x3000);
+    CHECK_INT(approach_step, 0x800);
+    CHECK_INT(lone_work.ang.y, 0x3000);
+}
+
+TEST(a_custom_animals_own_record)
+{
+    struct animal_model model = {{0.0F, 0.0F, 0.0F}, 0.5F, NULL, NULL};
+    struct task_work *work;
+    const struct animal_spec *spec;
+
+    setup();
+    random_value = RAND_MAX;
+    work = animal_create_custom(&model, NULL);
+    spec = VARS(work)->animal->spec;
+    CHECK_INT(spec->color, 7);
+    CHECK_INT(spec->turn, 1);
+    CHECK_INT(spec->ang, 0);
+    CHECK_FLOAT(spec->scale, 1.0F);
+}
+
+/* the found store tells whether the collision changed any axis's scale */
+TEST(a_squash_is_known_from_any_axis)
+{
+    struct collision_work collision = {0};
+    struct task task = {0};
+    int i, tall_alone = 0, wide_alone = 0;
+
+    alone(ANIMAL_KUJA);
+    lone.move = still;
+    lone_work.collision = &collision;
+    given_count = 1;
+    given[0][SIDE_BELOW].normal.y = 1.0F;
+    given[0][SIDE_BELOW].level = 1000.0F;
+    given[0][SIDE_PLUS_X].normal.x = -1.0F;
+    given[0][SIDE_PLUS_X].level = -1000.0F;
+    for (i = 0; i < 400; i++) {
+        /* alike on every axis, it doesn't wobble. pressed by a floor and a
+         * wall, each axis changes only as its sums round */
+        Float scale = 0.6F + (i / 4 * 0.007F);
+        const struct found_animal *found;
+        Bool wide, tall;
+
+        given[0][SIDE_BELOW].found = i & 1;
+        given[0][SIDE_PLUS_X].found = (i & 2) != 0;
+        play_time = i + 1;
+        lone.barrier_scale.x = lone.barrier_scale.y = lone.barrier_scale.z =
+            scale;
+        memset(&lone.barrier_speed, 0, sizeof lone.barrier_speed);
+        lone_work.pos.x = lone_work.pos.y = 0.0F;
+        lone_work.ang.y = i * 80;
+        lone.orbit = i * 50;
+        FLAGS(&lone_work) = ANIMAL_BARRIER | ANIMAL_KEEP_BARRIER;
+        VARS(&lone_work)->age = 0;
+        VARS(&lone_work)->action = NULL;
+        animal_update(&lone, &lone_work, &task);
+        found = animal_found(&task);
+        CHECK(found != NULL);
+        wide = lone.barrier_scale.x != scale || lone.barrier_scale.z != scale;
+        tall = lone.barrier_scale.y != scale;
+        CHECK_INT(found->squashed != 0, wide || tall);
+        CHECK_INT(found->ang, i * 80);
+        CHECK_INT(found->orbit, i * 50);
+        CHECK_FLOAT(found->shown_scale.x, lone.barrier_scale.x);
+        wide_alone += wide && !tall;
+        tall_alone += tall && !wide;
+    }
+    CHECK(wide_alone > 0);
+    CHECK(tall_alone > 0);
 }
 
 TEST(create_places_and_turns_the_animal)
@@ -322,6 +1217,7 @@ TEST(it_sounds_once_as_it_appears)
     steps(1);
     CHECK_INT(sound_count, 1);
     CHECK_INT(sounds[0], SE_APPEAR);
+    CHECK_INT(sound_args[0] | sound_args[1] | sound_args[2], 0);
     steps(20);
     CHECK_INT(sound_count, 1);
 }
@@ -957,6 +1853,76 @@ TEST(the_second_picture_draws_halfway_and_puts_it_back)
     CHECK_INT(work->ang.y, ang);
     CHECK_INT(VARS(work)->animal->orbit, orbit);
     CHECK_PTR(animal_drawing, NULL);
+}
+
+TEST(the_second_picture_is_half_a_move_on)
+{
+    /* the move, and whether it's short enough to halve */
+    static const struct {
+        NJS_VECTOR move;
+        Bool halved;
+    } moves[4] = {
+        {{2.0F, -1.0F, 3.0F}, TRUE},
+        {{0.0F, 0.0F, 8.0F}, TRUE},
+        {{0.0F, 8.5F, 0.0F}, FALSE},
+        {{6.0F, 0.0F, -6.0F}, FALSE},
+    };
+    struct task task = {0};
+    int i, garden, found;
+
+    alone(ANIMAL_KUJA);
+    VARS(&lone_work)->action = &kuja_action;
+    FLAGS(&lone_work) = ANIMAL_BARRIER;
+    task.work = &lone_work;
+    for (i = 0; i < 16; i++) {
+        NJS_MATRIX expected;
+        const NJS_VECTOR *move = &moves[i & 3].move;
+        Float half = moves[i & 3].halved ? 0.5F : 0.0F;
+        Angle ang, orbit;
+
+        garden = (i >> 2) & 1;
+        found = i >> 3;
+        if (garden) {
+            half = 0.0F;
+        }
+        task.step = garden ? animal_garden_step : animal_step;
+        play_time = i + 10;
+        if (found) {
+            struct found_animal *slot = animal_claim(&task);
+
+            slot->ang = (Sint16)0xf000;
+            slot->orbit = 0x2000;
+            slot->squashed = FALSE;
+        }
+        lone_work.pos.x = 10.0F;
+        lone_work.pos.y = 20.0F;
+        lone_work.pos.z = 30.0F;
+        lone.last_pos.x = 10.0F - move->x;
+        lone.last_pos.y = 20.0F - move->y;
+        lone.last_pos.z = 30.0F - move->z;
+        lone_work.ang.y = 0x1000; /* turned 0x2000 through 0 */
+        lone.orbit = 0x1400; /* and back 0xc00 */
+        ang = found ? 0x2000 : 0x1000;
+        orbit = found ? 0x0e00 : 0x1400;
+        njUnitMatrix(NULL);
+        animal_draw_halfway(&task, &lone, &lone_work);
+        njUnitMatrix(&expected);
+        njTranslate(&expected, 10.0F + (move->x * half),
+                    18.0F + (move->y * half), 30.0F + (move->z * half));
+        njRotateY(&expected, ang);
+        njScale(&expected, 0.97F, 0.97F, 0.97F);
+        CHECK_MATRIX(&body_matrix, &expected);
+        njUnitMatrix(&expected);
+        njTranslate(&expected, 10.0F + (move->x * half),
+                    21.2F + (move->y * half), 30.0F + (move->z * half));
+        njRotateZ(&expected, ang);
+        njRotateY(&expected, orbit + ang);
+        njRotateX(&expected, orbit);
+        CHECK_MATRIX(&barrier_matrix, &expected);
+        CHECK_FLOAT(lone_work.pos.x, 10.0F);
+        CHECK_INT(lone_work.ang.y, 0x1000);
+        CHECK_INT(lone.orbit, 0x1400);
+    }
 }
 
 TEST(the_found_store_fills_and_starts_over)

@@ -602,3 +602,25 @@ src/chao/chao.c:847  0 -> 1  # unreached: the count is a byte
 src/chao/chao.c:914  0 -> 1  # the recount clears the first
 src/chao/chao.c:1022  < -> <=  # a scale of 1 set to 1
 src/chao/chao.c:1051  < -> <=  # a scale of 1 set to 1
+
+# src/animal/animal.c: bounds set to their own value, and reads of nothing
+src/animal/animal.c:333  1 -> 2  # room to spare
+src/animal/animal.c:461  1 -> 2  # collision_init reads no such argument
+src/animal/animal.c:469  1 -> 2  # collision_init reads no such argument
+src/animal/animal.c:576  > -> >=  # one slot more, ahead of the store, never the task's
+src/animal/animal.c:642  >= -> >  # no record lies right after the table
+src/animal/animal.c:761  > -> >=  # the most set to the most
+src/animal/animal.c:993  * -> /  # a sine of 0
+src/animal/animal.c:994  0 -> 1  # a cosine that rounds to 1
+src/animal/animal.c:1318  0 -> 1  # the loop sets it again
+src/animal/animal.c:1390  > -> >=  # a floor at NO_FLOOR is an edge anyhow
+src/animal/animal.c:1476  > -> >=  # a floor at NO_FLOOR is an edge anyhow
+src/animal/animal.c:1491  > -> >=  # the most set to the most
+src/animal/animal.c:1675  3 -> 4  # unused
+src/animal/animal.c:1688  > -> >=  # the most set to the most
+src/animal/animal.c:1691  > -> >=  # the most set to the most
+src/animal/animal.c:1694  > -> >=  # the most set to the most
+src/animal/animal.c:1697  < -> <=  # the least set to the least
+src/animal/animal.c:1700  < -> <=  # the least set to the least
+src/animal/animal.c:1703  < -> <=  # the least set to the least
+src/animal/animal.c:1745  1 -> 2  # room to spare
