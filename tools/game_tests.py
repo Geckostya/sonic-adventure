@@ -131,9 +131,15 @@ HOST_NAMES = re.compile(r'(_?(mem|str)[a-z0-9]*|[a-z]*printf|[a-z]*scanf|puts|ab
 
 
 def shadows_host(obj, m32=False):
-    """obj defines a name of the host's C library or runtime"""
-    result = run([TOOL['llvm-nm'], '--defined-only', '-g', '-j', obj])
-    return any(HOST_NAMES.fullmatch(plain_name(name, m32)) for name in result.stdout.split())
+    """obj defines a name of the host's C library or runtime. Its names are kept beside it, as reading every object's
+    again takes 15 seconds a run"""
+    names = obj.with_suffix('.names')
+    if not newer(names, [obj]):
+        result = run([TOOL['llvm-nm'], '--defined-only', '-g', '-j', obj])
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        names.write_text(result.stdout)
+    return any(HOST_NAMES.fullmatch(plain_name(name, m32)) for name in names.read_text().split())
 
 
 def sdk_archive(coverage, jobs, m32=False):
