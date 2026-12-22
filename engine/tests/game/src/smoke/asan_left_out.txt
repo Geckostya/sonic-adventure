@@ -1,0 +1,24 @@
+# Smoke cases AddressSanitizer stops, one a line: TEST::CASE  why. A run with
+# --asan counts each as one that can't run. Without it they run.
+#
+# Zeros stand for the disc's data, so a list has no end mark:
+src/smoke/chaos/chaos::chaos_track_points_runs  walks the zeros past their end
+src/smoke/effect/lens::lens_draw_runs  lens_ghosts has no GHOST_END
+src/smoke/effect/lens::lens_create_runs  lens_ghosts has no GHOST_END
+# One block of zeros stands for every record, so two of them overlap, one is
+# freed that no heap gave, or one is shorter than what it stands for:
+modules/smoke/al_race/entrant::entrant_init_runs  copies a record onto itself, 8 bytes on
+modules/smoke/al_race/entrant::entrant_reset_runs  copies a record onto itself, 8 bytes on
+modules/smoke/al_race/race_game::race_game_free_runs  frees the zeros
+modules/smoke/stg06/shots::shot_free_runs  frees the zeros
+modules/smoke/movie/sdk/mps_lib::MPS_GetErrInf_runs  copies a record onto itself, 8 bytes on
+modules/smoke/movie/sdk/sfd_aoap::SFAOAP_ExecServer_runs  the player's record is longer than the zeros
+modules/smoke/movie/sdk/sfd_trn::SFTRN_CallTrSetup_runs  the player's record is longer than the zeros
+modules/smoke/movie/sdk/sfd_vom::SFVOM_ExecServer_runs  the player's record is longer than the zeros
+modules/smoke/movie/sdk/sfd_vom::SFVOM_AddRead_runs  the player's record is longer than the zeros
+# handle_get_turns is a stub, which leaves the turns unset:
+modules/smoke/stg12/handle_meter::handle_meter_step_runs  indexes handle_meter_lengths with them
+# The game's own (FINDINGS.md): drawn in the step that ends it, as the pause
+# menu can, it reads one past its frames:
+src/smoke/effect/sparkle::sparkle_create_glint_runs  glint_textures[7]
+modules/smoke/b_robo/effects::erobo_zap_create_runs  zap_frames[8]

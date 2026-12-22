@@ -339,6 +339,13 @@ SKIPPED = 77
 MAP_TRIES = 40
 
 
+def asan_left_out():
+    """{test::case: why} for the cases AddressSanitizer stops for a reason of their own"""
+    listed = TESTS / 'src/smoke/asan_left_out.txt'
+    rows = [line.split(None, 1) for line in listed.read_text().splitlines() if line and not line.startswith('#')]
+    return dict(rows)
+
+
 def run_case(program, case, profiles):
     env = dict(os.environ)
     if profiles:
@@ -461,6 +468,7 @@ def main():
         profiles = OUT / 'coverage' / 'profiles'
         shutil.rmtree(profiles, ignore_errors=True)
         profiles.mkdir(parents=True)
+    left_out = asan_left_out() if args.asan else {}
     failed = []
     programs = []
     passed = 0
@@ -479,6 +487,9 @@ def main():
                 programs.append(program)
                 for case in cases(program):
                     if args.pattern and args.pattern not in case:
+                        continue
+                    if f"{name.partition(':')[2]}::{case}" in left_out:
+                        skipped += 1
                         continue
                     runs.append((name, pool.submit(run_case, program, case, profiles)))
             except Exception as error:  # a test that doesn't build fails as a whole

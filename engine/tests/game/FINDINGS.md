@@ -24,6 +24,11 @@ says so:
 - enemy_take_hit and stg06's aclift.c read `hit->shapes[hit_shape]` where
   hit_shape can come from another object and pass its number of shapes. Needs a
   test of `hit_shape < hit->count`.
+- (Found here by AddressSanitizer.) The b_robo boss's zap (effects.c) draws from
+  task->draw too, and its last step counts frame to ZAP_FRAMES before it kills
+  the task. A pause that begins before the task is freed draws it once more and
+  reads zap_frames[8] of 8. sparkle.c's glint does the same with
+  glint_textures[7] of 7. Whether a pause can fall there wasn't tried.
 - Final Egg's object list was read 20 bytes early. Fixed in opensa d1de4a8 and
   in the original project 0d8ff05. On the US disc the E HIYOKO row points to
   robo_init, not hiyoko_step, which 290fb187 repairs there.
