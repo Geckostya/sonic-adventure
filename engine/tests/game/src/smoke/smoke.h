@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fakes/fault.h"
 #include "fakes/xmtrx.h"
 #include "camera/camera.h"
 #include "player/player.h"
@@ -33,29 +34,6 @@ void njGetkmPointer(void)
 
 void njSetkmPointer(void)
 {
-}
-
-/* where a fault lands, as an offset into the program, for addr2line */
-__declspec(dllimport) void *__stdcall
-AddVectoredExceptionHandler(unsigned long first,
-                            long(__stdcall *handler)(void *));
-__declspec(dllimport) void *__stdcall GetModuleHandleA(const char *name);
-
-static long __stdcall smoke_fault(void *pointers)
-{
-    void **record = *(void ***)pointers;
-
-    if (*(unsigned *)record == 0xc0000005U) {
-        printf("fault at +0x%llx\n",
-               (unsigned long long)((char *)record[2] -
-                                    (char *)GetModuleHandleA(NULL)));
-    }
-    return 0;
-}
-
-__attribute__((constructor)) static void smoke_fault_install(void)
-{
-    AddVectoredExceptionHandler(1, smoke_fault);
 }
 
 void present_run(struct task *task, void (*step)(struct task *task))

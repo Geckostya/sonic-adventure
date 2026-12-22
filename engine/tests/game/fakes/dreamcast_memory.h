@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fakes/fault.h"
+
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size,
                                                    unsigned long type,
                                                    unsigned long protect);
