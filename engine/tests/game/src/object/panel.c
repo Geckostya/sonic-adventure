@@ -53,6 +53,7 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
                     Uint8 kind, int unused, Uint8 count)
 {
     CHECK_INT(kind, COLLISION_OBJECT);
+    CHECK_INT(unused, 1);
     init_shapes = shapes;
     init_count = count;
     task->work->collision = &records[task - tasks];
@@ -100,6 +101,12 @@ void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
     draw_note(sprite);
     drawn[draws - 1].texlist = sprite->tlist;
     drawn[draws - 1].frame = n;
+}
+
+void draw_attr_clear(Uint32 and_attr, Uint32 or_attr)
+{
+    CHECK_INT(and_attr, 0);
+    CHECK_INT(or_attr, NJD_FLAG_IGNORE_SPECULAR);
 }
 
 static void setup(void)
@@ -357,6 +364,10 @@ TEST(a_flight_goes_nowhere_without_a_mark)
     panel_tasks[1] = NULL; /* a gap before the marked one */
     CHECK_INT(panel_fly(&player, &motion, &record), 0);
     CHECK_FLOAT(player.pos.x, 0.0F);
+    setup_flight();
+    panel_tasks[0] = NULL; /* even with no first one */
+    CHECK_INT(panel_fly(&player, &motion, &record), 0);
+    CHECK_FLOAT(player.pos.x, 0.0F);
     setup();
     CHECK_INT(panel_fly(&player, &motion, &record), 0);
     setup_panels(10); /* none marked in a full table */
@@ -428,6 +439,31 @@ TEST(a_flight_aims_over_a_turned_panel)
     CHECK_INT(panel_fly(&player, &motion, &record), 11);
     CHECK_NEAR(motion.speed.x, 9.0F, 0.001F);
     CHECK_NEAR(motion.speed.y, 0.0F, 0.001F);
+    setup_flight();
+    works[2].ang.x = 0x4000; /* its up is z */
+    works[2].pos.x = 0.0F;
+    works[2].pos.y = 0.1F; /* the way isn't all z, whose sine would be 1 */
+    works[2].pos.z = 10.0F;
+    panel_fly(&player, &motion, &record);
+    CHECK_NEAR(motion.speed.z / motion.speed.y, 190.0F, 1.0F);
+}
+
+/* as far as its speed, it lands off the panel along its up */
+TEST(a_flight_lands_just_in_reach)
+{
+    setup_flight();
+    works[2].pos.x = 0.0F;
+    works[2].pos.y = 1.0F;
+    motion.speed.y = 10.0F;
+    CHECK_INT(panel_fly(&player, &motion, &record), 0);
+    CHECK_INT(clears, 1);
+    CHECK_NEAR(player.pos.y, 1.0F + 3.3F, 0.001F);
+    setup_flight();
+    works[2].pos.x = 5.0F;
+    works[2].ang.z = 0x4000; /* its up is -x */
+    motion.speed.y = 10.0F;
+    CHECK_INT(panel_fly(&player, &motion, &record), 0);
+    CHECK_NEAR(player.pos.x, 5.0F - 3.3F, 0.001F);
 }
 
 TEST(a_flight_lands)
@@ -476,6 +512,7 @@ TEST(a_spark_plays_and_ends)
     CHECK_PTR(drawn[0].texlist, &panel_spark_textures[0]);
     CHECK_FLOAT(drawn[0].at.y, 5.0F);
     CHECK_NEAR(drawn[0].y.z, 1.0F, 0.001F); /* it lies flat */
+    CHECK_NEAR(drawn[0].y.y, 0.0F, 0.001F);
     CHECK_PTR(spark.draw, panel_spark_draw);
 #ifdef SA_US
     for (i = 1; i < 9; i++) {

@@ -414,6 +414,38 @@ TEST(off_the_bridges_box_nothing_weighs)
     }
 }
 
+/* its edges are outside the box */
+TEST(on_the_bridge_is_inside_its_box)
+{
+    static const NJS_VECTOR edges[6] = {
+        {0.0F, 50.0F, 0.0F},  {100.0F, 50.0F, 0.0F},  {50.0F, 40.0F, 0.0F},
+        {50.0F, 60.0F, 0.0F}, {50.0F, 50.0F, -10.0F}, {50.0F, 50.0F, 10.0F}};
+    NJS_VECTOR at = {50.0F, 50.0F, 0.0F};
+    int i;
+
+    setup_bridge();
+    player.flags = PLAYER_ON_LAND;
+    CHECK_INT(bridge_player_on(&work, &at), 1);
+    for (i = 0; i < 6; i++) {
+        at = edges[i];
+        CHECK_INT(bridge_player_on(&work, &at), 0);
+    }
+}
+
+TEST(the_players_place_is_from_the_bridges)
+{
+    NJS_VECTOR at;
+
+    setup_bridge();
+    work.pos.y = 300.0F;
+    work.pos.z = -70.0F;
+    stand(45.0F, 50.0F, 5.0F);
+    bridge_player_pos(&work, &at);
+    CHECK_NEAR(at.x, 45.0F, 0.01F);
+    CHECK_NEAR(at.y, 50.0F, 0.01F);
+    CHECK_NEAR(at.z, 5.0F, 0.01F);
+}
+
 TEST(the_models_points_follow_the_planks)
 {
     struct bridge_plank *planks = setup_bridge();

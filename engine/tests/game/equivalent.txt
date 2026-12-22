@@ -1075,3 +1075,14 @@ src/object/line_ring_v.c:300  < -> <=  # the limit is set to itself
 
 # src/object/item_box_air.c: a byte never read
 src/object/item_box_air.c:380  0 -> 1  # the first byte is never read
+
+# src/object/panel.c: 0 kept as 0
+src/object/panel.c:328  0 -> 1  # panel 0 left gives 0, as none does
+src/object/panel.c:374  < -> <=  # the limit is set to itself
+
+# src/object/bridge.c: the middle's own wait, padding, and limits set to themselves
+src/object/bridge.c:275  < -> <=  # the middle plank is 0 away by either arm
+src/object/bridge.c:352  4 -> 5  # a fifth corner lies in padding
+src/object/bridge.c:352  < -> <=  # a fifth corner lies in padding
+src/object/bridge.c:355  < -> <=  # the last two are set after
+src/object/bridge.c:747  < -> <=  # the limit is set to itself
