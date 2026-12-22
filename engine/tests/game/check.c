@@ -176,6 +176,20 @@ static void crashed(int signal_number)
     _Exit(3);
 }
 
+#ifndef _WIN32
+/* fakes/fault.h's handler, where a test includes it: TRUE where it saw to a
+ * fault and the code may go on */
+int (*game_fault_hook)(void *info, void *context);
+
+static void faulted(int signal_number, siginfo_t *info, void *context)
+{
+    if (game_fault_hook && game_fault_hook(info, context)) {
+        return;
+    }
+    crashed(signal_number);
+}
+#endif
+
 static void run(const struct game_test *test)
 {
     running = test;
@@ -189,7 +203,20 @@ int main(int argc, char **argv)
     const struct game_test *test;
     int count = 0;
 
+#ifdef _WIN32
     signal(SIGSEGV, crashed);
+#else
+    {
+        struct sigaction action;
+
+        memset(&action, 0, sizeof action);
+        action.sa_sigaction = faulted;
+        action.sa_flags = SA_SIGINFO;
+        sigemptyset(&action.sa_mask);
+        sigaction(SIGSEGV, &action, NULL);
+        sigaction(SIGBUS, &action, NULL);
+    }
+#endif
     signal(SIGILL, crashed);
     signal(SIGFPE, crashed);
     signal(SIGABRT, crashed);

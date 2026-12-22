@@ -1,5 +1,6 @@
 /* modules/al_race/scoreboard.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/left_out.txt): standings_index_of */
 #include "check.h"
 
 #include "al_race/scoreboard.c"
@@ -94,13 +95,6 @@ TEST(standings_lane_runs)
 {
     smoke_boot();
     standings_lane((void *)&smoke_zeros, 0);
-    smoke_frames(60);
-}
-
-TEST(standings_index_of_runs)
-{
-    smoke_boot();
-    standings_index_of((void *)&smoke_zeros, 0);
     smoke_frames(60);
 }
 

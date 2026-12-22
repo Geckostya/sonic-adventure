@@ -1,17 +1,11 @@
 /* modules/al_race/entrant_chao.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/left_out.txt): entrant_chao_init */
 #include "check.h"
 
 #include "al_race/entrant_chao.c"
 
 #include "src/smoke/smoke.h"
-
-TEST(entrant_chao_init_runs)
-{
-    smoke_boot();
-    entrant_chao_init(smoke_placed(smoke_idle));
-    smoke_frames(60);
-}
 
 TEST(entrant_chao_step_runs)
 {

@@ -2696,7 +2696,7 @@ TEST(an_orbit_turns_and_plays_around_its_center)
     CHECK_INT(zone_work.ang.z, 0x10000);
     slot = &sound_slots[0];
     CHECK_INT(slot->se, 500);
-    CHECK_INT(slot->id, (int)(intptr_t)&zone);
+    CHECK_INT(slot->id, (int)(size_t)&zone);
     CHECK_INT(slot->priority, 1);
     CHECK_INT(slot->volume, -12);
     CHECK_INT(slot->time, 3);
@@ -2706,7 +2706,7 @@ TEST(an_orbit_turns_and_plays_around_its_center)
     /* a quarter on */
     sound_orbit_step(&zone);
     CHECK_INT(zone_work.ang.z, 0x14000);
-    CHECK_INT(sound_slot_find(500, (int)(intptr_t)&zone), 0);
+    CHECK_INT(sound_slot_find(500, (int)(size_t)&zone), 0);
     CHECK_NEAR(slot->pos.x, 10.0F, 0.001F);
     CHECK_NEAR(slot->pos.z, 80.0F, 0.001F);
     CHECK_STR(draws, "");
@@ -2719,11 +2719,11 @@ TEST(an_orbit_beyond_reach_plays_nothing)
     zone_at(0.0F, 0.0F, 0.0F, 201.0F, 0.0F);
     zone_work.ang.x = 500;
     sound_orbit_step(&zone);
-    CHECK_INT(sound_slot_find(500, (int)(intptr_t)&zone), -1);
+    CHECK_INT(sound_slot_find(500, (int)(size_t)&zone), -1);
     zone_at(0.0F, 0.0F, 0.0F, 199.0F, 0.0F);
     zone_work.ang.x = 500;
     sound_orbit_step(&zone);
-    CHECK_INT(sound_slot_find(500, (int)(intptr_t)&zone), 0);
+    CHECK_INT(sound_slot_find(500, (int)(size_t)&zone), 0);
 }
 
 TEST(an_orbit_shows_its_center)

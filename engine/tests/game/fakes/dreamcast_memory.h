@@ -11,9 +11,17 @@
 
 #include "fakes/fault.h"
 
+#ifdef _WIN32
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size,
                                                    unsigned long type,
                                                    unsigned long protect);
+#define DREAMCAST_ALLOC(at, size) VirtualAlloc(at, size, 0x3000, 0x04)
+#else
+/* fault.h has included sys/mman.h */
+#define DREAMCAST_ALLOC(at, size)                                             \
+    mmap(at, size, PROT_READ | PROT_WRITE,                                    \
+         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0)
+#endif
 
 /* size bytes of zeros at address, a multiple of 64 KB. a test that maps the
  * same address again has it cleared */
@@ -29,7 +37,7 @@ static unsigned char *dreamcast_map(unsigned address, size_t size)
             return memset(at, 0, size);
         }
     }
-    if (VirtualAlloc(at, size, 0x3000, 0x04) != at) {
+    if (DREAMCAST_ALLOC(at, size) != at) {
         printf("no memory at %08x\n", address);
         exit(2);
     }

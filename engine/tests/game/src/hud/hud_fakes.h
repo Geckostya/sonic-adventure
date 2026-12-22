@@ -61,6 +61,9 @@ static int count_traced(const char *text)
  * it, follows as "^ANG", and NJD_SPRITE_COLOR as "c". the sprite itself is
  * kept, for its texlist */
 static NJS_SPRITE *sprite_drawn;
+/* the last sprite's texture list as it drew: a sprite on the drawer's stack
+ * is gone once the drawer returns */
+static NJS_TEXLIST *sprite_drawn_tlist;
 
 /* which of hud.c's sprites each draw took, apart from the trace: as
  * "NAME[I]:N/ATTR", one after another. the score screens' sprites share
@@ -114,6 +117,7 @@ void njDrawSprite2D(NJS_SPRITE *sp, Int n, Float pri, Uint32 attr)
 {
     log_sprite(sp, n, attr);
     sprite_drawn = sp;
+    sprite_drawn_tlist = sp->tlist;
     /* past mission_sprites' three, read nothing */
     if (sp == &mission_sprites[SPRITES(mission_sprites)]) {
         add("spr:%d@past/%g", (int)n, pri);

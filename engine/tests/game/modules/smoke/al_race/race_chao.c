@@ -1,6 +1,6 @@
 /* modules/al_race/race_chao.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/left_out.txt): race_chao_step */
+/* left out, as they walk the disc's data (smoke/left_out.txt): race_chao_init, race_chao_step */
 #include "check.h"
 
 #include "al_race/race_chao.c"
@@ -25,13 +25,6 @@ TEST(race_chao_dance_moves_runs)
 {
     smoke_boot();
     race_chao_dance_moves(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros);
-    smoke_frames(60);
-}
-
-TEST(race_chao_init_runs)
-{
-    smoke_boot();
-    race_chao_init(smoke_placed(smoke_idle));
     smoke_frames(60);
 }
 

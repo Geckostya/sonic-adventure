@@ -1,19 +1,11 @@
 /* src/effect/sprite.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
-/* left out, as they walk the disc's data (smoke/left_out.txt): sprite_play_seek */
+/* left out, as they walk the disc's data (smoke/left_out.txt): sprite_play_seek, sprite_bind */
 #include "check.h"
 
 #include "effect/sprite.c"
 
 #include "src/smoke/smoke.h"
-
-TEST(sprite_bind_runs)
-{
-    fault_zeros = 1;
-    smoke_boot();
-    sprite_bind((void *)&smoke_zeros, (void *)&smoke_zeros, 0);
-    smoke_frames(60);
-}
 
 TEST(sprite_play_init_runs)
 {

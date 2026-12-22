@@ -16,7 +16,7 @@ Working notes, kept as they were written.
 - `-ftrivial-auto-var-init=pattern` in GAME_FLAGS. `#define const` trick; `#define __asm__(...)`; setjmp/longjmp; `#define main game_main`; RAND_SCALE is 1/32768.
 - CHECK_FLOAT compares bits; CHECK_NEAR for products. CHECK_INT with unsigned 32-bit: cast BOTH sides to `(Sint32)`.
 - Host memory: `#include "fakes/dreamcast_memory.h"`, `dreamcast_map(address, size)`; SET_AREA_1 0x0cb70000, SET_AREA_4 0x0cb74000, SET_AREA_5 0x0cb7c000.
-- **32-bit mode**: `python3 tools/game_tests.py --m32 PATTERN`; output build/game-tests/plain-m32; no ASan. 32-only cases use `#ifndef _WIN64`.
+- **32-bit mode**: `python3 tools/game_tests.py --m32 PATTERN`; output build/game-tests/plain-m32; no ASan. 32-only cases use `#if !defined(_WIN64) && !defined(__LP64__)` (Linux is LP64 and defines no _WIN64).
 
 ## Mutation scores and survivors
 

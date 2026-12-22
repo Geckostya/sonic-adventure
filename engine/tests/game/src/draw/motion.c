@@ -868,7 +868,7 @@ TEST(no_welds)
     CHECK_PTR(posed_action, &actions[0]);
 }
 
-#ifndef _WIN64
+#if !defined(_WIN64) && !defined(__LP64__)
 /* a blend of three nodes, made as one entry gives way to another and freed
  * whole as it ends, time after time */
 TEST(a_blend_of_more_nodes_leaves_nothing_behind)

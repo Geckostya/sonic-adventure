@@ -7,7 +7,7 @@
 
 static int same_place = 1;
 
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__LP64__)
 #undef WORK_SAME_PLACE
 #define WORK_SAME_PLACE(type, member) same_place
 #else

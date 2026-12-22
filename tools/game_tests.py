@@ -48,7 +48,7 @@ GAME_FLAGS = ['-std=gnu17', '-g', '-O0', '-fno-strict-aliasing', '-fwrapv', '-fn
               # each run and not what an earlier call left on the stack
               '-ftrivial-auto-var-init=pattern',
               '-DNONMATCHING', '-DGAME_TEST', '-include', 'engine/native/prelude.h',
-              *(['-include', 'engine/tests/windows.h'] if WINDOWS else []),
+              *(['-include', 'engine/tests/windows.h'] if WINDOWS else ['-include', 'engine/tests/game/fakes/rand.h']),
               '-Iengine/include', '-Iengine/tests/game', '-Iengine/numeric', '-Isrc', '-Imodules', '-I.',
               # the zero bodies of the data a source includes from the disc, as make stub-includes writes them,
               # and the port's headers some sources include

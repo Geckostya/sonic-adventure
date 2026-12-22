@@ -176,7 +176,7 @@ TEST(its_end_lets_its_chao_go)
     CHECK_LOG("ask 0 1;");
 }
 
-#ifndef _WIN64
+#if !defined(_WIN64) && !defined(__LP64__)
 /* pos and ang go by their offsets on the console, which only a 32-bit build
  * shares */
 TEST(what_a_palm_drops_starts_where_it_says)

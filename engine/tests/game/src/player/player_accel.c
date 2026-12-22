@@ -6,6 +6,17 @@
  * speed it touches. the sense of the main ones is checked by hand too */
 #include "check.h"
 
+#include <math.h>
+
+/* the host's atan2f, by its double, rounded once: the pins below were taken
+ * with Windows' C library, which agrees with it, and glibc's atan2f differs
+ * from both in the last bit for one of the slope sweep's headings (character
+ * 0 at speed -0.5), which turns its angle by one */
+float atan2f(float y, float x)
+{
+    return (float)atan2((double)y, (double)x);
+}
+
 #include "player/player.c"
 
 #include "player_fakes.h"

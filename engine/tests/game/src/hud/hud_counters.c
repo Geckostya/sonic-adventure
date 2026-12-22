@@ -1275,7 +1275,7 @@ TEST(a_panel_is_a_fill_in_a_frame)
               "spr:2@320,288*4,1/-1.5 ^0 spr:2@240,240*2,1/-1.5 ^4000 "
               "spr:2@320,192*4,1/-1.5 ^8000 spr:2@400,240*2,1/-1.5 ^c000 "
               "const:0,0,0,0");
-    CHECK_PTR(sprite_drawn->tlist, &score_back_texlist);
+    CHECK_PTR(sprite_drawn_tlist, &score_back_texlist);
 }
 
 TEST(a_panel_waits_out_the_frames_second_step)

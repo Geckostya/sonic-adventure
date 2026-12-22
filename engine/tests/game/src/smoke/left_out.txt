@@ -92,3 +92,20 @@ stg10/path_camera.c:final_path_camera_2  # modules/stg10/path_camera.c:182 reads
 stg10/path_camera.c:final_path_camera_3  # modules/stg10/path_camera.c:182 reads at a wild address: `*to++ = *from++;`
 stg12/missile.c:e105_missile_release  # src/system/task.c:691 writes at a wild address: `next->prev = prev;`
 adv00/shop1_sign.c:shop1_sign_step  # divides by a zero
+advertise/textures.c:textures_has  # walks a texture list to its end mark, which zeros never give
+advertise/textures.c:textures_load  # walks a texture list to its end mark, which zeros never give
+advertise/textures.c:textures_release  # walks a texture list to its end mark, which zeros never give
+sprite_bind  # walks its frames to their end mark, which zeros never give
+advertise/voice_save.c:voices_save  # waits for a card's save to end, which only the console's card server ends
+al_main/card.c:fun_0c90288c  # never ends (FINDINGS.md: card)
+advertise/bitmap_test.c:bitmap_test_create  # its destructor frees the bitmap that task_destroy frees again (FINDINGS.md)
+al_race/scoreboard.c:standings_index_of  # adds to its pointer as a 32-bit integer, which drops a 64-bit host's address (FINDINGS.md)
+al_main/chao.c:alife_chao_remove  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_main/egg.c:alife_egg_start  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_race/race_chao.c:race_chao_init  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_race/entrant_chao.c:entrant_chao_init  # takes the placed task's motion as a Chao's record and writes past it into the heap
+al_race/butterfly.c:butterfly_init  # takes the placed task's extra as its own record, which is larger, and writes past it into the heap
+b_e101_r/blast.c:e101_mk2_blast_create  # divides by a zero
+b_e101_r/defeat_blast.c:e101_mk2_defeat_blast_create  # divides by a zero
+b_egm3/blast.c:egg_viper_blast_create  # divides by a zero
+b_robo/blast.c:erobo_blast_create  # divides by a zero

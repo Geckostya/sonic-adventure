@@ -1,5 +1,6 @@
 /* modules/al_main/chao.c smoke: each exported function, a task function as a placed
  * root step, any other called with zeros, then its tasks run */
+/* left out, as they walk the disc's data (smoke/left_out.txt): alife_chao_remove */
 #include "check.h"
 
 #include "al_main/chao.c"
@@ -26,11 +27,6 @@ TEST(fun_0c9002ac_runs)
     smoke_boot();
     fun_0c9002ac(smoke_placed(smoke_idle)->work, (void *)&smoke_zeros);
     smoke_frames(60);
-}
-
-TEST(alife_chao_remove_runs)
-{
-    smoke_run(alife_chao_remove, 60);
 }
 
 TEST(alife_chao_create_garden_runs)

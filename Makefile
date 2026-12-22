@@ -179,11 +179,12 @@ DC_GOALS   := $(filter dc dc-disc dc-check dc-order build/dc/%,$(MAKECMDGOALS))
 # fetches. A fault in dc.mk stops only a run that names one of these goals
 DC_MK_GOALS := $(strip $(DC_GOALS) $(filter tools/sh-elf/% tools/sh4zam/%,$(MAKECMDGOALS)))
 # The goals for which make reads engine/engine.mk, the engine's rules:
-# native, play, a goal named engine-*, engine-test among them, or a
-# file under build/engine/, none of which writes build/gen/. No other goal
+# native, play, a goal named engine-*, engine-test among them, one named
+# game-*, the game's functional tests, or a file under build/engine/, none
+# of which writes build/gen/. No other goal
 # reads a make file under engine/, but pc, which writes build/gen/ first, as
 # DC_GOALS do
-ENGINE_GOALS := $(filter native play engine-% build/engine/%,$(MAKECMDGOALS))
+ENGINE_GOALS := $(filter native play engine-% game-% build/engine/%,$(MAKECMDGOALS))
 # make accept, clean, format, help, lint, review and test compile no object,
 # so they skip tools/deps.py and the objects' .d files, and refresh no tool's
 # stamp
