@@ -477,3 +477,14 @@ src/player/fishing.c:1668  >= -> >  # at 0.02 both sides leave 0.02
 src/player/fishing.c:1762  < -> <=  # at a pull of 0 both sides add 0 to the weight
 src/player/fishing.c:1765  += -> -=  # EASY_PULL is 0
 src/player/fishing.c:1806  < -> <=  # at 0 both sides leave 0
+src/player/fishing.c:2074  0x5800 -> 0x5801  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2074  < -> <=  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2077  0x5000 -> 0x5001  # ang is never below 0x5800 here
+src/player/fishing.c:2077  > -> >=  # ang is never below 0x5800 here
+src/player/fishing.c:2080  0xb000 -> 0xb001  # ang is never past 0xa800 here
+src/player/fishing.c:2080  < -> <=  # ang is never past 0xa800 here
+src/player/fishing.c:2092  > -> >=  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2095  0x2000 -> 0x2001  # ang is never below 0x2800 here
+src/player/fishing.c:2095  > -> >=  # ang is never below 0x2800 here
+src/player/fishing.c:2098  0x6000 -> 0x6001  # ang is never past 0x5800 here
+src/player/fishing.c:2098  < -> <=  # ang is never past 0x5800 here

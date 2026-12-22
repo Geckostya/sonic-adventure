@@ -154,6 +154,19 @@ void heap_free(void *mem)
     free(mem);
 }
 
+/* the lure's collision as a cast sets it up */
+static int collision_inits;
+
+void collision_init(struct task *task, const struct collision_shape *shapes,
+                    Uint8 kind, int unused, Uint8 count)
+{
+    CHECK_PTR(shapes, fishing_lure_shapes);
+    CHECK_INT(kind, COLLISION_ATTACK);
+    CHECK_INT(unused, 1);
+    CHECK_INT(count, 1);
+    collision_inits++;
+}
+
 /* the world: planes a point finds above or below it */
 static struct plane {
     Float level;
@@ -885,6 +898,68 @@ TEST(the_rods_tip_turns_with_big)
     CHECK_NEAR(tip.y, 20.0F + 4.0F + 2.0F - 4.25F - 1.8F, 0.001F);
 }
 
+/* a dangling lure's turn and aim about x after a step from ang and aim, as
+ * (ang << 16) | aim */
+static int rocked_x(int ang, int aim)
+{
+    NJS_POINT3 tip = {0.0F, 0.0F, 0.0F};
+
+    big_lure->work->ang.x = ang;
+    big_lure->motion->aim.x = aim;
+    fishing_lure_dangle(big_lure, &tip);
+    return (big_lure->work->ang.x << 16) | big_lure->motion->aim.x;
+}
+
+/* the same about z */
+static int rocked_z(int ang, int aim)
+{
+    NJS_POINT3 tip = {0.0F, 0.0F, 0.0F};
+
+    big_lure->work->ang.z = ang;
+    big_lure->motion->aim.z = aim;
+    fishing_lure_dangle(big_lure, &tip);
+    return (big_lure->work->ang.z << 16) | big_lure->motion->aim.z;
+}
+
+TEST(a_dangling_lures_limits_are_where_they_say)
+{
+    lure(LURE_DANGLE);
+    /* about x: below 0x5800 or past 0xa800 it starts from 0x5800 */
+    CHECK_INT((Sint32)rocked_x(0x57ff, 0),
+              (Sint32)0x5a00a000);
+    CHECK_INT((Sint32)rocked_x(0xa800, 0x8000),
+              (Sint32)0xa6006000);
+    CHECK_INT((Sint32)rocked_x(0xa801, 0x8000),
+              (Sint32)0x5a00a000);
+    /* past 0xa000 it turns back */
+    CHECK_INT((Sint32)rocked_x(0xa000, 0x8000),
+              (Sint32)0xa2008000);
+    CHECK_INT((Sint32)rocked_x(0xa001, 0x8000),
+              (Sint32)0x9e016000);
+    /* an aim of 0x8000 turns up, below it down */
+    CHECK_INT((Sint32)rocked_x(0x7000, 0x8000),
+              (Sint32)0x72008000);
+    CHECK_INT((Sint32)rocked_x(0x7000, 0x7fff),
+              (Sint32)0x6e007fff);
+    /* about z: below 0x2800 or past 0x5800 it starts from 0x5800 */
+    CHECK_INT((Sint32)rocked_z(0x27ff, 0x4000),
+              (Sint32)0x57803000);
+    CHECK_INT((Sint32)rocked_z(0x5801, 0x4000),
+              (Sint32)0x57803000);
+    CHECK_INT((Sint32)rocked_z(0x2800, 0),
+              (Sint32)0x28805000);
+    /* past 0x5000 it turns back */
+    CHECK_INT((Sint32)rocked_z(0x5000, 0x4000),
+              (Sint32)0x50804000);
+    CHECK_INT((Sint32)rocked_z(0x5001, 0x4000),
+              (Sint32)0x4f813000);
+    /* an aim of 0x4000 turns up, below it down */
+    CHECK_INT((Sint32)rocked_z(0x4000, 0x4000),
+              (Sint32)0x40804000);
+    CHECK_INT((Sint32)rocked_z(0x4000, 0x3fff),
+              (Sint32)0x3f803fff);
+}
+
 TEST(a_dangling_lure_rocks_between_its_limits)
 {
     struct task_work *work = lure(LURE_DANGLE);
@@ -943,7 +1018,7 @@ TEST(a_cast_flies_the_lure_into_the_water)
     CHECK_NEAR(motions[0].speed.x, 3.0F, 0.001F);
     CHECK_NEAR(motions[0].speed.y, 0.32F, 0.001F);
     CHECK_INT(work->ang.z, 0);
-    CHECK_INT(stub_calls("collision_init"), 1);
+    CHECK_INT(collision_inits, 1);
     CHECK_INT(line_resets, 1);
     CHECK_INT(sounds[SE_CAST], 1);
     CHECK_INT(sounds[SE_CAST_SWING], 1);
@@ -969,6 +1044,46 @@ TEST(a_cast_flies_the_lure_into_the_water)
     CHECK_INT(restores, 1);
     CHECK_INT(overrides_high, 1);
     CHECK(camera_step == fishing_camera_step_lure);
+}
+
+TEST(a_cast_aims_from_where_big_stands)
+{
+    struct task_work *work = lure(LURE_DANGLE);
+    struct task *task = big_lure, *aim;
+    int i;
+
+    player.pos.x = 10.0F;
+    player.pos.z = 6.0F;
+    aim = fishing_create_target(&big);
+    BIG_TARGET(&record) = aim;
+    aim->work->pos.x = 90.0F;
+    aim->work->pos.z = 66.0F;
+    TARGET(aim)->ground = 0.0F;
+    /* a step on the rod clears the twitch and the bottom */
+    fishing_flags = FISHING_TWITCH | FISHING_BOTTOM;
+    fishing_lure_step(task);
+    CHECK_INT(fishing_flags, 0);
+    fishing_flags = FISHING_CAST;
+    fishing_lure_step(task);
+    for (i = 0; i < 10; i++) {
+        fishing_lure_step(task);
+    }
+    CHECK_INT(work->mode, LURE_FLY);
+    /* 80 along x and 60 along z from the tip, 100 out, 3 a step */
+    CHECK_NEAR(motions[0].speed.x, 2.4F, 0.001F);
+    CHECK_NEAR(motions[0].speed.z, 1.8F, 0.001F);
+    CHECK_INT(motions[0].aim.x, 0);
+}
+
+TEST(with_no_lure_a_step_keeps_the_flags)
+{
+    struct task_work *work = lure(LURE_DANGLE);
+
+    big_lure = NULL;
+    fishing_flags = FISHING_TWITCH | FISHING_BOTTOM;
+    work->mode = LURE_DANGLE;
+    fishing_lure_step(&tasks[0]);
+    CHECK_INT(fishing_flags, FISHING_TWITCH | FISHING_BOTTOM);
 }
 
 TEST(a_lure_that_meets_ground_comes_back)
