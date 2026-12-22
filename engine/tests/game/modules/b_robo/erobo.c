@@ -13,6 +13,7 @@
 #include "modules/b_chaos0/children.h"
 
 #include "modules/b_chaos0/playing.h"
+#include "modules/b_chaos0/reckon.h"
 
 #define ROBO (&children[0].task)
 #define BODY CHILD(0)
@@ -96,33 +97,6 @@ int sound_play_for(int se, int id, int priority, int volume, int updates)
 void sound_stop(int se)
 {
     say("stop %d;", se);
-}
-
-#undef angle_distance
-Angle angle_distance(Angle from, Angle to)
-{
-    int turn = (Sint16)(to - from);
-
-    return turn < 0 ? -turn : turn;
-}
-
-Angle angle_arc_tan2(Float y, Float x)
-{
-    return y == 0.0F && x == 0.0F
-               ? (Angle)0x80000000
-               : (Angle)(atan2f(y, x) * 32768.0F / 3.14159265F);
-}
-
-Float point_distance_squared_across(NJS_POINT3 *from, NJS_POINT3 *to)
-{
-    Float x = to->x - from->x, z = to->z - from->z;
-
-    return (x * x) + (z * z);
-}
-
-Float point_distance_across(NJS_POINT3 *from, NJS_POINT3 *to)
-{
-    return njSqrt(point_distance_squared_across(from, to));
 }
 
 /* each node a step ahead of him by its number */
