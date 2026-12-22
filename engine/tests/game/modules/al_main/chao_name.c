@@ -132,10 +132,12 @@ TEST(it_fades_in_and_goes_after_a_while)
     begin("Q");
     pet.flags = CHAO_SHOW_NAME;
     for (i = 1; i <= FADE_FRAMES; i++) {
+        shown = 0;
         chao_name_step(PET, &pet);
         CHECK_INT(pet.name_alpha, i * 40 > 255 ? 255 : i * 40);
     }
     for (i = 1; i <= 9; i++) {
+        shown = 0;
         chao_name_step(PET, &pet);
         CHECK_INT(pet.name_alpha, i * 30 > 255 ? 0 : 255 - i * 30);
     }
