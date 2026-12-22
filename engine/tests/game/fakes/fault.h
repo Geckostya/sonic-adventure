@@ -1,7 +1,10 @@
-/* prints where a fault lands, as the host has no debugger */
+/* prints where a fault lands, as the host has no debugger. AddressSanitizer
+ * says so itself, and takes faults of its own to map its shadow, on which the
+ * handler would fault again without end */
 #ifndef FAULT_H
 #define FAULT_H
 
+#ifndef __SANITIZE_ADDRESS__
 #include <stdio.h>
 
 /* where a fault lands, as an offset into the program, for addr2line */
@@ -26,5 +29,7 @@ __attribute__((constructor)) static void fault_install(void)
 {
     AddVectoredExceptionHandler(1, fault);
 }
+
+#endif
 
 #endif
