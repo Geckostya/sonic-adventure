@@ -9,7 +9,7 @@
 
 /* the test has a main of its own */
 #define main game_main
-#include "../../../../src/main.c" /* main.c names this file */
+#include <main.c> /* in quotes, main.c names this file */
 #undef main
 
 /* the calls made, in order */

@@ -162,7 +162,7 @@ def mutants(text, path=None):
 def included_sources(test):
     """the game's sources the test includes whole"""
     sources = []
-    for name in re.findall(r'^\s*#\s*include\s+"([^"]+\.c)"', test.read_text(), re.M):
+    for name in re.findall(r'^\s*#\s*include\s+["<]([^">]+\.c)[">]', test.read_text(), re.M):
         for base in ('src', 'modules'):
             path = ROOT / base / name
             if path.exists():
