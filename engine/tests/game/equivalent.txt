@@ -569,3 +569,36 @@ src/debug/seq_editor.c:569  > -> >=  # 14 sections leave the window at 0 either 
 src/debug/seq_editor.c:570  0 -> 1  # a window held to the row it has
 src/debug/seq_editor.c:570  < -> <=  # a window held to the row it has
 src/debug/seq_editor.c:572  > -> >=  # a window held to the row it has
+
+# src/chao/chao.c: bounds set to their own value, and bytes set again after
+src/chao/chao.c:229  < -> <=  # the skills' first byte, set after
+src/chao/chao.c:237  0 -> 1  # set to 0 again below
+src/chao/chao.c:243  < -> <=  # mark_a, set after
+src/chao/chao.c:328  < -> <=  # mark_a, set after
+src/chao/chao.c:329  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:359  > -> >=  # the most set to the most
+src/chao/chao.c:362  > -> >=  # the most set to the most
+src/chao/chao.c:365  > -> >=  # the most set to the most
+src/chao/chao.c:368  > -> >=  # the most set to the most
+src/chao/chao.c:390  > -> >=  # the most set to the most
+src/chao/chao.c:406  < -> <=  # the skills' first byte, set after
+src/chao/chao.c:436  < -> <=  # mark_a, set after
+src/chao/chao.c:452  > -> >=  # alike, either is the best
+src/chao/chao.c:458  > -> >=  # alike, either is the best
+src/chao/chao.c:464  > -> >=  # alike, either is the best
+src/chao/chao.c:470  > -> >=  # alike, either is the best
+src/chao/chao.c:488  > -> >=  # the most set to the most
+src/chao/chao.c:491  > -> >=  # the most set to the most
+src/chao/chao.c:494  > -> >=  # the most set to the most
+src/chao/chao.c:497  > -> >=  # the most set to the most
+src/chao/chao.c:500  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:522  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:524  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:526  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:775  0 -> 1  # the block does nothing
+src/chao/chao.c:846  0 -> 1  # a count of 0 set to 0
+src/chao/chao.c:846  < -> <=  # a count of 0 set to 0
+src/chao/chao.c:847  0 -> 1  # unreached: the count is a byte
+src/chao/chao.c:914  0 -> 1  # the recount clears the first
+src/chao/chao.c:1022  < -> <=  # a scale of 1 set to 1
+src/chao/chao.c:1051  < -> <=  # a scale of 1 set to 1
