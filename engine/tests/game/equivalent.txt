@@ -535,3 +535,37 @@ src/save/mail.c:915  < -> <=  # no mark starts at a page's end
 src/save/mail.c:981  < -> <=  # no mark starts at a page's end
 src/save/mail.c:1046  < -> <=  # no mark starts at a page's end
 src/save/mail.c:1121  < -> <=  # no mark starts at a page's end
+
+# src/debug/seq_editor.c: tests at a bound for the bound's own value
+src/debug/seq_editor.c:272  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:272  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:331  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:331  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:333  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:333  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:339  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:341  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:348  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:348  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:350  > -> >=  # a window held to the row it has
+src/debug/seq_editor.c:392  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:392  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:394  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:394  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:400  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:402  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:409  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:409  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:411  > -> >=  # a window held to the row it has
+src/debug/seq_editor.c:459  - -> +  # unreached: the enum is unsigned here
+src/debug/seq_editor.c:459  1 -> 2  # unreached: the enum is unsigned here
+src/debug/seq_editor.c:552  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:552  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:554  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:554  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:560  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:562  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:569  > -> >=  # 14 sections leave the window at 0 either way
+src/debug/seq_editor.c:570  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:570  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:572  > -> >=  # a window held to the row it has

@@ -26,6 +26,11 @@ void njDrawPolygon2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
     struct seq_box *box = &boxes[box_count / 2];
 
     CHECK_INT(n, 4);
+    CHECK_INT(p->num, 4);
+    CHECK_FLOAT(p->p[2].y, p->p[1].y);
+    CHECK(p->col[0].color == p->col[1].color &&
+          p->col[1].color == p->col[2].color &&
+          p->col[2].color == p->col[3].color);
     CHECK_FLOAT(p->p[0].y, p->p[3].y);
     CHECK_FLOAT(p->p[1].x, p->p[0].x);
     CHECK_FLOAT(p->p[3].x, p->p[2].x);
@@ -50,6 +55,7 @@ void draw_set_material(Float a, Float r, Float g, Float b)
 
 int sound_play(int se, int id, int priority, int volume)
 {
+    CHECK_INT(id | priority | volume, 0);
     CALL("sound %d;", se);
     return 0;
 }
@@ -102,6 +108,9 @@ static int run(int (*page)(void), Uint32 press, Uint32 held)
     pad_cancel_buttons = PDD_DGT_TB;
     pad_press_live[0] = press;
     pad_held_live[0] = held;
+    /* the second pad, which nothing here reads */
+    pad_press_live[1] = PDD_DGT_KU;
+    pad_held_live[1] = PDD_DGT_KL;
     console_clear();
     box_count = 0;
     return page();
@@ -153,6 +162,7 @@ TEST(a_chosen_page_runs_beside_the_menu)
     run(seq_menu, PDD_DGT_TA, 0);
     CHECK_INT(seq_page, 1);
     run(seq_menu, 0, 0);
+    CHECK_INT(seq_page, 1);
     CHECK_SHOWN_IN(4, 8, TEXT_DIM);
     CHECK_SHOWN_IN(4, 9, TEXT_LIT);
     CHECK_SHOWN(19, 10, "OFF");
@@ -206,7 +216,11 @@ static void check_list(int (*page)(void), int *cursor, int *top, int count,
     CHECK_INT(*cursor, 7);
     run(page, PDD_DGT_KD, PDD_DGT_KL);
     CHECK_INT(*cursor, 7);
-    times(count, page, 0, PDD_DGT_KR);
+    times(count - 9, page, 0, PDD_DGT_KR);
+    CHECK_INT(*cursor, count - 2);
+    run(page, 0, PDD_DGT_KR);
+    CHECK_INT(*cursor, count - 1);
+    run(page, 0, PDD_DGT_KR);
     CHECK_INT(*cursor, count - 1);
     CHECK_INT(*top, count - 14);
     CHECK_SHOWN(13, 23, ">");
@@ -235,7 +249,12 @@ TEST(a_scene_is_picked_from_a_ring)
     CHECK_SHOWN(14, 14, "42-0"); /* the last three rows are blank */
     CHECK_SHOWN_IN(14, 14, TEXT_DIM);
     CHECK_SHOWN(14, 19, "0-1");
-    run(seq_scene_page, 0, PDD_DGT_KR);
+    CHECK_SHOWN(14, 23, "");
+    CHECK_SHOWN(14, 4, "STAGE:");
+    CHECK_SHOWN(14, 5, "ENTER:");
+    run(seq_scene_page, PDD_DGT_KD, 0);
+    CHECK_INT(seq_scene_cursor, 0);
+    run(seq_scene_page, 0, 0);
     CHECK_INT(seq_scene_cursor, 0);
     times(4, seq_scene_page, 0, PDD_DGT_KR);
     run(seq_scene_page, 0, PDD_DGT_KL);
@@ -276,7 +295,7 @@ static void story(int count)
     int i;
 
     section_count = count;
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < 40; i++) {
         snprintf(sections[i].name, sizeof sections[i].name, "PART %d", i);
         sections[i].stage = (Uint8)i;
         sections[i].act = (Uint8)(i + 1);
@@ -298,7 +317,10 @@ TEST(a_short_story_fits_the_window)
     CHECK_SHOWN_IN(14, 11, TEXT_CURRENT);
     CHECK_SHOWN(14, 12, "PART 2");
     CHECK_SHOWN(14, 13, "");
+    CHECK_SHOWN(14, 24, "SEQNO:");
     CHECK_SHOWN(20, 24, " 45");
+    run(seq_section_page, PDD_DGT_KD, 0);
+    CHECK_INT(seq_section_cursor, 1);
     times(5, seq_section_page, PDD_DGT_KD, 0);
     CHECK_INT(seq_section_cursor, 2);
     CHECK_INT(seq_section_top, 0);
@@ -319,11 +341,17 @@ TEST(a_long_story_scrolls)
     CHECK_SHOWN(14, 23, "PART 15");
     times(4, seq_section_page, 0, PDD_DGT_KL);
     CHECK_INT(seq_section_top, 1);
-    times(30, seq_section_page, 0, PDD_DGT_KR);
+    times(12, seq_section_page, 0, PDD_DGT_KR);
+    CHECK_INT(seq_section_cursor, 18);
+    run(seq_section_page, 0, PDD_DGT_KR);
+    CHECK_INT(seq_section_cursor, 19);
+    times(17, seq_section_page, 0, PDD_DGT_KR);
     CHECK_INT(seq_section_cursor, 19);
     CHECK_INT(seq_section_top, 6);
     times(30, seq_section_page, 0, PDD_DGT_KL);
     CHECK_INT(seq_section_cursor, 0);
+    CHECK_INT(seq_section_top, 0);
+    run(seq_section_page, 0, PDD_DGT_KL);
     CHECK_INT(seq_section_top, 0);
     CHECK_INT(run(seq_section_page, PDD_DGT_TB, 0), -1);
 }
@@ -352,11 +380,15 @@ TEST(clears_switch_by_row)
     CHECK_SHOWN(14, 15, "25-0");
     CHECK_SHOWN(14, 18, "0-0");
     CHECK_SHOWN(28, 18, "NO");
+    CHECK_SHOWN(14, 10, "SELECT STAGE");
+    CHECK_SHOWN(14, 23, "");
     run(seq_complete_page, PDD_DGT_TA, 0);
     CHECK_INT(clears[27], 0);
     run(seq_complete_page, PDD_DGT_TA, 0);
     CHECK_INT(clears[27], 1);
     run(seq_complete_page, 0, PDD_DGT_KR);
+    CHECK_INT(seq_complete_cursor, 0);
+    run(seq_complete_page, 0, 0);
     CHECK_INT(seq_complete_cursor, 0);
     times(2, seq_complete_page, PDD_DGT_KD, 0);
     CHECK_CALLS("");
@@ -387,6 +419,10 @@ TEST(player_0_shows_where_they_are)
     CHECK_SHOWN(24, 11, "ffff");
     CHECK_SHOWN(15, 6, "PLPOS X:");
     CHECK_SHOWN(15, 9, "PLANG X:");
+    CHECK_SHOWN(21, 7, "Y:");
+    CHECK_SHOWN(21, 8, "Z:");
+    CHECK_SHOWN(21, 10, "Y:");
+    CHECK_SHOWN(21, 11, "Z:");
     CHECK_FLOAT(boxes[0].y, 64.0F);
     CHECK_INT(run(seq_debug_page, PDD_DGT_TB, 0), -1);
 }
