@@ -258,6 +258,57 @@ TEST(a_task_takes_its_entrys_pose)
     CHECK_INT(placements[0].tasks, 2);
 }
 
+TEST(forgetting_every_reach)
+{
+    int i;
+
+    memset(placement_reaches, 0, sizeof placement_reaches);
+    placement_forget_reaches();
+    for (i = 0; i < PLACEMENT_COUNT; i++) {
+        CHECK(float_is_inf(REACH(i)->range));
+    }
+}
+
+/* only an active placement with no live task gets one */
+TEST(what_is_not_placed)
+{
+    static const Sint16 flags[3] = {
+        0, PLACEMENT_USED, (Sint16)(PLACEMENT_ACTIVE | PLACEMENT_LIVE)};
+    int both, i;
+
+    for (both = 0; both < 2; both++) {
+        for (i = 0; i < 3; i++) {
+            setup();
+            second.pos.x = -NEVER;
+            player_work[1] = both ? &second : NULL;
+            add(0, PLAIN, 10.0F);
+            load();
+            placements[0].flags = flags[i];
+            step();
+            CHECK_INT(made, 0);
+        }
+    }
+}
+
+/* one placed at any distance is so again, however far its reach's copy */
+TEST(an_always_kind_comes_back)
+{
+    int both;
+
+    for (both = 0; both < 2; both++) {
+        setup();
+        second.pos.x = -NEVER;
+        player_work[1] = both ? &second : NULL;
+        add(0, ALWAYS, NEVER);
+        load();
+        step();
+        CHECK_INT(made, 1);
+        placements[0].flags &= ~PLACEMENT_LIVE;
+        step();
+        CHECK_INT(made, 2);
+    }
+}
+
 TEST(each_kinds_range)
 {
     static const struct {
@@ -366,6 +417,28 @@ TEST(a_second_player_places_within_40)
             CHECK_INT(made, offsets[i].near);
         }
     }
+}
+
+TEST(a_second_player_away_from_the_origin)
+{
+    setup();
+    first.pos.x = NEVER;
+    second.pos.x = 130.0F;
+    player_work[1] = &second;
+    add(0, PLAIN, 100.0F);
+    load();
+    step();
+    CHECK_INT(made, 1);
+    CHECK_PTR(works[0].vars.p[0], &param);
+    /* any other editor's mode than 1 keeps to the players */
+    setup();
+    second.pos.x = -NEVER;
+    player_work[1] = &second;
+    add(0, PLAIN, 0.0F);
+    edit_mode = 2;
+    load();
+    step();
+    CHECK_INT(made, 1);
 }
 
 TEST(tails_and_the_editor_leave_the_second_player_out)
@@ -577,6 +650,9 @@ TEST(far_from_the_camera)
     CHECK_INT(placement_far_from_camera_by(task, 2606.0F), FALSE); /* on it */
     CHECK_INT(placement_far_from_camera_by(task, 2605.0F), TRUE);
     CHECK_INT(placement_far_from_camera_by(task, 0.0F), FALSE);
+    works[0].pos.x = 30.0F;
+    camera.pos.y = 2.0F;
+    CHECK_INT(placement_far_from_camera_by(task, 26.0F), FALSE);
 }
 
 /* a saved task comes back where it left, and is looked for there */
@@ -598,6 +674,7 @@ TEST(a_saved_pose)
         CHECK_PTR(task->step, task_destroy);
         CHECK_INT(blocks, 1);
         CHECK(placements[0].flags & PLACEMENT_SAVED);
+        CHECK(float_is_inf(REACH(0)->range));
         placements[0].flags &= ~PLACEMENT_LIVE;
         step(); /* at its entry's point */
         step();

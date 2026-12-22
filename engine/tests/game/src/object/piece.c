@@ -425,6 +425,8 @@ TEST(a_tenth_of_the_draws_start_a_glint)
     CHECK_INT(made, 2);
     glint = &MADE(0)->body.work;
     CHECK(MADE(0)->task.step == piece_glint_step);
+    CHECK_INT(MADE(0)->flags, TASK_WORK);
+    CHECK_INT(MADE(0)->level, 6);
     CHECK_VEC(glint->pos, 15.0F, 23.5F, 30.0F, 1e-3F);
     CHECK_NEAR(glint->scl.x, 0.75F, 1e-5F);
     /* on the camera's side */
@@ -438,16 +440,29 @@ TEST(a_tenth_of_the_draws_start_a_glint)
     randoms[1] = 0x2000;
     piece_draw(&WORK->pos, &ang);
     CHECK_VEC(MADE(2)->body.work.pos, 10.0F, 23.5F, 25.0F, 1e-3F);
+    /* a camera between the piece and the origin, then at the piece */
+    place(&camera_work->pos, 5.0F, 0.0F, 25.0F);
+    randoms_taken = 0;
+    piece_draw(&WORK->pos, &ang);
+    CHECK_VEC(MADE(3)->body.work.pos, 10.0F, 23.5F, 25.0F, 1e-3F);
+    randoms_taken = 0;
+    randoms[1] = 0;
+    piece_draw(&WORK->pos, &ang);
+    CHECK_VEC(MADE(4)->body.work.pos, 5.0F, 23.5F, 30.0F, 1e-3F);
+    place(&camera_work->pos, 10.0F, 0.0F, 30.0F);
+    randoms_taken = 0;
+    piece_draw(&WORK->pos, &ang);
+    CHECK_VEC(MADE(5)->body.work.pos, 15.0F, 23.5F, 30.0F, 1e-3F);
     no_tasks = TRUE;
     randoms_taken = 0;
     piece_draw(&WORK->pos, &ang);
-    CHECK_INT(made, 4);
+    CHECK_INT(made, 7);
 #ifdef SA_US
     no_tasks = FALSE;
     paused = TRUE;
     randoms_taken = 0;
     piece_draw(&WORK->pos, &ang);
-    CHECK_INT(made, 4);
+    CHECK_INT(made, 7);
 #endif
 }
 
@@ -474,6 +489,15 @@ TEST(a_glint_draws_three_frames_then_goes)
     piece_glint_step(SELF);
     CHECK_LOG("kill;");
     CHECK_INT(sprites_drawn, 3);
+}
+
+TEST(a_glint_ends_on_its_last_frame)
+{
+    begin(0, 0);
+    GLINT(WORK)->frame = just_before(4.0F, 16.0F / 15.0F);
+    piece_glint_step(SELF);
+    CHECK_LOG("kill;");
+    CHECK_INT(sprites_drawn, 0);
 }
 
 #ifdef SA_US
@@ -516,6 +540,33 @@ TEST(a_taken_piece_rises_then_flies)
     piece_taken_step(SELF);
     CHECK_VEC(WORK->pos, 109.5F, 38.55F, 28.5F, 1e-3F);
     CHECK_INT(TASK_TIMER(WORK), 1);
+}
+
+TEST(a_rise_that_just_stops_flies_from_knuckles)
+{
+    begin(0, 0);
+    WORK->mode = TAKEN_RISE;
+    WORK->scl.y = 0.1F;
+    place(&PLAYER(0)->pos, 1.0F, 2.0F, 3.0F);
+    piece_taken_step(SELF);
+    CHECK_INT(WORK->mode, TAKEN_FLY);
+    CHECK_VEC(WORK->scl, 9.0F, 18.0F - TAKEN_ABOVE, 27.0F, 1e-4F);
+}
+
+TEST(a_sparkle_flies_from_the_piece)
+{
+    const Float part = 0.57735F;
+
+    begin(0, 0);
+    WORK->mode = TAKEN_FLY;
+    TASK_TIMER(WORK) = 61;
+    randoms[0] = randoms[1] = 0x6000;
+    randoms[2] = 0x2000;
+    piece_taken_step(SELF);
+    CHECK_LOG("sparkle;");
+    CHECK_VEC(sparkle_speed, part, part, -part, 1e-4F);
+    CHECK_VEC(sparkle_at, WORK->pos.x - (part * 5.0F),
+              WORK->pos.y - (part * 5.0F), WORK->pos.z + (part * 5.0F), 1e-3F);
 }
 
 TEST(a_flying_piece_sparkles_on_two_steps_of_four)

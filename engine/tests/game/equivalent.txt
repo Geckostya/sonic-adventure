@@ -1135,3 +1135,17 @@ src/object/zero_trigger.c:187  > -> >=  # the limit is set to itself
 src/object/zero_trigger.c:190  < -> <=  # the limit is set to itself
 src/object/zero_trigger.c:192  > -> >=  # the limit is set to itself
 src/object/zero_trigger.c:199  >= -> >  # the limit is set to itself
+
+# src/object/piece.c: ties that can't be, and what nothing reads
+src/object/piece.c:301  0x200 -> 0x201  # half of either is 0x100
+src/object/piece.c:345  < -> <=  # no rand gives just a tenth
+src/object/piece.c:347  < -> <=  # no rand gives just a tenth
+src/object/piece.c:543  > -> >=  # step 60 has no bit 2
+src/object/piece.c:595  >= -> >  # no angle's sine is just a half
+src/object/piece.c:609  * -> /  # nothing reads it
+
+# src/object/placement.c: values set again, and a cap set to itself
+src/object/placement.c:297  0 -> 1  # load_act sets it at once
+src/object/placement.c:298  0 -> 1  # load_act sets it at once
+src/object/placement.c:999  > -> >=  # the cap is the sum itself
+src/object/placement.c:1158  < -> <=  # only one just past the array differs, and none is there
