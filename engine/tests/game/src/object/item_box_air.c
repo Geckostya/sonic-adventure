@@ -6,6 +6,7 @@
 
 #include "object/item_box_air.c"
 
+#define OWN_DRAW_ATTRS
 #include "src/object/objects.h"
 
 static int stage_act;

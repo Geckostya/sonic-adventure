@@ -19,6 +19,7 @@ static int test_rand(void)
 static Float ground; /* the ground's height, or -GROUND_FAR */
 static struct angles slope;
 static int probes;
+static Float probed_from;
 static int rings_held;
 static Bool paused;
 static int clock_now;
@@ -31,6 +32,7 @@ static Float pull;
 Float ground_below(Float x, Float y, Float z, struct angles *angles)
 {
     probes++;
+    probed_from = y;
     *angles = slope;
     return ground;
 }
@@ -79,6 +81,7 @@ void shadow_draw_at_height(struct task_work *work, Float height)
 void njDrawSprite3D(NJS_SPRITE *sprite, Int n, Uint32 attr)
 {
     CHECK_PTR(sprite, &ring_sprite);
+    CHECK_INT(attr, NJD_SPRITE_ALPHA | NJD_SPRITE_VFLIP | NJD_SPRITE_ANGLE);
     note_draw(sprite);
     say("frame %d;", (int)n);
 }
@@ -99,6 +102,14 @@ void point_toward(NJS_POINT3 *start, NJS_POINT3 *target, Float distance,
     CHECK_PTR(start, out);
     pulled_to = *target;
     pull = distance;
+}
+
+/* a scattered ring's task, as it's asked for */
+static void check_lost(int i)
+{
+    CHECK_PTR(MADE(i)->task.step, lost_ring_step);
+    CHECK_INT(MADE(i)->flags, TASK_WORK | TASK_EXTRA);
+    CHECK_INT(MADE(i)->level, 2);
 }
 
 static void begin(void)
@@ -377,7 +388,7 @@ TEST(a_ring_falls_when_its_ground_goes)
     ring_step(SELF);
     CHECK_INT(WORK->mode, RING_DONE);
     CHECK_INT(made, 2);
-    CHECK_PTR(MADE(0)->task.step, lost_ring_step);
+    check_lost(0);
     CHECK_VEC(MADE(0)->body.work.pos, 10.0F, 10.0F, 30.0F, 0.0F);
     CHECK_NEAR(MADE(0)->body.work.ang.y, 0x4000, 1);
     no_tasks = TRUE;
@@ -482,10 +493,30 @@ TEST(a_hit_scatters_the_rings_round)
     CHECK_LOG("no rings;sound %d;", SE_RINGS_LOST);
     CHECK_INT(made, 5);
     for (i = 0; i < 4; i++) {
-        CHECK_PTR(MADE(i)->task.step, lost_ring_step);
+        check_lost(i);
         CHECK_VEC(MADE(i)->body.work.pos, 1.0F, 2.0F, 3.0F, 0.0F);
         CHECK_NEAR(MADE(i)->body.work.ang.y, 0x2000 + (i * 0x4000), 1);
     }
+}
+
+/* the headings' whole degrees: 6 sevenths of a turn is 308, and a lone
+ * ring's is 0 */
+TEST(the_headings_round_down)
+{
+    begin();
+    rings_held = 7;
+    ring_lose(0);
+    CHECK_NEAR(MADE(6)->body.work.ang.y, 308.0F * ANGLE_PER_DEGREE, 1.0F);
+    made = 1;
+    rings_held = 1;
+    ring_lose(0);
+    CHECK_INT(MADE(0)->body.work.ang.y, 0);
+    made = 1;
+    next_random = (RAND_MAX + 1) / 8; /* 45 degrees more */
+    ring_scatter(0.0F, 0.0F, 0.0F, 7);
+    check_lost(0);
+    CHECK_NEAR(MADE(0)->body.work.ang.y, 45.0F * ANGLE_PER_DEGREE, 1.0F);
+    CHECK_NEAR(MADE(6)->body.work.ang.y, 353.0F * ANGLE_PER_DEGREE, 1.0F);
 }
 
 TEST(no_more_than_20_scatter)
@@ -555,10 +586,111 @@ static void begin_lost(void)
     CHECK_INT(WORK->mode, LOST_RING_FLY);
 }
 
+static void begin_lost_again(void)
+{
+    WORK->mode = LOST_RING_INIT;
+    begin_lost();
+}
+
+static void begin_flight(void);
+
+static void begin_flight_again(void)
+{
+    WORK->mode = LOST_RING_INIT;
+    WORK->ang.x = WORK->ang.z = 0;
+    begin_flight();
+}
+
+/* a flying ring, with no look for the ground soon, headed an eighth of a
+ * turn off z */
+static void begin_flight(void)
+{
+    begin_lost();
+    EXTRA->probe = 5.0F;
+    EXTRA->ground = -100.0F;
+    WORK->ang.y = 0x2000;
+    place(&WORK->pos, 0.0F, 0.0F, 0.0F);
+}
+
+TEST(a_ring_slows_and_lies)
+{
+    begin_flight();
+    LOST_RING(WORK)->speed = 0.5F;
+    lost_ring_step(SELF);
+    CHECK_NEAR(WORK->pos.x, 0.106066F, 1.0e-5F);
+    CHECK_NEAR(WORK->pos.z, 0.106066F, 1.0e-5F);
+    LOST_RING(WORK)->speed = LOST_RING_LIE_SPEED; /* it flies at just this */
+    lost_ring_step(SELF);
+    CHECK_INT(WORK->mode, LOST_RING_FLY);
+    begin_flight_again();
+    LOST_RING(WORK)->speed = 0.1F;
+    LOST_RING(WORK)->slow = 1.92F;
+    lost_ring_step(SELF);
+    CHECK_INT(WORK->mode, LOST_RING_LIE);
+    CHECK_NEAR(WORK->pos.x, 0.212132F * 0.15F, 1.0e-5F);
+    CHECK_NEAR(WORK->pos.z, 0.212132F * 0.15F, 1.0e-5F);
+    begin_flight_again();
+    LOST_RING(WORK)->speed = 0.1F;
+    LOST_RING(WORK)->slow = just_before(2.4F, 0.08F); /* too slow to move */
+    lost_ring_step(SELF);
+    CHECK_FLOAT(WORK->pos.x, 0.0F);
+    CHECK_FLOAT(WORK->scl.z, 0.0F);
+    begin_flight_again();
+    LOST_RING(WORK)->speed = 0.1F;
+    LOST_RING(WORK)->slow = just_before(13.0F, 0.08F);
+    WORK->ang.x = 0x4000; /* its up lies along z */
+    lost_ring_step(SELF);
+    CHECK_NEAR(WORK->scl.x, 0.0F, 1.0e-4F);
+    CHECK_NEAR(WORK->scl.z, 6.88F, 1.0e-4F);
+    CHECK_POPPED();
+}
+
+TEST(a_rings_rise_ends_at_0)
+{
+    begin_flight();
+    WORK->scl.y = 0.0F;
+    WORK->timer = 2;
+    lost_ring_step(SELF);
+    CHECK_NEAR(WORK->pos.y, -1.0F / 3.0F, 1.0e-5F);
+}
+
+/* a slope whose up is just 0.7 up doesn't turn it */
+TEST(a_slope_at_the_bound)
+{
+    static const NJS_VECTOR up = {0.0F, 1.0F, 0.0F};
+    NJS_VECTOR turned;
+    int z, x, found = 0;
+
+    begin_flight();
+    for (z = 0; z < 0x1c00 && !found; z++) {
+        int near = (int)(acosf(0.7F / njCos(z)) * ANGLE_PER_RADIAN);
+
+        for (x = near - 1; x <= near + 2 && !found; x++) {
+            njPushMatrix(&_unit_matrix_);
+            njRotateZ(NULL, z);
+            njRotateX(NULL, x);
+            njCalcVector(NULL, (NJS_VECTOR *)&up, &turned);
+            njPopMatrix(1);
+            if (turned.y == 0.7F) {
+                WORK->ang.x = x;
+                WORK->ang.z = z;
+                found = 1;
+            }
+        }
+    }
+    CHECK(found);
+    lost_ring_step(SELF);
+    CHECK_INT(WORK->ang.y, 0x2000);
+}
+
 TEST(a_scattered_ring_starts_10_up)
 {
-    ring_stagger = RING_PROBE_COUNT;
+    ring_stagger = RING_PROBE_COUNT - 1;
     begin_lost();
+    CHECK_INT(ring_stagger, RING_PROBE_COUNT);
+    next_random = (RAND_MAX + 1) / 4;
+    begin_lost_again();
+    CHECK_NEAR(LOST_RING(WORK)->spin, 16384.0F, 1.0F);
     CHECK_FLOAT(EXTRA->probe, 8.0F);
     CHECK_INT(ring_stagger, 0);
     CHECK_FLOAT(EXTRA->ground, -100.0F);
@@ -591,6 +723,7 @@ TEST(a_scattered_ring_looks_for_the_ground_every_9_steps)
     begin_lost();
     lost_ring_step(SELF);
     CHECK_INT(probes, 1);
+    CHECK_NEAR(probed_from, 16.88F, 1.0e-5F);
     /* with none, it takes the ground to be 100 below it */
     CHECK_FLOAT(EXTRA->ground, -90.0F);
     for (i = 0; i < 8; i++) {
@@ -615,6 +748,10 @@ TEST(a_scattered_ring_bounces_lies_and_goes)
                       ? steps - LOST_RING_FLY_STEPS
                       : registers);
         landed += WORK->timer == 0;
+        if (registers > 0 && WORK->mode == LOST_RING_FLY) {
+            CHECK_INT(WORK->submode, LOST_RING_FLY_STEPS + 1);
+            CHECK_NEAR(registered_at.y, WORK->pos.y + 3.44F, 1.0e-5F);
+        }
     }
     CHECK(landed == 20 || landed == 21); /* 0.04 slower each time, to 0.2 */
     CHECK_INT(WORK->mode, LOST_RING_LIE);
@@ -739,6 +876,8 @@ TEST(a_scattered_rings_shadow_shrinks_with_height)
     CHECK_VEC(drawn[1].at, 1.0F, 103.44F, 3.0F, 1.0e-4F);
     CHECK_VEC(drawn[1].x, 0.0F, 0.0F, -1.0F, 1.0e-3F); /* 90 degrees */
     CHECK_POPPED();
+    lost_ring_draw(SELF, 50.0F, 0.0F, 0.0F);
+    CHECK_NEAR(drawn[2].y.y, 0.4F, 1.0e-5F);
 }
 
 #ifdef SA_US

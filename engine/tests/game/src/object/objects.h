@@ -5,6 +5,7 @@
 #ifndef TESTS_GAME_OBJECT_OBJECTS_H
 #define TESTS_GAME_OBJECT_OBJECTS_H
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,6 +73,8 @@ static struct unit {
     } extra;
     struct collision_work collision;
     struct collision_shape shapes[8];
+    Uint16 flags; /* as task_create was asked */
+    int level;
 } units[UNITS];
 static int made = 1;
 static Bool no_tasks;
@@ -106,6 +109,8 @@ struct task *task_create(Uint16 flags, int level,
     unit = &units[made++];
     unit_init(unit);
     unit->task.step = step;
+    unit->flags = flags;
+    unit->level = level;
     return &unit->task;
 }
 
@@ -180,12 +185,26 @@ void placement_keep(struct task *task)
     say("keep;");
 }
 
+#define PRINTS 32
+static int print_columns[PRINTS], prints;
+
 void njPrintC(Int loc, const char *text)
 {
     say("print %d %s;", (int)(loc & 0xffff), text);
+    print_columns[prints++ % PRINTS] = loc >> 16;
 }
 
+/* the last count prints all stand at column */
+#define CHECK_COLUMNS(count, column)                                           \
+    do {                                                                       \
+        int back;                                                              \
+        for (back = 1; back <= (count); back++) {                              \
+            CHECK_INT(print_columns[(prints - back) % PRINTS], column);        \
+        }                                                                      \
+    } while (0)
+
 /* collisions */
+static int collision_unused = 1; /* what each init passes, and nothing reads */
 static size_t collision_place = offsetof(struct task_work, collision);
 static struct collision_work toucher; /* what may touch it */
 static int registers;
@@ -197,6 +216,7 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
     struct unit *unit = unit_of(task);
 
     CHECK(count <= 8);
+    CHECK_INT(unused, collision_unused);
     memcpy(unit->shapes, shapes, count * sizeof *shapes);
     memset(&unit->collision, 0, sizeof unit->collision);
     unit->collision.kind = kind;
@@ -332,12 +352,26 @@ void draw_tree(NJS_OBJECT *object)
     note_draw(object);
 }
 
+/* each call names bits to keep or bits to add, never both */
+#ifndef OWN_DRAW_ATTRS
+void draw_attr_set(Uint32 and_attr, Uint32 or_attr)
+{
+    CHECK((and_attr == 0) != (or_attr == 0));
+}
+
+void draw_attr_clear(Uint32 and_attr, Uint32 or_attr)
+{
+    CHECK((and_attr == 0) != (or_attr == 0));
+}
+#endif
+
 Bool draw_in_view(Float x, Float y, Float z, Float radius)
 {
     return !out_of_view;
 }
 
-static NJS_MATRIX stack[16];
+static NJS_MATRIX stack[24];
+#define DEPTH 4 /* the matrix stack's, as each test starts */
 
 static void place(NJS_POINT3 *point, Float x, Float y, Float z)
 {
@@ -346,13 +380,34 @@ static void place(NJS_POINT3 *point, Float x, Float y, Float z)
     point->z = z;
 }
 
+/* the value that a step of plus takes to just sum */
+__attribute__((unused)) static Float just_before(Float sum, Float plus)
+{
+    volatile Float value = sum - plus, after;
+    int i;
+
+    value = nextafterf(nextafterf(value, -1.0e9F), -1.0e9F);
+    for (i = 0; i < 5; i++) {
+        after = value + plus;
+        if (after == sum) {
+            return value;
+        }
+        value = nextafterf(value, 1.0e9F);
+    }
+    CHECK(FALSE);
+    return 0.0F;
+}
+
 /* call first in each case. the object stands at 10, 20, 30 and player 0
  * far off */
 static void world_begin(void)
 {
     int i;
 
-    njInitMatrix(stack, 16, 0);
+    njInitMatrix(stack, 24, 0);
+    while (_stack_size_ < DEPTH) {
+        njPushMatrix(NULL);
+    }
     unit_init(&units[0]);
     for (i = 0; i < 2; i++) {
         unit_init(&players[i]);
@@ -378,6 +433,7 @@ __attribute__((unused)) static void touch(struct collision_work *collision,
 #define CHECK_POPPED()                                                         \
     do {                                                                       \
         NJS_MATRIX left;                                                       \
+        CHECK_INT(_stack_size_, DEPTH);                                        \
         njGetMatrix(&left);                                                    \
         CHECK_MEM(&left, &_unit_matrix_, sizeof left);                         \
     } while (0)

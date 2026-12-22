@@ -15,6 +15,7 @@ static int test_rand(void)
 #include "object/kusa.c"
 #undef rand
 
+#define OWN_DRAW_ATTRS
 #include "src/object/objects.h"
 
 static int touched_by; /* object_touch_moved's bits */
