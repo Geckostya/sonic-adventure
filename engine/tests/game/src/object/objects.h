@@ -219,6 +219,8 @@ static struct player their_records[2];
 static Bool present[2];
 static NJS_POINT3 player_before; /* where a player stood a step ago */
 static int character;
+/* a player's own character, less one, or 0 where it is character */
+static int own_character[2];
 
 #define PLAYER(i) (&players[i].body.work)
 
@@ -239,7 +241,7 @@ int get_character(void)
 
 int player_get_character(Uint8 player)
 {
-    return character;
+    return own_character[player] ? own_character[player] - 1 : character;
 }
 
 Bool player_get_history(Uint8 player, int steps, NJS_POINT3 *pos,
