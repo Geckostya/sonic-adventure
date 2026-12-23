@@ -6,6 +6,8 @@
 
 #include <math.h>
 
+#include "system/frame.h"
+
 #define OWN_TASK_KILL
 #define OWN_SOUND_AT
 #include "modules/b_chaos0/fight.h"
