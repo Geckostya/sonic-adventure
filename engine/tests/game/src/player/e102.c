@@ -21,14 +21,6 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
-/* standing on a task in these modes, a run of it brings the position to NaN.
- * not traced: it may be this fake world, see FINDINGS.md */
-#define SWEEP_SKIPS(mode, request, situation)                                 \
-    (((mode) >= E102_PRE_JUMP && (mode) <= E102_SKATE_START) &&                                                 \
-     ((situation) == SITUATION_ON_A_TASK ||                                   \
-      (situation) == SITUATION_ON_A_RAMP ||                                   \
-      (situation) == SITUATION_ON_A_RAMP_FAST))
-
 /* his time run out, carried into what he does by the script; and what he
  * holds, slow and fast */
 static void e102_situation_step(int which, struct player *record, int i);

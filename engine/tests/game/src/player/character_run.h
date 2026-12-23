@@ -68,6 +68,25 @@ void collision_init(struct task *task, const struct collision_shape *from,
     task->work->collision = &collision;
 }
 
+/* util.c's, for the parts drawn between two shapes */
+void points_blend(NJS_POINT3 *from, NJS_POINT3 *to, NJS_POINT3 *out,
+                  Float blend, int count)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        out[i].x = ((1.0F - blend) * from[i].x) + (blend * to[i].x);
+        out[i].y = ((1.0F - blend) * from[i].y) + (blend * to[i].y);
+        out[i].z = ((1.0F - blend) * from[i].z) + (blend * to[i].z);
+    }
+}
+
+Float float_wrap(Float value, Float period)
+{
+    return period == 0.0F ? 0.0F
+                          : value - (floorf(value / period) * period);
+}
+
 typedef void step_fn(struct task *task);
 
 /* the pad scripts: let go, the stick ahead, jump pressed then held, the

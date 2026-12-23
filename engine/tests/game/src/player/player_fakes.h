@@ -116,9 +116,57 @@ Angle angle_distance(Angle from, Angle to)
     return distance;
 }
 
+#undef angle_difference
+Angle angle_difference(Angle from, Angle to)
+{
+    return (Sint16)((Uint16)to - (Uint16)from);
+}
+
+/* to, moved by whole turns to the side of from its short turn goes */
+Angle angle_unwrap(Angle from, Angle to)
+{
+    Angle turn = angle_difference(from, to);
+
+    if (turn == 0) {
+        return from;
+    }
+    while (turn > 0 && from > to) {
+        to += 0x10000;
+    }
+    while (turn < 0 && from < to) {
+        to -= 0x10000;
+    }
+    return to;
+}
+
+/* the angles about y and z dir points at, less those from does */
+void vector_get_angles(const NJS_VECTOR *dir, const NJS_VECTOR *from,
+                       Angle angles[3])
+{
+    Float across = sqrtf((dir->x * dir->x) + (dir->z * dir->z));
+
+    angles[1] = (int)(atan2f(dir->x, -dir->z) * ANGLE_PER_RADIAN);
+    angles[2] = (int)(atan2f(-dir->y, across) * ANGLE_PER_RADIAN);
+    if (from != NULL) {
+        across = sqrtf((from->x * from->x) + (from->z * from->z));
+        angles[1] -= (int)(atan2f(from->x, -from->z) * ANGLE_PER_RADIAN);
+        angles[2] -= (int)(atan2f(-from->y, across) * ANGLE_PER_RADIAN);
+    }
+}
+
+Bool matrix_push_unit(void)
+{
+    if (!njPushMatrix(NULL)) {
+        return FALSE;
+    }
+    njUnitMatrix(NULL);
+    return TRUE;
+}
+
 /* the line where two planes meet, through the point of it nearest the first
- * plane's point, and 0; parallel planes give 1 and leave the line. as
- * camera.c's tests take it */
+ * plane's point, and 0. parallel planes give the distance between them and a
+ * line of zeros, as the library's do: left unset, it once gave a player's
+ * slide on a flat floor whatever the stack held */
 Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
 {
     NJS_VECTOR d, u;
@@ -128,7 +176,10 @@ Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
     d.y = pl1->vz * pl2->vx - pl1->vx * pl2->vz;
     d.z = pl1->vx * pl2->vy - pl1->vy * pl2->vx;
     if (d.x == 0.0F && d.y == 0.0F && d.z == 0.0F) {
-        return 1.0F;
+        memset(l, 0, sizeof *l);
+        return fabsf((pl2->vx * (pl1->px - pl2->px)) +
+                     (pl2->vy * (pl1->py - pl2->py)) +
+                     (pl2->vz * (pl1->pz - pl2->pz)));
     }
     u.x = d.y * pl1->vz - d.z * pl1->vy;
     u.y = d.z * pl1->vx - d.x * pl1->vz;

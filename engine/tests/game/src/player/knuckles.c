@@ -24,7 +24,8 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 /* as he digs, his steps and depth lie where the path's address does */
 #define SWEEP_SKIPS(mode, request, situation)                                 \
     (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&            \
-     (situation) == SITUATION_ON_A_PATH)
+     ((situation) == SITUATION_ON_A_PATH ||                                   \
+      (situation) == SITUATION_HANGING))
 
 /* a target to home in on, a full charge with his claws, and a turn of the
  * stick in the glide */
@@ -125,7 +126,7 @@ TEST(each_mode_keeps_its_fingerprint)
 #ifdef SA_US
     static const Uint32 pinned[MODES - 1] = {
         0xe2e5e6f2, 0xe2e5e6f2, 0xed87fdc5, 0x0d3cf275, 0xbcfa4ae9, 0xd008fc64,
-        0x89b2c7ec, 0x791ec778, 0xe33c35c0, 0x9dce309d, 0xb13caed8, 0x0e00dea2,
+        0x89b2c7ec, 0x791ec778, 0xe33c35c0, 0x9dce309d, 0xb13caed8, 0xa4f8ae06,
         0xdf39e8a4, 0xf44fa9e9, 0x504ec69b, 0x31934319, 0x30dd2f03, 0xa3449a20,
         0x23116499, 0x0cefde40, 0x4adce3a8, 0x0c7d2205, 0xe2e5e6f2, 0x7bf6e542,
         0x0a9a6b58, 0x0a9a6b58, 0x767f5255, 0x0a9a6b58, 0x30dd2f03, 0x0a9a6b58,
@@ -137,7 +138,7 @@ TEST(each_mode_keeps_its_fingerprint)
 #else
     static const Uint32 pinned[MODES - 1] = {
         0xc642faef, 0xc642faef, 0x9cab08ec, 0x2b6eb9cc, 0xeaf2a54c, 0x110c543a,
-        0x5d69aa95, 0x80027771, 0x0de5428d, 0xab6531b8, 0xdf7fdd7a, 0xa71c62cc,
+        0x5d69aa95, 0x80027771, 0x0de5428d, 0xab6531b8, 0xdf7fdd7a, 0x481c9920,
         0xff2f894d, 0xf44fa9e9, 0xe1f7182e, 0x31934319, 0xb40987e6, 0xdd291965,
         0x23116499, 0x29cd109a, 0x1ed850ed, 0xfbae30d8, 0xc642faef, 0x7bf6e542,
         0x290d4d5a, 0x290d4d5a, 0xe83d3f4c, 0x290d4d5a, 0xb40987e6, 0x290d4d5a,

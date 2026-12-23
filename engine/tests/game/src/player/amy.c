@@ -21,12 +21,6 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
-/* standing on a task in these modes, a run of it brings the position to NaN.
- * not traced: it may be this fake world, see FINDINGS.md */
-#define SWEEP_SKIPS(mode, request, situation)                                  \
-    (((mode) == AMY_DROWN || (mode) == AMY_DOWN) &&                            \
-     (situation) == SITUATION_ON_A_TASK)
-
 /* the stick spun one way and the other with the button held, an event's
  * motion, and a target under her hammer */
 static void amy_situation_step(int which, struct player *record, int i);
@@ -188,3 +182,5 @@ TEST(requests_and_situations_keep_their_fingerprints)
     situations_sweep(amy_step, CHARACTER_AMY, MODES, AMY_EDIT, got);
     CHECK(situations_match(got, pinned));
 }
+
+#include "amy_own.h"

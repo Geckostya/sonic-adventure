@@ -21,14 +21,6 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
-/* standing on a task in these modes, a run of it brings the position to NaN.
- * not traced: it may be this fake world, see FINDINGS.md */
-#define SWEEP_SKIPS(mode, request, situation)                                 \
-    ((mode) == BIG_BREATHE &&                                                 \
-     ((situation) == SITUATION_ON_A_TASK ||                                   \
-      (situation) == SITUATION_ON_A_RAMP ||                                   \
-      (situation) == SITUATION_ON_A_RAMP_FAST))
-
 /* fishing: the lure back with a fish, empty, and the line snapped; then the
  * water over his eyes, which stays: coming up from it to breathe on the
  * floor brings the position to NaN too, see FINDINGS.md */

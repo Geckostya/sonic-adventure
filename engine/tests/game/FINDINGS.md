@@ -37,10 +37,12 @@ says so:
   just given, and the next step reads through NULL. Latent: the game's own
   callers are in different stages (stg08's icicle, stg06's sky deck), and nobody
   was found asking for a hold there.
-- (Found here, open.) Events as Sonic rolls down a slope, and standing on a task
-  in a few modes of Amy, Big and E-102 (drowning, breathing, skating), brought
-  the position or speed to NaN in the tests' fake world. Not traced, so it may
-  be the fake world's doing; the sweeps skip those runs.
+- (Found here, open.) An event that pushes Sonic as he rolls down a slope brings
+  his speed to NaN on the step the push starts, from a stand. Not traced to its
+  line, so it may be the fake world's doing; his sweep skips those runs. The same
+  in some modes of Amy, Big and E-102 was the tests' own fault: a stand-in for
+  njDistancePL2PL left its line unset for parallel planes, where the library
+  gives zeros. Fixed, and those runs are back in the sweeps.
 - The US placement bug below is fixed in the original project too: branch
   us-match, d04c4de9 (the commit seen here).
 

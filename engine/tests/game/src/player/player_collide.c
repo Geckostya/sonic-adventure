@@ -290,12 +290,12 @@ TEST(the_collide_sweep_keeps_its_fingerprints)
     /* the releases part at a floor with a wall */
 #ifdef SA_US
     static const Uint32 pinned[WORLDS] = {
-        0xa4457805, 0xfbe68e55, 0xa9a30c2d, 0xf0d72d82,
+        0xa4457805, 0xfbe68e55, 0xa9a30c2d, 0x5dec8bd5,
         0x4cfc0bf1, 0xb2eb6539, 0xc81b214d, 0x9a28cf79,
     };
 #else
     static const Uint32 pinned[WORLDS] = {
-        0xa4457805, 0xfbe68e55, 0xb865de8d, 0xf0d72d82,
+        0xa4457805, 0xfbe68e55, 0xb865de8d, 0x5dec8bd5,
         0x4cfc0bf1, 0xb2eb6539, 0xc81b214d, 0x9a28cf79,
     };
 #endif
