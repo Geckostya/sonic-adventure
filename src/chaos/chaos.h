@@ -146,6 +146,10 @@ struct task *chaos_create_child(Uint16 flags, void (*step)(struct task *task),
  * chaos_setup chose that texture by its form, and nothing checks it
  * against the texlist */
 void chaos_animate_surface(struct chaos *chaos);
+#ifdef NONMATCHING
+/* the same, through the texture at index of the record's list */
+void chaos_animate_texture(struct chaos *chaos, int index);
+#endif
 /* a motion callback for chaos_record's figure. a node whose first material
  * has MATERIAL_BLINKS shows white while the record's blink is 1 and its
  * steps odd. the next node without it puts the record's first color back */

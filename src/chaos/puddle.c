@@ -174,8 +174,20 @@ static void puddle_draw(struct task *task)
 {
     struct task_work *work = task->work;
     struct chaos *puddle = task->extra;
+#ifdef NONMATCHING
+    NJS_MATERIAL *material = chaos_puddle.model->mats;
+    Uint32 form_texture = material->attr_texId;
 
+    /* @bug memory: the original flows the texture of the form that fought
+     * last, and puddle_textures has only the first. after Chaos 2, 4 or 6, it
+     * writes the image into what lies past the list, and draws it from there */
+    /* repairs the write the tag names: the puddle draws with its own list's
+     * texture, and gives the form's back */
+    chaos_animate_texture(puddle, 0);
+    material->attr_texId = 0;
+#else
     chaos_animate_surface(puddle);
+#endif
     njSetTexture(puddle->texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -183,6 +195,9 @@ static void puddle_draw(struct task *task)
     njScaleV(NULL, &puddle->scale);
     draw_tree(&chaos_puddle);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    material->attr_texId = form_texture;
+#endif
 }
 
 /* give the puddle's model its own points back, and free the kept ones */

@@ -548,9 +548,20 @@ struct task *chaos_create_child(Uint16 flags, void (*step)(struct task *task),
     return task;
 }
 
+#ifdef NONMATCHING
+void chaos_animate_surface(struct chaos *chaos)
+{
+    chaos_animate_texture(chaos, puddle_texture);
+}
+
+void chaos_animate_texture(struct chaos *chaos, int index)
+{
+    NJS_TEXNAME *texture = &chaos->texlist->textures[index];
+#else
 void chaos_animate_surface(struct chaos *chaos)
 {
     NJS_TEXNAME *texture = &chaos->texlist->textures[puddle_texture];
+#endif
 
     chaos->tick++;
     if (chaos->tick >= SURFACE_CALLS) {

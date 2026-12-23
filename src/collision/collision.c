@@ -3790,6 +3790,8 @@ static void rectangle_push_out(struct collision_work *collision,
 /* repairs the reads and stores the tag names */
 static void collision_forget(struct collision_work *collision)
 {
+    int i;
+
     FORGET(collision_players, collision_player_count);
     FORGET(collision_attacks, collision_attack_count);
     FORGET(collision_items, collision_item_count);
@@ -3799,6 +3801,21 @@ static void collision_forget(struct collision_work *collision)
     FORGET(collision_pickups, collision_pickup_count);
     FORGET(collision_rings, collision_ring_count);
     FORGET(collision_walls, collision_wall_count);
+    /* @bug memory: the original leaves a player's hit at the record of a task
+     * destroyed since the collisions ran, and the player's step reads its
+     * owner */
+    /* repairs the read the tag names: the player then touched nothing */
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        struct task_work *player = player_work[i];
+
+        if (player != NULL && player->collision != NULL &&
+            player->collision->hit == collision) {
+            player->collision->hit = NULL;
+            player->collision->flags &=
+                ~(COLLISION_HIT | COLLISION_HIT_TOP | COLLISION_HIT_SIDE |
+                  COLLISION_HIT_BOTTOM | COLLISION_HIT_END | COLLISION_PUSHED);
+        }
+    }
 }
 #endif
 

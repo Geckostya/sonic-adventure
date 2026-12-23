@@ -297,6 +297,10 @@ static void event_orbs_step(struct task *task)
         work->pos.y = player->pos.y + OFFSET_Y;
         work->pos.z = player->pos.z + OFFSET_Z;
         VARS(work)->brightness = TASK_TIMER(work) * (1.0F / GLOW_STEPS);
+        /* @bug uninitialized: the draw at this step's end reads the mode anew.
+         * on this mode's last step it draws the orbs, whose places the next
+         * step is the first to set. their scale is still 0, so they don't
+         * show */
         if (++TASK_TIMER(work) >= GLOW_STEPS) {
             work->mode = ORBS_RING;
             work->timer = 0;
@@ -467,7 +471,12 @@ static struct task *event_orbs_create(int count)
         work->mode = ORBS_GLOW;
         work->tick = count;
         work->timer = 0;
+#ifdef NONMATCHING
+        /* repairs the unset places the tag in event_orbs_step names */
+        orb = heap_calloc(count, sizeof(*orb));
+#else
         orb = heap_alloc(count * sizeof(*orb));
+#endif
         VARS(work)->orbs = orb;
         srand(1);
         for (left = count; left != 0; left--) {
