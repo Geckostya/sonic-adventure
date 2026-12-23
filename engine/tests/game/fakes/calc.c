@@ -109,7 +109,8 @@ Float njTan(Angle n)
     return s / c;
 }
 
+/* the library's takes the root of a negative's size, and negates it */
 Float njSqrt(Float n)
 {
-    return sa_fsqrt(n);
+    return n < 0.0F ? -sa_fsqrt(-n) : sa_fsqrt(n);
 }
