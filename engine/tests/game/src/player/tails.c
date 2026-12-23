@@ -204,3 +204,74 @@ TEST(the_eyes_slide_over_the_face)
 
     look_slides_the_eyes(&look_traits, &normals[0], &normals[1]);
 }
+
+/* ---- the sway of his hair ------------------------------------------------ */
+
+#include "sway_cases.h"
+
+static void place_hair(NJS_OBJECT *object)
+{
+    sway_place(tails_actions, object, CHARACTER_TAILS);
+    tails_head_model = tails_fly_head_model = sway_model;
+    tails_fly_head_model.nbPoint = 2;
+    tails_head_sway_model = swayed_model;
+    tails_head[0].model = tails_fly_head[0].model = NULL;
+}
+
+TEST(his_hair_bobs_with_his_speed)
+{
+    place_hair(&tails_object);
+    sway_check_bob(tails_sway_step, 1.0F, 4.0F, 0.99F, 0xc00, 260);
+    place_hair(&tails_object);
+    sway_check_bob(tails_sway_step, 9.0F, 4.0F, 0.99F, 0xc00, 320);
+}
+
+TEST(his_hair_turns_by_where_it_is)
+{
+    Angle ang;
+
+    place_hair(&tails_object);
+    sway_point(0, 1.0F, -3.1F, 1.7F); /* low at a side */
+    sway_point(1, 4.0F, -5.0F, -2.0F);
+    sway_point(2, 1.0F, -3.0F, 1.7F); /* higher there */
+    sway_point(3, 5.0F, 2.0F, -3.0F);
+    sway_point(4, 2.3F, 1.0F, 1.6F); /* the front, by half */
+    sway_point(5, 6.0F, -4.0F, 0.0F);
+    sway_point(6, 2.2F, 1.0F, 1.6F); /* and the rest stays */
+    sway_point(7, -4.0F, -4.0F, -1.6F);
+    tails_sway_step(&swaying);
+    CHECK_PTR(tails_head[0].model, &tails_head_sway_model);
+    CHECK_PTR(tails_fly_head[0].model, &tails_head_sway_model);
+    motion.speed.z = 2.0F;
+    tails_sway_step(&swaying);
+    ang = swaying_work.ang.z;
+    CHECK(ang > 0x800);
+    sway_check(0, -0.3F, -1.2F, ang);
+    sway_check(1, -0.3F, -1.2F, ang);
+    sway_check(2, -2.5F, 0.0F, ang);
+    sway_check(3, -2.5F, 0.0F, ang);
+    sway_check(4, -0.25F, 0.0F, ang >> 1);
+    sway_check(5, -0.25F, 0.0F, ang >> 1);
+    sway_check_still(6);
+    sway_check_still(7);
+    swaying.destructor(&swaying);
+    CHECK_PTR(tails_head[0].model, &tails_head_model);
+    CHECK_PTR(tails_fly_head[0].model, &tails_fly_head_model);
+}
+
+TEST(his_hair_sways_on_his_flying_model_too)
+{
+    static NJS_OBJECT another;
+
+    place_hair(&tails_fly_object);
+    sway_point(1, 1.0F, 1.0F, 5.0F);
+    sway_point(2, 1.0F, 1.0F, 5.0F);
+    tails_sway_step(&swaying);
+    tails_sway_step(&swaying);
+    CHECK_NEAR(sway_to[1].x, 1.0F, 1e-5F);
+    sway_check_still(2); /* it has two points */
+    place_hair(&another);
+    tails_sway_step(&swaying);
+    CHECK_INT(swaying_work.mode, SWAY_INIT);
+    CHECK_PTR(tails_head[0].model, NULL);
+}

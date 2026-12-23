@@ -732,3 +732,90 @@ TEST(a_look_is_made_for_its_nodes)
     tasks_refused = TRUE;
     CHECK_INT(knuckles_look_create(0, knuckles_look_nodes), FALSE);
 }
+
+/* ---- the sway of his dreadlocks ------------------------------------------ */
+
+#include "sway_cases.h"
+
+static NJS_MODEL other_model;
+static NJS_POINT3 other_points[2];
+
+static void place_dreadlocks(NJS_OBJECT *object)
+{
+    sway_place(knuckles_actions, object, CHARACTER_KNUCKLES);
+    knuckles_sway_models.own = &sway_model;
+    knuckles_sway_models.b_own = &other_model;
+    knuckles_sway_models.swayed = &swayed_model;
+    memset(other_points, 0, sizeof other_points);
+    other_model.points = other_points;
+    other_model.nbPoint = 2;
+    knuckles_head[0].model = knuckles_b_head[0].model = NULL;
+}
+
+TEST(his_dreadlocks_bob_with_his_speed)
+{
+    place_dreadlocks(&knuckles_object);
+    sway_check_bob(knuckles_sway_step, 1.0F, 5.0F, 0.98F, 0x1400, 150);
+    place_dreadlocks(&knuckles_object);
+    sway_check_bob(knuckles_sway_step, 9.0F, 5.0F, 0.98F, 0x1400, 200);
+}
+
+TEST(his_dreadlocks_ends_turn_by_where_they_are)
+{
+    Angle ang;
+
+    place_dreadlocks(&knuckles_object);
+    sway_point(0, 1.0F, 0.2F, 0.0F); /* the whole turn from 0.2 up */
+    sway_point(1, -4.0F, 5.0F, 3.0F);
+    sway_point(2, -2.1F, 0.19F, 3.0F); /* half behind -2 */
+    sway_point(3, -5.0F, -4.0F, 0.0F);
+    sway_point(4, -2.0F, 0.1F, 2.1F); /* a quarter past 2 to a side */
+    sway_point(5, 4.0F, -3.0F, -2.1F);
+    sway_point(6, -2.0F, 0.1F, 2.0F); /* and the rest stay */
+    sway_point(7, 3.0F, -3.0F, -2.0F);
+    knuckles_sway_step(&swaying);
+    CHECK_PTR(knuckles_head[0].model, &swayed_model);
+    CHECK_PTR(knuckles_b_head[0].model, &swayed_model);
+    sway_check_still(0);
+    motion.speed.x = 2.0F;
+    knuckles_sway_step(&swaying);
+    ang = swaying_work.ang.z;
+    CHECK(ang > 0x800);
+    sway_check(0, -1.0F, -3.0F, ang);
+    sway_check(1, -1.0F, -3.0F, ang);
+    sway_check(2, -1.0F, -3.0F, ang >> 1);
+    sway_check(3, -1.0F, -3.0F, ang >> 1);
+    sway_check(4, -1.0F, -3.0F, ang >> 2);
+    sway_check(5, -1.0F, -3.0F, ang >> 2);
+    sway_check_still(6);
+    sway_check_still(7);
+    sway_check_still(SWAY_POINTS - 1);
+    swaying.destructor(&swaying);
+    CHECK_PTR(knuckles_head[0].model, &sway_model);
+    CHECK_PTR(knuckles_b_head[0].model, &other_model);
+}
+
+TEST(his_other_head_sways_its_own_points)
+{
+    place_dreadlocks(&knuckles_b_object);
+    sway_point(0, 7.0F, 7.0F, 7.0F);
+    other_points[0].x = 1.0F;
+    other_points[0].y = 2.0F;
+    other_points[0].z = 3.0F;
+    knuckles_sway_step(&swaying);
+    knuckles_sway_step(&swaying); /* at rest, a copy */
+    CHECK_NEAR(sway_to[0].x, 1.0F, 1e-5F);
+    CHECK_NEAR(sway_to[0].y, 2.0F, 1e-5F);
+    CHECK_FLOAT(sway_to[0].z, 3.0F);
+    sway_check_still(2);
+}
+
+TEST(his_dreadlocks_rest_as_another_tree_is_posed)
+{
+    static NJS_OBJECT another;
+
+    place_dreadlocks(&another);
+    knuckles_sway_step(&swaying);
+    CHECK_INT(swaying_work.mode, SWAY_INIT);
+    CHECK_PTR(knuckles_head[0].model, NULL);
+}
