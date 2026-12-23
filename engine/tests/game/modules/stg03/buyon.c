@@ -11,6 +11,7 @@
 #include "modules/b_chaos0/luck.h"
 
 #include "modules/b_chaos0/children.h"
+#include "modules/b_chaos0/invert.h"
 #include "modules/b_chaos0/reckon.h"
 
 static NJS_MATRIX stack[16];
@@ -99,21 +100,6 @@ Bool pose_get_matrix(Uint32 node, NJS_MATRIX *out)
     CHECK_INT(node, 0);
     njUnitMatrix(out);
     njTranslate(out, pose_at.x, pose_at.y, pose_at.z);
-    return TRUE;
-}
-
-/* the inverse of a turn and a move, all this file inverts */
-Bool njInvertMatrix(NJS_MATRIX *m)
-{
-    Float *a = (Float *)m;
-    Float b[16] = {a[0], a[4], a[8],  0.0F, a[1], a[5], a[9], 0.0F,
-                   a[2], a[6], a[10], 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};
-    int i;
-
-    for (i = 0; i < 3; i++) {
-        b[12 + i] = -((a[12] * b[i]) + (a[13] * b[4 + i]) + (a[14] * b[8 + i]));
-    }
-    memcpy(a, b, sizeof b);
     return TRUE;
 }
 
