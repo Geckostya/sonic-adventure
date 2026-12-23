@@ -216,7 +216,8 @@ TEST(a_race_s_chao_needs_a_task_and_room)
     CHECK_PTR(MADE(0)->task.step, step);
     no_room = TRUE;
     CHECK_PTR(race_create_chao(step, &rival), NULL);
-    CHECK_LOG("kill;");
+    /* the alloc freed it: the repair kills it no more */
+    CHECK_LOG("");
     no_tasks = TRUE;
     CHECK_PTR(race_create_chao(step, &rival), NULL);
 }

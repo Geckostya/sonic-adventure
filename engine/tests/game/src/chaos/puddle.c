@@ -234,7 +234,7 @@ TEST(a_puddles_life)
     pos.z = 5.0F;
     puddle_move(&pos, &scale);
     task.step(&task);
-    CHECK_INT(stub_calls("chaos_animate_surface"), 1);
+    CHECK_INT(stub_calls("chaos_animate_texture"), 1);
     CHECK_INT(deform_calls, 2);
     CHECK_INT(draws, 1);
     CHECK_PTR(drawn[0].object, &chaos_puddle);

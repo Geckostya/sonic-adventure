@@ -594,7 +594,8 @@ TEST(the_heights_round_a_point)
     CHECK_FLOAT(top, GROUND_FAR);
 }
 
-/* the game's own bug: the entry past the list counts too */
+/* the game's own bug: the entry past the list counts too. the repair reads
+ * only the list's */
 TEST(the_heights_take_the_entry_past_the_list)
 {
     Float top;
@@ -605,7 +606,7 @@ TEST(the_heights_take_the_entry_past_the_list)
     surface_add(TRUE, 70.0F, FALSE, 0.0F);
     world_count = 1;
     find(&top, NULL);
-    CHECK_FLOAT(top, 80.0F);
+    CHECK_FLOAT(top, 90.0F);
     world_count = 0; /* but an empty list is empty */
     CHECK_INT(find(&top, NULL), 0);
 }

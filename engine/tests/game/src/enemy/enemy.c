@@ -1073,6 +1073,7 @@ static Bool struck(int kind, int shape, struct task_work *by)
     own.hit_shape = shape;
     hit.kind = kind;
     hit.shapes = shapes;
+    hit.count = 2;
     hit.owner = &other_task;
     other_task.work = by;
     work.collision = &own;

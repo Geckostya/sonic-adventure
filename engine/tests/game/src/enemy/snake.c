@@ -149,15 +149,16 @@ TEST(each_segments_shapes)
     }
 }
 
-/* @bug: its parent goes to heap_free, which it never came from */
+/* @bug: its parent goes to heap_free, which it never came from. the repair
+ * kills the parent instead */
 TEST(a_segment_without_a_record)
 {
     start();
     SEG(3)->mode = SEGMENT_INIT;
     no_memory = TRUE;
     snake_segment_step(&tasks[3]);
-    CHECK_PTR(freed, &self);
-    CHECK_INT(kills, 1);
+    CHECK_PTR(freed, NULL);
+    CHECK_INT(kills, 2); /* the parent's, and the segment's own */
     CHECK_INT(SEG(3)->mode, SEGMENT_INIT);
 }
 

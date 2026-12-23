@@ -170,7 +170,8 @@ TEST(a_task_for_each_type)
     no_tasks = FALSE;
     no_heap = TRUE;
     CHECK_PTR(alife_chao_create(&pet_record), NULL);
-    CHECK_LOG("destroy;kill;"); /* the kill comes after its end */
+    /* the alloc destroyed it: the repair kills it no more */
+    CHECK_LOG("destroy;");
 }
 
 TEST(a_chao_starts)

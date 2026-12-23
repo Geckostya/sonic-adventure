@@ -327,6 +327,7 @@ static void begin(void)
     hero.pos.x = 5000.0F;
     hero_state.shadow.below = -GROUND_FAR;
     hitter.shapes = hitter_shapes;
+    hitter.count = 4;
     roll_all(0.0F);
     for (i = 0; i < 9; i++) {
         lamp_paint[i].attr_texId = 100 + (Uint32)i;

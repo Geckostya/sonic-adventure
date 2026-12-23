@@ -443,8 +443,10 @@ TEST(a_section_sinks_faster_deep_down)
     CHECK_INT(frees, 1);
     CHECK_INT(orphaned, 1);
     CHECK_FLOAT(IT->pos.y, -354.0F);
-    TASK->destructor(TASK); /* it frees its world object again */
-    CHECK_INT(frees, 2);
+    /* the original's destructor frees its world object again; the repair
+     * forgot it at the first free */
+    TASK->destructor(TASK);
+    CHECK_INT(frees, 1);
 }
 
 TEST(a_stopped_section_does_nothing)

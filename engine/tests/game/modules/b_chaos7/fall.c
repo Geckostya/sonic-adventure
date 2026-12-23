@@ -12,8 +12,10 @@
 
 static NJS_MATRIX stack[16];
 static NJS_MODEL model;
-static NJS_MESHSET meshes;
-static NJS_COLOR uvs[FALL_UVS + 1];
+/* the model's two mesh sets, each with a UV past its last: the flow walks
+ * the first's FALL_UVS0 and the second's FALL_UVS1 */
+static NJS_MESHSET meshes[2];
+static NJS_COLOR uvs[FALL_UVS0 + 1], uvs1[FALL_UVS1 + 1];
 static Bool leaves, editing;
 static int draws, labels, splashes, first_v, last_v;
 static NJS_POINT3 at, side, splash_at;
@@ -49,7 +51,7 @@ void draw_tree(NJS_OBJECT *object)
     at = placed(0.0F, 0.0F, 0.0F);
     side = placed(1.0F, 1.0F, 0.0F);
     first_v = uvs[0].tex.v;
-    last_v = uvs[FALL_UVS - 1].tex.v;
+    last_v = uvs1[FALL_UVS1 - 1].tex.v;
     draws++;
 }
 
@@ -68,10 +70,12 @@ static void begin(void)
     roll_all(0.0F);
     njInitMatrix(stack, 16, 0);
     memset(uvs, 0, sizeof uvs);
+    memset(uvs1, 0, sizeof uvs1);
     uvs[0].tex.v = 1000;
-    uvs[FALL_UVS - 1].tex.v = 2000;
-    meshes.vertuv = uvs;
-    model.meshsets = &meshes;
+    uvs1[FALL_UVS1 - 1].tex.v = 2000;
+    meshes[0].vertuv = uvs;
+    meshes[1].vertuv = uvs1;
+    model.meshsets = meshes;
     fall_object.model = &model;
     leaves = editing = FALSE;
     edit_mode = 0;
@@ -100,9 +104,10 @@ TEST(it_flows_and_puts_its_uvs_back)
         CHECK_INT(first_v, 1000 - scrolls[i]);
         CHECK_INT(last_v, 2000 - scrolls[i]);
         CHECK_INT(uvs[0].tex.v, 1000);
-        CHECK_INT(uvs[FALL_UVS - 1].tex.v, 2000);
+        CHECK_INT(uvs1[FALL_UVS1 - 1].tex.v, 2000);
     }
-    CHECK_INT(uvs[FALL_UVS].tex.v, 0);
+    CHECK_INT(uvs[FALL_UVS0].tex.v, 0);
+    CHECK_INT(uvs1[FALL_UVS1].tex.v, 0);
 }
 
 TEST(it_draws_scaled_and_set_back)

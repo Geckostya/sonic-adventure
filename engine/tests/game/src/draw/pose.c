@@ -110,6 +110,7 @@ TEST(angles_turn_the_short_way)
     for (factors = 2; factors <= 3; factors++) {
         setup();
         data2[0].p[1] = data3[0].p[1] = keys;
+        data2[0].nb[1] = data3[0].nb[1] = 3;
         if (factors == 3) {
             scaled();
         }
@@ -130,6 +131,7 @@ TEST(each_axis_of_an_angle_and_a_scale)
 
     setup();
     data2[0].p[1] = turn_x;
+    data2[0].nb[1] = 2;
     pose_action(NULL, &action, 9.0F, 0, NULL);
     check_posed(0, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F);
     data2[0].p[1] = turn_y;
@@ -137,6 +139,7 @@ TEST(each_axis_of_an_angle_and_a_scale)
     check_posed(0, 0.0F, 0.0F, 1.0F, 1.0F, 0.0F, 0.0F);
     scaled();
     data3[0].p[2] = grow;
+    data3[0].nb[2] = 3;
     pose_action(NULL, &action, 1.0F, 0, NULL);
     check_posed(0, 1.0F, 1.0F, 1.0F, 2.0F, 3.0F, 4.0F);
 }

@@ -11,6 +11,8 @@
 
 #include "tikal_prog/tikal.c"
 
+/* heap_calloc gives her look too, on the repair's side */
+#define OWN_HEAP_CALLOC
 #include "modules/b_chaos0/children.h"
 
 static char fight_log[2048];
@@ -228,6 +230,27 @@ void *heap_alloc(int size)
     }
     memset(&look, 0xcc, sizeof look);
     return &look;
+}
+
+/* a child's record, as children.h's, or her look, which the repair takes
+ * cleared */
+void *heap_calloc(int count, int size)
+{
+    static struct player_look_motion look;
+
+    if (count * size == (int)sizeof look) {
+        if (no_room) {
+            return NULL;
+        }
+        memset(&look, 0, sizeof look);
+        return &look;
+    }
+    if (no_memory) {
+        return NULL;
+    }
+    CHECK(records < CHILDREN);
+    CHECK(count * size <= (int)sizeof children[0].record);
+    return &children[records++].record;
 }
 
 void draw_attr_save(void)

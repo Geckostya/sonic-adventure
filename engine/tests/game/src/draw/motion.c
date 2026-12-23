@@ -696,7 +696,8 @@ TEST(a_new_action_without_angles_loses_the_old_ones)
     NJS_MKEY_A *keys;
 
     /* the game's bug: the node's angles land in the first key, and the
-     * second keeps what the heap held */
+     * second keeps what the heap held. the repair gives the second the
+     * node's angles too */
     setup_playing(MOTION_LOOP);
     nodes[0].ang[0] = 0x10;
     nodes[0].ang[1] = 0x20;
@@ -708,7 +709,9 @@ TEST(a_new_action_without_angles_loses_the_old_ones)
     CHECK_INT(keys[0].key[0], 0x10);
     CHECK_INT(keys[0].key[1], 0x20);
     CHECK_INT(keys[0].key[2], 0x30);
-    CHECK_INT(keys[1].key[0], 0x5a5a);
+    CHECK_INT(keys[1].key[0], 0x10);
+    CHECK_INT(keys[1].key[1], 0x20);
+    CHECK_INT(keys[1].key[2], 0x30);
 }
 
 TEST(a_new_angle_starts_from_the_nodes_own)

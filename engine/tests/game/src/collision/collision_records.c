@@ -424,22 +424,30 @@ TEST(a_player_hit_is_kept_against_other_kinds)
     int kind;
 
     for (kind = COLLISION_PLAYER; kind <= COLLISION_WALL; kind++) {
+        int kept_shape, kept_shape_of_shape;
+
         touch_setup(COLLISION_ENEMY, kind);
         record(2, COLLISION_PLAYER, 1);
         records[0].hit = &records[2];
         shapes[0][2].hit = &records[2];
+        kept_shape = records[0].hit_shape;
+        kept_shape_of_shape = shapes[0][2].hit_shape;
         collision_hit(&works[0], &records[0], &works[1], &records[1]);
         if (kind == COLLISION_PLAYER || kind == COLLISION_ATTACK) {
             CHECK_PTR(records[0].hit, &records[1]);
             CHECK_PTR(shapes[0][2].hit, &records[1]);
+            /* the shapes' indexes are the later touch's */
+            CHECK_INT(records[0].hit_shape, 1);
+            CHECK_INT(shapes[0][2].hit_shape, 1);
         } else {
             CHECK_PTR(records[0].hit, &records[2]);
             CHECK_PTR(shapes[0][2].hit, &records[2]);
+            /* the later touch's index 1 lies past the kept record's one
+             * shape: the repair keeps the index each had */
+            CHECK_INT(records[0].hit_shape, kept_shape);
+            CHECK_INT(shapes[0][2].hit_shape, kept_shape_of_shape);
         }
-        /* the shapes' indexes are the later touch's */
-        CHECK_INT(records[0].hit_shape, 1);
         CHECK_INT(records[0].own_shape, 2);
-        CHECK_INT(shapes[0][2].hit_shape, 1);
     }
     /* an attack's too, and another kind's not */
     touch_setup(COLLISION_ENEMY, COLLISION_RING);

@@ -2699,14 +2699,16 @@ TEST(a_shown_mission_in_another_language)
     char text[256];
 
 #ifdef SA_US
-    /* the result in the text's language is the sprite past the three */
+    /* the result in the text's language is the sprite past the three. the
+     * repair names that sprite, which the log knows as other */
     us_language_8c754bfc = 1;
     mission_show(1, TRUE);
     snprintf(text, sizeof text,
-             "mission[0]:0/%x mission[1]:2/%x mission[3]:5/%x", DRAWN, DRAWN,
+             "mission[0]:0/%x mission[1]:2/%x other[0]:5/%x", DRAWN, DRAWN,
              DRAWN);
     CHECK_STR(sprite_log, text);
-    CHECK(traced("spr:5@past/-1.15"));
+    /* and it is a sprite of its own, not the read past the three */
+    CHECK(!traced("spr:5@past/-1.15"));
     us_language_8c754bfc = 0;
 #else
     mission_show(1, TRUE);

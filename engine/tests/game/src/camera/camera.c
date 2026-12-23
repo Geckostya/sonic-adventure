@@ -444,7 +444,9 @@ void njDrawLine2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
 {
     add("line:%g,%g-%g,%g:%g:%x:%x", p->p[0].x, p->p[0].y, p->p[1].x,
         p->p[1].y, pri, (unsigned)p->col[0].color, (unsigned)attr);
-    CHECK_INT(n, 2);
+    /* the original asks for two lines and reads past the one; the repair
+     * asks for the one it holds */
+    CHECK_INT(n, 1);
     CHECK_INT(p->num, 2);
     CHECK_INT(p->col[1].color, 0xff88);
     CHECK_PTR(p->tex, NULL);
