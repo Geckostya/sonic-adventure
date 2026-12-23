@@ -1,0 +1,27 @@
+# each entry of the options opened, by the keys the reference's four entries take
+1000 tap start 6
+1700 tap start 6
+1810 tap a 6
+1930 tap a 6
+2050 tap a 6
+2170 tap down 6
+2230 tap a 6
+2400 tap a 6
+2510 shot sound-test
+2530 tap down 6
+2640 shot sound-test-2
+2660 tap b 6
+2770 tap right 6
+2880 tap a 6
+2990 shot message
+3010 tap b 6
+3120 tap left 6
+3230 tap down 6
+3340 tap a 6
+3450 shot sound-output
+3470 tap b 6
+3580 tap right 6
+3690 tap a 6
+3800 shot file-change
+3820 tap b 6
+3950 quit

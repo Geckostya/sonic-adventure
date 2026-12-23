@@ -1,0 +1,18 @@
+# the main menu and the options of an empty card: a shot of each entry
+1000 tap start 6
+1700 tap start 6
+1810 tap a 6
+1930 tap a 6
+2050 tap a 6
+2160 shot main-0
+2170 tap down 6
+2220 shot main-1
+2230 tap down 6
+2280 shot main-2
+2290 tap down 6
+2340 shot main-3
+2350 tap down 6
+2400 shot main-4
+2410 tap down 6
+2460 shot main-5
+2490 quit

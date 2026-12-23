@@ -260,6 +260,13 @@ SITES = {
          '    } else {\n'
          '        screen_quad_draw(b_chnam_textures_by_story[story], x, y, z);\n    }\n'),
     ],
+    # the US disc's player_accel_board_air, at 0x8c07061c of its 1ST_READ.BIN,
+    # turns a slow board with no stick down the slope under it, where the
+    # reference's keeps its heading (engine/sa1/release.c)
+    'src/player/player.c': [
+        ('void player_accel_board_air(struct task_work *work, struct task_motion *motion,\n                            struct player *record)\n{\n    Float stroke;\n    Angle ang;\n    Angle off;\n    NJS_VECTOR acc;\n\n    if (work->flags & PLAYER_EVENT_DRIVEN) {\n        player_accel_air_event(work, motion, record);\n        return;\n    }\n    acc = motion->accel;\n    acc.y += -record->consts.gravity;\n    player_turn_back(work, &acc);\n    acc.x += record->consts.air_resist * record->speed.x;\n    acc.y += record->consts.resist.y * record->speed.y;\n    acc.z += record->consts.resist.z * record->speed.z;\n    if (player_read_stick(work, &ang, &stroke) == FALSE) {\n        stroke = 0.0F;\n        motion->aim.y = work->ang.y;\n',
+         'void player_accel_board_air(struct task_work *work, struct task_motion *motion,\n                            struct player *record)\n{\n    Float stroke;\n    Angle ang;\n    Angle off;\n    NJS_VECTOR acc;\n\n    if (work->flags & PLAYER_EVENT_DRIVEN) {\n        player_accel_air_event(work, motion, record);\n        return;\n    }\n    acc = motion->accel;\n    acc.y += -record->consts.gravity;\n    player_turn_back(work, &acc);\n    acc.x += record->consts.air_resist * record->speed.x;\n    acc.y += record->consts.resist.y * record->speed.y;\n    acc.z += record->consts.resist.z * record->speed.z;\n    if (player_read_stick(work, &ang, &stroke) == FALSE) {\n        stroke = 0.0F;\n        if (!native_board_air_turns() || record->speed.x > record->consts.trot_speed) {\n            motion->aim.y = work->ang.y;\n        } else {\n            NJS_VECTOR up;\n\n            up.x = up.z = 0.0F;\n            up.y = 1.0F;\n            matrix_push_unit();\n            if (record->shadow.ang_z != 0) {\n                njRotateZ(NULL, record->shadow.ang_z);\n            }\n            if (record->shadow.ang_x != 0) {\n                njRotateX(NULL, record->shadow.ang_x);\n            }\n            njCalcVector(NULL, &up, &up);\n            njPopMatrix(1);\n            up.y = 0.0F;\n            if (njScalor(&up) > 0.01F) {\n                motion->aim.y = angle_approach(work->ang.y, (Angle)(atan2f(up.z, up.x) * ANGLE_PER_RADIAN), 0x200);\n                player_turn_on_course(work, motion, record, motion->aim.y);\n            }\n        }\n'),
+    ],
     # a release that draws the title its own way draws it in the reference's
     # place (engine/sa1/title.c)
     'modules/advertise/card_screen.c': [
@@ -267,6 +274,10 @@ SITES = {
          '        screen_blend_alpha(), screen_quad_tint(work->tint);\n'
          '        if (!native_title_draw((int)work->mode, work->tint)) {\n'
          '            card_screen_draw_title(work->z);\n        }\n'),
+        # the US title reads no Start before it shows PRESS START (engine/sa1/title.c)
+        ('        if ((pad_press_repeat[0] & PDD_DGT_ST) && textures_ready == TRUE) {\n',
+         '        if ((pad_press_repeat[0] & PDD_DGT_ST) && textures_ready == TRUE &&\n'
+         '            native_title_takes_start()) {\n'),
     ],
     # a summary's voices are the release's data, by the release's numbers
     'modules/advertise/sound.c': [

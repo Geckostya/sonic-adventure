@@ -102,6 +102,15 @@ static Uint32 blink_alpha(Uint32 phase)
     return (phase & 0x1ff) >= 0x100 ? 0xffffffffU - phase : phase;
 }
 
+/* the US title takes Start only once PRESS START shows: its card screen
+ * counts the title's frames and reads no press through the first
+ * START_WAIT, where the reference's takes one as soon as its textures are
+ * ready */
+int native_title_takes_start(void)
+{
+    return !ours || title_frames > START_WAIT;
+}
+
 int native_title_draw(int mode, unsigned int tint)
 {
     Float alpha = (Float)(tint >> 24);

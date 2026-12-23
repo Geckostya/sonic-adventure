@@ -1,0 +1,24 @@
+# the options of an empty card: a shot of the screen, of each entry, and of each entry opened
+1000 tap start 6
+1700 tap start 6
+1810 tap a 6
+1930 tap a 6
+2050 tap a 6
+2170 tap down 6
+2230 tap a 6
+2350 shot options-0
+2360 tap down 6
+2410 shot options-1
+2420 tap down 6
+2470 shot options-2
+2480 tap down 6
+2530 shot options-3
+2540 tap down 6
+2590 shot options-4
+2600 tap down 6
+2650 shot options-5
+2660 tap down 6
+2710 shot options-6
+2720 tap down 6
+2770 shot options-7
+2800 quit

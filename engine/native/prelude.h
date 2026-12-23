@@ -101,10 +101,16 @@ int native_stage_load_keeps_fade(void);
 /* nonzero where the build's release's Final Egg places a robo for its
  * E HIYOKO rows, as the US's does (engine/sa1/release.c) */
 int native_hiyoko_places_robo(void);
+/* nonzero where the build's release turns a slow board in the air down the
+ * slope under it (engine/sa1/release.c) */
+int native_board_air_turns(void);
 /* draw the menus' title as the build's release does, where it draws it
  * another way than the reference: mode is the title's screen_mode and tint
  * its tint. it returns 0 where the reference's draw stands
  * (engine/sa1/title.c) */
 int native_title_draw(int mode, unsigned int tint);
+/* whether the title takes Start yet: always in the reference, and in a
+ * release that draws its own title once that title shows PRESS START */
+int native_title_takes_start(void);
 
 #endif

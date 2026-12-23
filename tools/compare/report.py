@@ -25,6 +25,13 @@ SHOT_NOTABLE = 0.005
 NEAR = 3
 BAND = 400
 ASIDE = 6.0
+# a picture in the middle of a move costs MOVING times that to leave alone: a
+# side falls behind where it waits, holding a picture, or at a cut, and a
+# stage's play runs picture for picture on both. a picture is in a move where
+# it differs from the one before by STILL to CUT
+MOVING = 8.0
+STILL = 0.4
+CUT = 30.0
 
 
 def load_port(pictures, cache):
@@ -104,10 +111,19 @@ def small(frames):
     ], axis=1)
 
 
+def aside(pictures):
+    """what leaving each picture alone costs: ASIDE where it holds the picture
+    before it or cuts from it, and MOVING times that in a move"""
+    change = np.abs(np.diff(pictures, axis=0, prepend=pictures[:1])).mean(axis=1)
+    return np.where((change < STILL) | (change > CUT), ASIDE, ASIDE * MOVING).astype(np.float32)
+
+
 def warp(a, b, lean):
     """the pairs (i, j) of the cheapest path from a's first and b's first to
-    their lasts, within BAND of the line j = i + lean"""
+    their lasts, within BAND of the line j = i + lean. A picture left alone
+    costs as aside() says"""
     n, m = len(a), len(b)
+    alone_a, alone_b = aside(a), aside(b)
     far = np.float32(1e30)
     cost = np.full((n + 1, m + 1), far, dtype=np.float32)
     back = np.zeros((n + 1, m + 1), dtype=np.uint8)
@@ -118,7 +134,7 @@ def warp(a, b, lean):
         middle = int(lean + i * slope) if i else 0
         low, high = max(0, middle - BAND), min(m, middle + BAND)
         if i == 0:
-            cost[0, 1:high + 1] = ASIDE * np.arange(1, high + 1)
+            cost[0, 1:high + 1] = np.cumsum(alone_b[:high])
             back[0, 1:high + 1] = 2
             continue
         js = np.arange(max(low, 1), high + 1)
@@ -126,18 +142,18 @@ def warp(a, b, lean):
             continue
         distance = np.abs(a[i - 1][None, :] - b[js - 1]).mean(axis=1)
         diagonal = cost[i - 1, js - 1] + distance
-        up = cost[i - 1, js] + ASIDE
+        up = cost[i - 1, js] + alone_a[i - 1]
         best = np.minimum(diagonal, up)
         choice = np.where(diagonal <= up, 0, 1).astype(np.uint8)
         if low == 0:
-            cost[i, 0] = cost[i - 1, 0] + ASIDE
+            cost[i, 0] = cost[i - 1, 0] + alone_a[i - 1]
             back[i, 0] = 1
         # a step along b from the cell before, which the row finds in order
         row = cost[i]
         row[js] = best
         back[i, js] = choice
         for j in js:
-            left = row[j - 1] + ASIDE
+            left = row[j - 1] + alone_b[j - 1]
             if left < row[j]:
                 row[j] = left
                 back[i, j] = 2

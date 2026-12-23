@@ -55,7 +55,11 @@ full 640 by 480 picture at that count.
 
 Every picture is kept at 320 by 240. The two runs pair by a time warp over
 small copies of the pictures, so a load, a slow frame or a cut that comes
-later on one side shifts the pairing and isn't a difference. A pair's score
+later on one side shifts the pairing and isn't a difference. A side slips
+only where it holds a picture or cuts: a picture in the middle of a move
+costs eight times as much to leave alone, so a stage's play pairs picture
+for picture, and a demo that parts from its recording shows as a difference
+at the same time on both sides, not as a pairing of two other moments. A pair's score
 is the share of its 8 by 8 blocks whose mean colour differs by more than 28
 of 255, the least of the emulator's pictures up to 3 either side, so an
 animation a picture out of step doesn't count. Pairs past 12% make a stretch,
@@ -77,3 +81,28 @@ The thresholds are the constants at the top of `report.py`.
   right edges the port doesn't draw, and it can differ from a console.
 - The port's `stage`, `steer` and `warp` lines have no like in the emulator,
   so a scenario reaches a stage through the menus or a demo.
+
+## Where a run parts
+
+`trace.lua` has Flycast write player 0's place, angles and speed at each
+vertical blank, to the bit, with the camera's and with where the demo's
+recording stands, and `play --script` with `watch 1` writes the same of the
+port at each step. A demo is a recording of the pad, a sample a step, so a
+line of each with the same place in the recording is the same step, and the
+two hold the same numbers until the code does something else: the first
+pair that differs names the step and the player's mode, and so the function
+to read in the disc's code.
+
+Found so: the US disc's board turning in the air, and the third step of a
+frame that reads the disc (ENGINE.md, Numbers). With them the reference's
+six recorded demos hold Flycast's bits at every frame's end, from their
+first step to their last. The US disc's hold them for the first seconds,
+6 of Speed Highway, and then part by a last bit of the place: its collision
+code was compiled another way, and fuses other products.
+
+A demo other than the first plays at once where `demo_next` is written
+before the first starts: `5000 poke demo_next 3` in a script, and
+`flycast.memory.write32` at the 5000th blank in `trace.lua`. 1 is Speed
+Highway, 3 Ice Cap, 5 Red Mountain, 7 Hot Shelter, 9 Windy Valley and 11
+Big's Emerald Coast. The US disc keeps `demo_next` at 0x8c19a8e4 and the
+reference at 0x8c1b0844.

@@ -11,6 +11,15 @@
  * already when the load ends: the black lifts over the frames after, the
  * time starts once it has, and the reference's holds the black again, leaves
  * STAGE_FADE_IN at once and shows the stage whole */
+/* the US disc's player_accel_board_air, at 0x8c07061c, turns a board in the
+ * air: with no stick, at trot_speed or slower, it turns toward the way down
+ * the slope under it, 0x200 a step, where the reference's keeps its heading.
+ * a demo the US disc recorded on a board counts on it */
+int native_board_air_turns(void)
+{
+    return !strcmp(native_version, "us");
+}
+
 int native_stage_load_keeps_fade(void)
 {
     return !strcmp(native_version, "us");

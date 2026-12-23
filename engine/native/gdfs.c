@@ -494,6 +494,15 @@ static void cant_read(const char *name, const char *why)
 
 /* a handle holds the file's size in the SDK's 32 bits. a file the host won't
  * size, or sizes past them, doesn't open */
+/* how many reads the game has asked of the disc, which tells a frame that
+ * read it from one that didn't (bare.c) */
+static unsigned disc_reads;
+
+unsigned native_disc_reads(void)
+{
+    return disc_reads;
+}
+
 struct gdfs *gdFsOpen(const char *name, void *dirrec)
 {
     char path[1024];
@@ -575,6 +584,7 @@ int32_t gdFsRead(struct gdfs *gdfs, int32_t sectors, void *buffer)
     size_t from, bytes, held;
     const char *why = NULL;
 
+    disc_reads++;
     if (!gdfs || !gdfs->file) {
         return GDD_ERR_ILLHNDL;
     }

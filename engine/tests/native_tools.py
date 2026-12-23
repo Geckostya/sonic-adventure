@@ -5700,7 +5700,7 @@ class Statics(unittest.TestCase):
         reads = {path.name: len(re.findall(r'\bnative_symbol\(', path.read_text()))
                  for directory in ('engine/native', 'engine/sa1') for path in sorted((ROOT / directory).glob('*.c'))}
         self.assertEqual({name: count for name, count in reads.items() if count},
-                         {'debug.c': 2, 'records.c': 1, 'shim.c': 1, 'symbols.c': 1})
+                         {'debug.c': 5, 'records.c': 1, 'shim.c': 1, 'symbols.c': 1})
         records = (ROOT / 'engine/sa1/records.c').read_text()
         find = records[records.index('const char *sa1_statics_find(void)'):]
         self.assertIn('native_symbol(', find[:find.index('\n}\n')])

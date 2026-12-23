@@ -90,6 +90,8 @@ extern int (*native_rumble)(uint32_t strength, uint32_t ms, uint32_t fade_ms);
 /* name, open to read, in the game's current directory on the disc, or null.
  * its case doesn't count, as for gdFsOpen */
 FILE *native_disc_file(const char *name);
+/* the count of the game's reads of the disc so far */
+unsigned native_disc_reads(void);
 /* the sa_name_id of name's path on the disc from that directory, in upper
  * case, as the disc names the file the game opens by name: the release's
  * file in the player's language, where it names one so. the disc need not
@@ -205,9 +207,11 @@ const char *sa1_statics_find(void);
  * prelude.h says */
 void sa1_title_loaded(void) __attribute__((weak));
 int native_title_draw(int mode, unsigned int tint);
+int native_title_takes_start(void);
 int native_language(void);
 int native_stage_load_keeps_fade(void);
 int native_hiyoko_places_robo(void);
+int native_board_air_turns(void);
 /* hand port_chord the first pad's record after each sample a live pad or a
  * script gives */
 void sa1_chord(void *pad);
