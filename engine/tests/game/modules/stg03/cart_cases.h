@@ -265,15 +265,13 @@ TEST(a_leap_turns_the_shorter_way)
     begin();
     task = cart(1);
     task->work->mode = CART_BOARDING;
-    task->work->ang.x = 0x100;
-    task->work->ang.z = 0xff00;
-    CART(task)->slope.x = 0x100; /* it lies along the ground */
-    CART(task)->slope.z = 0xff00;
+    task->work->ang.x = 0x1000; /* the level ground rights it as he leaps */
+    task->work->ang.z = 0xf000;
     hero.ang.y = 0x5000; /* past 0x4000 */
     cart_step(task);
-    CHECK_INT(CART(task)->board_spin.x, 0x100 / BOARD_STEPS);
+    CHECK_INT(CART(task)->board_spin.x, (0x1000 - SLOPE_TURN) / BOARD_STEPS);
     CHECK_INT(CART(task)->board_spin.y, -(0x1000 / BOARD_STEPS));
-    CHECK_INT(CART(task)->board_spin.z, -(0x100 / BOARD_STEPS));
+    CHECK_INT(CART(task)->board_spin.z, -((0x1000 - SLOPE_TURN) / BOARD_STEPS));
 }
 
 TEST(a_leap_that_misses_throws_him_off)
