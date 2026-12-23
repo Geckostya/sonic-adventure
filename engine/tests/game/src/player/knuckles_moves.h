@@ -922,6 +922,8 @@ TEST(a_digs_chances_go_by_where_he_is)
     check_chances(300.0F, 304.5F, near, 1.0F);
     check_chances(300.0F, 303.5F, on, 1.0F);
     check_chances(296.5F, 300.0F, on, 1.0F);
+    check_chances(300.0F, 304.0F, near, 1.0F);
+    check_chances(300.0F, 320.0F, anywhere, 1.0F);
     /* where he dug last, less, for 15 around */
     check_chances(1050.0F, 1050.0F, anywhere, 0.0F);
     check_chances(1057.5F, 1050.0F, anywhere, 0.0F);
@@ -1109,6 +1111,9 @@ TEST(he_homes_in_on_the_nearest_target)
     CHECK_INT(work.ang.y, 0);
     CHECK_INT(trails, 0);
     CHECK_INT(bursts, 0);
+    /* of two as near, the first */
+    place_goals(3600.0F, 3600.0F);
+    CHECK_PTR(knuckles_home(&work), &goals[0]);
     place_goals(160000.0F, 159999.0F);
     CHECK_PTR(knuckles_home(&work), &goals[1]);
 }
@@ -1150,4 +1155,269 @@ TEST(his_glide_starts_no_slower_than_he_runs)
     record->speed.x = 3.0F;
     knuckles_glide_start(&work, &motion, record);
     CHECK_FLOAT(record->speed.x, 3.0F);
+}
+
+/* ---- his hunt's picks, and the radar's lines -------------------------------
+ */
+
+/* most picks in an act: the last place of each group ever picked, or -1 */
+static void picks_reach(int act, Bool claws, int first, int buried, int second,
+                        int third)
+{
+    int last[4] = {-1, -1, -1, -1};
+    int i, j;
+
+    hunt();
+    stage_act = act;
+    story_flags[FLAG_KNUCKLES_SHOVEL_CLAWS] = claws;
+    for (i = 0; i < 1000; i++) {
+        CHECK(knuckles_pick_pieces());
+        for (j = 0; j < 3; j++) {
+            int group = (knuckles_pieces[j].id >> 4) - 1;
+            int place = knuckles_pieces[j].id & 15;
+
+            CHECK(group >= 0 && group < 4);
+            if (place > last[group]) {
+                last[group] = place;
+            }
+        }
+    }
+    CHECK_INT(last[0], first);
+    CHECK_INT(last[1], buried);
+    CHECK_INT(last[2], second);
+    CHECK_INT(last[3], third);
+}
+
+TEST(each_act_has_places_of_its_own_to_pick)
+{
+    picks_reach(STAGE_ACT(STAGE_MOUNTAIN, 2), TRUE, 5, 5, 5, 2);
+    picks_reach(STAGE_ACT(STAGE_HIGHWAY, 2), TRUE, 5, -1, 11, 2);
+    picks_reach(STAGE_ACT(STAGE_CASINO, 0), TRUE, 5, -1, 4, 2);
+    picks_reach(STAGE_ACT(STAGE_SKY_DECK, 2), TRUE, 2, 3, 7, 5);
+    picks_reach(STAGE_ACT(STAGE_RUIN, 1), TRUE, 5, 5, 5, 2);
+    picks_reach(STAGE_ACT(STAGE_RUIN, 1), FALSE, 5, -1, 5, 2);
+}
+
+TEST(ids_past_the_hunts_are_no_pieces)
+{
+    static const int ids[2] = {PIECE_ID_FIRST - 1, PIECE_ID_LAST + 1};
+    NJS_POINT3 at = place(1.0F, 2.0F, 3.0F);
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        hunt();
+        knuckles_pieces[0].id = ids[i];
+        CHECK(!knuckles_find_piece(ids[i], &at));
+        CHECK(!knuckles_mark_piece(ids[i], &at));
+        CHECK(!knuckles_take_piece(ids[i], &at));
+    }
+    for (i = 0; i < 2; i++) {
+        int id = i ? PIECE_ID_LAST : PIECE_ID_FIRST;
+
+        hunt();
+        heard = 0;
+        knuckles_pieces[0].id = id;
+        CHECK(knuckles_find_piece(id, &at));
+        CHECK(knuckles_mark_piece(id, &at));
+        CHECK(knuckles_take_piece(id, &at));
+        CHECK_INT(heard, SE_PIECE * 7);
+    }
+}
+
+static int printed, printed_words, lines_drawn;
+static Int printed_at[16];
+static Uint32 printed_values[16];
+
+void njPrintC(Int loc, const char *s)
+{
+    static const char *const words[4] = {"id", "bo", "ps", "cp"};
+
+    CHECK_INT(loc, NJM_LOCATION(2 + (3 * (printed_words & 3)), 18));
+    CHECK_STR(s, words[printed_words & 3]);
+    printed_words++;
+}
+
+void njPrintH(Int loc, Uint32 val, Int digit)
+{
+    CHECK_INT(digit, (printed & 3) == 0 ? 2 : 1);
+    printed_at[printed & 15] = loc;
+    printed_values[printed++ & 15] = val;
+}
+
+void njDrawLine3D(NJS_POINT3COL *p, Int n, Uint32 attr)
+{
+    CHECK_PTR(p, &knuckles_piece_lines[2]);
+    CHECK_INT(n, 1);
+    CHECK_INT(attr, 0);
+    lines_drawn++;
+}
+
+TEST(the_debug_view_lists_the_pieces)
+{
+    static const int columns[4] = {2, 6, 9, 12};
+    NJS_POINT3 at = place(1.0F, 2.0F, 30.0F);
+    int i, j;
+
+    radar_begin();
+    work.pos = place(4.0F, 5.0F, 6.0F);
+    printed = printed_words = lines_drawn = 0;
+    knuckles_radar_step(&radar);
+    CHECK_INT(printed, 0);
+    CHECK_INT(printed_words, 0);
+    debug_hidden = 0;
+    CHECK(knuckles_find_piece(knuckles_pieces[2].id, &at));
+    CHECK(knuckles_mark_piece(knuckles_pieces[2].id, &at));
+    knuckles_pieces[0].found = TRUE;
+    knuckles_pieces[0].taken = TRUE;
+    knuckles_radar_step(&radar);
+    CHECK_INT(printed_words, 4);
+    CHECK_INT(printed, 12);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 4; j++) {
+            CHECK_INT(printed_at[(i * 4) + j],
+                      NJM_LOCATION(columns[j], 20 + i));
+        }
+        CHECK_INT(printed_values[i * 4], knuckles_pieces[i].id);
+        CHECK_INT(printed_values[(i * 4) + 1], i == 0);
+        CHECK_INT(printed_values[(i * 4) + 2], i != 1);
+        CHECK_INT(printed_values[(i * 4) + 3], i == 2);
+    }
+    CHECK_INT(lines_drawn, 1);
+    check_spot(&knuckles_piece_line[0], 1.0F, 2.0F, 30.0F);
+    check_spot(&knuckles_piece_line[1], 4.0F, 5.0F, 6.0F);
+}
+
+TEST(a_beep_swells_its_own_sprite)
+{
+    radar_begin();
+    sprite_at(120.0F);
+    RADAR_VARS(&radar_work)->pulse[2] = 0;
+    TASK_TIMER(&radar_work) = 10;
+    knuckles_radar_step(&radar);
+    CHECK_INT(RADAR_VARS(&radar_work)->pulse[2], 76 - 10 - 5);
+    CHECK_INT(RADAR_VARS(&radar_work)->pulse[0], 0);
+    knuckles_radar_step(&radar);
+    CHECK_NEAR(radar_scale, 0.5F + (61.0F * 0.005F), 1e-5F);
+}
+
+TEST(a_buried_piece_is_felt_by_knuckles_alone)
+{
+    NJS_POINT3 at = place(5.0F, 0.0F, 0.0F);
+
+    hunt();
+    knuckles_pieces[1].id = PIECE_BURIED | 2;
+    CHECK(knuckles_find_piece(PIECE_BURIED | 2, &at));
+    CHECK(knuckles_buried_piece_near(&at));
+    PLAYER_VARS(&work)->character = CHARACTER_SONIC;
+    CHECK(!knuckles_buried_piece_near(&at));
+    PLAYER_VARS(&work)->character = CHARACTER_KNUCKLES;
+    knuckles_pieces_picked = FALSE;
+    CHECK(!knuckles_buried_piece_near(&at));
+    knuckles_pieces_picked = TRUE;
+    knuckles_pieces_taken = 3;
+    CHECK(!knuckles_buried_piece_near(&at));
+    knuckles_pieces_taken = 2;
+    CHECK(knuckles_buried_piece_near(&at));
+}
+
+/* ---- what his heat shows ---------------------------------------------------
+ */
+
+static int motes, auras;
+static Float mote, aura;
+
+void knuckles_make_mote(Float charge)
+{
+    motes++;
+    mote = charge;
+}
+
+void knuckles_draw_aura(NJS_POINT3 *pos, Float pulse)
+{
+    CHECK_PTR(pos, &work.collision->shapes->center);
+    auras++;
+    aura = pulse;
+}
+
+TEST(his_heat_shows_a_mote_every_fourth_step_then_an_aura)
+{
+    struct task heat = {0};
+    struct task_work heat_work;
+    Sint16 charge;
+
+    place_him(ACTION_STAND, 0.0F);
+    memset(&heat_work, 0, sizeof heat_work);
+    heat.work = &heat_work;
+    HEAT_VARS(&heat_work)->charge = &charge;
+    motes = auras = 0;
+    for (charge = 0; charge < KNUCKLES_CHARGED; charge++) {
+        int before = motes;
+
+        knuckles_heat_step(&heat);
+        CHECK_INT(motes - before, charge != 0 && charge % 4 == 0);
+        if (motes != before) {
+            CHECK_NEAR(mote, (Float)charge / 120.0F, 1e-6F);
+        }
+    }
+    CHECK_INT(auras, 0);
+    motes = 0;
+    heat_work.tick = 15;
+    knuckles_heat_step(&heat);
+    CHECK_INT(motes, 0);
+    CHECK_INT(auras, 1);
+    CHECK_NEAR(aura, 1.0F, 1e-4F);
+    heat_work.tick = 47;
+    knuckles_heat_step(&heat);
+    CHECK_NEAR(aura, 0.0F, 1e-4F);
+}
+
+/* ---- his walk's stops, and the end of his climb ----------------------------
+ */
+
+/* the mode he walks into: at speed, pushed back from the side by a firm
+ * shape or not */
+static int walked(Float speed, Sint32 flags, Sint32 hit_flags, Uint32 push)
+{
+    struct player *record = place_him(ACTION_WALK, 0.0F);
+
+    work.mode = KNUCKLES_WALK;
+    work.flags = flags | PLAYER_ON_LAND;
+    work.timer = 5;
+    record->speed.x = speed;
+    record->consts.trot_speed = 1.0F;
+    prop_setup(record);
+    record->held = NULL;
+    work.collision->flags = (Uint16)hit_flags;
+    work.collision->hit = &prop_collision;
+    work.collision->hit_shape = 0;
+    prop_shapes[0].push = (Uint8)push;
+    knuckles_choose_mode(&work, &motion, record);
+    return work.mode;
+}
+
+TEST(he_pushes_only_what_pushes_back_from_the_side)
+{
+    int all = COLLISION_PUSHED | COLLISION_HIT_SIDE;
+
+    CHECK_INT(walked(0.5F, 0, 0, PUSH_ALL), KNUCKLES_WALK);
+    CHECK_INT(walked(0.5F, 0, COLLISION_PUSHED, PUSH_ALL), KNUCKLES_WALK);
+    CHECK_INT(walked(0.5F, 0, COLLISION_HIT_SIDE, PUSH_ALL), KNUCKLES_WALK);
+    CHECK_INT(walked(0.5F, 0, all, 0), KNUCKLES_WALK);
+}
+
+TEST(climbing_down_to_the_ground_he_stands_off_the_wall)
+{
+    struct player *record = place_him(ACTION_CLIMB, 0.0F);
+
+    work.mode = KNUCKLES_CLIMB;
+    work.flags = PLAYER_ON_LAND;
+    work.timer = 5;
+    record->consts.height = 10.0F;
+    record->speed.y = -1.0F;
+    record->contact->hit.normal = place(0.3F, 0.87F, -0.2F);
+    knuckles_choose_mode(&work, &motion, record);
+    CHECK_INT(work.mode, KNUCKLES_STAND);
+    CHECK_NEAR(work.pos.x, 10.0F + 0.9F, 1e-4F);
+    CHECK_NEAR(work.pos.z, 30.0F - 0.6F, 1e-4F);
+    CHECK_FLOAT(record->speed.y, 0.0F);
 }

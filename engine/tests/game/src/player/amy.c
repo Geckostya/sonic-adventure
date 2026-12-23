@@ -233,3 +233,14 @@ LEDGE_TESTS(ledge_traits)
 #include "edit_cases.h"
 
 EDIT_TESTS(amy_edit, CHARACTER_AMY)
+
+/* ---- his attack as a request comes ---- */
+
+#include "request_cases.h"
+
+REQUEST_TEST(a_request_ends_an_attack, amy_try_request, CHARACTER_AMY,
+             "bkebkeeebkbbkkbeeeeeeekbkkkkkkekbkkkekkkkkkkkkkkke")
+
+REQUEST_TEST(a_request_ends_an_attack_with_full_hands, amy_try_request_holding,
+             CHARACTER_AMY,
+             "bbkkkkkkkkkkkkkkkkkekkkkkkkkkkekbkkkekkkkkkkkkkkke")

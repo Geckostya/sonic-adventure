@@ -300,3 +300,14 @@ static const struct hang_traits ledge_traits = {
     {16.0F, 30.0F},   30.0F,           {0, 0},      SE_LEDGE_VOICE};
 
 LEDGE_TESTS(ledge_traits)
+
+/* ---- his attack as a request comes ---- */
+
+#include "request_cases.h"
+
+REQUEST_TEST(a_request_ends_an_attack, tails_try_request, CHARACTER_TAILS,
+             "bkebbeeebbbbkbbeeeeeeekbkkkkekeekeeeeeeekekbkkkkke")
+
+REQUEST_TEST(a_request_ends_an_attack_with_full_hands,
+             tails_try_request_holding, CHARACTER_TAILS,
+             "bkkkkkkkkkkkkbkkkkeekkkkkkkkekekkeekkeekkkkkkkkkke")
