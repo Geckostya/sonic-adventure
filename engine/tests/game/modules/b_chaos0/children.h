@@ -10,6 +10,10 @@
 #include "system/task.h"
 
 #define CHILDREN 256
+/* a test whose tasks have no work defines 0 */
+#ifndef CHILD_FLAGS
+#define CHILD_FLAGS TASK_WORK
+#endif
 /* a test whose tasks have more shapes defines its own */
 #ifndef CHILD_SHAPES
 #define CHILD_SHAPES 8
@@ -46,7 +50,7 @@ struct task *task_create(Uint16 flags, int level,
 {
     struct child *child;
 
-    CHECK(flags & TASK_WORK);
+    CHECK_INT(flags & TASK_WORK, CHILD_FLAGS);
     CHECK(level >= 0);
     if (no_tasks) {
         return NULL;
