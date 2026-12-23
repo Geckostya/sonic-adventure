@@ -13,6 +13,7 @@
 int anim_steps;
 int weld_updates;
 static int anim_frames = 16; /* an action's */
+static Bool anim_driven; /* the character moves its frame itself */
 
 void player_anim_step(struct player_anim *anim)
 {
@@ -25,7 +26,10 @@ void player_anim_step(struct player_anim *anim)
     if (anim->action != anim->current) {
         anim->current = anim->action;
         anim->updates = 0;
-        anim->frame = 0.0F;
+        anim->frame = anim_driven ? anim->start_frame : 0.0F;
+        return;
+    }
+    if (anim_driven) {
         return;
     }
     anim->updates++;
@@ -128,6 +132,35 @@ static void actions_fill(struct player_action *actions, int count)
     }
 }
 
+/* the points of the parts a character bends: ears, tails, a skirt. each model
+ * bent from takes the same cloud, which spans what the bends tell apart, and
+ * each bent takes room of its own, which the sweep folds */
+#define CLOUD 14
+#define BENT 8
+
+static NJS_POINT3 cloud[CLOUD] = {
+    {-3.0F, 0.5F, 0.2F},  {0.0F, 1.0F, -1.0F},  {1.5F, -1.0F, 1.8F},
+    {3.0F, -4.0F, 2.5F},  {4.5F, 2.0F, -2.5F},  {6.0F, 0.0F, 0.0F},
+    {7.5F, -3.5F, -9.0F}, {8.5F, 1.5F, -8.5F},  {10.0F, -0.5F, 1.7F},
+    {12.0F, 4.0F, -4.0F}, {16.0F, -2.0F, 3.0F}, {0.3F, 5.5F, 0.4F},
+    {2.0F, -1.2F, 0.6F},  {-1.8F, 0.4F, -1.6F},
+};
+static NJS_POINT3 bent_points[BENT][CLOUD];
+static int bents;
+
+static void bend_from(NJS_MODEL *model)
+{
+    model->points = cloud;
+    model->nbPoint = CLOUD;
+}
+
+static void bend_into(NJS_MODEL *model)
+{
+    CHECK(bents < BENT);
+    model->points = bent_points[bents++];
+    model->nbPoint = CLOUD;
+}
+
 /* the character, started by its step: a floor under it, and a wall 30 ahead
  * along x */
 static struct player *character_start(step_fn *step, int character)
@@ -135,6 +168,7 @@ static struct player *character_start(step_fn *step, int character)
     static struct task_work camera_at;
 
     reset();
+    memset(bent_points, 0, sizeof bent_points);
     camera_at.ang.x = 0x0400;
     camera_at.ang.y = 0;
     camera_work = &camera_at;

@@ -84,6 +84,9 @@ __attribute__((constructor)) static void big_actions_fill(void)
     big_belt_torso->model = &belt;
     big_belt_torso->child = &belt_piece;
     belt_piece.model = &belt;
+    /* what his ears bend from and into */
+    bend_from(&big_head_model);
+    bend_into(&big_head_sway_model);
     actions_fill(big_actions,
                  (int)(sizeof big_actions / sizeof big_actions[0]));
 }

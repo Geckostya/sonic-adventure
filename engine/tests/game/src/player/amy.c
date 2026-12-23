@@ -73,11 +73,24 @@ static NJS_OBJECT hammer_head;
 /* the actions, given motions before any test runs */
 __attribute__((constructor)) static void amy_actions_fill(void)
 {
+    int i;
+
     hammer.child = &hammer_head;
     amy_thumb_minus_z->sibling = &hammer;
     /* and the two her upgrade picks between, each with a head */
     amy_hammer.child = &hammer_head;
     amy_long_hammer.child = &hammer_head;
+    /* what her quills and skirt bend from and into */
+    bend_from(&amy_head_model);
+    bend_from(&amy_skirt_model);
+    bend_into(amy_head_sway_model);
+    bend_into(amy_skirt_moved_model);
+    for (i = 0; i < (int)(sizeof amy_actions / sizeof amy_actions[0]); i++) {
+        if (amy_actions[i].action != NULL &&
+            amy_actions[i].action->object == NULL) {
+            amy_actions[i].action->object = &amy_object;
+        }
+    }
     actions_fill(amy_actions,
                  (int)(sizeof amy_actions / sizeof amy_actions[0]));
 }

@@ -325,6 +325,13 @@ static Uint32 fold_character(Uint32 hash, const struct player *record)
     }
     hash = fold(hash, (Float)((Uint8 *)&work.vars)[2]);
     hash = fold(hash, (Float)((Uint8 *)&work.vars)[3]);
+    for (i = 0; i < bents; i++) {
+        int point;
+
+        for (point = 0; point < CLOUD; point++) {
+            hash = fold_vector(hash, &bent_points[i][point]);
+        }
+    }
     hash ^= shown;
     if (work.collision != NULL) {
         hash = fold(hash, (Float)collision.flags);
@@ -363,6 +370,7 @@ static void situation_begin(enum situation situation, struct player *record,
                             int script)
 {
     anim_frames = 16;
+    anim_driven = FALSE;
     pose_found = situation == SITUATION_POSED ||
                  (situation >= SITUATION_OWN && situation < SITUATIONS);
     switch (situation) {
@@ -391,12 +399,15 @@ static void situation_begin(enum situation situation, struct player *record,
         }
         break;
     case SITUATION_HANGING:
-        anim_frames = 64;
-        record->anim.frame = (Float)(script * 11);
+        anim_driven = TRUE;
+        on_path(&work, record);
+        record->path_distance = script < 3 ? 96.0F : 3.0F;
+        record->anim.start_frame = 0.0F;
+        record->anim.frame = (Float)(script * 8);
         break;
     case SITUATION_CRASHING:
-        work.pos.x = 12.0F;
-        record->speed.x = motion.speed.x = 18.0F;
+        work.pos.x = 20.0F;
+        record->speed.x = motion.speed.x = script < 3 ? 18.0F : 6.0F;
         break;
     case SITUATION_CRASHING_INTO_A_TASK:
         record->speed.x = motion.speed.x = 5.0F;
@@ -427,6 +438,7 @@ static void situation_begin(enum situation situation, struct player *record,
         break;
     case SITUATION_LONG_ACTIONS:
         anim_frames = 60;
+        record->upgrades = 0x7fff;
         break;
     case SITUATION_HURT_BEHIND_A_BARRIER:
         record->effects |= PLAYER_BARRIER;
@@ -562,19 +574,12 @@ static void situation_step(enum situation situation, struct player *record,
         }
         break;
     case SITUATION_HANGING:
-        if (i % 20 == 0) {
-            Float way = ((i / 20) + script) & 1 ? 1.0F : -1.0F;
-
-            record->speed.x = i < 20 ? way : 0.0F;
-            record->speed.z = i < 20 ? 0.0F : way;
-        }
-        if (i == 14) {
-            motion.drive = 0.0F;
-        }
+        pad_sticks[0].stroke = i % 20 < 14 ? 1.0F : 0.0F;
+        pad_sticks[0].ang = ((i / 20) + script) & 1 ? (Angle)0x8000 : 0;
         break;
     case SITUATION_LEANING:
         pad_sticks[0].stroke = i % 13 > 9 ? 0.0F : i < 26 ? 1.0F : 0.4F;
-        pad_sticks[0].ang = (i / 13) & 1 ? 0x3000 : -0x3000;
+        pad_sticks[0].ang = (i / 13) & 1 ? 0xe000 : 0xa000;
         pad_records[0].release = i % 13 == 12 ? pad_jump_buttons : 0;
         break;
     case SITUATION_CRASHING_INTO_A_TASK:

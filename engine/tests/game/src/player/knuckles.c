@@ -61,6 +61,21 @@ static void knuckles_situation_step(int which, struct player *record, int i)
 /* the actions, given motions before any test runs */
 __attribute__((constructor)) static void knuckles_actions_fill(void)
 {
+    int i;
+
+    /* what his quills bend from and into, of each of his two heads */
+    bend_from(&knuckles_head_model);
+    bend_from(&knuckles_b_head_model);
+    bend_into(&knuckles_head_sway_model);
+    for (i = 0;
+         i < (int)(sizeof knuckles_actions / sizeof knuckles_actions[0]);
+         i++) {
+        if (knuckles_actions[i].action != NULL &&
+            knuckles_actions[i].action->object == NULL) {
+            knuckles_actions[i].action->object =
+                i & 1 ? &knuckles_b_object : &knuckles_object;
+        }
+    }
     actions_fill(knuckles_actions,
                  (int)(sizeof knuckles_actions / sizeof knuckles_actions[0]));
 }

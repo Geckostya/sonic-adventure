@@ -245,6 +245,7 @@ static void reset(void)
     pad_debug_buttons = 0x100;
     pad_action_buttons = 0x4;
     pad_jump_buttons = 0x2;
+    pad_grab_buttons = 0x200;
     debug_unlocked = FALSE;
     hit_normal_found = TRUE;
     hit_normal.x = hit_normal.y = hit_normal.z = 0.0F;

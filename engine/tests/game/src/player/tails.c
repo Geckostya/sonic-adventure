@@ -28,6 +28,24 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 /* the actions, given motions before any test runs */
 __attribute__((constructor)) static void tails_actions_fill(void)
 {
+    int i;
+
+    /* what his ears and tails bend from and into */
+    bend_from(&tails_head_model);
+    bend_from(&tails_fly_head_model);
+    bend_from(tails_tail_wave_shape);
+    bend_into(&tails_head_sway_model);
+    bend_into(tails_tail0_wave_model);
+    bend_into(tails_tail1_wave_model);
+    for (i = 0; i < (int)(sizeof tails_actions / sizeof tails_actions[0]);
+         i++) {
+        if (tails_actions[i].action != NULL &&
+            tails_actions[i].action->object == NULL) {
+            tails_actions[i].action->object =
+                i == ACTION_FLY || i == ACTION_FLY_FAST ? &tails_fly_object
+                                                       : &tails_object;
+        }
+    }
     actions_fill(tails_actions,
                  (int)(sizeof tails_actions / sizeof tails_actions[0]));
 }
