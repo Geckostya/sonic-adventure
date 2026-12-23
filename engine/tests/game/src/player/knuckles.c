@@ -819,3 +819,5 @@ TEST(his_dreadlocks_rest_as_another_tree_is_posed)
     CHECK_INT(swaying_work.mode, SWAY_INIT);
     CHECK_PTR(knuckles_head[0].model, NULL);
 }
+
+#include "knuckles_moves.h"
