@@ -282,3 +282,45 @@ REQUEST_TEST(a_request_ends_an_attack, sonic_try_request, CHARACTER_SONIC,
 REQUEST_TEST(a_request_ends_an_attack_with_full_hands,
              sonic_try_request_holding, CHARACTER_SONIC,
              "bkkkkkkkkkkkkbkkkkkekkekkkkkekekbeekkbekkkbkkekkke")
+
+/* ---- what he grabs, carries and throws ---- */
+
+#include "grab_cases.h"
+
+static const struct grab_traits grab_traits = {CHARACTER_SONIC,
+                                               sonic_try_grab,
+                                               sonic_try_take_lifted,
+                                               sonic_try_throw,
+                                               sonic_try_release,
+                                               SONIC_GRIP,
+                                               SONIC_LIFT,
+                                               SONIC_HOLD_STAND,
+                                               SONIC_PUT_DOWN,
+                                               SONIC_THROW,
+                                               SONIC_AIR_THROW,
+                                               SONIC_STAND,
+                                               SONIC_FALL,
+                                               ACTION_GRIP_START,
+                                               ACTION_LIFT,
+                                               ACTION_LIFT,
+                                               ACTION_PUT_DOWN,
+                                               ACTION_THROW,
+                                               ACTION_THROW_AT,
+                                               ACTION_AIR_THROW,
+                                               ACTION_AIR_THROW_AT,
+                                               ACTION_FALL,
+                                               FALSE,
+                                               TRUE,
+                                               12.0F,
+                                               12.0F,
+                                               24.0F,
+                                               20.0F,
+                                               2.0F,
+                                               0.8F,
+                                               3.0F,
+                                               SE_LIFT,
+                                               SE_THROW};
+
+GRAB_TESTS(grab_traits)
+
+RELEASE_TESTS(grab_traits)

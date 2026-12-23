@@ -244,3 +244,60 @@ REQUEST_TEST(a_request_ends_an_attack, amy_try_request, CHARACTER_AMY,
 REQUEST_TEST(a_request_ends_an_attack_with_full_hands, amy_try_request_holding,
              CHARACTER_AMY,
              "bbkkkkkkkkkkkkkkkkkekkkkkkkkkkekbkkkekkkkkkkkkkkke")
+
+/* ---- what he grabs, carries and throws ---- */
+
+#include "grab_cases.h"
+
+#ifdef SA_US
+void us_player_face_hit_8c06cb40(struct task_work *own,
+                                 struct task_motion *own_motion)
+{
+    CHECK_PTR(own, &work);
+    CHECK_PTR(own_motion, &motion);
+}
+#endif
+
+#ifdef SA_US
+#define HEAD_ON_ONLY FALSE
+#else
+#define HEAD_ON_ONLY TRUE
+#endif
+
+static const struct grab_traits grab_traits = {CHARACTER_AMY,
+                                               amy_try_grab,
+                                               amy_try_take_lifted,
+                                               amy_try_throw,
+                                               amy_try_release,
+                                               AMY_GRIP,
+                                               AMY_LIFT,
+                                               AMY_HOLD_STAND,
+                                               AMY_PUT_DOWN,
+                                               AMY_THROW,
+                                               AMY_AIR_THROW,
+                                               AMY_STAND,
+                                               AMY_FALL,
+                                               ACTION_GRIP_START,
+                                               ACTION_LIFT,
+                                               ACTION_LIFT,
+                                               ACTION_PUT_DOWN,
+                                               ACTION_THROW,
+                                               ACTION_THROW_AT,
+                                               ACTION_AIR_THROW,
+                                               ACTION_AIR_THROW_AT,
+                                               ACTION_FALL,
+                                               HEAD_ON_ONLY,
+                                               !HEAD_ON_ONLY,
+                                               12.0F,
+                                               12.0F,
+                                               24.0F,
+                                               20.0F,
+                                               2.0F,
+                                               0.8F,
+                                               3.0F,
+                                               SE_LIFT,
+                                               SE_THROW};
+
+GRAB_TESTS(grab_traits)
+
+RELEASE_TESTS(grab_traits)

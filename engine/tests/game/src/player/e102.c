@@ -211,3 +211,43 @@ REQUEST_TEST(a_request_ends_an_attack, e102_try_request, CHARACTER_E102,
 REQUEST_TEST(a_request_ends_an_attack_with_full_hands, e102_try_request_holding,
              CHARACTER_E102,
              "gkkkkkkkkkkkkkkkkkekkkkkkkkkkkekkkkkkkkkkkkkkkkkkk")
+
+/* ---- what he grabs, carries and throws ---- */
+
+#include "grab_cases.h"
+
+static const struct grab_traits grab_traits = {CHARACTER_E102,
+                                               e102_try_grab,
+                                               e102_try_take_lifted,
+                                               e102_try_throw,
+                                               NULL,
+                                               E102_GRIP,
+                                               E102_LIFT,
+                                               E102_HOLD_STAND,
+                                               E102_PUT_DOWN,
+                                               E102_THROW,
+                                               E102_AIR_THROW,
+                                               E102_STAND,
+                                               E102_FALL,
+                                               ACTION_GRIP_START,
+                                               ACTION_LIFT,
+                                               ACTION_LIFT,
+                                               ACTION_PUT_DOWN,
+                                               ACTION_THROW,
+                                               ACTION_THROW_AT,
+                                               ACTION_AIR_THROW,
+                                               ACTION_AIR_THROW_AT,
+                                               ACTION_FALL,
+                                               FALSE,
+                                               TRUE,
+                                               12.0F,
+                                               12.0F,
+                                               24.0F,
+                                               20.0F,
+                                               2.0F,
+                                               0.8F,
+                                               3.0F,
+                                               0,
+                                               0};
+
+GRAB_TESTS(grab_traits)

@@ -242,3 +242,69 @@ REQUEST_TEST(a_request_ends_an_attack, big_try_request, CHARACTER_BIG,
 REQUEST_TEST(a_request_ends_an_attack_with_full_hands, big_try_request_holding,
              CHARACTER_BIG,
              "bkkkkkkkkkkkkkkkkkkkkkkkkkkkkkgkkkkkkkgkkkkkkkkkkg")
+
+/* ---- what he grabs, carries and throws ---- */
+
+#include "grab_cases.h"
+
+#ifdef SA_US
+Bool us_player_face_hit_8c06cb40(struct task_work *own,
+                                 struct task_motion *own_motion)
+{
+    CHECK_PTR(own, &work);
+    CHECK_PTR(own_motion, &motion);
+    return hands_face_it;
+}
+#endif
+
+static const struct grab_traits grab_traits = {CHARACTER_BIG,
+                                               big_try_grab,
+                                               big_try_take_lifted,
+                                               big_try_throw,
+                                               big_try_release,
+                                               BIG_GRIP,
+                                               BIG_LIFT,
+                                               BIG_HOLD_STAND,
+                                               BIG_PUT_DOWN,
+                                               BIG_THROW,
+                                               BIG_AIR_THROW,
+                                               BIG_STAND,
+                                               BIG_FALL,
+                                               ACTION_GRIP_START,
+                                               ACTION_LIFT,
+                                               ACTION_LIFT_SMALL,
+                                               ACTION_PUT_DOWN,
+                                               ACTION_THROW,
+                                               ACTION_THROW_AT,
+                                               ACTION_AIR_THROW,
+                                               ACTION_AIR_THROW_AT,
+                                               ACTION_FALL,
+                                               FALSE,
+                                               FALSE,
+                                               8.0F,
+                                               8.0F,
+                                               16.0F,
+                                               12.0F,
+                                               3.0F,
+                                               3.0F,
+                                               4.0F,
+                                               SE_LIFT,
+                                               SE_THROW};
+
+GRAB_TESTS(grab_traits)
+
+RELEASE_TESTS(grab_traits)
+
+#ifdef SA_US
+TEST(he_gives_up_a_lift_he_does_not_face)
+{
+    struct player *record = hands_hold(&grab_traits, FALSE);
+
+    hands_face_it = FALSE;
+    record->anim.frame = 8.0F;
+    CHECK(!big_try_take_lifted(&work, &motion, record));
+    CHECK_INT(work.mode, BIG_STAND);
+    CHECK_PTR(record->held, NULL);
+    CHECK(!(work.flags & PLAYER_HOLDING));
+}
+#endif
