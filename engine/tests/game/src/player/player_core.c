@@ -9,7 +9,8 @@
 
 #include "player_fakes.h"
 
-/* ---- the slots -------------------------------------------------------------- */
+/* ---- the slots --------------------------------------------------------------
+ */
 
 TEST(clearing_the_slots_empties_every_one)
 {
@@ -47,7 +48,8 @@ TEST(the_debug_buttons_count_only_once_debug_is_unlocked)
     CHECK_INT(player_debug_pressed(1), FALSE);
 }
 
-/* ---- init and free ----------------------------------------------------------- */
+/* ---- init and free
+ * ----------------------------------------------------------- */
 
 TEST(an_init_fills_the_slot_and_the_record)
 {
@@ -212,7 +214,8 @@ TEST(a_free_without_a_contact_or_a_motion_record_frees_neither)
     CHECK(!was_freed(record));
 }
 
-/* ---- the step's end ---------------------------------------------------------- */
+/* ---- the step's end
+ * ---------------------------------------------------------- */
 
 TEST(a_steps_end_clears_what_the_step_used)
 {
@@ -383,7 +386,8 @@ TEST(eyes_above_the_liquid_or_out_of_it_stop_the_count)
 #endif
 }
 
-/* ---- what the player touches --------------------------------------------------- */
+/* ---- what the player touches
+ * --------------------------------------------------- */
 
 static struct task other_task;
 static struct task_work other_work;
@@ -555,7 +559,7 @@ TEST(a_shake_pushes_hardest_at_the_actions_middle)
     static const struct {
         Float frame;
         Float strength;
-    } frames[] = {{0.0F, 0.0F}, {5.0F, 0.5F}, {10.0F, 1.0F},
+    } frames[] = {{0.0F, 0.0F},  {5.0F, 0.5F},  {10.0F, 1.0F},
                   {15.0F, 0.5F}, {20.0F, 0.0F}, {10.5F, 0.95F}};
     struct player *record;
     size_t i;
@@ -613,7 +617,8 @@ TEST(a_shake_needs_a_shaking_kind_and_a_normal)
     CHECK(other_motion.accel.z == 0.0F);
 }
 
-/* ---- coming up to what it touches -------------------------------------------- */
+/* ---- coming up to what it touches
+ * -------------------------------------------- */
 
 /* the player turns its aim toward the wall's normal reversed, by 0x800 at a
  * time, and its heading toward its aim by 0xc00 */
@@ -742,7 +747,8 @@ TEST(the_us_release_says_whether_it_came_up_to_the_touch)
 }
 #endif
 
-/* ---- which way is up ----------------------------------------------------------- */
+/* ---- which way is up
+ * ----------------------------------------------------------- */
 
 TEST(upright_until_turned_past_a_quarter)
 {
@@ -772,7 +778,8 @@ TEST(upright_until_turned_past_a_quarter)
     CHECK_INT(_stack_size_, 1);
 }
 
-/* ---- the stick -------------------------------------------------------------------- */
+/* ---- the stick
+ * -------------------------------------------------------------------- */
 
 TEST(the_stick_reads_its_angle_and_stroke)
 {
@@ -900,7 +907,8 @@ TEST(an_events_done_action_ends_it_and_stops_the_player)
     CHECK_FLOAT(record->speed.x, 0.0F);
 }
 
-/* ---- jump ------------------------------------------------------------------------ */
+/* ---- jump
+ * ------------------------------------------------------------------------ */
 
 TEST(jump_is_pressed_or_taken_by_a_panel)
 {
@@ -955,7 +963,8 @@ TEST(a_held_jump_counts_its_steps_to_the_characters_limit)
     CHECK_INT(record->jump_steps, 3);
 }
 
-/* ---- walls -------------------------------------------------------------------- */
+/* ---- walls
+ * -------------------------------------------------------------------- */
 
 /* a wall whose normal points back along -x lies at angle 0 */
 static void wall_at_0(void)
@@ -973,10 +982,10 @@ TEST(the_heading_faces_a_wall_by_its_turn_from_it)
         Angle ang;
         int face;
     } cases[] = {
-        {0, PLAYER_WALL_HEAD_ON},       {0x1c00, PLAYER_WALL_HEAD_ON},
-        {0x1c01, PLAYER_WALL_ASKEW},    {-0x1c01, PLAYER_WALL_ASKEW},
-        {0x3400, PLAYER_WALL_ASKEW},    {0x3401, PLAYER_WALL_ACROSS},
-        {0x6000, PLAYER_WALL_ACROSS},   {0x6001, PLAYER_WALL_AWAY},
+        {0, PLAYER_WALL_HEAD_ON},          {0x1c00, PLAYER_WALL_HEAD_ON},
+        {0x1c01, PLAYER_WALL_ASKEW},       {-0x1c01, PLAYER_WALL_ASKEW},
+        {0x3400, PLAYER_WALL_ASKEW},       {0x3401, PLAYER_WALL_ACROSS},
+        {0x6000, PLAYER_WALL_ACROSS},      {0x6001, PLAYER_WALL_AWAY},
         {(Angle)0x8000, PLAYER_WALL_AWAY}, {-0x6001, PLAYER_WALL_AWAY},
     };
     size_t i;
@@ -1004,8 +1013,8 @@ TEST(the_stick_pushes_into_a_wall_by_its_turn_from_it)
         Angle ang;
         int face;
     } cases[] = {
-        {0, PLAYER_WALL_HEAD_ON},    {0x1400, PLAYER_WALL_HEAD_ON},
-        {0x1401, PLAYER_WALL_ASKEW}, {0x3400, PLAYER_WALL_ASKEW},
+        {0, PLAYER_WALL_HEAD_ON},     {0x1400, PLAYER_WALL_HEAD_ON},
+        {0x1401, PLAYER_WALL_ASKEW},  {0x3400, PLAYER_WALL_ASKEW},
         {0x3401, PLAYER_WALL_ACROSS}, {0x6000, PLAYER_WALL_ACROSS},
         {0x6001, PLAYER_WALL_AWAY},
     };
@@ -1035,10 +1044,10 @@ TEST(the_motion_meets_a_wall_by_its_turn_from_it)
         Float degrees;
         int face;
     } cases[] = {
-        {0.0F, PLAYER_WALL_HEAD_ON},  {27.0F, PLAYER_WALL_HEAD_ON},
-        {29.5F, PLAYER_WALL_ASKEW},   {72.0F, PLAYER_WALL_ASKEW},
-        {74.5F, PLAYER_WALL_ACROSS},  {134.0F, PLAYER_WALL_ACROSS},
-        {136.0F, PLAYER_WALL_AWAY},   {180.0F, PLAYER_WALL_AWAY},
+        {0.0F, PLAYER_WALL_HEAD_ON}, {27.0F, PLAYER_WALL_HEAD_ON},
+        {29.5F, PLAYER_WALL_ASKEW},  {72.0F, PLAYER_WALL_ASKEW},
+        {74.5F, PLAYER_WALL_ACROSS}, {134.0F, PLAYER_WALL_ACROSS},
+        {136.0F, PLAYER_WALL_AWAY},  {180.0F, PLAYER_WALL_AWAY},
     };
     size_t i;
 
@@ -1062,7 +1071,8 @@ TEST(the_motion_meets_a_wall_by_its_turn_from_it)
     CHECK_INT(player_move_into_wall(&work, &motion), PLAYER_WALL_ACROSS);
 }
 
-/* ---- targets ------------------------------------------------------------------------ */
+/* ---- targets
+ * ------------------------------------------------------------------------ */
 
 TEST(each_slot_looks_at_its_own_near_list)
 {

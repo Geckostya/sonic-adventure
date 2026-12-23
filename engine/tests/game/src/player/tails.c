@@ -21,6 +21,19 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
+/* object/helpers.c's */
+Float vector_normalize(NJS_VECTOR *vector)
+{
+    Float length = njScalor(vector);
+
+    if (length < 0.000001F) {
+        vector->x = vector->z = 0.0F;
+        vector->y = 1.0F;
+    }
+    njUnitVector(vector);
+    return length;
+}
+
 #include "character_situations.h"
 
 #define MODES (TAILS_EDIT + 1)

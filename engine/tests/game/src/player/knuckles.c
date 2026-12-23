@@ -30,8 +30,8 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
      (request) == PLAYER_MODE_LEDGE || (request) == PLAYER_MODE_HOLD)
 #define SWEEP_SKIPS(mode, request, situation)                                  \
     (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&             \
-     ((situation) == SITUATION_ON_A_PATH || (situation) == SITUATION_HANGING ||\
-      ASKS_FOR_A_PATH(request)))
+     ((situation) == SITUATION_ON_A_PATH ||                                    \
+      (situation) == SITUATION_HANGING || ASKS_FOR_A_PATH(request)))
 
 /* a target to home in on, a full charge with his claws, and a turn of the
  * stick in the glide */
@@ -74,8 +74,7 @@ __attribute__((constructor)) static void knuckles_actions_fill(void)
     bend_from(&knuckles_head_model);
     bend_from(&knuckles_b_head_model);
     bend_into(&knuckles_head_sway_model);
-    for (i = 0;
-         i < (int)(sizeof knuckles_actions / sizeof knuckles_actions[0]);
+    for (i = 0; i < (int)(sizeof knuckles_actions / sizeof knuckles_actions[0]);
          i++) {
         if (knuckles_actions[i].action != NULL &&
             knuckles_actions[i].action->object == NULL) {

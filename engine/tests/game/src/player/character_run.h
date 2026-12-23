@@ -8,6 +8,8 @@
 
 #include <math.h>
 
+#include "modules/b_chaos0/invert.h"
+
 /* the actions without their models: a change of action starts it at frame
  * 0, and each step adds a frame, done each 16th unless a run asks more */
 int anim_steps;

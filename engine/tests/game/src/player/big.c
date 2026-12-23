@@ -55,8 +55,8 @@ static void big_situation_step(int which, struct player *record, int i)
         FISH_VARS(&caught_work)->kind = 2;
         big_catch = &caught_task;
         BIG_FLAGS(record) |= BIG_FISHING_OVER;
-        fishing_flags = which == 0 ? FISHING_LANDED | FISHING_HOOKED
-                                   : FISHING_SNAPPED;
+        fishing_flags =
+            which == 0 ? FISHING_LANDED | FISHING_HOOKED : FISHING_SNAPPED;
     }
     if (i == 26) {
         BIG_FLAGS(record) |= BIG_FISHING_OVER;
