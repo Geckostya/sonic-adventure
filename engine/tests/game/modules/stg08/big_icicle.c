@@ -318,8 +318,7 @@ static void let_big_go(int mode)
     record->mode = mode;
 }
 
-/* ---- the big icicle's start
- * -------------------------------------------------- */
+/* ---- the big icicle's start ---------------------------------------------- */
 
 TEST(it_hangs_with_eleven_small_ones)
 {
@@ -447,8 +446,7 @@ TEST(the_set_editor_shows_it_down_with_its_labels)
     CHECK_LOG("");
 }
 
-/* ---- the fall
- * ------------------------------------------------------------------ */
+/* ---- the fall ------------------------------------------------------------ */
 
 TEST(only_panel_three_lets_it_go)
 {
@@ -720,8 +718,7 @@ TEST(its_timer_stays_at_its_most)
     CHECK_INT(TASK_TIMER(body), 0xffff);
 }
 
-/* ---- the rings and the puffs
- * ------------------------------------------------------ */
+/* ---- the rings and the puffs --------------------------------------------- */
 
 TEST(a_ring_flies_out_every_other_puff_slower)
 {
@@ -841,8 +838,7 @@ TEST(only_a_puff_brighter_than_the_game_makes_would_fade)
     CHECK_INT(puffs_killed, 1);
 }
 
-/* ---- the lids
- * ----------------------------------------------------------------------- */
+/* ---- the lids ------------------------------------------------------------ */
 
 static NJS_MODEL lid_model, broken_model, piece_models[17];
 static NJS_OBJECT pieces[17];

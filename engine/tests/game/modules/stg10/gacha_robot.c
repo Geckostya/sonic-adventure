@@ -775,8 +775,7 @@ TEST(it_loses_detail_with_its_distance_to_the_camera)
     CHECK_INT(shadows, 1);
 }
 
-/* ---- the dome
- * ---------------------------------------------------------------- */
+/* ---- the dome ------------------------------------------------------------ */
 
 TEST(the_dome_is_four_bands_of_a_half_ball)
 {
@@ -884,8 +883,7 @@ TEST(a_dome_grows_a_second_and_its_ball_goes_as_it_fades)
     CHECK_INT(registered, 61);
 }
 
-/* ---- the list
- * ---------------------------------------------------------------- */
+/* ---- the list ------------------------------------------------------------ */
 
 /* robots at the xs given, enlisted, with player 0 at the middle */
 static void enlist_at(const Float *xs, int count)
@@ -962,8 +960,7 @@ TEST(robots_and_walls_past_the_most_go_unlisted)
     CHECK_INT(gacha_wall_count, 16);
 }
 
-/* ---- the walls
- * ---------------------------------------------------------------- */
+/* ---- the walls ----------------------------------------------------------- */
 
 /* a wall 20 each way and 30 high, turned by ang */
 static struct task *make_wall(Angle ang)
@@ -1109,8 +1106,7 @@ TEST(in_the_set_editor_a_wall_is_a_grid_with_an_arrow)
     CHECK_INT(gacha_wall_line_colors[0].color, ARROW_COLOR);
 }
 
-/* ---- launches and pieces
- * ------------------------------------------------------- */
+/* ---- launches and pieces ------------------------------------------------- */
 
 TEST(a_machine_launches_a_falling_robot)
 {

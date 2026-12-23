@@ -459,8 +459,7 @@ TEST(its_two_footsteps_sound_once_each_a_turn_of_its_action)
     }
 }
 
-/* ---- what it meets
- * ------------------------------------------------------------ */
+/* ---- what it meets ------------------------------------------------------- */
 
 TEST(a_wall_or_an_attack_sends_a_wandering_one_back)
 {
@@ -598,8 +597,7 @@ TEST(the_player_is_near_by_height_and_far_across)
     CHECK_INT(buyon_player_near(buyon), 0);
 }
 
-/* ---- its life
- * ----------------------------------------------------------------- */
+/* ---- its life ------------------------------------------------------------ */
 
 static void check_size(Bool grown)
 {
@@ -688,8 +686,7 @@ TEST(it_bursts_with_a_second_blast_from_the_chase)
     }
 }
 
-/* ---- its parts
- * ---------------------------------------------------------------- */
+/* ---- its parts ----------------------------------------------------------- */
 
 static const struct part {
     void (*step)(struct task *task);
@@ -844,8 +841,7 @@ TEST(parts_draw_only_in_a_frames_first_step)
     }
 }
 
-/* ---- its skin
- * ------------------------------------------------------------------ */
+/* ---- its skin ------------------------------------------------------------ */
 
 /* part 1 in mode at frame, posed by a move of 2 along y, drawn */
 static struct task *draw_skin(int mode, Float frame)

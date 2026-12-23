@@ -77,6 +77,8 @@ int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
 }
 #endif
 
+/* and one that checks a held sound, OWN_SOUND_AT_FOR and its own */
+#ifndef OWN_SOUND_AT_FOR
 int sound_play_at_for(int se, int id, int priority, int volume, Float x,
                       Float y, Float z, int steps)
 {
@@ -91,6 +93,7 @@ int sound_play_at_for(int se, int id, int priority, int volume, Float x,
     whirls++;
     return 0;
 }
+#endif
 
 Float ground_below(Float x, Float y, Float z, struct angles *slope)
 {

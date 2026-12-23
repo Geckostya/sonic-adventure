@@ -469,8 +469,7 @@ TEST(each_kind_plays_its_familys_actions_on_its_own_model)
     }
 }
 
-/* ---- when it goes
- * ------------------------------------------------------------- */
+/* ---- when it goes -------------------------------------------------------- */
 
 TEST(with_no_lure_a_fish_goes_far_from_big_or_past_wandering)
 {
@@ -534,8 +533,7 @@ TEST(another_fish_hooked_sends_the_free_ones_off)
     CHECK_INT(killed, 0);
 }
 
-/* ---- it wanders, chases and bites
- * -------------------------------------------- */
+/* ---- it wanders, chases and bites ---------------------------------------- */
 
 TEST(wandering_it_chases_the_lure_it_watches_and_claims)
 {
@@ -723,8 +721,7 @@ TEST(a_pull_starts_the_fight_far_or_close)
     CHECK_LOG("sound 520;shake 3 10 2;fight;");
 }
 
-/* ---- the fight
- * ------------------------------------------------------------------ */
+/* ---- the fight ----------------------------------------------------------- */
 
 static const int fights[] = {FISH_BITE, FISH_FIGHT, FISH_FIGHT_BACK,
                              FISH_CLOSE};
@@ -973,8 +970,7 @@ TEST(close_to_big_it_turns_until_a_wall_or_its_line_is_out)
     CHECK_INT(BODY->ang.y, 0);
 }
 
-/* ---- landed, or home
- * --------------------------------------------------------------- */
+/* ---- landed, or home ----------------------------------------------------- */
 
 TEST(landed_it_lies_in_bigs_hand)
 {
@@ -1087,8 +1083,7 @@ TEST(home_above_the_water_it_goes)
     CHECK_INT(killed, 1);
 }
 
-/* ---- its picture
- * ---------------------------------------------------------------------- */
+/* ---- its picture --------------------------------------------------------- */
 
 TEST(its_motion_loops_by_half_frames)
 {
@@ -1144,8 +1139,7 @@ TEST(one_kind_has_a_second_model)
     }
 }
 
-/* ---- the generators
- * ------------------------------------------------------------------ */
+/* ---- the generators ------------------------------------------------------ */
 
 static void begin_generator(void)
 {

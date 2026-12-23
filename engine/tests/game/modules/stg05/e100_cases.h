@@ -509,8 +509,7 @@ TEST(out_of_range_in_its_intro_it_ends)
     CHECK_INT(killed, 0);
 }
 
-/* ---- how it moves
- * ------------------------------------------------------------ */
+/* ---- how it moves -------------------------------------------------------- */
 
 TEST(it_falls_to_the_floor_and_lands_once)
 {
@@ -616,8 +615,7 @@ TEST(its_tilt_springs_back_to_level)
     CHECK_INT(BODY->ang.x, 0);
 }
 
-/* ---- it stands
- * ------------------------------------------------------------------ */
+/* ---- it stands ----------------------------------------------------------- */
 
 TEST(standing_it_fires_soon_while_no_missile_flies)
 {
@@ -683,8 +681,7 @@ TEST(over_a_far_floor_it_takes_off)
     CHECK_INT(RECORD->WAIT, 60);
 }
 
-/* ---- it jumps, rises, flies and lands
- * ----------------------------------------- */
+/* ---- it jumps, rises, flies and lands ------------------------------------ */
 
 TEST(its_next_target_is_never_the_one_it_is_at)
 {
@@ -832,8 +829,7 @@ TEST(landing_it_turns_to_player_0_and_fires)
     CHECK(hovers > 20);
 }
 
-/* ---- its shots
- * -------------------------------------------------------------------- */
+/* ---- its shots ----------------------------------------------------------- */
 
 TEST(it_stops_turns_and_fires_a_missile)
 {
@@ -892,8 +888,7 @@ TEST(a_shot_done_it_jumps_from_a_player_near_or_by_chance)
     }
 }
 
-/* ---- its hits
- * ---------------------------------------------------------------------- */
+/* ---- its hits ------------------------------------------------------------ */
 
 TEST(a_shot_hurts_it_and_knocks_it_back)
 {
@@ -1028,8 +1023,7 @@ TEST(its_sparks_start_by_chance_every_90_steps)
     CHECK_INT(sparks, 57);
 }
 
-/* ---- its end
- * ------------------------------------------------------------------------- */
+/* ---- its end ------------------------------------------------------------- */
 
 TEST(its_last_hit_brings_it_down_and_clears_the_stage)
 {
@@ -1093,8 +1087,7 @@ TEST(its_task_destroyed_it_ends_its_mode)
     CHECK_INT(BODY->submode, -1);
 }
 
-/* ---- its picture
- * ---------------------------------------------------------------------- */
+/* ---- its picture --------------------------------------------------------- */
 
 TEST(it_draws_on_a_frames_first_step_with_its_bobbing_jets)
 {
