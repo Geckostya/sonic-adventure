@@ -34,6 +34,10 @@
  *                      them, which a player's step makes round the player
  *   peek NAME [N]      the first N 32-bit words, 1 where none is given, of
  *                      the game's object NAME, a static's too, in hex
+ *   poke NAME VALUE [I]  write VALUE, a 32-bit word, as the I-th word of
+ *                      the game's object NAME, 0 where none is given: a
+ *                      state a script can't reach by the pad, such as a
+ *                      boss's health
  *   trace N            1 writes a line for each voice and each music the
  *                      game asks of its streams, and 0 none
  *   shot NAME          the next picture as NAME.png under --shots DIR
@@ -459,6 +463,23 @@ static void play_line(char *command)
                     snprintf(text + 9 * i, 10, " %08x", words[i]);
                 }
                 say("%s:%s", name, text);
+            }
+        }
+    } else if (!strcmp(command, "poke")) {
+        char name[128];
+        long value;
+        int index = 0;
+
+        if (sscanf(rest, "%127s %li %d", name, &value, &index) < 2) {
+            say("poke takes NAME VALUE");
+        } else {
+            uint32_t *words = (uint32_t *)native_symbol(name);
+
+            if (!words) {
+                say("no object named %s", name);
+            } else {
+                words[index] = (uint32_t)value;
+                say("%s[%d] = %08x", name, index, words[index]);
             }
         }
     } else if (!strcmp(command, "trace")) {

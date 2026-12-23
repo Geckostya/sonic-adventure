@@ -4,17 +4,27 @@
  * (debug.c): its option, a stage's step, and the voices and music it traces.
  * one that answers gives 0, but the opening's gives 1 */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "native.h"
 
-const char native_hook_usage[] = "[--script FILE] ";
+extern uint16_t character_current;
+static int character_wanted = -1;
+
+const char native_hook_usage[] = "[--script FILE] [--character N] ";
 
 /* --script FILE, the run's script (debug.c) */
 int native_hook_option(int argc, char **argv)
 {
     if (argc > 2 && !strcmp(argv[1], "--script")) {
         native_debug_open(argv[2]);
+        return 2;
+    }
+    /* --character N, who plays the target's act: 0 Sonic, 2 Tails,
+     * 3 Knuckles, 5 Amy, 6 Gamma, 7 Big */
+    if (argc > 2 && !strcmp(argv[1], "--character")) {
+        character_wanted = atoi(argv[2]);
         return 2;
     }
     return 0;
@@ -44,9 +54,13 @@ void native_hook_pad_scanned(void)
 {
 }
 
-/* the opening ends into the target's act */
+/* the opening ends into the target's act, played by the character
+ * --character names */
 int native_hook_opening(void)
 {
+    if (character_wanted >= 0) {
+        character_current = (uint16_t)character_wanted;
+    }
     return 1;
 }
 
