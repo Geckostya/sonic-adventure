@@ -639,3 +639,145 @@ TEST(he_stands_by_the_slope_and_fidgets_in_time)
     CHECK_INT(stood(ACTION_WALK, 46, 5, 0), ACTION_WALK);
     CHECK_INT(stood(ACTION_WALK, 30, 5, WORLD_NO_SLOPE), ACTION_WALK);
 }
+
+/* ---- his landings and skates ---------------------------------------
+ */
+
+/* he lands from a throw in the air, falling at fall and moving at speed.
+ * the action he takes, with the sound checked */
+static int thrown_and_landed(Float fall, Float speed, Bool holds, int se)
+{
+    struct player *record = place_e102();
+
+    prop_setup(record);
+    prop_work.id = CARRY_KIND_SMALL;
+    if (!holds) {
+        record->held = NULL;
+    }
+    record->launch_steps = 0;
+    work.mode = E102_AIR_THROW;
+    work.flags = PLAYER_ON_LAND | (holds ? PLAYER_HOLDING : 0);
+    work.timer = 5;
+    world_gravity.x = world_gravity.z = 0.0F;
+    world_gravity.y = -1.0F;
+    record->ground_normal.x = record->ground_normal.z = 0.0F;
+    record->ground_normal.y = 1.0F;
+    motion.aim.x = 0x111;
+    motion.aim.z = 0x222;
+    motion.speed.y = fall;
+    record->speed.x = speed;
+    record->anim.action = ACTION_AIR_THROW;
+    pad_sticks[0].stroke = 0.0F;
+    heard = 0;
+    e102_choose_mode(&player_task, &motion, record);
+    CHECK_INT(heard, se ? heard_of(se) : 0);
+    CHECK_INT(work.ang.x, 0x111);
+    CHECK_INT(work.ang.z, 0x222);
+    return record->anim.action;
+}
+
+TEST(he_lands_from_a_throw_softly_or_hard)
+{
+    CHECK_INT(thrown_and_landed(-4.9F, 0.0F, FALSE, SE_STEP), ACTION_STAND);
+    CHECK_INT(work.mode, E102_STAND);
+    CHECK_INT(thrown_and_landed(-5.0F, 0.0F, FALSE, SE_THUD),
+              ACTION_HARD_LANDING);
+    CHECK_INT(thrown_and_landed(-4.9F, 0.0F, TRUE, SE_STEP), ACTION_HOLD_STAND);
+    CHECK_INT(work.mode, E102_HOLD_STAND);
+    CHECK_INT(thrown_and_landed(-5.0F, 0.0F, TRUE, SE_THUD),
+              ACTION_HOLD_HARD_LANDING);
+    thrown_and_landed(-5.0F, 0.5F, FALSE, 0);
+    CHECK_INT(work.mode, E102_WALK);
+    thrown_and_landed(-5.0F, 0.5F, TRUE, 0);
+    CHECK_INT(work.mode, E102_HOLD_WALK);
+}
+
+TEST(the_end_of_a_throw_in_the_air_is_a_fall)
+{
+    static const int actions[3] = {ACTION_AIR_THROW, ACTION_AIR_THROW_AT,
+                                   ACTION_JUMP};
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        struct player *record = place_e102();
+
+        work.mode = E102_AIR_THROW;
+        work.flags = 0;
+        work.timer = 5;
+        record->anim.action = (Uint16)actions[i];
+        e102_choose_mode(&player_task, &motion, record);
+        CHECK_INT(work.mode, i == 2 ? E102_FALL : E102_AIR_THROW);
+        CHECK_INT(record->anim.action, i == 2 ? ACTION_FALL : actions[i]);
+    }
+}
+
+/* a step of his walk at speed, steps into his running, on ground */
+static struct player *walked(Float over, int steps, Uint32 ground)
+{
+    struct player *record = place_e102();
+
+    work.mode = E102_WALK;
+    work.flags = PLAYER_ON_LAND;
+    work.timer = 5;
+    record->launch_steps = 0;
+    record->consts.running_speed = 3.0F;
+    record->speed.x = 3.0F + over;
+    record->ground_flags = ground;
+    record->anim.action = ACTION_WALK;
+    record->own.e102.skate_steps = steps;
+    pad_sticks[0].stroke = 1.0F;
+    pad_sticks[0].ang = work.ang.y;
+    heard = 0;
+    e102_choose_mode(&player_task, &motion, record);
+    return record;
+}
+
+TEST(a_long_run_becomes_a_skate)
+{
+    struct player *record = walked(0.5F, 131, 0);
+
+    CHECK_INT(work.mode, E102_WALK);
+    CHECK_INT(record->own.e102.skate_steps, 132);
+    CHECK_FLOAT(record->speed.x, 3.0F);
+    record = walked(0.0F, 132, 0);
+    CHECK_INT(work.mode, E102_SKATE);
+    CHECK_INT(record->own.e102.skate_steps, 0);
+    CHECK_INT(record->anim.action, ACTION_SKATE_START);
+    CHECK_INT(heard, heard_of(SE_SKATE_START));
+    record = walked(-0.1F, 132, 0);
+    CHECK_INT(work.mode, E102_WALK);
+    CHECK_INT(record->own.e102.skate_steps, 0);
+    CHECK_FLOAT(record->speed.x, 3.0F - 0.1F);
+}
+
+TEST(water_under_his_walk_makes_it_a_skate)
+{
+    struct player *record = walked(-0.1F, 0, WORLD_WATER);
+
+    CHECK_INT(work.mode, E102_WATER_SKATE);
+    CHECK_INT(record->anim.action, ACTION_WATER_START);
+    record = walked(-0.1F, 0, WORLD_SOLID);
+    CHECK_INT(work.mode, E102_WALK);
+}
+
+TEST(riding_off_his_pose_he_springs)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        struct player *record = place_e102();
+        Bool off = i == 3;
+
+        work.mode = E102_MODULE_POSE;
+        work.timer = 5;
+        work.flags = PLAYER_ON_PATH | PLAYER_BALL | PLAYER_GUARD |
+                     ((i & 1) ? PLAYER_REQUEST : 0);
+        work.submode = (i & 2) ? PLAYER_MODE_RIDE_OFF : 0;
+        record->anim.action = 98;
+        e102_choose_mode(&player_task, &motion, record);
+        CHECK_INT(work.mode, off ? E102_SPRING : E102_MODULE_POSE);
+        CHECK_INT(record->anim.action, off ? ACTION_JUMP : 98);
+        CHECK_INT(work.flags & (PLAYER_ON_PATH | PLAYER_ATTACKING),
+                  off ? 0 : PLAYER_ON_PATH | PLAYER_ATTACKING);
+    }
+}
