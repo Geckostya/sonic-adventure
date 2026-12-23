@@ -12,6 +12,8 @@
 
 #include "event/event.h"
 
+#include "fakes/rounded_math.h"
+
 /* by hand: check.h has used printf before stdio.h could name it anew */
 char *getenv(const char *name);
 int fflush(void *stream);
