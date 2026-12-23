@@ -187,3 +187,5 @@ static const struct look_traits look_traits = {
     0x800,          -0xd00,         FALSE,  FALSE};
 
 LOOK_TESTS(look_traits)
+
+#include "e102_moves.h"
