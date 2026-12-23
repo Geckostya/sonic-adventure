@@ -29,6 +29,8 @@
 #define TALK_MOTION (&dat_0cb0dbfc)
 #define WALK_MOTION (&dat_0cb0b2c8)
 #define KNOCK_MOTION (&dat_0cb0f878)
+#define ROUTE_ACT 0
+#define SHADOW_DRAW shadow_draw_person
 #define SCRIPT_TABLE station_square_script_table
 #define MESSAGES_LOAD station_square_messages_load
 #define PEOPLE_PLACE station_square_people_place

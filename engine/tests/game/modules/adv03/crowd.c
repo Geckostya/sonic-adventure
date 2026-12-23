@@ -29,6 +29,8 @@
 #define TALK_MOTION (&dat_0c9d9ec4)
 #define WALK_MOTION (&dat_0c9d8d48)
 #define KNOCK_MOTION (&dat_0c9d7bec)
+#define ROUTE_ACT 0
+#define SHADOW_DRAW shadow_draw_person
 #define SCRIPT_TABLE past_script_table
 #define MESSAGES_LOAD past_messages_load
 #define PEOPLE_PLACE past_people_place

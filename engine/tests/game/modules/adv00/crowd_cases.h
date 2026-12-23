@@ -1,6 +1,7 @@
-/* the crowds of Station Square and the past: a walker's route, list, lanes,
- * turns and stops, the people who stand, and their talks and knocks. the
- * test includes its crowd's source, then defines what tells the crowds
+/* the crowds of Station Square, the past and Mystic Ruins: the people who
+ * stand, their talks and knocks, and, but for Mystic Ruins, which defines
+ * CROWD_PATHS, a walker's route, list, lanes, turns and stops. the test
+ * includes its crowd's source, then defines what tells the crowds
  * apart, then includes this */
 #ifndef TESTS_GAME_ADV00_CROWD_CASES_H
 #define TESTS_GAME_ADV00_CROWD_CASES_H
@@ -45,7 +46,6 @@ static Bool row_has_lines;
 static Uint8 *shown;
 static NJS_POINT3 look;
 static NJS_TEXLIST *texture;
-static struct walk_point road[12];
 
 static struct drawing {
     int count;
@@ -283,7 +283,10 @@ int present_drawing(const struct task *task)
     return second_picture;
 }
 
+#ifndef CROWD_PATHS
 /* the route's file: points 10 apart along -x, the path 25 wide from z 0 */
+static struct walk_point road[12];
+
 static void lay_road(struct walk_point *points, int count)
 {
     int i;
@@ -295,6 +298,7 @@ static void lay_road(struct walk_point *points, int count)
         points[i].left.y = 25.0F;
     }
 }
+#endif
 
 int loader_read_file(char *name, void *dest)
 {
@@ -423,7 +427,7 @@ Bool draw_in_view(Float x, Float y, Float z, Float radius)
     return in_view;
 }
 
-void shadow_draw_person(Float radius)
+void SHADOW_DRAW(Float radius)
 {
     CHECK_FLOAT(radius, WAIST);
     say("shadow;");
@@ -503,6 +507,7 @@ static struct task *route_task;
 #define WALKER_OF(task) ((struct walker *)(task)->extra)
 #define PLACE(task) (WALKER_OF(task)->place)
 
+#ifndef CROWD_PATHS
 /* a route of 12 points, 110 long, with no walkers yet */
 static void begin_route(void)
 {
@@ -530,6 +535,7 @@ static struct task *walker_at(int along, int lane, int way)
     WALKER(task)->ang_y = way == 1 ? 0 : 0x8000;
     return task;
 }
+#endif
 
 /* one of the set's people, 100 from player 0 */
 static struct task *person_at(Float model, Float row)
@@ -550,6 +556,7 @@ static void step(struct task *task)
     task->step(task);
 }
 
+#ifndef CROWD_PATHS
 static int route_length(void)
 {
     struct walker_place *place, *before = NULL;
@@ -566,6 +573,7 @@ static int route_length(void)
     CHECK_PTR(ROUTE->last, before);
     return count;
 }
+#endif
 
 /* ---- the crowd over the acts
  * ------------------------------------------------------ */
@@ -589,16 +597,16 @@ TEST(a_route_that_cannot_start_frees_what_it_took)
 {
     begin();
     read_result = -1;
-    CHECK_PTR(crowd_route_create(0), NULL);
+    CHECK_PTR(crowd_route_create(ROUTE_ACT), NULL);
     CHECK_INT(live, 0);
     CHECK(!nodes[0].alive);
     begin();
     tasks_left = 0;
-    CHECK_PTR(crowd_route_create(0), NULL);
+    CHECK_PTR(crowd_route_create(ROUTE_ACT), NULL);
     CHECK_INT(live, 0);
     begin();
     allocations_left = 0;
-    CHECK_PTR(crowd_route_create(0), NULL);
+    CHECK_PTR(crowd_route_create(ROUTE_ACT), NULL);
     CHECK_INT(made, 0);
     CHECK_INT(live, 0);
     CHECK_LOG("");
@@ -607,6 +615,7 @@ TEST(a_route_that_cannot_start_frees_what_it_took)
 /* ---- the route's list
  * --------------------------------------------------------------- */
 
+#ifndef CROWD_PATHS
 TEST(a_walker_that_cannot_start_leaves_the_route)
 {
     int i;
@@ -740,10 +749,12 @@ TEST(a_destroyed_walker_leaves_the_route_and_frees_all)
     CHECK_PTR(ROUTE->first, NULL);
     CHECK_INT(live, 1);
 }
+#endif
 
 /* ---- the points and lanes
  * ------------------------------------------------------------- */
 
+#ifndef CROWD_PATHS
 TEST(a_place_on_the_route_gives_its_position_and_next_point)
 {
     static const struct {
@@ -800,11 +811,13 @@ TEST(at_a_point_a_walker_faces_its_way_and_between_two_it_does_not)
     walker_find_point(&work, NULL, -1, 2, 25.0F);
     CHECK_INT(work.ang_y, -angle_arc_tan2(40.0F, -10.0F));
 }
+#endif
 
 /* ---- the walk
  * -------------------------------------------------------------------------------
  */
 
+#ifndef CROWD_PATHS
 TEST(a_walker_starts_with_its_shapes)
 {
     struct task *task;
@@ -874,7 +887,6 @@ TEST(the_walk_starts_its_motion_over_past_its_end)
     walker_walk(task);
     CHECK_FLOAT(WALKER(task)->frame, 0.0F);
 }
-
 TEST(a_walker_turns_at_most_five_degrees_a_frame)
 {
     struct walker_place place;
@@ -912,10 +924,12 @@ TEST(beyond_its_reach_a_walker_walks_unseen)
     CHECK_INT(drawing.count, 1);
     CHECK_INT(registered, 1);
 }
+#endif
 
 /* ---- keeping apart
  * -------------------------------------------------------------------------- */
 
+#ifndef CROWD_PATHS
 TEST(a_walker_turns_back_from_four_ahead)
 {
     static const struct {
@@ -1026,6 +1040,7 @@ TEST(walkers_stop_for_player_0_and_walk_on)
     step(task);
     CHECK_INT(WALKER_OF(task)->next_move, MOVE_WALK);
 }
+#endif
 
 /* ---- the people who stand
  * ------------------------------------------------------------------- */
@@ -1276,6 +1291,7 @@ TEST(a_knock_plays_once_and_returns_to_the_move)
     CHECK_NEAR(WALKER_OF(task)->blend, 1.0F / 12.0F, 1e-6F);
 }
 
+#ifndef CROWD_PATHS
 TEST(a_knocked_or_talking_walker_does_not_keep_apart)
 {
     static const int moves[2] = {MOVE_KNOCKED, TALKING};
@@ -1291,6 +1307,7 @@ TEST(a_knocked_or_talking_walker_does_not_keep_apart)
         CHECK_INT(PLACE(task)->lane, 2);
     }
 }
+#endif
 
 /* ---- the events and the editor
  * ------------------------------------------------------------------ */
@@ -1375,6 +1392,7 @@ TEST(a_walker_draws_only_when_it_shows)
     }
 }
 
+#ifndef CROWD_PATHS
 TEST(the_second_picture_shows_half_the_next_step)
 {
     struct task *task;
@@ -1416,5 +1434,6 @@ TEST(the_second_picture_shows_half_the_next_step)
     walker_draw(task);
     CHECK_NEAR(drawing.at.x, -25.0F, 1e-4F);
 }
+#endif
 
 #endif
