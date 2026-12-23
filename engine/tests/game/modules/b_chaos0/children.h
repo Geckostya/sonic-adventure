@@ -76,6 +76,24 @@ void *heap_calloc(int count, int size)
 }
 #endif
 
+/* a test whose tasks keep their records from heap_alloc defines
+ * CHILD_HEAP_ALLOC. a record's bytes are junk until the game sets them */
+#ifdef CHILD_HEAP_ALLOC
+void *heap_alloc(int size)
+{
+    void *record;
+
+    if (no_memory) {
+        return NULL;
+    }
+    CHECK(records < CHILDREN);
+    CHECK(size <= (int)sizeof children[0].record);
+    record = &children[records++].record;
+    memset(record, 0x55, (size_t)size);
+    return record;
+}
+#endif
+
 void task_kill(struct task *task)
 {
     CHECK((struct child *)task >= children);

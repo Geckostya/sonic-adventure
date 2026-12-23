@@ -24,6 +24,8 @@
 
 #include "modules/b_chaos0/children.h"
 
+#include "modules/b_chaos0/placed.h"
+
 static struct egg_hornet hornet;
 static struct player hero_state;
 static NJS_MATRIX stack[16];
@@ -56,24 +58,5 @@ static void hornet_begin(int state)
     hornet.volley_limit = 1;
     hornet.health = 3;
 }
-
-/* where the current matrix puts a point */
-__attribute__((unused)) static NJS_POINT3 placed(Float x, Float y, Float z)
-{
-    NJS_POINT3 from, to;
-
-    from.x = x;
-    from.y = y;
-    from.z = z;
-    njCalcPoint(NULL, &from, &to);
-    return to;
-}
-
-#define CHECK_AT(p, px, py, pz)                                                \
-    do {                                                                       \
-        CHECK_NEAR((p).x, px, 2e-2F);                                          \
-        CHECK_NEAR((p).y, py, 2e-2F);                                          \
-        CHECK_NEAR((p).z, pz, 2e-2F);                                          \
-    } while (0)
 
 #endif
