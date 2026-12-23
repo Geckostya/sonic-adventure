@@ -43,7 +43,7 @@ __attribute__((constructor)) static void tails_actions_fill(void)
             tails_actions[i].action->object == NULL) {
             tails_actions[i].action->object =
                 i == ACTION_FLY || i == ACTION_FLY_FAST ? &tails_fly_object
-                                                       : &tails_object;
+                                                        : &tails_object;
         }
     }
     actions_fill(tails_actions,
@@ -147,3 +147,5 @@ TEST(requests_and_situations_keep_their_fingerprints)
     situations_sweep(tails_step, CHARACTER_TAILS, MODES, TAILS_EDIT, got);
     CHECK(situations_match(got, pinned));
 }
+
+#include "tails_own.h"
