@@ -275,3 +275,5 @@ TEST(his_hair_sways_on_his_flying_model_too)
     CHECK_INT(swaying_work.mode, SWAY_INIT);
     CHECK_PTR(tails_head[0].model, NULL);
 }
+
+#include "tails_moves.h"
