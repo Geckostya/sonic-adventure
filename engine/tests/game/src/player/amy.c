@@ -184,3 +184,37 @@ TEST(requests_and_situations_keep_their_fingerprints)
 }
 
 #include "amy_own.h"
+
+/* ---- the way the head and eyes turn -------------------------------------- */
+
+#include "look_cases.h"
+
+static const struct look_traits look_traits = {
+    amy_look_step, CHARACTER_AMY, 0x2000, 0x200, 0x800,
+    0x800,         -0xd00,        FALSE,  TRUE};
+
+LOOK_TESTS(look_traits)
+
+TEST(a_look_goes_ahead_without_the_tasks_work)
+{
+    look_goes_ahead_without_the_tasks_work(&look_traits);
+}
+
+TEST(a_look_is_made_for_its_nodes)
+{
+    struct player_look *look;
+
+    reset();
+    CHECK_INT(amy_look_create(1, amy_look_nodes), TRUE);
+    CHECK_INT(made, 1);
+    CHECK_INT(made_levels[0], 2);
+    CHECK(made_steps[0] == amy_look_step);
+    CHECK_INT(PLAYER_VARS(made_tasks[0].work)->player, 1);
+    look = &PLAYER_LOOK(&made_tasks[0])->look;
+    CHECK_PTR(look->head, amy_look_nodes[0]);
+    CHECK_PTR(look->eye0, amy_look_nodes[1]);
+    CHECK_PTR(look->eye1, amy_look_nodes[2]);
+    CHECK_INT(look->head_y, 0);
+    tasks_refused = TRUE;
+    CHECK_INT(amy_look_create(0, amy_look_nodes), FALSE);
+}

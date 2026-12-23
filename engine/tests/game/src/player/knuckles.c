@@ -692,3 +692,43 @@ TEST(his_activity_is_told_by_his_mode)
     PLAYER_VARS(&work)->character = CHARACTER_SONIC;
     CHECK_INT(knuckles_get_activity(0), 0);
 }
+
+/* ---- the way the head and eyes turn -------------------------------------- */
+
+#include "look_cases.h"
+
+static const struct look_traits look_traits = {knuckles_look_step,
+                                               CHARACTER_KNUCKLES,
+                                               0x2000,
+                                               0x200,
+                                               0x1b00,
+                                               0x800,
+                                               -0xd00,
+                                               FALSE,
+                                               TRUE};
+
+LOOK_TESTS(look_traits)
+
+TEST(a_look_goes_ahead_without_the_tasks_work)
+{
+    look_goes_ahead_without_the_tasks_work(&look_traits);
+}
+
+TEST(a_look_is_made_for_its_nodes)
+{
+    struct player_look *look;
+
+    reset();
+    CHECK_INT(knuckles_look_create(1, knuckles_look_nodes), TRUE);
+    CHECK_INT(made, 1);
+    CHECK_INT(made_levels[0], 2);
+    CHECK(made_steps[0] == knuckles_look_step);
+    CHECK_INT(PLAYER_VARS(made_tasks[0].work)->player, 1);
+    look = &PLAYER_LOOK(&made_tasks[0])->look;
+    CHECK_PTR(look->head, knuckles_look_nodes[0]);
+    CHECK_PTR(look->eye0, knuckles_look_nodes[1]);
+    CHECK_PTR(look->eye1, knuckles_look_nodes[2]);
+    CHECK_INT(look->head_y, 0);
+    tasks_refused = TRUE;
+    CHECK_INT(knuckles_look_create(0, knuckles_look_nodes), FALSE);
+}

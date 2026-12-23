@@ -178,3 +178,45 @@ TEST(requests_and_situations_keep_their_fingerprints)
     situations_sweep(big_step, CHARACTER_BIG, MODES, BIG_EDIT, got);
     CHECK(situations_match(got, pinned));
 }
+
+/* ---- the way the head and eyes turn -------------------------------------- */
+
+#include "look_cases.h"
+
+static const struct look_traits look_traits = {
+    big_look_step, CHARACTER_BIG, 0x1800, 0x400, 0x800,
+    0x800,         -0x800,        TRUE,   FALSE};
+
+LOOK_TESTS(look_traits)
+
+TEST(a_look_goes_ahead_without_the_tasks_work)
+{
+    look_goes_ahead_without_the_tasks_work(&look_traits);
+}
+
+TEST(a_look_is_made_for_its_nodes)
+{
+    struct player_look *look;
+
+    reset();
+    CHECK_INT(big_look_create(1, big_look_nodes), TRUE);
+    CHECK_INT(made, 1);
+    CHECK_INT(made_levels[0], 2);
+    CHECK(made_steps[0] == big_look_step);
+    CHECK_INT(PLAYER_VARS(made_tasks[0].work)->player, 1);
+    look = &PLAYER_LOOK(&made_tasks[0])->look;
+    CHECK_PTR(look->head, big_look_nodes[0]);
+    CHECK_PTR(look->eye0, big_look_nodes[1]);
+    CHECK_PTR(look->eye1, big_look_nodes[2]);
+    CHECK_INT(look->head_y, 0);
+    tasks_refused = TRUE;
+    CHECK_INT(big_look_create(0, big_look_nodes), FALSE);
+}
+
+TEST(the_eyes_slide_over_the_face)
+{
+    static const NJS_VECTOR normals[2] = {{0.893132F, -0.339211F, 0.295384F},
+                                          {0.893042F, -0.339211F, -0.295656F}};
+
+    look_slides_the_eyes(&look_traits, &normals[0], &normals[1]);
+}

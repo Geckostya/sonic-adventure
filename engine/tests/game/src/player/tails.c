@@ -162,3 +162,45 @@ TEST(requests_and_situations_keep_their_fingerprints)
 }
 
 #include "tails_own.h"
+
+/* ---- the way the head and eyes turn -------------------------------------- */
+
+#include "look_cases.h"
+
+static const struct look_traits look_traits = {
+    tails_look_step, CHARACTER_TAILS, 0x1800, 0x200, 0x1000,
+    0x400,           -0x800,          TRUE,   FALSE};
+
+LOOK_TESTS(look_traits)
+
+TEST(a_look_goes_ahead_without_the_tasks_work)
+{
+    look_goes_ahead_without_the_tasks_work(&look_traits);
+}
+
+TEST(a_look_is_made_for_its_nodes)
+{
+    struct player_look *look;
+
+    reset();
+    CHECK_INT(tails_look_create(1, &tails_look_nodes), TRUE);
+    CHECK_INT(made, 1);
+    CHECK_INT(made_levels[0], 2);
+    CHECK(made_steps[0] == tails_look_step);
+    CHECK_INT(PLAYER_VARS(made_tasks[0].work)->player, 1);
+    look = &PLAYER_LOOK(&made_tasks[0])->look;
+    CHECK_PTR(look->head, tails_look_nodes.head);
+    CHECK_PTR(look->eye0, tails_look_nodes.eye0);
+    CHECK_PTR(look->eye1, tails_look_nodes.eye1);
+    CHECK_INT(look->head_y, 0);
+    tasks_refused = TRUE;
+    CHECK_INT(tails_look_create(0, &tails_look_nodes), FALSE);
+}
+
+TEST(the_eyes_slide_over_the_face)
+{
+    static const NJS_VECTOR normals[2] = {{0.932285F, 0.061793F, 0.356407F},
+                                          {0.932285F, 0.061793F, -0.356407F}};
+
+    look_slides_the_eyes(&look_traits, &normals[0], &normals[1]);
+}

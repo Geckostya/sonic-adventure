@@ -177,3 +177,13 @@ TEST(requests_and_situations_keep_their_fingerprints)
     situations_sweep(e102_step, CHARACTER_E102, MODES, E102_EDIT, got);
     CHECK(situations_match(got, pinned));
 }
+
+/* ---- the way the head and eyes turn -------------------------------------- */
+
+#include "look_cases.h"
+
+static const struct look_traits look_traits = {
+    e102_look_step, CHARACTER_E102, 0x2000, 0x200, 0x1b00,
+    0x800,          -0xd00,         FALSE,  FALSE};
+
+LOOK_TESTS(look_traits)
