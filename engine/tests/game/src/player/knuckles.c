@@ -21,11 +21,17 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #include "plane_world.h"
 #include "character_run.h"
 
-/* as he digs, his steps and depth lie where the path's address does */
-#define SWEEP_SKIPS(mode, request, situation)                                 \
-    (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&            \
-     ((situation) == SITUATION_ON_A_PATH ||                                   \
-      (situation) == SITUATION_HANGING))
+/* as he digs, his steps and depth lie where the path's address does, so what
+ * a path gives there differs with where the program is loaded */
+#define ASKS_FOR_A_PATH(request)                                               \
+    ((request) == PLAYER_MODE_PATH || (request) == PLAYER_MODE_PATH_SPIN ||    \
+     (request) == PLAYER_MODE_JOIN_PATH ||                                     \
+     (request) == PLAYER_MODE_PATH_SLIDE || (request) == PLAYER_MODE_HANG ||   \
+     (request) == PLAYER_MODE_LEDGE || (request) == PLAYER_MODE_HOLD)
+#define SWEEP_SKIPS(mode, request, situation)                                  \
+    (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&             \
+     ((situation) == SITUATION_ON_A_PATH || (situation) == SITUATION_HANGING ||\
+      ASKS_FOR_A_PATH(request)))
 
 /* a target to home in on, a full charge with his claws, and a turn of the
  * stick in the glide */
