@@ -796,3 +796,187 @@ TEST(his_tails_stay_still_or_spin_by_what_he_does)
     paused = FALSE;
 #endif
 }
+
+/* ---- his after-images ------------------------------------------------------
+ */
+
+static NJS_ARGB materials[16];
+static Angle material_angs[16][4];
+static int materials_set;
+
+static void set_material(NJS_ARGB *mat)
+{
+    int at = materials_set++ & 15;
+
+    materials[at] = *mat;
+    material_angs[at][0] = tails_tail0->ang[0];
+    material_angs[at][1] = tails_tail1->ang[0];
+    material_angs[at][2] = tails_fly_tail0->ang[0];
+    material_angs[at][3] = tails_fly_tail1->ang[0];
+}
+
+/* two images, a third and two thirds fainter, and then none */
+static void check_images(int from)
+{
+    CHECK_NEAR(materials[from].a, -1.0F / 3.0F, 1e-6F);
+    CHECK_NEAR(materials[from + 1].a, -2.0F / 3.0F, 1e-6F);
+    CHECK_FLOAT(materials[from + 2].a, 0.0F);
+    CHECK_FLOAT(materials[from].r, 0.0F);
+    CHECK_FLOAT(materials[from].g, 0.0F);
+    CHECK_FLOAT(materials[from].b, 0.0F);
+}
+
+TEST(two_images_of_his_tails_trail_them)
+{
+    static const Float flights[4] = {0.0F, 0.39F, 0.7F, 1.0F};
+    static const Angle steps[4] = {0x2000, 0x2000, 0x1000, 0};
+    int i;
+
+    /* waving, back by 640, or by his spin's share of 0x2000 */
+    for (i = 0; i < 2; i++) {
+        Angle step = i ? 0x1000 : 640;
+
+        materials_set = 0;
+        draw_tails(ACTION_STAND, i ? 0.5F : 0.0F, 0x5000);
+        CHECK_INT(materials_set, 3);
+        check_images(0);
+        CHECK_INT(material_angs[0][0], 0x5000 - step);
+        CHECK_INT(material_angs[0][1], 0x5000 - step);
+        CHECK_INT(material_angs[1][0], 0x5000 - (2 * step));
+        CHECK_INT(material_angs[1][1], 0x5000 - (2 * step));
+        CHECK_INT(material_angs[2][0], 0x5000);
+        CHECK_INT(material_angs[2][1], 0x5000);
+        CHECK_INT(material_angs[0][2], 0x3000);
+    }
+    /* in flight, less as it runs out */
+    for (i = 0; i < 4; i++) {
+        draw_tails(ACTION_FLY_TIRING, 0.0F, 0x5000);
+        motion.record->own.tails.flight = flights[i];
+        tails_fly_tail0->ang[0] = tails_fly_tail1->ang[0] = 0x5000;
+        materials_set = 0;
+        tails_draw(&player_task);
+        CHECK_INT(materials_set, 3);
+        check_images(0);
+        CHECK_NEAR((Float)material_angs[0][2], (Float)(0x5000 - steps[i]),
+                   2.0F);
+        CHECK_NEAR((Float)material_angs[1][3], (Float)(0x5000 - (2 * steps[i])),
+                   4.0F);
+        CHECK_INT(material_angs[2][2], 0x5000);
+    }
+}
+
+TEST(two_images_of_him_trail_his_spin_on_the_ground)
+{
+    struct player *record;
+
+    draw_tails(ACTION_JUMP, 0.0F, 0x5000);
+    record = motion.record;
+    record->anim.state = PLAYER_ANIM_LOOP;
+    work.flags = PLAYER_ON_LAND;
+    materials_set = 0;
+    tails_draw(&player_task);
+    CHECK_INT(materials_set, 6);
+    check_images(0);
+    check_images(3);
+    work.flags = 0;
+    materials_set = 0;
+    tails_draw(&player_task);
+    CHECK_INT(materials_set, 3);
+}
+
+/* ---- his upgrades, sounds and board ----------------------------------------
+ */
+
+TEST(his_upgrades_show_on_him)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        struct player *record;
+        Bool anklet = (i & 1) != 0;
+        Bool brooch = (i & 2) != 0;
+
+        record = character_start(tails_step, CHARACTER_TAILS);
+        work.mode = TAILS_STAND;
+        record->upgrades = (anklet ? PLAYER_TAILS_JET_ANKLET : 0) |
+                           (brooch ? PLAYER_TAILS_RHYTHM_BROOCH : 0);
+        work.flags = PLAYER_ON_LAND;
+        tails_step(&player_task);
+        CHECK_PTR(tails_foot_plus_z->sibling,
+                  anklet ? tails_jet_anklet_plus_z : tails_shoe_plus_z);
+        CHECK_PTR(tails_foot_minus_z->sibling,
+                  anklet ? tails_jet_anklet_minus_z : tails_shoe_minus_z);
+        CHECK_PTR(tails_fly_foot_plus_z->sibling,
+                  anklet ? tails_jet_anklet_plus_z : tails_fly_shoe_plus_z);
+        CHECK_PTR(tails_fly_foot_minus_z->sibling,
+                  anklet ? tails_jet_anklet_minus_z : tails_fly_shoe_minus_z);
+        CHECK_PTR(tails_body->model,
+                  brooch ? &tails_brooch_body_model : &tails_body_model);
+        CHECK_PTR(tails_fly_body->model,
+                  brooch ? &tails_brooch_body_model : &tails_fly_body_model);
+    }
+}
+
+TEST(as_player_1_he_is_silent)
+{
+    reset();
+    start(0, CHARACTER_TAILS);
+    heard = 0;
+    tails_sound(&work, SE_LAND);
+    CHECK_INT(heard, SE_LAND * 7);
+    heard = 0;
+    PLAYER_VARS(&work)->player = 1;
+    tails_sound(&work, SE_LAND);
+    CHECK_INT(heard, 0);
+    PLAYER_VARS(&work)->player = 2;
+    tails_sound(&work, SE_LAND);
+    CHECK_INT(heard, SE_LAND * 7);
+}
+
+TEST(a_reset_drops_him_off_his_board)
+{
+    struct player *record;
+
+    reset();
+    record = start(0, CHARACTER_TAILS);
+    work.mode = TAILS_BOARD;
+    work.flags = 0;
+    work.submode = PLAYER_MODE_RESET;
+    CHECK(!tails_try_request_board(&work, &motion, record));
+    CHECK_INT(work.mode, TAILS_BOARD);
+    work.flags = PLAYER_REQUEST;
+    CHECK(tails_try_request_board(&work, &motion, record));
+    CHECK_INT(work.mode, TAILS_FALL);
+    CHECK_INT(record->anim.action, ACTION_FALL);
+    CHECK_FLOAT(record->consts.height, 9.0F);
+    CHECK_FLOAT(record->consts.center_y, 4.5F);
+}
+
+/* the action he lands in from a fall at speed, the stick back or not */
+static int landed(Float speed, Bool back)
+{
+    struct player *record;
+
+    reset();
+    record = start(0, CHARACTER_TAILS);
+    work.mode = TAILS_FALL;
+    work.flags = PLAYER_ON_LAND;
+    work.timer = 5;
+    memset(&work.ang, 0, sizeof work.ang);
+    record->launch_steps = 0;
+    record->speed.x = speed;
+    pad_sticks[0].stroke = back ? 1.0F : 0.0F;
+    pad_sticks[0].ang = 0x8000;
+    heard = 0;
+    tails_choose_mode(&work, &motion, record);
+    CHECK_INT(heard, SE_LAND * 7);
+    return record->anim.action;
+}
+
+TEST(he_lands_skidding_when_the_stick_is_back_and_he_moves)
+{
+    CHECK_INT(landed(0.5F, TRUE), ACTION_SKID);
+    CHECK_INT(work.mode, TAILS_STOP);
+    CHECK(landed(0.0F, TRUE) != ACTION_SKID);
+    CHECK(landed(0.5F, FALSE) != ACTION_SKID);
+}

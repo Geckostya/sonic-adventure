@@ -14,7 +14,12 @@
 void player_anim_step(struct player_anim *anim);
 void player_update_welds(struct task_work *work, struct task_motion *motion,
                          struct player *record);
+
+/* tails_moves.h's, which keeps what each after-image is drawn with */
+static void set_material(NJS_ARGB *mat);
+#define njSetConstantMaterial set_material
 #include "player/tails.c"
+#undef njSetConstantMaterial
 
 #include "player_fakes.h"
 #include "player_sweep.h"
@@ -370,3 +375,15 @@ RELEASE_TESTS(grab_traits)
 #define BOARD_RIGHT ACTION_BOARD_LEAN_RIGHT
 #define BOARD_SLOWEST ACTION_BOARD_SLOW_ONCE
 #include "board_cases.h"
+
+/* ---- the poles he circles ---------------------------------------------------
+ */
+
+#include "circle_cases.h"
+
+static const struct circle_traits circle_traits = {
+    tails_choose_mode,   CHARACTER_TAILS,    TAILS_CIRCLE,  TAILS_CIRCLE_DOWN,
+    TAILS_CIRCLE_LEFT,   TAILS_CIRCLE_RIGHT, ACTION_CIRCLE, ACTION_CIRCLE_LEFT,
+    ACTION_CIRCLE_RIGHT, ACTION_CIRCLE_LAND};
+
+CIRCLE_TESTS(circle_traits)

@@ -334,3 +334,15 @@ RELEASE_TESTS(grab_traits)
 #define BOARD_RIGHT ACTION_BOARD_LEAN_PLUS
 #define BOARD_SLOWEST ACTION_BOARD_STRAIGHTEN
 #include "board_cases.h"
+
+/* ---- the poles he circles ---------------------------------------------------
+ */
+
+#include "circle_cases.h"
+
+static const struct circle_traits circle_traits = {
+    sonic_choose_mode,   CHARACTER_SONIC,    SONIC_CIRCLE,  SONIC_CIRCLE_DOWN,
+    SONIC_CIRCLE_LEFT,   SONIC_CIRCLE_RIGHT, ACTION_CIRCLE, ACTION_CIRCLE_LEFT,
+    ACTION_CIRCLE_RIGHT, ACTION_CIRCLE_LAND};
+
+CIRCLE_TESTS(circle_traits)
