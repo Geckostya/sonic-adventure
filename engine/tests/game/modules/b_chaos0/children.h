@@ -10,6 +10,10 @@
 #include "system/task.h"
 
 #define CHILDREN 256
+/* a test whose tasks have more shapes defines its own */
+#ifndef CHILD_SHAPES
+#define CHILD_SHAPES 8
+#endif
 static struct child {
     struct task task;
     union {
@@ -22,7 +26,7 @@ static struct child {
         char room[512];
     } record;
     struct collision_work collision;
-    struct collision_shape shapes[8];
+    struct collision_shape shapes[CHILD_SHAPES];
 } children[CHILDREN];
 static int made, records, killed, registered;
 static Bool no_tasks, no_memory;
@@ -82,7 +86,7 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
     struct child *child = (struct child *)task;
 
     (void)unused;
-    CHECK(count <= 8);
+    CHECK(count <= CHILD_SHAPES);
     memcpy(child->shapes, shapes, count * sizeof *shapes);
     child->collision.kind = kind;
     child->collision.count = count;

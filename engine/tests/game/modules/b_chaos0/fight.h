@@ -100,6 +100,7 @@ Float ground_below(Float x, Float y, Float z, struct angles *slope)
     (void)y;
     (void)z;
     CHECK(slope != NULL);
+    memset(slope, 0, sizeof *slope);
     probes++;
     return x > floor_edge ? floor_far : floor_near;
 }

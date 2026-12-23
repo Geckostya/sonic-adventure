@@ -45,18 +45,25 @@ Float point_distance_squared(NJS_POINT3 *from, NJS_POINT3 *to)
 
 Float vector_unit(NJS_VECTOR *vector, NJS_VECTOR *out)
 {
-    Float length;
+    Float length = njScalor(vector);
+    Float scale = length == 0.0F ? HUGE_VALF : 1.0F / length;
 
-    *out = *vector;
-    length = njScalor(out);
-    njUnitVector(out);
-    return length;
+    /* the console's gives the reciprocal, and no number out for no length */
+    out->x = vector->x * scale;
+    out->y = vector->y * scale;
+    out->z = vector->z * scale;
+    return scale;
 }
 
 #undef vector_inner_product_across
 Float vector_inner_product_across(NJS_VECTOR *a, NJS_VECTOR *b)
 {
     return (a->x * b->x) + (a->z * b->z);
+}
+
+Float vector_magnitude(NJS_VECTOR *vector)
+{
+    return njScalor(vector);
 }
 
 #undef vector_magnitude_across
