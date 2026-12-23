@@ -1374,6 +1374,8 @@ TEST(his_heat_shows_a_mote_every_fourth_step_then_an_aura)
 /* ---- his walk's stops, and the end of his climb ----------------------------
  */
 
+static NJS_VECTOR walked_normal; /* of what pushes him back */
+
 /* the mode he walks into: at speed, pushed back from the side by a firm
  * shape or not */
 static int walked(Float speed, Sint32 flags, Sint32 hit_flags, Uint32 push)
@@ -1382,7 +1384,8 @@ static int walked(Float speed, Sint32 flags, Sint32 hit_flags, Uint32 push)
 
     work.mode = KNUCKLES_WALK;
     work.flags = flags | PLAYER_ON_LAND;
-    work.timer = 5;
+    work.timer = KNUCKLES_TIMER_HELD;
+    hit_normal = walked_normal;
     record->speed.x = speed;
     record->consts.trot_speed = 1.0F;
     prop_setup(record);
@@ -1403,6 +1406,39 @@ TEST(he_pushes_only_what_pushes_back_from_the_side)
     CHECK_INT(walked(0.5F, 0, COLLISION_PUSHED, PUSH_ALL), KNUCKLES_WALK);
     CHECK_INT(walked(0.5F, 0, COLLISION_HIT_SIDE, PUSH_ALL), KNUCKLES_WALK);
     CHECK_INT(walked(0.5F, 0, all, 0), KNUCKLES_WALK);
+    /* head on, he pushes, unless he's hurt */
+    walked_normal = place(-1.0F, 0.0F, 0.0F);
+    CHECK_INT(walked(0.5F, 0, all, PUSH_ALL), KNUCKLES_PUSH);
+    CHECK_INT(motion.record->anim.action, ACTION_PUSH_START);
+    CHECK_INT(walked(0.5F, PLAYER_HURT, all, PUSH_ALL), KNUCKLES_WALK);
+    walked_normal = place(0.0F, 0.0F, 1.0F);
+    CHECK_INT(walked(0.5F, 0, all, PUSH_ALL), KNUCKLES_WALK);
+}
+
+/* the mode he walks into at speed with the stick held back */
+static int skids(Float speed)
+{
+    struct player *record;
+
+    walked(speed, 0, 0, 0);
+    record = motion.record;
+    heard = 0;
+    work.mode = KNUCKLES_WALK;
+    record->speed.x = speed;
+    record->launch_steps = 0;
+    pad_sticks[0].stroke = 1.0F;
+    pad_sticks[0].ang = 0x8000;
+    knuckles_choose_mode(&work, &motion, record);
+    return work.mode;
+}
+
+TEST(he_skids_from_a_trot_as_the_stick_turns_back)
+{
+    CHECK_INT(skids(1.0F), KNUCKLES_STOP);
+    CHECK_INT(motion.record->anim.action, ACTION_SKID);
+    CHECK_INT(heard, SE_SKID * 7);
+    CHECK_INT(skids(0.99F), KNUCKLES_WALK);
+    CHECK_INT(heard, 0);
 }
 
 TEST(climbing_down_to_the_ground_he_stands_off_the_wall)
@@ -1413,7 +1449,7 @@ TEST(climbing_down_to_the_ground_he_stands_off_the_wall)
     work.flags = PLAYER_ON_LAND;
     work.timer = 5;
     record->consts.height = 10.0F;
-    record->speed.y = -1.0F;
+    record->speed.y = motion.speed.y = -1.0F;
     record->contact->hit.normal = place(0.3F, 0.87F, -0.2F);
     knuckles_choose_mode(&work, &motion, record);
     CHECK_INT(work.mode, KNUCKLES_STAND);
