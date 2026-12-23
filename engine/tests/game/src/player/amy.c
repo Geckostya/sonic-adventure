@@ -218,3 +218,18 @@ TEST(a_look_is_made_for_its_nodes)
     tasks_refused = TRUE;
     CHECK_INT(amy_look_create(0, amy_look_nodes), FALSE);
 }
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits ledge_traits = {
+    amy_ledge_move, CHARACTER_AMY, AMY_LEDGE, 1.0F,
+    {15.0F, 31.0F}, 31.0F,         {0, 0},    SE_LEDGE_VOICE};
+
+LEDGE_TESTS(ledge_traits)
+
+#include "edit_cases.h"
+
+EDIT_TESTS(amy_edit, CHARACTER_AMY)

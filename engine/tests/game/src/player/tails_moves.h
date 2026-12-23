@@ -561,3 +561,238 @@ TEST(a_trigger_turns_his_flying_eyes_to_the_camera)
     CHECK_INT(look->eye0_z, 0);
     CHECK_INT(look->eye1_z, 0);
 }
+
+/* ---- his flight ------------------------------------------------------------
+ */
+
+static Bool floor_near;
+static Float floor_level;
+
+Bool polygon_find_near_heights(struct height_query *query, Float radius)
+{
+    CHECK_FLOAT(radius, 20.0F);
+    memset(&query->below, 0, sizeof query->below);
+    memset(&query->above, 0, sizeof query->above);
+    query->below.found = floor_near;
+    query->below.level = floor_level;
+    return floor_near;
+}
+
+/* a step of flight, falling at down, with buttons held. his accel up is
+ * returned */
+static Float flown(Float up, Uint32 buttons, Float spent)
+{
+    struct player *record;
+
+    reset();
+    heard = 0;
+    record = start(0, CHARACTER_TAILS);
+    memset(&record->consts, 0, sizeof record->consts);
+    record->consts.fall_limit = 4.0F;
+    work.mode = TAILS_FLY;
+    work.flags = PLAYER_GUARD;
+    work.pos.y = 100.0F;
+    TAILS_STATE(&work) = TAILS_FLYING;
+    record->anim.action = ACTION_FLY;
+    record->speed.y = up;
+    record->own.tails.flight = spent;
+    pad_records[0].on = buttons;
+    motion.accel.y = 1.0F;
+    tails_fly(&work, &motion, record);
+    CHECK_FLOAT(record->accel.y, motion.accel.y);
+    return motion.accel.y - 1.0F;
+}
+
+TEST(near_the_ground_he_slows_his_fall)
+{
+    floor_near = TRUE;
+    floor_level = 75.0F;
+    CHECK_NEAR(flown(-3.8F, 4, 0.0F), 0.2F - 0.1F, 1e-5F);
+    floor_level = 50.5F;
+    CHECK_NEAR(flown(-3.8F, 4, 0.0F), 0.2F - 0.1F, 1e-5F);
+    floor_level = 50.0F;
+    CHECK_NEAR(flown(-3.8F, 4, 0.0F), -0.1F, 1e-5F);
+    floor_level = 75.5F;
+    CHECK_NEAR(flown(-1.5F, 4, 0.0F), 0.3F - 0.1F, 1e-5F);
+    CHECK_NEAR(flown(-0.3F, 4, 0.0F), -0.1F, 1e-5F);
+    floor_level = 75.0F;
+    CHECK_NEAR(flown(-3.0F, 4, 0.0F), -0.1F, 1e-5F);
+    floor_level = 100.0F;
+    CHECK_NEAR(flown(-1.5F, 4, 0.0F), -0.1F, 1e-5F);
+    floor_near = FALSE;
+    floor_level = 75.5F;
+    CHECK_NEAR(flown(-1.5F, 4, 0.0F), -0.1F, 1e-5F);
+}
+
+TEST(he_climbs_till_his_flight_is_spent)
+{
+    floor_near = FALSE;
+    CHECK_NEAR(flown(0.8F, 2, 0.0F), 0.1F, 1e-5F);
+    CHECK_NEAR(motion.record->own.tails.flight, 1.0F / 120.0F, 1e-6F);
+    CHECK_INT(TAILS_CLIMB(&work), 1);
+    CHECK_NEAR(flown(0.9F, 2, 0.0F), 0.1F, 1e-5F);
+    CHECK_NEAR(flown(1.5F, 2, 0.0F), -0.5F, 1e-5F);
+    CHECK_NEAR(flown(0.5F, 2, 1.0F), 0.0F, 1e-5F);
+    CHECK_FLOAT(motion.record->own.tails.flight, 1.0F);
+    CHECK_INT(TAILS_CLIMB(&work), 0);
+    CHECK_NEAR(flown(-2.0F, 2, 0.999F), 0.04F, 1e-5F);
+    CHECK_INT(work.mode, TAILS_FLY);
+    CHECK_INT(heard, 0);
+    CHECK_NEAR(flown(-2.7F, 2, 1.0F), 0.0F, 1e-5F);
+    CHECK_INT(work.mode, TAILS_TIRED);
+    CHECK_INT(motion.record->anim.action, ACTION_TIRED);
+    CHECK_INT(work.flags & PLAYER_GUARD, 0);
+    CHECK_INT(TAILS_STATE(&work) & TAILS_FLYING, 0);
+    CHECK_INT(heard, SE_TIRED * 7);
+}
+
+TEST(he_dives_with_the_action_button_or_drifts)
+{
+    floor_near = FALSE;
+    CHECK_NEAR(flown(-3.9F, 4, 0.0F), -0.1F, 1e-5F);
+    CHECK_INT(TAILS_CLIMB(&work), -1);
+    CHECK_NEAR(flown(-4.5F, 4, 0.0F), 0.4F, 1e-5F);
+    CHECK_NEAR(flown(-2.0F, 0, 0.0F), 0.0F, 1e-5F);
+    CHECK_NEAR(flown(-4.0F, 0, 0.0F), 0.2F, 1e-5F);
+    CHECK_INT(TAILS_CLIMB(&work), 0);
+}
+
+/* the phase after a step from phase */
+static int phased(int phase, Uint32 buttons, Float spent)
+{
+    flown(0.0F, buttons, spent);
+    TAILS_PHASE(&work) = (Sint8)phase;
+    tails_fly(&work, &motion, motion.record);
+    return TAILS_PHASE(&work);
+}
+
+TEST(his_flights_phase_goes_by_his_climb_and_tiredness)
+{
+    floor_near = FALSE;
+    CHECK_INT(phased(0, 0, 0.0F), 8);
+    CHECK_INT(phased(0, 2, 0.0F), 12);
+    CHECK_INT(phased(0, 4, 0.0F), 4);
+    CHECK_INT(phased(0, 0, 0.4F), 4);
+    CHECK_INT(phased(0, 2, 0.5F), 6);
+    CHECK_INT(phased(0, 4, 0.5F), 2);
+    CHECK_INT(phased(55, 0, 0.0F), 63);
+    CHECK_INT(phased(56, 0, 0.0F), 0);
+}
+
+/* ---- his tails as he's drawn -----------------------------------------------
+ */
+
+static Float blended[2];
+static int blends;
+
+void model_blend(NJS_MODEL *from, NJS_MODEL *to, NJS_MODEL *out, Float blend)
+{
+    if (from == tails_tail1_wave_model) {
+        CHECK_PTR(to, tails_fly_tail1_model);
+        CHECK_PTR(out, tails_tail1_blend_model);
+    } else {
+        CHECK_PTR(from, tails_tail0_wave_model);
+        CHECK_PTR(to, tails_fly_tail0_model);
+        CHECK_PTR(out, tails_tail0_blend_model);
+    }
+    blended[blends++ & 1] = blend;
+}
+
+static struct player *draw_tails(int action, Float spin, int ang)
+{
+    struct player *record;
+
+    reset();
+    paused = FALSE;
+    record = start(0, CHARACTER_TAILS);
+    record->anim.actions = tails_actions;
+    record->anim.action = (Uint16)action;
+    record->own.tails.spin = spin;
+    tails_tail0->ang[0] = tails_tail1->ang[0] = ang;
+    tails_fly_tail0->ang[0] = tails_fly_tail1->ang[0] = 0x3000;
+    frame_step_count = 2;
+    blends = 0;
+    tails_draw(&player_task);
+    return record;
+}
+
+TEST(his_tails_spin_up_as_he_runs)
+{
+    static const int fast[3] = {ACTION_RUN, ACTION_SPRINT, ACTION_FULL_SPEED};
+    struct player *record;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        Float spin = i < 3 ? 0.51F : 0.49F;
+
+        record = draw_tails(i < 3 ? fast[i] : ACTION_STAND, 0.5F, 0x100);
+        CHECK_NEAR(record->own.tails.spin, spin, 1e-6F);
+        CHECK_INT(blends, 2);
+        CHECK_NEAR(blended[0], spin, 1e-6F);
+        CHECK_NEAR(blended[1], spin, 1e-6F);
+        CHECK_PTR(tails_tail0_end->model, tails_tail0_blend_model);
+        CHECK_PTR(tails_tail1_end->model, tails_tail1_blend_model);
+        CHECK_NEAR((Float)tails_tail0->ang[0],
+                   256.0F + ((0.2F + (0.8F * spin)) * 4096.0F), 1.5F);
+        CHECK_NEAR((Float)(tails_tail1->ang[0] - tails_tail0->ang[0]),
+                   spin * 32768.0F, 1.5F);
+    }
+    record = draw_tails(ACTION_RUN, 0.995F, 0x100);
+    CHECK_FLOAT(record->own.tails.spin, 1.0F);
+    CHECK_INT(blends, 0);
+    CHECK_PTR(tails_tail0_end->model, tails_fly_tail0_model);
+    CHECK_PTR(tails_tail1_end->model, tails_fly_tail1_model);
+    CHECK_INT(tails_tail0->ang[0], 0x1100);
+    CHECK_INT(tails_tail1->ang[0], 0x9100);
+}
+
+TEST(his_tails_settle_level_as_he_stands)
+{
+    struct player *record = draw_tails(ACTION_STAND, 0.0F, 0xfff);
+
+    CHECK_FLOAT(record->own.tails.spin, 0.0F);
+    CHECK_INT(tails_tail0->ang[0], 819);
+    CHECK_INT(tails_tail1->ang[0], 819);
+    CHECK_PTR(tails_tail0_end->model, tails_tail0_wave_model);
+    draw_tails(ACTION_STAND, 0.005F, 0x1000);
+    CHECK_INT(tails_tail0->ang[0], 0x1000 + 0x333 + 819);
+    CHECK_INT(tails_tail1->ang[0], 0x1000 + 0x333 + 819);
+    CHECK_INT(tails_tail0->ang[2], 0xf800);
+    CHECK_INT(tails_tail1->ang[2], 0xf800);
+}
+
+TEST(his_tails_stay_still_or_spin_by_what_he_does)
+{
+    struct player *record;
+
+    draw_tails(ACTION_ATTACK, 0.5F, 0x100);
+    CHECK_INT(tails_fly_tail0->ang[0], 0);
+    CHECK_INT(tails_fly_tail1->ang[0], 0);
+    CHECK_INT(tails_tail0->ang[0], 0x100);
+    draw_tails(ACTION_ATTACK_UP_RIGHT, 0.5F, 0x100);
+    CHECK_INT(tails_fly_tail0->ang[0], 0);
+    record = draw_tails(ACTION_FLY, 0.5F, 0x100);
+    CHECK_INT(tails_fly_tail0->ang[0], 0x4000);
+    CHECK_INT(tails_fly_tail1->ang[0], 0x4000);
+    CHECK_INT(tails_tail0->ang[0], 0x100);
+    CHECK_FLOAT(record->own.tails.spin, 0.5F);
+    CHECK_INT(record->anim.action, ACTION_FLY);
+    CHECK_INT(tails_fly_tail0->ang[2], 0xf800);
+    record->own.tails.flight = FLIGHT_TIRING;
+    tails_draw(&player_task);
+    CHECK_INT(record->anim.action, ACTION_FLY_TIRING);
+    CHECK_INT(record->anim.state, PLAYER_ANIM_BLENDING);
+    record->own.tails.flight = 0.9F;
+    TAILS_FLAGS(&work) = TAILS_TAIL_SPIN;
+    tails_draw(&player_task);
+    CHECK_FLOAT(record->own.tails.flight, 0.0F);
+    CHECK_FLOAT(record->own.tails.spin, 1.0F);
+#ifdef SA_US
+    /* paused, nothing moves on */
+    paused = TRUE;
+    tails_fly_tail0->ang[0] = 0x3000;
+    tails_draw(&player_task);
+    CHECK_INT(tails_fly_tail0->ang[0], 0x3000);
+    paused = FALSE;
+#endif
+}

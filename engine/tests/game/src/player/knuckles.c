@@ -821,3 +821,35 @@ TEST(his_dreadlocks_rest_as_another_tree_is_posed)
 }
 
 #include "knuckles_moves.h"
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits bar_traits = {
+    knuckles_hang_move,
+    CHARACTER_KNUCKLES,
+    KNUCKLES_HANG,
+    2.0F,
+    {0.0F, 32.0F},
+    62.0F,
+    {ACTION_HANG_AT_0, ACTION_HANG_AT_32},
+    0};
+
+HANG_TESTS(bar_traits)
+
+static const struct hang_traits ledge_traits = {knuckles_ledge_move,
+                                                CHARACTER_KNUCKLES,
+                                                KNUCKLES_LEDGE,
+                                                2.0F,
+                                                {16.0F, 30.0F},
+                                                30.0F,
+                                                {0, 0},
+                                                SE_LEDGE_VOICE};
+
+LEDGE_TESTS(ledge_traits)
+
+#include "edit_cases.h"
+
+EDIT_TESTS(knuckles_edit, CHARACTER_KNUCKLES)

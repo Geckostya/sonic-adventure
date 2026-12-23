@@ -1039,3 +1039,115 @@ TEST(his_walk_shows_his_speed)
     CHECK_INT(walks(ACTION_HOLD_TURN, 0, 1.0F, 0.0F), ACTION_HOLD_TURN);
     CHECK_FLOAT(motion.record->action_speed, 9.0F);
 }
+
+/* ---- his homing, his glide's start and his grab of a wall ------------------
+ */
+
+static int trails, bursts;
+
+void knuckles_trail_draw(struct task_work *drawn_work)
+{
+    CHECK_PTR(drawn_work, &work);
+    trails++;
+}
+
+void knuckles_make_burst(NJS_POINT3 *pos, int unused)
+{
+    CHECK_PTR(pos, &work.pos);
+    CHECK_INT(unused, 0);
+    bursts++;
+}
+
+static struct task_work goals[2];
+static struct collision_work goal_collisions[2];
+static struct collision_shape goal_shapes[2];
+
+/* two targets, both along z from him: 0 by its shape's own place, 1 by its
+ * place and its shape's */
+static void place_goals(Float far0, Float far1)
+{
+    int i;
+
+    place_him(ACTION_HOMING, 0.0F);
+    trails = bursts = 0;
+    memset(goals, 0, sizeof goals);
+    memset(goal_shapes, 0, sizeof goal_shapes);
+    for (i = 0; i < 2; i++) {
+        goals[i].collision = &goal_collisions[i];
+        goal_collisions[i].shapes = &goal_shapes[i];
+        near_tasks[i].work = &goals[i];
+    }
+    near_tasks[2].work = NULL;
+    near_tasks[0].distance = far0;
+    near_tasks[1].distance = far1;
+    goal_shapes[0].flags = SHAPE_IN_WORLD;
+    goal_shapes[0].center = place(10.0F, 20.0F, 90.0F);
+    goals[0].pos = place(500.0F, 0.0F, 0.0F);
+    goal_shapes[1].center = place(-10.0F, 0.0F, 0.0F);
+    goals[1].pos = place(20.0F, 0.0F, -40.0F);
+}
+
+TEST(he_homes_in_on_the_nearest_target)
+{
+    place_goals(3600.0F, 4900.0F);
+    CHECK_PTR(knuckles_home(&work), &goals[0]);
+    CHECK_INT(work.ang.y, 0x1000);
+    CHECK_INT(trails, 1);
+    CHECK_INT(bursts, 0);
+    place_goals(3600.0F, 3500.0F);
+    CHECK_PTR(knuckles_home(&work), &goals[1]);
+    CHECK_INT(work.ang.y, 0xf000);
+    /* near it, he bursts; and past 400 there's none */
+    place_goals(225.0F, 3500.0F);
+    CHECK_PTR(knuckles_home(&work), &goals[0]);
+    CHECK_INT(bursts, 1);
+    place_goals(226.0F, 3500.0F);
+    knuckles_home(&work);
+    CHECK_INT(bursts, 0);
+    place_goals(160000.0F, 160000.0F);
+    CHECK_PTR(knuckles_home(&work), NULL);
+    CHECK_INT(work.ang.y, 0);
+    CHECK_INT(trails, 0);
+    CHECK_INT(bursts, 0);
+    place_goals(160000.0F, 159999.0F);
+    CHECK_PTR(knuckles_home(&work), &goals[1]);
+}
+
+TEST(his_grab_of_a_wall_puts_him_on_it)
+{
+    struct player *record = place_him(ACTION_GLIDE, 0.0F);
+
+    record->contact->hit.ang_x = 0x123;
+    record->contact->hit.ang_z = 0x456;
+    record->contact->hit.point = place(1.0F, 2.0F, 3.0F);
+    record->speed.x = record->speed.y = record->speed.z = 4.0F;
+    work.flags = PLAYER_GUARD;
+    knuckles_start_climb(&work, &motion, record);
+    CHECK_INT(work.flags & (PLAYER_GUARD | PLAYER_ON_LAND), PLAYER_ON_LAND);
+    CHECK_INT(work.mode, KNUCKLES_CLIMB);
+    CHECK_INT(record->anim.action, ACTION_GRAB_WALL);
+    CHECK_INT(work.ang.x, 0x123);
+    CHECK_INT(work.ang.z, 0x456);
+    check_spot(&work.pos, 1.0F, 2.0F, 3.0F);
+    CHECK_FLOAT(record->speed.x, 0.0F);
+    CHECK_FLOAT(record->speed.y, 4.0F);
+    CHECK_FLOAT(record->speed.z, 0.0F);
+}
+
+TEST(his_glide_starts_no_slower_than_he_runs)
+{
+    struct player *record = place_him(ACTION_FALL, 0.0F);
+
+    record->consts.running_speed = 2.0F;
+    record->speed.x = 1.0F;
+    record->speed.y = 3.0F;
+    LEAN(record) = 5;
+    knuckles_glide_start(&work, &motion, record);
+    CHECK_FLOAT(record->speed.x, 2.0F);
+    CHECK_FLOAT(record->speed.y, 0.0F);
+    CHECK_INT(LEAN(record), 0);
+    CHECK_INT(heard, SE_GLIDE_START * 7);
+    record->speed.x = 3.0F;
+    knuckles_glide_start(&work, &motion, record);
+    CHECK_FLOAT(record->speed.x, 3.0F);
+}

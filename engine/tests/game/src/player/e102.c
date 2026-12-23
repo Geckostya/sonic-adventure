@@ -189,3 +189,14 @@ static const struct look_traits look_traits = {
 LOOK_TESTS(look_traits)
 
 #include "e102_moves.h"
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits ledge_traits = {
+    e102_ledge_move, CHARACTER_E102, E102_LEDGE, 1.0F,
+    {15.0F, 31.0F},  31.0F,          {0, 0},     0};
+
+LEDGE_TESTS(ledge_traits)

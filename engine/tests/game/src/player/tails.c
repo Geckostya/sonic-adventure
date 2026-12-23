@@ -277,3 +277,26 @@ TEST(his_hair_sways_on_his_flying_model_too)
 }
 
 #include "tails_moves.h"
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits bar_traits = {
+    tails_hang_move,
+    CHARACTER_TAILS,
+    TAILS_HANG,
+    2.0F,
+    {0.0F, 32.0F},
+    62.0F,
+    {ACTION_HANG_SWAPPED, ACTION_HANG},
+    0};
+
+HANG_TESTS(bar_traits)
+
+static const struct hang_traits ledge_traits = {
+    tails_ledge_move, CHARACTER_TAILS, TAILS_LEDGE, 2.0F,
+    {16.0F, 30.0F},   30.0F,           {0, 0},      SE_LEDGE_VOICE};
+
+LEDGE_TESTS(ledge_traits)

@@ -35,16 +35,15 @@ void sound_stop(int se)
 int sound_play_at(int se, int id, int priority, int volume, Float x, Float y,
                   Float z)
 {
-    heard = (heard * 35U) + (Uint32)((se * 7) + priority + volume);
+    heard = (heard * 35U) + (Uint32)((se * 7) + priority + volume + (id != 0));
     heard = fold(fold(fold(heard, x), y), z);
-    (void)id;
     return 0;
 }
 
 int sound_play_for(int se, int id, int priority, int volume, int updates)
 {
-    heard = (heard * 37U) + (Uint32)((se * 7) + priority + volume + updates);
-    (void)id;
+    heard = (heard * 37U) +
+            (Uint32)((se * 7) + priority + volume + updates + (id != 0));
     return 0;
 }
 

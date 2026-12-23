@@ -244,3 +244,30 @@ TEST(a_look_is_made_for_its_nodes)
     tasks_refused = TRUE;
     CHECK_INT(sonic_look_create(0, sonic_look_nodes), FALSE);
 }
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits bar_traits = {
+    sonic_hang_move,
+    CHARACTER_SONIC,
+    SONIC_HANG,
+    2.0F,
+    {0.0F, 32.0F},
+    62.0F,
+    {ACTION_HANG, ACTION_HANG_HALFWAY},
+    0};
+
+HANG_TESTS(bar_traits)
+
+static const struct hang_traits ledge_traits = {
+    sonic_ledge_move, CHARACTER_SONIC, SONIC_LEDGE, 2.0F,
+    {16.0F, 30.0F},   30.0F,           {0, 0},      SE_LEDGE_VOICE};
+
+LEDGE_TESTS(ledge_traits)
+
+#include "edit_cases.h"
+
+EDIT_TESTS(sonic_edit, CHARACTER_SONIC)

@@ -220,3 +220,14 @@ TEST(the_eyes_slide_over_the_face)
 
     look_slides_the_eyes(&look_traits, &normals[0], &normals[1]);
 }
+
+/* ---- the bars and ledges he goes along ------------------------------------
+ */
+
+#include "hang_cases.h"
+
+static const struct hang_traits ledge_traits = {
+    big_ledge_move, CHARACTER_BIG, BIG_LEDGE, 2.0F,
+    {16.0F, 30.0F}, 30.0F,         {0, 0},    SE_LEDGE_VOICE};
+
+LEDGE_TESTS(ledge_traits)
