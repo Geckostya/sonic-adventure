@@ -346,6 +346,10 @@ def asan_left_out():
     return dict(rows)
 
 
+# the characters' sweeps take over 120 s with --m32 on a busy machine
+CASE_SECONDS = 300
+
+
 def run_case(program, case, profiles):
     env = dict(os.environ)
     if profiles:
@@ -353,13 +357,13 @@ def run_case(program, case, profiles):
     started = time.monotonic()
     try:
         for _ in range(MAP_TRIES):
-            result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=120, env=env)
+            result = subprocess.run([str(program), case], capture_output=True, text=True, timeout=CASE_SECONDS, env=env)
             output = (result.stdout + result.stderr).strip()
             code = result.returncode
             if not code or not NO_ROOM.search(output):
                 break
     except subprocess.TimeoutExpired:
-        output, code = 'timed out after 120 s', -1
+        output, code = f'timed out after {CASE_SECONDS} s', -1
     return case, code, output, time.monotonic() - started
 
 
