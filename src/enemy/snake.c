@@ -642,7 +642,12 @@ static void snake_segment_init(struct task *task)
          * not each from heap_alloc. heap_free takes the 16 bytes before the
          * task for its block's header, and writes the heap's links into
          * them or through them */
+#ifdef NONMATCHING
+        /* repairs the free the tag names: this side ends the snake's task */
+        task_kill(task->parent);
+#else
         heap_free(task->parent);
+#endif
         return;
     }
     switch (PLACE(work)) {

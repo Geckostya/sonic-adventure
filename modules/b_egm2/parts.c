@@ -118,7 +118,15 @@ static void node_point(struct task_work *work, Uint8 node, NJS_POINT3 *offset,
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, 0x8000 - work->ang.y, ang);
     njPushMatrix(NULL);
+#ifdef NONMATCHING
+    /* repairs a turn by what the heap held: before the boss's first pose there
+     * is no node's matrix to give. this side then puts the part at the boss */
+    if (!pose_get_matrix(node, matrix)) {
+        njUnitMatrix(matrix);
+    }
+#else
     pose_get_matrix(node, matrix);
+#endif
     njMultiMatrix(NULL, matrix);
     if (pos != NULL) {
         if (offset != NULL) {

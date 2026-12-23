@@ -699,6 +699,8 @@ void event_motion_alloc(struct task_work *work)
         /* repairs the unset start the tag in event_motion_enter names. the
          * first looping action starts at frame 0, as each later one does */
         motion->start = 0.0F;
+        /* the first step reads current too, before anything sets it */
+        motion->previous = motion->current = 0;
 #endif
         EVENT_MOTION(work) = motion;
     }

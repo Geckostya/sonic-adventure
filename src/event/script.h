@@ -68,6 +68,11 @@ struct script_lines {
 void message_show_timed(char **lines);
 /* the next message started sets *shown to 1 at once, and to 0 as it ends */
 void message_set_shown(Uint8 *shown);
+#ifdef NONMATCHING
+/* no message sets *shown any more. a task whose work or extra holds the flag
+ * calls this as it ends */
+void message_forget_shown(const Uint8 *shown);
+#endif
 /* set the field's table of lines, and the table script_pick runs for a
  * stage without its own. each also forgets the message holding the window,
  * and drops a cut asked for. that message's thread runs on, and the next

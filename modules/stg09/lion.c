@@ -431,6 +431,15 @@ static void lion_init(struct task *task)
     PARTS(work)->node_4 = *node;
     PARTS(work)->node_4.evalflags &= ~NJD_EVAL_UNIT_POS;
     PARTS(work)->node_4.sibling = NULL;
+#ifdef NONMATCHING
+    /* @bug uninitialized: the original doesn't set how far the parts stand
+     * above their places, and until each first moves, takes what the heap
+     * held */
+    /* sets what the tag names */
+    PARTS(work)->left_offset.point.y = 0.0F;
+    PARTS(work)->right_offset.point.y = 0.0F;
+    PARTS(work)->middle_offset.point.y = 0.0F;
+#endif
     PARTS(work)->left_bounce = 0.0F;
     PARTS(work)->right_bounce = 0.0F;
     PARTS(work)->left_bounce_speed = 0.0F;

@@ -142,7 +142,10 @@ struct task *alife_chao_create(struct chao *record)
         /* @bug memory: writes the step of a task already freed, by the JSR
          * to task_kill at 0x0c9000c2. alife_chao_alloc destroys the task when
          * it fails, which puts it back on the free list */
+#ifndef NONMATCHING
         task_kill(task);
+#endif
+        /* repairs the write the tag names: this side leaves the task be */
         return NULL;
     }
     return task;
@@ -581,6 +584,14 @@ void alife_chao_create_garden(int garden)
          * type or with the task pool or the heap spent, goes unchecked. the
          * loop reads a work pointer from address 32 (0x0c900d6a) and stores
          * the place and the angle through it */
+#ifdef NONMATCHING
+        /* repairs the stores the tag names: a record that makes no Chao
+         * takes no place */
+        if (task == NULL) {
+            node = node->next;
+            continue;
+        }
+#endif
         task->work->pos = pos;
         task->work->ang.y = (int)(rand() * 1.9999999F);
         node = node->next;

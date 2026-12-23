@@ -546,6 +546,9 @@ static void hint_destroy(struct task *task)
         heap_free(model->mats);
         heap_free(model);
     }
+#ifdef NONMATCHING
+    message_forget_shown(&work->shown);
+#endif
     talk_remove(task);
     heap_free(work->pick);
 }

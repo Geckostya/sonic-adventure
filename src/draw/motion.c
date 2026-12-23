@@ -277,6 +277,18 @@ static void motion_blend_start(struct task_work *work, struct motion *motion)
  * angles are the exception: with none, the node's angles overwrite the
  * first key instead. where neither action has keys for a factor, the blend
  * has none either */
+#ifdef NONMATCHING
+/* the keys a node's data holds for a factor. a motion with scales has a data
+ * record of three factors, whose counts lie past its third list */
+/* @bug memory: the original reads the counts of a record of three as those of
+ * a record of two. for a frame past the last key, it then walks on past the
+ * keys */
+/* repairs the walk the tag names */
+#define KEY_COUNT(data, factors, factor)                                       \
+    ((factors) == SCALED_FACTORS ? ((NJS_MDATA3 *)(data))->nb[factor]          \
+                                 : (data)->nb[factor])
+#endif
+
 static void motion_blend_make(struct task_work *work, struct motion *motion)
 {
     NJS_OBJECT *nodes[TREE_NODES];
@@ -319,7 +331,11 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
             key->keyframe = 0;
             if (prev_data->p[0] != NULL) {
                 NJS_MKEY_F *keys = prev_data->p[0];
+#ifdef NONMATCHING
+                Uint32 nb = KEY_COUNT(prev_data, prev_factors, 0);
+#else
                 Uint32 nb = prev_data->nb[0];
+#endif
                 Uint32 start = 0;
                 Uint32 end = 0;
                 Uint32 span;
@@ -380,7 +396,11 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
             key->keyframe = 0;
             if (prev_data->p[1] != NULL) {
                 NJS_MKEY_A *keys = prev_data->p[1];
+#ifdef NONMATCHING
+                Uint32 nb = KEY_COUNT(prev_data, prev_factors, 1);
+#else
                 Uint32 nb = prev_data->nb[1];
+#endif
                 Uint32 start = 0;
                 Uint32 end = 0;
                 Uint32 span;

@@ -239,7 +239,14 @@ static void lockon_destroy(struct task *task)
     struct task *target = extra->target;
     struct lockon_target *record;
 
+    /* @bug memory: the original doesn't ask whether E-102 is still there. as
+     * a stage ends, he goes before his lock-ons */
+#ifdef NONMATCHING
+    /* repairs the read and the stores the tag names */
+    if (e102_current != NULL && e102_current->target == task) {
+#else
     if (e102_current->target == task) {
+#endif
         e102_current->target = NULL;
         e102_current->aim_draws = 0;
     }

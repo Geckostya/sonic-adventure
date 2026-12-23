@@ -194,6 +194,13 @@ static void ev009a_shadow_destroy(struct task *task)
     struct task_work *work = task->work;
     struct shadow_growth *growth = VARS(work)->growth;
 
+#ifdef NONMATCHING
+    /* repairs the kill the tag in ev009a_script names: the shadow that ends
+     * clears ev009a_shadow */
+    if (ev009a_shadow == task) {
+        ev009a_shadow = NULL;
+    }
+#endif
     if (growth != NULL) {
         heap_free(growth);
     }

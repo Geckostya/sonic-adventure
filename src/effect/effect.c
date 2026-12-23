@@ -315,6 +315,11 @@ static void barrier_spark_draw(struct task *task)
      * texture there. the pause still draws by the frame's last tick, as the
      * tag says */
     frame = (work->tick - (frame_redrawing && !present_rewound(task))) >> 1;
+    /* repairs the read the tag names: this side's pause holds the list's last
+     * texture */
+    if (frame > 15 - 1) {
+        frame = 15 - 1;
+    }
 #else
     frame = work->tick >> 1;
 #endif

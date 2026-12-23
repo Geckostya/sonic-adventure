@@ -230,6 +230,11 @@ static void rane_remove(struct task *task)
     if (!placement_editing(task) && VARS(work)->world != NULL) {
         world_remove(task, VARS(work)->world);
         world_object_free(VARS(work)->world);
+#ifdef NONMATCHING
+        /* repairs the free and the writes the tags in rane_destroy and
+         * rane_step name: the section forgets the object it freed */
+        VARS(work)->world = NULL;
+#endif
     }
     task_destroy_children(task);
     placement_kill(task);
@@ -261,6 +266,12 @@ static void rane_update_world(struct task_work *work)
 {
     NJS_OBJECT *world = VARS(work)->world;
 
+#ifdef NONMATCHING
+    /* rane_remove freed the object */
+    if (world == NULL) {
+        return;
+    }
+#endif
     world->pos[0] = work->pos.x;
     world->pos[1] = work->pos.y;
     world->pos[2] = work->pos.z;

@@ -45,6 +45,9 @@ struct message_request {
     void *arg;
     Bool ready; /* it holds the window */
     Bool voice; /* a voice says it */
+#ifdef NONMATCHING
+    struct message_request *next; /* in message_requests */
+#endif
 };
 
 static void script_set_flag(int flag);
@@ -64,6 +67,9 @@ static void run_timed_steps(char **lines);
 #endif
 static void message_start(void *run, void *arg, Bool voice);
 static void message_end(void);
+#ifdef NONMATCHING
+static void message_runner_destroy(struct task *task);
+#endif
 static void message_runner_step(struct task *task);
 
 /* wait count steps, or until the message is cut short. each step yields
@@ -219,6 +225,10 @@ static Bool message_holding;
 static Uint8 *message_shown_next;
 /* the flag of the message holding the window, or null */
 static Uint8 *message_shown;
+#ifdef NONMATCHING
+/* the messages waiting for the window */
+static struct message_request *message_requests;
+#endif
 static struct bitmap message_window;
 #ifdef SA_US
 /* the steps run_timed_steps shows each line for */
@@ -243,6 +253,28 @@ void message_set_shown(Uint8 *shown)
 {
     message_shown_next = shown;
 }
+
+#ifdef NONMATCHING
+/* @bug memory: in the original, a message that ends after the task that
+ * showed it clears a byte of the task's freed work */
+/* repairs the store the tag names: the task's destructor takes its flag back */
+void message_forget_shown(const Uint8 *shown)
+{
+    struct message_request *request;
+
+    if (message_shown_next == shown) {
+        message_shown_next = NULL;
+    }
+    if (message_shown == shown) {
+        message_shown = NULL;
+    }
+    for (request = message_requests; request != NULL; request = request->next) {
+        if (request->shown == shown) {
+            request->shown = NULL;
+        }
+    }
+}
+#endif
 
 void script_set_lines_table(struct script_row *table)
 {
@@ -785,7 +817,14 @@ static void message_start(void *run, void *arg, Bool voice)
             request->run = run;
             request->arg = arg;
             request->voice = voice;
+#ifdef NONMATCHING
+            request->next = message_requests;
+            message_requests = request;
+#endif
             task->extra = request;
+#ifdef NONMATCHING
+            task->destructor = message_runner_destroy;
+#endif
         } else {
             task_destroy(task);
         }
@@ -808,6 +847,21 @@ static void message_end(void)
      * words differ */
     message_shown && (*message_shown = 0, message_shown = NULL);
 }
+
+#ifdef NONMATCHING
+/* the runner's destructor, which takes its request out of message_requests */
+static void message_runner_destroy(struct task *task)
+{
+    struct message_request **link = &message_requests;
+
+    while (*link != NULL && *link != task->extra) {
+        link = &(*link)->next;
+    }
+    if (*link != NULL) {
+        *link = (*link)->next;
+    }
+}
+#endif
 
 /* the runner's step. the message takes the window once no other holds it.
  * on a frame's first step after that, the runner starts the message's

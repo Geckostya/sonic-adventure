@@ -311,7 +311,16 @@ static void cowgirl_run(struct task *task)
         *to++ = *from++ - *by++;
         *to++ = *from++ - *by++;
         *to = *from - *by;
+#ifdef NONMATCHING
+        /* @bug memory: her kind asks for no force, so the original stores
+         * moved through a null pointer, which the console ignores */
+        /* repairs the store the tag names: it's skipped */
+        if (force != NULL) {
+            force->speed = moved;
+        }
+#else
         force->speed = moved;
+#endif
     }
     /* @hack type: object->pos, a Float[3], stored as an NJS_POINT3, which
      * copies the three words as longs (0x0c91cdac to 0x0c91cdba). without

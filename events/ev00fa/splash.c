@@ -1274,4 +1274,11 @@ static void ev00fa_splash_draw(struct task *task)
 
 static void ev00fa_splash_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    /* repairs the kill the tag in ev00fa_splash_kill names: a splash that
+     * ends clears the slot */
+    if (ev00fa_splash_task == task) {
+        ev00fa_splash_task = NULL;
+    }
+#endif
 }

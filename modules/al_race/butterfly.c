@@ -93,6 +93,13 @@ static void butterfly_start(struct task *task)
     butterfly->unk_0c.x = butterfly->unk_0c.y = butterfly->unk_0c.z = 0.0F;
     butterfly->flap = RANDOM_ANGLE();
     butterfly->bob = RANDOM_ANGLE();
+#ifdef NONMATCHING
+    /* @bug uninitialized: the original doesn't set where the wander starts
+     * nor how fast, and takes what the heap held */
+    /* sets what the tag names */
+    butterfly->wander_x = butterfly->wander_z = 0;
+    butterfly->speed_x = butterfly->speed_z = 0;
+#endif
 }
 
 static void butterfly_destroy(struct task *task)

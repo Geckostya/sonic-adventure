@@ -432,7 +432,12 @@ static void race_name_copy(Uint8 (*name)[CHAO_NAME_SIZE], Uint8 *from)
      * reads from[8] (0x0cb91aea), past the name, before it tests i
      * (0x0cb91af4): for race_records_enter's chao->name, the low byte of
      * skills.swim, the field after it */
+#ifdef NONMATCHING
+    /* repairs the read the tag names: this side tests i first */
+    for (i = 0; i < CHAO_NAME_SIZE && *from != 0; i++) {
+#else
     for (i = 0; *from != 0 && i < CHAO_NAME_SIZE; i++) {
+#endif
         (*name)[i] = *from++;
     }
 }

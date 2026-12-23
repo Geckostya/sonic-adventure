@@ -886,9 +886,23 @@ static void chao_lists_free(struct task *task)
         /* @bug memory: the loop reads each node's next after freeing the
          * node: heap_free's JSR at 0x8c0275f0 takes the node, and MOV.L
          * @(8,R14),R14 at 0x8c0275f4 then reads its next */
+#ifdef NONMATCHING
+        /* repairs the read the tag names: this side reads next first */
+        struct chao_node *next;
+
+        for (node = chao_get_list(garden); node != NULL; node = next) {
+            next = node->next;
+            heap_free(node);
+        }
+        /* repairs a read of the freed nodes: the image leaves the list's head
+         * on them, and a Chao's destructor that runs after this one walks
+         * them in chao_list_remove */
+        garden_lists[garden] = NULL;
+#else
         for (node = chao_get_list(garden); node != NULL; node = node->next) {
             heap_free(node);
         }
+#endif
     }
 }
 

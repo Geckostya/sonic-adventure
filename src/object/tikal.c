@@ -397,6 +397,9 @@ static void tikal_step(struct task *task)
 
 static void tikal_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    message_forget_shown(&TIKAL(task)->shown);
+#endif
     sound_stop_id((int)task);
 }
 
@@ -455,6 +458,9 @@ static void tikal_hint_step(struct task *task)
 
 static void tikal_hint_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    message_forget_shown(&TIKAL(task)->shown);
+#endif
     tikal_hint_task = NULL;
     sound_stop_id((int)task);
 }

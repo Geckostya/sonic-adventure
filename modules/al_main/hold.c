@@ -190,6 +190,11 @@ void alife_hold(struct task_work *work, struct alife_chao *chao)
             work->mode = MODE_IDLE;
             work->submode = 0;
             work->timer = 0;
+#ifdef NONMATCHING
+            /* repairs the store the tag below names: this side's step ends
+             * with the reset */
+            break;
+#endif
         }
         offset = hold_offset;
         if (rand() * RAND_SCALE < 0.002F) {

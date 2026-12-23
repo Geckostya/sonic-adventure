@@ -894,6 +894,19 @@ void collision_clear_lists(void)
         (hit) = (other);                                                       \
     } while (0)
 
+#ifdef NONMATCHING
+/* set hit_shape to index, the shape touched of the record SET_HIT was last
+ * given. repairs a read past a record's shapes: the image sets it to that
+ * even where hit keeps another record of fewer shapes. there this side keeps
+ * the index it has, which is the kept record's */
+#define SET_HIT_SHAPE(hit_shape, hit, index)                                   \
+    do {                                                                       \
+        if ((index) < (hit)->count) {                                          \
+            (hit_shape) = (index);                                             \
+        }                                                                      \
+    } while (0)
+#endif
+
 /* note that the two records' current shapes touched, in both records and
  * both shapes, and mark both tasks COLLISION_TOUCHING */
 static void collision_hit(struct task_work *work,
@@ -908,10 +921,18 @@ static void collision_hit(struct task_work *work,
 
     if (!(collision->flags & COLLISION_HIT_KEPT)) {
         SET_HIT(collision->hit, other);
+#ifdef NONMATCHING
+        SET_HIT_SHAPE(collision->hit_shape, collision->hit, other_index);
+#else
         collision->hit_shape = other_index;
+#endif
         collision->own_shape = index;
         SET_HIT(shape->hit, other);
+#ifdef NONMATCHING
+        SET_HIT_SHAPE(shape->hit_shape, shape->hit, other_index);
+#else
         shape->hit_shape = other_index;
+#endif
         if (other_shape->flags & SHAPE_KEEPS_HIT) {
             collision->flags |= COLLISION_HIT_KEPT;
         }
@@ -919,10 +940,18 @@ static void collision_hit(struct task_work *work,
     collision->flags |= COLLISION_HIT;
     if (!(other->flags & COLLISION_HIT_KEPT)) {
         SET_HIT(other->hit, collision);
+#ifdef NONMATCHING
+        SET_HIT_SHAPE(other->hit_shape, other->hit, index);
+#else
         other->hit_shape = index;
+#endif
         other->own_shape = other_index;
         SET_HIT(other_shape->hit, collision);
+#ifdef NONMATCHING
+        SET_HIT_SHAPE(other_shape->hit_shape, other_shape->hit, index);
+#else
         other_shape->hit_shape = index;
+#endif
         if (shape->flags & SHAPE_KEEPS_HIT) {
             other->flags |= COLLISION_HIT_KEPT;
         }
@@ -3740,11 +3769,47 @@ static void rectangle_push_out(struct collision_work *collision,
     work->pos.z = pos->z + dz;
 }
 
+#ifdef NONMATCHING
+/* take collision out of a list it is in */
+#define FORGET(list, list_count)                                               \
+    do {                                                                       \
+        int at = 0;                                                            \
+        int kept = 0;                                                          \
+                                                                               \
+        for (; at < (list_count); at++) {                                      \
+            if ((list)[at] != collision) {                                     \
+                (list)[kept++] = (list)[at];                                   \
+            }                                                                  \
+        }                                                                      \
+        (list_count) = kept;                                                   \
+    } while (0)
+
+/* @bug memory: the original leaves a freed record in the frame's lists, so a
+ * task that registers and is destroyed in the same frame still collides, by a
+ * record no longer its own */
+/* repairs the reads and stores the tag names */
+static void collision_forget(struct collision_work *collision)
+{
+    FORGET(collision_players, collision_player_count);
+    FORGET(collision_attacks, collision_attack_count);
+    FORGET(collision_items, collision_item_count);
+    FORGET(collision_enemies, collision_enemy_count);
+    FORGET(collision_objects, collision_object_count);
+    FORGET(collision_mutual_objects, collision_mutual_object_count);
+    FORGET(collision_pickups, collision_pickup_count);
+    FORGET(collision_rings, collision_ring_count);
+    FORGET(collision_walls, collision_wall_count);
+}
+#endif
+
 void collision_free(struct task_work *work)
 {
     struct collision_work *collision = work->collision;
 
     if (collision != NULL) {
+#ifdef NONMATCHING
+        collision_forget(collision);
+#endif
         if ((collision->flags & COLLISION_OWN_SHAPES) &&
             collision->shapes != NULL) {
             heap_free(collision->shapes);

@@ -198,6 +198,12 @@ void alife_go_to_place(struct task_work *work, struct alife_chao *chao)
              * slot's entry is null, and this reads the kind through it (MOV.W
              * @(2,R4),R0 at 0x0c9010b6, 0x0c901106, 0x0c9011aa and
              * 0x0c9011fa) */
+#ifdef NONMATCHING
+            /* repairs the read the tag names: this side skips an empty slot */
+            if (near_places[i].entry == NULL) {
+                continue;
+            }
+#endif
             kind = near_places[i].entry->kind;
             if (kind == ALIFE_TREE || kind == ALIFE_FRUIT) {
                 if (rand() * RAND_SCALE < 0.4F) {

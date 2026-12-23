@@ -202,19 +202,23 @@ static void ribbon_bead_step(struct task *task)
          * partial sum, 132 of 412 words differ */
 #ifdef NONMATCHING
         {
-            /* repairs the read the @bug memory tag above names. where the
-             * third knot lies past the strand's last point, this side takes
-             * that last point. in each fight's data, path[count] is the first
-             * point of the path that follows. after the last path, it is the
-             * strands' first 12 bytes */
+            /* repairs the read the @bug memory tag above names. where a knot
+             * lies past the strand's last point, this side takes that last
+             * point. in each fight's data, path[count] is the first point of
+             * the path that follows. after the last path, it is the strands'
+             * first 12 bytes. a fast bead's last step may pass end far
+             * enough for the second knot to lie there too */
+            const int last = ribbon_strands[bead->strand].count - 1;
+            const NJS_POINT3 *first = &bead->path[index < last ? index : last];
+            const NJS_POINT3 *second =
+                &bead->path[index + 1 < last ? index + 1 : last];
             const NJS_POINT3 *third =
-                index + 2 < ribbon_strands[bead->strand].count
-                    ? &knot[2]
-                    : &bead->path[ribbon_strands[bead->strand].count - 1];
+                &bead->path[index + 2 < last ? index + 2 : last];
 
-            pos.x = (knot[0].x * w0) + (knot[1].x * w1) + (third->x * w2);
-            pos.y = (knot[0].y * w0) + (knot[1].y * w1) + (third->y * w2);
-            pos.z = (knot[0].z * w0) + (knot[1].z * w1) + (third->z * w2);
+            (void)knot;
+            pos.x = (first->x * w0) + (second->x * w1) + (third->x * w2);
+            pos.y = (first->y * w0) + (second->y * w1) + (third->y * w2);
+            pos.z = (first->z * w0) + (second->z * w1) + (third->z * w2);
         }
 #else
         /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */

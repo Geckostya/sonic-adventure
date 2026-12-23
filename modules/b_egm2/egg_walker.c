@@ -636,6 +636,13 @@ static void egg_walker_draw(struct task *task)
     if (frame_step) {
         return;
     }
+#ifdef NONMATCHING
+    /* repairs the read the tag below names: a boss with no record yet draws
+     * nothing */
+    if (boss == NULL) {
+        return;
+    }
+#endif
     egg_walker_sky_draw();
     njSetTexture(&egm2_common_texlist);
     njPushMatrix(NULL);

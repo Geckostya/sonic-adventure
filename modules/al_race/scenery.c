@@ -94,6 +94,10 @@ static void scenery_init(struct task *task, void *arg)
         scenery_add(&flare_desc, (void *)&scenery_flare);
         /* @bug uninitialized: race_get_kind's result goes untested, so without
          * a race the switch reads kind unset, from sp+0 at 0x0cb8bfce */
+#ifdef NONMATCHING
+        /* repairs the unset kind the tag names: no race is no kind */
+        kind = -1;
+#endif
         race_get_kind(&kind);
         open = 0;
         switch (kind) {

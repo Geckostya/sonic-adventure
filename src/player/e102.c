@@ -2451,6 +2451,12 @@ static void e102_destroy(struct task *task)
     if (e102->search != NULL) {
         task_destroy(e102->search);
     }
+#ifdef NONMATCHING
+    /* repairs the read lockon_destroy's tag names */
+    if (e102_current == e102) {
+        e102_current = NULL;
+    }
+#endif
     heap_free(e102);
     record->anim.action = ACTION_STAND;
     player_free(PLAYER_VARS(work)->player);

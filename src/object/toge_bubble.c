@@ -619,6 +619,12 @@ static void big_bubble_grow(struct task *task)
     /* @bug memory: big_bubble_rise can destroy the task (BSR at
      * 0x8c06c2e6), and the test still reads its freed work (0x8c06c2f4)
      * and can store big_bubble_rise as the freed task's step (0x8c06c2fe) */
+#ifdef NONMATCHING
+    /* repairs the read the tag names: task_destroy leaves the task no work */
+    if (task->work == NULL) {
+        return;
+    }
+#endif
     if (work->pos.y > parent->pos.y + GROW_HEIGHT) {
         task->step = big_bubble_rise;
     }
@@ -1087,7 +1093,13 @@ static int bubble_find_heights(Float *top, Float *bottom, Float x, Float y,
                     /* add the owner's speed.y: a moving object's surfaces
                      * move with it */
 #ifdef SA_US
+#ifdef NONMATCHING
+                    /* @bug memory: the original doesn't test the force, which
+                     * some tasks lack */
+                    if (owner != NULL && owner->force != NULL) {
+#else
                     if (owner != NULL) {
+#endif
                         Float rise =
                             ((struct task_force *)owner->force)->speed.y;
 
@@ -1095,7 +1107,13 @@ static int bubble_find_heights(Float *top, Float *bottom, Float x, Float y,
                         below += rise;
                     }
 #else
+#ifdef NONMATCHING
+                    /* @bug memory: the original doesn't test the force, which
+                     * some tasks lack */
+                    if (owner != NULL && owner->force != NULL) {
+#else
                     if (owner != NULL) {
+#endif
                         above += ((struct task_force *)owner->force)->speed.y;
                         below += ((struct task_force *)owner->force)->speed.y;
                     }
@@ -1111,7 +1129,13 @@ static int bubble_find_heights(Float *top, Float *bottom, Float x, Float y,
                 }
             }
             entry++;
+#ifdef NONMATCHING
+            /* repairs the read the tag above names: this side counts down
+             * first */
+        } while (--left != 0);
+#else
         } while (left-- != 0);
+#endif
     }
     if (top != NULL) {
         *top = high;

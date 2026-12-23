@@ -1147,6 +1147,22 @@ void world_remove(struct task *task, NJS_OBJECT *object)
         world_added[j].owner = world_added[j + 1].owner;
         world_added[j].flags = world_added[j + 1].flags;
     }
+#ifdef NONMATCHING
+    /* @bug memory: the original leaves the object in the list of those near
+     * the players until the next frame's list. a task that asks for the world
+     * in between is given an object already freed */
+    /* repairs the read the tag names */
+    for (i = 0; i < world_near_added_count; i++) {
+        if (world_near_added[i].owner == task &&
+            world_near_added[i].object == object) {
+            world_near_added_count--;
+            for (j = i; j < world_near_added_count; j++) {
+                world_near_added[j] = world_near_added[j + 1];
+            }
+            break;
+        }
+    }
+#endif
     collision_mesh_forget(object);
 }
 

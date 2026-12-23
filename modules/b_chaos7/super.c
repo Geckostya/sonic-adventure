@@ -1881,6 +1881,14 @@ static void super_dash_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *object = DASH(work)->object;
 
+#ifdef NONMATCHING
+    /* repairs a read before the textures: a pause or a second picture may
+     * draw the dash ahead of its first step, at timer 0. this side draws
+     * nothing there, as player/effects.c's dash_draw */
+    if (TASK_TIMER(work) == 0) {
+        return;
+    }
+#endif
     if (work->flags & DASH_SECOND_SET) {
         njSetTexture(&super_dash_textures_b[TASK_TIMER(work) - 1]);
     } else {

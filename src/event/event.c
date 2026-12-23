@@ -316,15 +316,22 @@ void event_paths_step(struct task_work *work)
     } else if (frame >= count - 1.0F) {
     ended:
         event->paths = entry->next;
+#ifndef NONMATCHING
         heap_free(entry);
+#endif
         frame = 0.0F;
-        /* this reads entry after heap_free. heap_free writes only the heap's
-         * block headers, so entry's flags are as they were */
+        /* @bug memory: this reads entry after heap_free. heap_free writes only
+         * the heap's block headers, so on the console entry's flags are as
+         * they were */
         if (entry->flags & EVENT_FROM_HERE) {
             event->origin = work->pos;
         } else {
             event->origin.x = event->origin.y = event->origin.z = 0.0F;
         }
+#ifdef NONMATCHING
+        /* repairs the read the tag names: entry is freed after it */
+        heap_free(entry);
+#endif
     }
     event->path_frame = frame;
 }

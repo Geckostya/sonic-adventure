@@ -218,17 +218,25 @@ void thread_destroy(struct thread *thread)
     }
 }
 
-/* each pass reads thread->next after thread_destroy has freed the thread.
- * the read still finds the following thread: heap_free writes only block
- * headers, and next is the thread's first word */
+/* @bug memory: each pass reads thread->next after thread_destroy has freed
+ * the thread. on the console the read still finds the following thread:
+ * heap_free writes only block headers, and next is the thread's first word */
 void thread_destroy_all(void)
 {
     struct thread *thread;
 
+#ifdef NONMATCHING
+    /* repairs the read the tag names: each pass takes the root's first
+     * thread, which is the one that followed the thread just freed */
+    while ((thread = thread_root.next) != &thread_root) {
+        thread_destroy(thread);
+    }
+#else
     for (thread = thread_root.next; thread != &thread_root;
          thread = thread->next) {
         thread_destroy(thread);
     }
+#endif
 }
 
 /* clang-format off */

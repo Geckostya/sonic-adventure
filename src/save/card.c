@@ -612,6 +612,10 @@ static int card_find_file(int drive, char *name)
     if (save_disabled) {
         return -1;
     }
+#ifdef NONMATCHING
+    /* repairs the unset name the tag below names: this side's is empty */
+    file[0] = 0;
+#endif
     found = buFindFirstFile(drive, file);
     /* @bug uninitialized: the first compare reads file even when the first
      * find fails and writes no name, as on a card with no files. it then
@@ -666,6 +670,10 @@ int card_newest_download(int drive)
     if (save_disabled) {
         return -1;
     }
+#ifdef NONMATCHING
+    /* repairs the unset name the tag below names: this side's is empty */
+    file[0] = 0;
+#endif
     found = buFindFirstFile(drive, file);
     /* @bug uninitialized: the first test reads file even when the first find
      * fails and writes no name, as on a card with no files. it then tests

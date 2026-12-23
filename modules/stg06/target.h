@@ -8,7 +8,14 @@
 
 #include "system/task.h"
 
+#ifdef NONMATCHING
+/* @bug memory: the original has room for 100, and where more platforms than
+ * that lie in range, sky_deck_target_add's callers store through its null */
+/* repairs the store the tag names: there's room for all an act places */
+#define SKY_DECK_TARGETS 256
+#else
 #define SKY_DECK_TARGETS 100
+#endif
 #define SKY_DECK_SEQUENCES 5
 
 /* the bits of a target's state */

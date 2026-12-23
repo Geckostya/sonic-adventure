@@ -864,7 +864,14 @@ static Bool tikal_look_create(Sint8 player, NJS_OBJECT **nodes)
     struct player_look_motion *look;
 
     if ((task = task_create(TASK_WORK, 2, tikal_look_step)) != NULL) {
+#ifdef NONMATCHING
+        /* repairs the unset angles the tag in player_look_turn_head names.
+         * heap_calloc clears the look, so the first turn eases the head and
+         * eyes from 0, straight ahead */
+        if ((look = heap_calloc(1, sizeof(*look))) == NULL) {
+#else
         if ((look = heap_alloc(sizeof(*look))) == NULL) {
+#endif
             task_kill(task);
             return FALSE;
         }
@@ -1011,6 +1018,12 @@ static void tikal_look_step(struct task *task)
             vector_get_angles(&direction, &facing, angles);
             break;
         case EVENT_LOOK_TASK:
+#ifdef NONMATCHING
+            /* repairs angles[1] and [2], which the shipped code leaves unset
+             * with no task, or a task with no work, as in sonic_look_step */
+            angles[1] = 0;
+            angles[2] = 0;
+#endif
             /* @hack spelling: two tests, each with its own store and break,
              * which have SHC load only player_look_turn_eyes' address ahead of
              * the switch, into R8 (MOV.L at 0x0cb01242); joined in one test, it

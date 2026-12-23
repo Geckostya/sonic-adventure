@@ -3133,6 +3133,13 @@ void present_draw(struct task *task, void (*draw)(struct task *task))
     struct records keep;
     Uint32 *mark;
 
+    /* repairs draws of what a task's last step gave up: the image's pause
+     * menu draws the tasks killed on the step before it. their draws then read
+     * freed or cleared models, or textures past the last of a list. a killed
+     * task draws nothing here, in a pause or in a second picture */
+    if (task->step == task_destroy) {
+        return;
+    }
     /* a callback starts and ends at WIDE_MIDDLE and FALSE, since
      * task_draw_all, which calls each, runs outside every task */
     if (!frame_redrawing) {
@@ -3143,11 +3150,10 @@ void present_draw(struct task *task, void (*draw)(struct task *task))
         }
         return;
     }
-    /* a killed task draws nothing. the pass calls no callback of the camera
-     * task. the underwater tint it draws shows in each picture already, from
-     * both steps. it clears camera_in_dry_box too, which a step sets */
-    if (task->step == task_destroy ||
-        (camera_work != NULL && task->work == camera_work)) {
+    /* the pass calls no callback of the camera task. the underwater tint it
+     * draws shows in each picture already, from both steps. it clears
+     * camera_in_dry_box too, which a step sets */
+    if (camera_work != NULL && task->work == camera_work) {
         return;
     }
     mark = marks_find(task);

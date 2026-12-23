@@ -611,23 +611,31 @@ static void uv_copy_moved(NJS_TEX *to, NJS_TEX *from, int move_u, int move_v,
 }
 
 #ifdef NONMATCHING
-/* the count of the row's UVs, or the count its meshset's strips take where
- * that is more */
-static int uv_shift_count(const struct uv_shift *row)
+/* the corners of a meshset's strips, or 0 for one that has no strips */
+static int strip_corners(const NJS_MESHSET *meshset)
 {
-    const Sint16 *strip = row->meshset->meshes;
+    const Sint16 *strip = meshset->meshes;
     int corners = 0;
     int i;
 
-    switch (row->meshset->type_matId & NJD_MESHSET_MASK) {
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
     case NJD_MESHSET_N:
     case NJD_MESHSET_TRIMESH:
-        for (i = 0; i < row->meshset->nbMesh; i++) {
+        for (i = 0; i < meshset->nbMesh; i++) {
             corners += *strip & STRIP_COUNT;
             strip += 1 + (*strip & STRIP_COUNT);
         }
         break;
     }
+    return corners;
+}
+
+/* the count of the row's UVs, or the count its meshset's strips take where
+ * that is more */
+static int uv_shift_count(const struct uv_shift *row)
+{
+    int corners = strip_corners(row->meshset);
+
     return corners > row->count ? corners : row->count;
 }
 #endif
@@ -710,10 +718,23 @@ void uv_scroll_move(struct uv_scroll *rows, int count, NJS_TEX *room, int phase)
         while (count--) {
             int move_u = scroll * rows->step_u;
             int move_v = scroll * rows->step_v;
+#ifdef NONMATCHING
+            int corners = strip_corners(rows->meshset);
+            int uvs = corners ? corners : rows->count;
 
+            /* @bug memory: two rows' counts aren't their meshsets'. the card
+             * gate's second counts 24 UVs of 18, and the original copies the 6
+             * past them, which nothing draws. MIZU A's second counts 79 of 80,
+             * and the original draws the last from what the stack held */
+            /* repairs the reads the tag names */
+            uv_copy_moved(room, rows->own, move_u, move_v, uvs);
+            rows->meshset->vertuv = (NJS_COLOR *)room;
+            room += uvs > rows->count ? uvs : rows->count;
+#else
             uv_copy_moved(room, rows->own, move_u, move_v, rows->count);
             rows->meshset->vertuv = (NJS_COLOR *)room;
             room += rows->count;
+#endif
             rows++;
         }
     }

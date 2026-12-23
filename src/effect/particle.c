@@ -71,6 +71,13 @@ struct particle *particle_alloc(struct particle_pool *pool,
     pool->count++;
     particle->step = step;
     particle->depth = particle_depth;
+#ifdef NONMATCHING
+    /* @bug uninitialized: some makers leave the frame to the particle's first
+     * step, and a pause before it draws the frame of the particle's last use,
+     * which its new animation may lack */
+    /* repairs the unset frame the tag names */
+    particle->frame = 0;
+#endif
     return particle;
 }
 

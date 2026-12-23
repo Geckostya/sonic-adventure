@@ -26,6 +26,10 @@ struct rays_vars {
 
 /* the rays' task, from create until event_rays_kill */
 static struct task *event_rays = NULL;
+#ifdef NONMATCHING
+/* the place of the rays' task, which its beams read */
+static NJS_POINT3 event_rays_foot;
+#endif
 
 static void event_rays_init(struct task *task);
 static void event_rays_step(struct task *task);
@@ -92,7 +96,14 @@ static void event_rays_step(struct task *task)
              * in beam_draw). event_rays_kill has the task destroy itself on
              * its next step, which frees work, and a beam runs on for about
              * time + min(time, 10) steps from its start */
+#ifdef NONMATCHING
+            /* repairs the reads the tag names: this side's beams read the
+             * place from a copy that outlives the task */
+            event_rays_foot = work->pos;
+            beam_create(&event_rays_foot, &rays->beam);
+#else
             beam_create(&work->pos, &rays->beam);
+#endif
         }
         break;
     }

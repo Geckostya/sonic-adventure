@@ -84,6 +84,12 @@ static void frog_draw(struct task *task)
 
 static void frog_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    /* repairs the read fish_claim_lure's tag names */
+    if (big_catch == task) {
+        big_catch = NULL;
+    }
+#endif
 }
 
 static void frog_set_action(struct task *task, NJS_ACTION *action)
@@ -538,6 +544,8 @@ Bool fish_claim_lure(struct task *task)
         return FALSE;
     }
     distance = njDistanceP2P(&task->work->pos, &lure->work->pos);
+    /* @bug memory: in the original, big_catch still points at a fish that
+     * ended while it held the lure, and this reads its freed work */
     holder = big_catch;
     limit = 100.0F;
     if (holder == NULL) {

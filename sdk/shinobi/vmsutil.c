@@ -128,7 +128,12 @@ Sint32 buMakeBackupFileImage(void *buf, const BUS_BACKUPFILEHEADER *hdr)
      * but this copy still runs, since it tests only hdr's save_size
      * (0x8c11b59e). it copies save_size bytes from address 0 over the image
      * from its start (JSR at 0x8c11b5ac) */
+#ifdef NONMATCHING
+    /* repairs the copy the tag names: a null save_data copies nothing */
+    if (hdr->save_size && hdr->save_data != NULL) {
+#else
     if (hdr->save_size) {
+#endif
         memcpy((char *)buf + save_at, hdr->save_data, hdr->save_size);
     }
     rest = size & (BLOCK_SIZE - 1);

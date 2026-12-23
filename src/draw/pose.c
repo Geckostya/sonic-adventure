@@ -71,6 +71,9 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
     Float rate;
     NJS_MKEY_F *key;
     NJS_MKEY_F *next;
+#ifdef NONMATCHING
+    NJS_MKEY_F *last;
+#endif
     Float *kpos;
     Float *npos;
     Angle *kang;
@@ -132,13 +135,27 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
             frame = walk->frame;
             key = mdata->p[i];
             next = key + 1;
+#ifdef NONMATCHING
+            /* repairs a read past the last key: a frame past the motion's
+             * last sends the image on through the data that follow. this side
+             * stays at the last key */
+            last = key + mdata->nb[i] - 1;
+            while (key < last && frame > key->keyframe &&
+                   frame >= next->keyframe) {
+#else
             while (frame > key->keyframe && frame >= next->keyframe) {
+#endif
                 key++;
                 next++;
             }
             if (key->keyframe == walk->frames - 1) {
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
+#ifdef NONMATCHING
+            } else if (key >= last) {
+                next = key;
+                rate = 0.0F;
+#endif
             } else {
 #ifdef DREAMCAST
 #ifdef NONMATCHING
@@ -228,13 +245,27 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
             frame = walk->frame;
             key = mdata->p[i];
             next = key + 1;
+#ifdef NONMATCHING
+            /* repairs a read past the last key: a frame past the motion's
+             * last sends the image on through the data that follow. this side
+             * stays at the last key */
+            last = key + mdata->nb[i] - 1;
+            while (key < last && frame > key->keyframe &&
+                   frame >= next->keyframe) {
+#else
             while (frame > key->keyframe && frame >= next->keyframe) {
+#endif
                 key++;
                 next++;
             }
             if (key->keyframe == walk->frames - 1) {
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
+#ifdef NONMATCHING
+            } else if (key >= last) {
+                next = key;
+                rate = 0.0F;
+#endif
             } else {
 #ifdef DREAMCAST
 #ifdef NONMATCHING

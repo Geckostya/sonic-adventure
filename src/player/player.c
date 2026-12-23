@@ -6279,7 +6279,13 @@ int player_collide_climb(struct task_work *work, struct task_motion *motion,
         motion->aim.z = work->ang.z;
         ball->pos = hit.point;
         owner = hit_world->owner;
+#ifdef NONMATCHING
+        /* @bug memory: the original doesn't test the force, which some tasks
+         * lack */
+        if (owner != NULL && owner->force != NULL) {
+#else
         if (owner != NULL) {
+#endif
             njAddVector(&ball->pos,
                         &((struct task_force *)owner->force)->speed);
             work->ang.x += ((struct task_force *)owner->force)->turn.x;

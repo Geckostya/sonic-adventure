@@ -127,7 +127,14 @@ Uint32 e102_floor_flags(struct task_work *work)
             if (was > now) {
                 best = query.floor.level;
                 /* a task's floor counts where its force moves it this step */
+#ifdef NONMATCHING
+                /* @bug memory: the original doesn't test the force, which some
+                 * tasks lack */
+                if (objects[i].owner != NULL &&
+                    objects[i].owner->force != NULL) {
+#else
                 if (objects[i].owner != NULL) {
+#endif
                     best +=
                         ((struct task_force *)objects[i].owner->force)->speed.y;
                 }

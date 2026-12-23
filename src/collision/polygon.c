@@ -3,6 +3,9 @@
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#include <string.h>
+#endif
 
 #include "collision/mesh.h"
 #include "collision/polygon.h"
@@ -1157,6 +1160,12 @@ void polygon_find_near_levels(NJS_POINT3 *pos, Float radius, Float *above,
     query.pos.x = pos->x;
     query.pos.y = pos->y;
     query.pos.z = pos->z;
+#ifdef NONMATCHING
+    /* repairs the unset radius and speed the tag below names: this side
+     * widens the reach by the search's own radius, and by no speed */
+    query.radius = radius;
+    query.speed.x = query.speed.y = query.speed.z = 0.0F;
+#endif
     for (i = 0; i < world_count; i++) {
         /* @bug uninitialized: polygon_find_nearest_height adds query's
          * radius and speed to its reach, and nothing here sets them (FMOV.S
@@ -4357,6 +4366,11 @@ Bool polygon_find_near_heights(struct height_query *query, Float radius)
     int i;
 
     any = FALSE;
+#ifdef NONMATCHING
+    /* repairs the unset words the tag at the end names: this side's start
+     * at 0 */
+    memset(&farthest, 0, sizeof(farthest));
+#endif
     farthest.below.found = FALSE;
     farthest.above.found = FALSE;
     world_list_near(query->pos.x, query->pos.y, query->pos.z, radius);

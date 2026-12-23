@@ -1214,6 +1214,12 @@ static void fish_destroy(struct task *task)
 {
     struct fish_extra *extra;
 
+#ifdef NONMATCHING
+    /* repairs the read fish_claim_lure's tag names */
+    if (big_catch == task) {
+        big_catch = NULL;
+    }
+#endif
     if (task->extra != NULL) {
         extra = task->extra;
         if (extra->generator != NULL) {
@@ -1227,6 +1233,16 @@ static void fish_destroy(struct task *task)
 
 static void fish_generator_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    struct task *fish = GENERATOR_VARS(task->work)->fish;
+
+    /* @bug memory: the original leaves the fish with the generator that ended,
+     * and as the fish ends, it clears a field of whatever took its place */
+    /* repairs the store the tag names */
+    if (fish != NULL && fish->extra != NULL) {
+        ((struct fish_extra *)fish->extra)->generator = NULL;
+    }
+#endif
 }
 
 /* create a fish at the generator, facing as it does. the generator's scales

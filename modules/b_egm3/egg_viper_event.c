@@ -107,6 +107,10 @@ static struct task *event_eggman_task;
 /* the mode the boss's step last ran. a step that finds the mode changed
  * starts it at submode 0 */
 static Sint32 event_viper_last_mode;
+#ifdef NONMATCHING
+/* TRUE from egg_viper_event_create until egg_viper_event_kill */
+static Bool event_viper_made;
+#endif
 
 /* the rest of event_path, which egg_viper_spline_init works out from the
  * points */
@@ -150,6 +154,9 @@ void egg_viper_event_create(Float x, Float y, Float z, Angle ang_y)
     event_viper_flags = 0;
     event_eggman_task = NULL;
     event_viper_last_mode = 0;
+#ifdef NONMATCHING
+    event_viper_made = TRUE;
+#endif
 }
 
 void egg_viper_event_kill(void)
@@ -161,6 +168,14 @@ void egg_viper_event_kill(void)
      * killed. a task that has since taken a killed task's slot in the pool
      * dies in its place. the calls are the JSRs at 0x0cb81112 and 0x0cb812be
      * in EV0024, and the kills start at the JSR at 0x0c90ab72 */
+#ifdef NONMATCHING
+    /* repairs the kills the tag names: this side kills each create's tasks
+     * once */
+    if (!event_viper_made) {
+        return;
+    }
+    event_viper_made = FALSE;
+#endif
     for (i = 0; i < EGG_VIPER_NEEDLES; i++) {
         task_kill(egg_viper_needles[i]);
     }

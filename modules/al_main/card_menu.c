@@ -841,7 +841,10 @@ static struct task *card_menu_preview_create(struct chao *record)
         /* @bug memory: writes the step of a task already freed, by the JSR
          * to task_kill at 0x0c9102c4. alife_chao_alloc destroys the task when
          * it fails, which puts it back on the free list */
+#ifndef NONMATCHING
         task_kill(task);
+#endif
+        /* repairs the write the tag names: this side leaves the task be */
         return NULL;
     }
     return task;

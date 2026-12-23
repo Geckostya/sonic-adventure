@@ -1959,7 +1959,14 @@ static void camera_draw_tint(void)
             polygon.p[1].y = 490.0F;
             polygon.col[0].color = 0xff88;
             polygon.col[1].color = 0xff88;
+#ifdef NONMATCHING
+            /* @bug memory: the original asks for two lines of two ends each,
+             * and reads the second's ends past line and colors */
+            /* repairs the read the tag names: one line */
+            njDrawLine2D(&polygon, 1, -2.0F, NJD_TRANSPARENT);
+#else
             njDrawLine2D(&polygon, 2, -2.0F, NJD_TRANSPARENT);
+#endif
         }
         {
             NJS_POINT2 quad[4];
@@ -2057,7 +2064,13 @@ NJS_POINT3 *camera_trail_back(int steps)
 {
     int i = camera_trail_next - steps;
 
+#ifdef NONMATCHING
+    /* repairs a read before the ring: the image wraps once, and
+     * camera_step_trail's first step asks CAMERA_TRAIL + 1 points back */
+    while (i < 0) {
+#else
     if (i < 0) {
+#endif
         i += CAMERA_TRAIL;
     }
     return &camera_trail[i];

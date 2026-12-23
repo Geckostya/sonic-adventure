@@ -269,6 +269,14 @@ Float ground_find_first_floor(struct task_work *work, struct angles *slope)
     NJS_OBJECT *object;
     Uint16 i;
 
+#ifdef NONMATCHING
+    /* repairs the unset words the tags below name: this side starts them at
+     * 0, and a search that meets no object at the level of no floor */
+    unset[1] = 0.0F;
+    query.floor.level = 4000.0F;
+    query.floor.ang_x = 0;
+    query.floor.ang_z = 0;
+#endif
     query.pos = work->pos;
     objects = world_objects;
     world_list_near(work->pos.x, work->pos.y, work->pos.z, 20.0F);

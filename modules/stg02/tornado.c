@@ -242,6 +242,14 @@ void windy_tornado_step(struct task *task)
 
 static void windy_tornado_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    /* @bug memory: in the original nothing sets windy_tornado_pos back to
+     * null, so debris that outlives the tornado reads its freed work */
+    /* repairs the read the tag names */
+    if (windy_tornado_pos == &task->work->pos) {
+        windy_tornado_pos = NULL;
+    }
+#endif
     sound_stop(SE_TORNADO);
     vibration_start(0, 0, 0, 0);
     task_destroy_children(task);

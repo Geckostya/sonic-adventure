@@ -334,7 +334,14 @@ void progress_init(void)
     }
     /* this clear runs 96 bytes, sizeof story_records, from dat_8c7a2d20: its
      * own 16 and the first 80 of dat_8c7a2d30 */
+#ifdef NONMATCHING
+    /* repairs a clear past dat_8c7a2d20: the image's runs sizeof
+     * story_records from it, its own 16 bytes and 80 of dat_8c7a2d30, which
+     * the last clear below takes whole. here another datum may follow it */
+    for (byte = dat_8c7a2d20, i = sizeof(dat_8c7a2d20); i != 0; i--) {
+#else
     for (byte = dat_8c7a2d20, i = sizeof(story_records); i != 0; i--) {
+#endif
         *byte++ = 0;
     }
     for (byte = dat_8c7a2b20, i = sizeof(dat_8c7a2b20); i != 0; i--) {

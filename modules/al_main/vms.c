@@ -611,6 +611,11 @@ static int vms_take(struct task *task, struct vms_motion *motion)
         chao = chao_find_empty();
         if (!chao) {
             work->mode += 3;
+#ifdef NONMATCHING
+            /* repairs the copy the tag below names: this side goes on to the
+             * close with no Chao */
+            break;
+#endif
         }
         /* @bug memory: with no empty record, chao is null. the mode moves on
          * toward the close, but the rest of the case still runs on chao,

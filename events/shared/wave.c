@@ -281,6 +281,17 @@ static void event_wave_emitter_destroy(struct task *task)
 {
     struct task_work *work = task->work;
     struct wave_emitter_params *params = EMITTER(work)->params;
+#ifdef NONMATCHING
+    int slot;
+
+    /* repairs the kill the tag in event_wave_emitter_kill names: an emitter
+     * that ends clears its slot */
+    for (slot = 0; slot < EVENT_WAVE_EMITTERS; slot++) {
+        if (event_wave_emitters[slot] == task) {
+            event_wave_emitters[slot] = NULL;
+        }
+    }
+#endif
 
     if (params != NULL) {
         heap_free(params);

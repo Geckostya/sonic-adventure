@@ -605,6 +605,13 @@ void mirror_draw(struct task *task, void (*draw)(struct task *task))
          * which can pass MIRRORS, and the loop then reads past
          * mirrors.mirrors (CMP/PL R3 at 0x8c06a664 bounds it by count
          * alone) */
+#ifdef NONMATCHING
+        /* repairs the reads the tag names: this side draws the mirrors
+         * mirrors.mirrors holds */
+        if (count > MIRRORS) {
+            count = MIRRORS;
+        }
+#endif
         for (i = 0; i < count; i++) {
             mirror = &mirrors.mirrors[i];
             quads = mirror->count;

@@ -1161,6 +1161,9 @@ static void person_destroy(struct task *task)
     }
     texture_release_character(kind->character);
     heap_free(work->pick);
+#ifdef NONMATCHING
+    message_forget_shown(&work->shown);
+#endif
     talk_remove(task);
 }
 

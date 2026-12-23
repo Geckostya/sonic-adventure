@@ -528,6 +528,13 @@ static void fishing_target_draw(struct task *task)
 
 static void fishing_target_destroy(struct task *task)
 {
+#ifdef NONMATCHING
+    /* repairs the read fishing_lure_step's tag names */
+    if (player_motion[0] != NULL && player_motion[0]->record != NULL &&
+        BIG_TARGET(player_motion[0]->record) == task) {
+        BIG_TARGET(player_motion[0]->record) = NULL;
+    }
+#endif
 }
 
 /* move the target the way the stick points, 3 a step, onto the ground there. it
@@ -2249,6 +2256,14 @@ static void fishing_lure_step(struct task *task)
         fishing_lure_show(task);
         if (big_lure != NULL && (fishing_flags & FISHING_CAST)) {
             fishing_flags &= ~FISHING_CAST;
+            /* @bug memory: the original reads the target even where it ended
+             * before the cast, when Big stopped aiming */
+#ifdef NONMATCHING
+            /* repairs the read the tag names: the lure stays */
+            if (BIG_TARGET(record) == NULL) {
+                break;
+            }
+#endif
             work->mode = LURE_WAIT;
             LURE(task)->goal->x = BIG_TARGET(record)->work->pos.x;
             LURE(task)->goal->y = TARGET(BIG_TARGET(record))->ground;

@@ -22,6 +22,13 @@ extern NJS_OBJECT fall_object;
 /* the flow scrolls the v of the first FALL_UVS UVs of the model's first mesh
  * set. the scroll goes back to 0 once it reaches FALL_SCROLL_WRAP */
 #define FALL_UVS 80
+#ifdef NONMATCHING
+/* the model's first mesh set has FALL_UVS0 UVs and its second FALL_UVS1. the
+ * image's FALL_UVS walk runs from the first's on into the second's, which
+ * follow there alone */
+#define FALL_UVS0 26
+#define FALL_UVS1 54
+#endif
 #define FALL_SCROLL_WRAP 256
 
 /* the set entry's fields. FALL_SPEED is the flow's speed, in UV units a step.
@@ -99,17 +106,40 @@ static void fall_draw(struct task *task)
     njPopMatrix(1);
 }
 
+#ifdef NONMATCHING
+/* add shift to the v of the model's UVs. repairs a write past the first mesh
+ * set's UVs */
+static void fall_shift_uvs(NJS_MODEL *model, Sint16 shift)
+{
+    Uint16 i;
+
+    for (i = 0; i < FALL_UVS0; ++i) {
+        model->meshsets[0].vertuv[i].tex.v += shift;
+    }
+    for (i = 0; i < FALL_UVS1; ++i) {
+        model->meshsets[1].vertuv[i].tex.v += shift;
+    }
+}
+#endif
+
 /* advance the flow's scroll, shift the UVs by it for the draw, then shift them
  * back */
 static void fall_draw_flowing(struct task *task)
 {
     struct task_work *work = task->work;
+#ifndef NONMATCHING
     Uint16 i;
+#endif
 
     if ((VARS(work)->flow[FLOW_SCROLL] += VARS(work)->flow[FLOW_SPEED]) >=
         FALL_SCROLL_WRAP) {
         VARS(work)->flow[FLOW_SCROLL] = 0;
     }
+#ifdef NONMATCHING
+    fall_shift_uvs(VARS(work)->object->model, -VARS(work)->flow[FLOW_SCROLL]);
+    fall_draw(task);
+    fall_shift_uvs(VARS(work)->object->model, VARS(work)->flow[FLOW_SCROLL]);
+#else
     for (i = 0; i < FALL_UVS; ++i) {
         VARS(work)->object->model->meshsets[0].vertuv[i].tex.v -=
             VARS(work)->flow[FLOW_SCROLL];
@@ -119,6 +149,7 @@ static void fall_draw_flowing(struct task *task)
         VARS(work)->object->model->meshsets[0].vertuv[i].tex.v +=
             VARS(work)->flow[FLOW_SCROLL];
     }
+#endif
 }
 
 /* make a drop on the water at a random place on a half circle round pos. the

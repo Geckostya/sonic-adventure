@@ -368,6 +368,9 @@ static void person_destroy(struct task *task)
         njReleaseTexture(kind->texlist);
     }
     heap_free(work->pick);
+#ifdef NONMATCHING
+    message_forget_shown(&work->shown);
+#endif
     talk_remove(task);
 }
 

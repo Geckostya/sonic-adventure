@@ -4065,6 +4065,12 @@ static void big_look_step(struct task *task)
                  * reads the frame at R15 + 8 (0x8c0f06d6 to 0x8c0f06e8).
                  * vector_get_angles then measures facing against itself, so
                  * both angles come out 0 and the look aims where he faces */
+#ifdef NONMATCHING
+                /* repairs the unset facing the tag names: ahead against ahead
+                 * gives the same angles, 0 */
+                facing.y = facing.z = 0.0F;
+                facing.x = 1.0F;
+#endif
                 /* NOLINTNEXTLINE(clang-diagnostic-uninitialized) */
                 direction = facing;
             }

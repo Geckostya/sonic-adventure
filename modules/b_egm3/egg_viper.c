@@ -160,6 +160,11 @@ enum segment_mode {
 #define OBJECT_JOINT 3
 #define OBJECT_TAIL 4
 #define OBJECT_JOINT_LIGHT 6
+#ifdef NONMATCHING
+/* into egg_viper_eggman_objects: the light a joint shows. egg_viper_objects
+ * has five, and the image's seventh is egg_viper_eggman_objects' second */
+#define EGGMAN_OBJECT_JOINT_LIGHT 1
+#endif
 /* nodes of the boss's tree. needle 0's socket is node NODE_PART, and
  * needle 1's the next. Eggman rises to NODE_EGGMAN_RISE as the back opens */
 #define NODE_PART 10
@@ -3101,7 +3106,12 @@ static void segment_draw(struct task *task)
             draw_tree(egg_viper_objects[OBJECT_JOINT]);
         }
         if (!frame_step) {
+#ifdef NONMATCHING
+            /* repairs a read past egg_viper_objects' five */
+            njDrawObject(egg_viper_eggman_objects[EGGMAN_OBJECT_JOINT_LIGHT]);
+#else
             njDrawObject(egg_viper_objects[OBJECT_JOINT_LIGHT]);
+#endif
         }
         draw_control_restore();
         break;

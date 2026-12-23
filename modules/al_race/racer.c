@@ -80,7 +80,12 @@ static const char racer_mode_labels[15][LABEL_SIZE] = {
  * 0x0cb9a0cc, with no null, so racer_print_motion prints COMMAND_DEBUG after
  * it */
 /* NOLINTBEGIN(clang-diagnostic-unterminated-string-initialization) */
+#ifdef NONMATCHING
+/* repairs the row the tag names: this side's rows have room for the null */
+static const char racer_command_labels[COMMAND_DEBUG + 1][LABEL_SIZE + 1] = {
+#else
 static const char racer_command_labels[COMMAND_DEBUG + 1][LABEL_SIZE] = {
+#endif
     "COMMAND_NONE",        "COMMAND_WINDOW",       "COMMAND_BIRTH",
     "COMMAND_WAIT",        "COMMAND_RACE",         "COMMAND_WALK",
     "COMMAND_REST",        "COMMAND_HAPPY",        "COMMAND_SWING",

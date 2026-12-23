@@ -1766,6 +1766,9 @@ static void walker_destroy(struct task *task)
     struct walker *walker = task->extra;
 
     heap_free(walker->lines);
+#ifdef NONMATCHING
+    message_forget_shown(&WALKER(task)->shown);
+#endif
     talk_remove(task);
     /* @hack redundant: a return where control returns anyway, which has
      * walker_route_destroy branch here (BRA at 0x0c9117b6); without it, SHC

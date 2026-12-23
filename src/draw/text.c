@@ -501,6 +501,13 @@ void text_print_float(Int loc, Float value, Int digits)
      * (MOV.B R3,@-R7 at 0x8c043b34). each byte the shift copies then comes
      * from -pad bytes above it, so buffer fills with repeats of its last -pad
      * bytes, the NUL among them, and the print draws those */
+#ifdef NONMATCHING
+    /* repairs the writes the tag names: this side prints such a value whole */
+    if (pad < 0) {
+        pad = 0;
+        padded = length;
+    }
+#endif
     for (i = padded; i >= pad; i--) {
         buffer[i] = buffer[length--];
     }
