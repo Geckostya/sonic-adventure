@@ -38,6 +38,11 @@
  *                      the game's object NAME, 0 where none is given: a
  *                      state a script can't reach by the pad, such as a
  *                      boss's health
+ *   event N            the event numbered N plays once player 0 is there and
+ *                      no other event plays, or as the act plays it by
+ *                      itself, and the run ends after it
+ *   flag N             turns on the story's flag N, as progress.h numbers
+ *                      them
  *   trace N            1 writes a line for each voice and each music the
  *                      game asks of its streams, and 0 none
  *   shot NAME          the next picture as NAME.png under --shots DIR
@@ -142,10 +147,18 @@ extern int game_mode;
 extern int16_t stage_current, act_current;
 float ground_below(float x, float y, float z, struct turns *slope);
 void syBtExit(void);
+/* event/play.c's and progress.c's */
+void event_load(int number);
+void event_start(void);
+int event_is_playing(int unused);
+extern uint8_t event_flags[];
+#define FLAG_COUNT 512
 
 #define TASK_LEVELS 8
 /* the vsyncs a steer line holds the stick for before it gives its point up */
 #define STEER_MOST 1800
+/* the vsyncs with no event that tell one is over */
+#define EVENT_AFTER 120
 /* an Angle's units to a radian */
 #define ANGLE_PER_RADIAN (65536.0F / 6.2831855F)
 #define GROUND_FAR 1000000.0F
@@ -185,6 +198,8 @@ static unsigned long last;
 static int line_waits;
 static void (*shoot)(const char *name);
 static int tracing;
+/* the event an event line gave, and whether it has begun */
+static int event_wanted = -1, event_begun;
 
 void native_debug_shots(void (*take)(const char *name))
 {
@@ -465,6 +480,17 @@ static void play_line(char *command)
                 say("%s:%s", name, text);
             }
         }
+    } else if (!strcmp(command, "event")) {
+        event_wanted = atoi(rest);
+        event_begun = 0;
+    } else if (!strcmp(command, "flag")) {
+        int flag = atoi(rest);
+
+        if (flag < 0 || flag >= FLAG_COUNT) {
+            say("flag takes 0 to %d", FLAG_COUNT - 1);
+        } else {
+            event_flags[flag] = 1;
+        }
     } else if (!strcmp(command, "poke")) {
         char name[128];
         long value;
@@ -606,6 +632,39 @@ static void steer(void)
     pad_held = steer_held;
 }
 
+/* whether player 0 is in play and no event has played for EVENT_AFTER vsyncs,
+ * as one event may start another */
+static int resting(void)
+{
+    static unsigned long since;
+    /* play.c's event_current, a static */
+    const int *current = (const int *)native_symbol("event_current");
+
+    if (!player() || !camera_work || event_is_playing(0)) {
+        since = native_vsyncs;
+        /* the act may play the event wanted by itself */
+        event_begun |= event_is_playing(0) && current && *current == event_wanted;
+    }
+    return native_vsyncs - since >= EVENT_AFTER;
+}
+
+/* begin the event an event line gave, and end the run after it */
+static void play_event(void)
+{
+    if (!resting()) {
+        return;
+    }
+    if (event_begun) {
+        say("event %d is over", event_wanted);
+        syBtExit();
+    } else {
+        say("event %d", event_wanted);
+        event_begun = 1;
+        event_load(event_wanted);
+        event_start();
+    }
+}
+
 /* play each line whose time has come, then give pad what the script's pad
  * holds */
 void native_debug_scan(void *record)
@@ -636,6 +695,9 @@ void native_debug_scan(void *record)
     }
     if (steering) {
         steer();
+    }
+    if (event_wanted >= 0) {
+        play_event();
     }
     if (watch_every && native_vsyncs >= watch_next) {
         watch_next = native_vsyncs + watch_every;
