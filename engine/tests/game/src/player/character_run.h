@@ -9,9 +9,10 @@
 #include <math.h>
 
 /* the actions without their models: a change of action starts it at frame
- * 0, and each step adds a frame, done each 16th */
+ * 0, and each step adds a frame, done each 16th unless a run asks more */
 int anim_steps;
 int weld_updates;
+static int anim_frames = 16; /* an action's */
 
 void player_anim_step(struct player_anim *anim)
 {
@@ -29,7 +30,7 @@ void player_anim_step(struct player_anim *anim)
     }
     anim->updates++;
     anim->frame += 1.0F;
-    if (anim->frame >= 16.0F) {
+    if (anim->frame >= (Float)anim_frames) {
         anim->frame = 0.0F;
         anim->flags |= PLAYER_ACTION_DONE;
     }

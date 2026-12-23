@@ -25,7 +25,36 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #define SWEEP_SKIPS(mode, request, situation)                                 \
     (((mode) == KNUCKLES_DIG_DOWN || (mode) == KNUCKLES_DIG_UP) &&            \
      (situation) == SITUATION_ON_A_PATH)
+
+/* a target to home in on, a full charge with his claws, and a turn of the
+ * stick in the glide */
+static void knuckles_situation_step(int which, struct player *record, int i);
+#define OWN_SITUATION_STEP(which, record, i)                                   \
+    knuckles_situation_step(which, record, i)
 #include "character_situations.h"
+
+static void knuckles_situation_step(int which, struct player *record, int i)
+{
+    record->upgrades = 0x7fff;
+    if (which == 0) {
+        near_tasks[0].work = &touched_work;
+        near_tasks[0].distance = 90.0F;
+        near_tasks[1].work = &prop_work;
+        near_tasks[1].distance = i < 20 ? 60.0F : 4.0F;
+        if (i == 1) {
+            CHARGE(record) = KNUCKLES_CHARGED;
+        }
+    } else if (which == 1) {
+        pad_records[0].on |= pad_action_buttons;
+        if (i == 1) {
+            CHARGE(record) = KNUCKLES_CHARGED - 6;
+        }
+    } else {
+        pad_sticks[0].stroke = 1.0F;
+        pad_sticks[0].ang = (Angle)((i / 8) * 0x6000);
+        pad_records[0].on |= pad_jump_buttons;
+    }
+}
 
 #define MODES (KNUCKLES_EDIT + 1)
 
@@ -80,27 +109,27 @@ TEST(each_mode_keeps_its_fingerprint)
 {
 #ifdef SA_US
     static const Uint32 pinned[MODES - 1] = {
-        0x350d5b56, 0x350d5b56, 0xc3c91189, 0x78292ac9, 0xd4bb4bf4, 0xbfbee4b9,
-        0x0a0f01a7, 0x87e78bf3, 0xe63d0ceb, 0x98951f71, 0xb3a9c830, 0xcc7442fe,
-        0x56a998d3, 0x0257175a, 0x0c396dff, 0x31934319, 0x0ca799a9, 0xe665bbbf,
-        0x23116499, 0x0cefde40, 0x7f306253, 0x1154a455, 0x350d5b56, 0x10aec079,
-        0xbf0a15a6, 0xbf0a15a6, 0x5bfdf770, 0xbf0a15a6, 0x0ca799a9, 0xbf0a15a6,
-        0x98951f71, 0xbf0a15a6, 0xe1a9bb2e, 0x81889ee3, 0x85f44d91, 0x133247f6,
-        0x66d66322, 0x56a998d3, 0x97ef78ed, 0x98951f71, 0x98951f71, 0xf48309bd,
-        0xf48309bd, 0x69afed9c, 0x69afed9c, 0xb1286be1, 0x0a86daea, 0x4f6962a3,
-        0xbf0a15a6, 0xdca31da7, 0x285e49ba, 0xa29abb19, 0x74d105a0,
+        0xe2e5e6f2, 0xe2e5e6f2, 0xed87fdc5, 0x0d3cf275, 0xbcfa4ae9, 0xd008fc64,
+        0x89b2c7ec, 0x791ec778, 0xe33c35c0, 0x9dce309d, 0xb13caed8, 0x0e00dea2,
+        0xdf39e8a4, 0xf44fa9e9, 0x504ec69b, 0x31934319, 0x30dd2f03, 0xa3449a20,
+        0x23116499, 0x0cefde40, 0x4adce3a8, 0x0c7d2205, 0xe2e5e6f2, 0x7bf6e542,
+        0x0a9a6b58, 0x0a9a6b58, 0x767f5255, 0x0a9a6b58, 0x30dd2f03, 0x0a9a6b58,
+        0x9dce309d, 0x0a9a6b58, 0xd8625bca, 0x77aa3c5f, 0x1633433d, 0x07527ba1,
+        0x14683d3d, 0xdf39e8a4, 0x5be8ec19, 0x9dce309d, 0x9dce309d, 0x9e3afd42,
+        0x9e3afd42, 0x97a0c367, 0x97a0c367, 0x6c520609, 0xa1f16e44, 0x4b8fa242,
+        0x0a9a6b58, 0xdca31da7, 0x285e49ba, 0xa29abb19, 0xfc7689c4,
     };
 #else
     static const Uint32 pinned[MODES - 1] = {
-        0xe3914c03, 0xe3914c03, 0x420477f8, 0xec8b4c20, 0x7013f391, 0xbfbee4b9,
-        0xcd056f1e, 0x0e722972, 0x0bf61fa6, 0xa8339bbc, 0xb3a9c830, 0xcc7442fe,
-        0xef553bd6, 0x0257175a, 0x55e8e422, 0x31934319, 0x08df3884, 0x8f2276ba,
-        0x23116499, 0x29cd109a, 0x25c48f86, 0x7440d360, 0xe3914c03, 0x10aec079,
-        0xabe5ac0c, 0xabe5ac0c, 0xa82bbbe9, 0xabe5ac0c, 0x08df3884, 0xabe5ac0c,
-        0xa8339bbc, 0xabe5ac0c, 0x9153497b, 0x944b398e, 0x5a8b5cb0, 0x14d9b633,
-        0xd127004f, 0xef553bd6, 0x966744e0, 0xa8339bbc, 0xa8339bbc, 0xbc7ac338,
-        0xbc7ac338, 0x69afed9c, 0x69afed9c, 0xb1286be1, 0x82ed52d0, 0xfa0abc44,
-        0xabe5ac0c, 0xdca31da7, 0x285e49ba, 0xa29abb19, 0x74d105a0,
+        0xc642faef, 0xc642faef, 0x9cab08ec, 0x2b6eb9cc, 0xeaf2a54c, 0x110c543a,
+        0x5d69aa95, 0x80027771, 0x0de5428d, 0xab6531b8, 0xdf7fdd7a, 0xa71c62cc,
+        0xff2f894d, 0xf44fa9e9, 0xe1f7182e, 0x31934319, 0xb40987e6, 0xdd291965,
+        0x23116499, 0x29cd109a, 0x1ed850ed, 0xfbae30d8, 0xc642faef, 0x7bf6e542,
+        0x290d4d5a, 0x290d4d5a, 0xe83d3f4c, 0x290d4d5a, 0xb40987e6, 0x290d4d5a,
+        0xab6531b8, 0x290d4d5a, 0x8e7c4a57, 0x26d3375a, 0x645771bc, 0xd6fe5014,
+        0x4bfc9c88, 0xff2f894d, 0x54eecc3c, 0xab6531b8, 0xab6531b8, 0xc4f21ca3,
+        0xc4f21ca3, 0x97a0c367, 0x97a0c367, 0xd7c930d1, 0x4bdf8846, 0x4b8fa242,
+        0x290d4d5a, 0xdca31da7, 0x285e49ba, 0xa29abb19, 0xfc7689c4,
     };
 #endif
     Uint32 got[MODES - 1];

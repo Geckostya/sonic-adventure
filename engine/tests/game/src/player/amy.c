@@ -26,7 +26,42 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #define SWEEP_SKIPS(mode, request, situation)                                  \
     (((mode) == AMY_DROWN || (mode) == AMY_DOWN) &&                            \
      (situation) == SITUATION_ON_A_TASK)
+
+/* the stick spun one way and the other with the button held, an event's
+ * motion, and a target under her hammer */
+static void amy_situation_step(int which, struct player *record, int i);
+#define OWN_SITUATION_STEP(which, record, i)                                   \
+    amy_situation_step(which, record, i)
 #include "character_situations.h"
+
+static struct event_motion amy_event_motion;
+
+static void amy_situation_step(int which, struct player *record, int i)
+{
+    record->upgrades = 0x7fff;
+    if (which == 0) {
+        Angle at = (Angle)((i < 24 ? i : 48 - i) * 0x1700);
+
+        pad_records[0].on |= pad_action_buttons;
+        pad_records[0].x1 = (Sint16)(120.0F * njCos(at));
+        pad_records[0].y1 = (Sint16)(120.0F * njSin(at));
+        pad_sticks[0].stroke = 1.0F;
+        pad_sticks[0].ang = at;
+    } else if (which == 1) {
+        amy_event_motion.action = *amy_actions[0].action;
+        event.motions = i < 20 ? &amy_event_motion : NULL;
+        event.previous = i < 10 ? &amy_event_motion : NULL;
+        amy_event_motion.blend = i & 1;
+        event.motion_frame = (Float)i;
+    } else {
+        near_tasks[0].work = &touched_work;
+        near_tasks[0].distance = 40.0F;
+        near_tasks[1].work = &prop_work;
+        near_tasks[1].distance = 20.0F;
+        prop_collision.kind = COLLISION_ENEMY;
+        anim_frames = 60;
+    }
+}
 
 #define MODES AMY_MODES
 

@@ -28,7 +28,43 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
      ((situation) == SITUATION_ON_A_TASK ||                                   \
       (situation) == SITUATION_ON_A_RAMP ||                                   \
       (situation) == SITUATION_ON_A_RAMP_FAST))
+
+/* his time run out, carried into what he does by the script; and what he
+ * holds, slow and fast */
+static void e102_situation_step(int which, struct player *record, int i);
+#define OWN_SITUATION_STEP(which, record, i)                                   \
+    e102_situation_step(which, record, i)
 #include "character_situations.h"
+
+static Bool time_over;
+
+Bool time_is_zero(void)
+{
+    return time_over;
+}
+
+static void e102_situation_step(int which, struct player *record, int i)
+{
+    record->upgrades = 0x7fff;
+    time_over = which == 0 && i >= 4;
+    if (which == 0 && i == 5) {
+        record->own.e102.record[0]->steps = 1000;
+        record->own.e102.record[0]->shot_count = 0;
+    }
+    if (which == 1) {
+        work.flags |= PLAYER_HOLDING;
+        prop_work.id = CARRY_KIND_SMALL;
+        record->held = &prop_task;
+        touch_prop();
+    }
+    if (which == 2) {
+        near_tasks[0].work = &touched_work;
+        near_tasks[0].distance = 40.0F;
+        near_tasks[1].work = &prop_work;
+        near_tasks[1].distance = 20.0F;
+        prop_collision.kind = COLLISION_ENEMY;
+    }
+}
 
 #define MODES (E102_EDIT + 1)
 

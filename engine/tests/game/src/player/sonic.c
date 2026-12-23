@@ -31,12 +31,49 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
       (request) == PLAYER_MODE_DANGLE) ||                                      \
      ((mode) >= SONIC_DANGLE && (mode) <= SONIC_DANGLE_CLIMB &&                \
       ((request) == PLAYER_MODE_CIRCLE || (request) == PLAYER_MODE_HOLD)) ||   \
-     ((mode) == SONIC_DANGLE_LEAP &&                                           \
-      ((situation) == SITUATION_HOLDING ||                                     \
-       (situation) == SITUATION_NEAR_A_TARGET)) ||                             \
+     ((mode) == SONIC_DANGLE_LEAP && HOLDS_FROM_THE_START(situation)) ||       \
      (((mode) == SONIC_SLOPE_ROLL || (mode) == SONIC_SLOPE_ROLL_FALL) &&       \
       (situation) == SITUATION_EVENTS))
+
+/* near things to attack, near rings to dash along, and a long charge with
+ * every item, the action button let go at the end */
+static void sonic_situation_step(int which, struct player *record, int i);
+#define OWN_SITUATION_STEP(which, record, i)                                   \
+    sonic_situation_step(which, record, i)
 #include "character_situations.h"
+
+static void sonic_situation_step(int which, struct player *record, int i)
+{
+    int k;
+
+    record->upgrades = which == 1 ? PLAYER_SONIC_LIGHT_SHOES : 0x7fff;
+    if (which != 1) {
+        near_tasks[0].work = &touched_work;
+        near_tasks[0].distance = 40.0F;
+        near_tasks[1].work = &prop_work;
+        near_tasks[1].distance = 20.0F;
+        prop_collision.kind = COLLISION_ITEM;
+    }
+    if (which != 2) {
+        for (k = 0; k < 3; k++) {
+            near_rings[k].work = k == 1 ? &prop_work : &touched_work;
+            near_rings[k].distance = k == 1 ? 9.0F : 200.0F;
+        }
+        if (i == 25) {
+            near_rings[0].work = NULL;
+        }
+    }
+    if (i == 2) {
+        if (which == 2) {
+            record->own.sonic.curled_steps = 299;
+        } else {
+            work.flags |= SONIC_CHARGED;
+        }
+    }
+    if (which == 0 && i >= 12) {
+        record->own.sonic.curled_steps |= 32;
+    }
+}
 
 #define MODES (SONIC_EDIT + 1)
 

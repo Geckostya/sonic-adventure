@@ -28,7 +28,49 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
      ((situation) == SITUATION_ON_A_TASK ||                                   \
       (situation) == SITUATION_ON_A_RAMP ||                                   \
       (situation) == SITUATION_ON_A_RAMP_FAST))
+
+/* fishing: the lure back with a fish, empty, and the line snapped; then the
+ * water over his eyes, which stays: coming up from it to breathe on the
+ * floor brings the position to NaN too, see FINDINGS.md */
+static void big_situation_step(int which, struct player *record, int i);
+#define OWN_SITUATION_STEP(which, record, i)                                   \
+    big_situation_step(which, record, i)
 #include "character_situations.h"
+
+static struct task caught_task;
+static struct task_work caught_work;
+static struct task_motion caught_motion;
+
+static void big_situation_step(int which, struct player *record, int i)
+{
+    record->upgrades = 0x7fff;
+    if (i == 0) {
+        fishing_flags = 0;
+        big_catch = NULL;
+        anim_frames = 40;
+    }
+    if (which == 2) {
+        record->shadow.above_flags |= WORLD_LIQUID;
+        record->shadow.above = 100.0F;
+        return;
+    }
+    if (i == 6) {
+        memset(&caught_task, 0, sizeof caught_task);
+        memset(&caught_work, 0, sizeof caught_work);
+        caught_task.work = &caught_work;
+        caught_task.motion = &caught_motion;
+        caught_work.scl.y = 1.0F;
+        FISH_VARS(&caught_work)->kind = 2;
+        big_catch = &caught_task;
+        BIG_FLAGS(record) |= BIG_FISHING_OVER;
+        fishing_flags = which == 0 ? FISHING_LANDED | FISHING_HOOKED
+                                   : FISHING_SNAPPED;
+    }
+    if (i == 26) {
+        BIG_FLAGS(record) |= BIG_FISHING_OVER;
+        fishing_flags = which == 0 ? FISHING_LANDED : FISHING_GOAL;
+    }
+}
 
 #define MODES (BIG_EDIT + 1)
 
