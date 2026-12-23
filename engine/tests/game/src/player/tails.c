@@ -360,3 +360,13 @@ static const struct grab_traits grab_traits = {CHARACTER_TAILS,
 GRAB_TESTS(grab_traits)
 
 RELEASE_TESTS(grab_traits)
+
+/* ---- his board ------------------------------------------------------------
+ */
+
+#define BOARD_SET tails_set_board_action
+#define BOARD_CHARACTER CHARACTER_TAILS
+#define BOARD_LEFT ACTION_BOARD_LEAN_LEFT
+#define BOARD_RIGHT ACTION_BOARD_LEAN_RIGHT
+#define BOARD_SLOWEST ACTION_BOARD_SLOW_ONCE
+#include "board_cases.h"
