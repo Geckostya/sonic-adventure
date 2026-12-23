@@ -43,7 +43,7 @@ struct task *task_create(Uint16 flags, int level,
     struct child *child;
 
     CHECK(flags & TASK_WORK);
-    CHECK(level > 0);
+    CHECK(level >= 0);
     if (no_tasks) {
         return NULL;
     }
