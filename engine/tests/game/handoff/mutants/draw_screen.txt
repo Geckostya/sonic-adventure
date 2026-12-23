@@ -1,0 +1,18 @@
+survived  src/draw/screen.c:119  & -> |
+survived  src/draw/screen.c:154  0 -> 1
+survived  src/draw/screen.c:590  0 -> 1
+survived  src/draw/screen.c:650  3 -> 4
+survived  src/draw/screen.c:789  4 -> 5
+survived  src/draw/screen.c:842  4 -> 5
+survived  src/draw/screen.c:850  0xff -> 0x100
+survived  src/draw/screen.c:850  > -> >=
+survived  src/draw/screen.c:905  < -> <=
+survived  src/draw/screen.c:912  4 -> 5
+survived  src/draw/screen.c:915  4 -> 5
+survived  src/draw/screen.c:922  0xc0808080 -> 0xc0808081
+survived  src/draw/screen.c:925  0 -> 1
+survived  src/draw/screen.c:926  0 -> 1
+survived  src/draw/screen.c:930  | -> &
+survived  src/draw/screen.c:951  4 -> 5
+survived  src/draw/screen.c:952  2 -> 3
+src/draw/screen.c: 478 killed, 17 survived, 32 don't build, 0 equivalent: 96.6%

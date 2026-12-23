@@ -1,0 +1,21 @@
+survived  src/effect/beam.c:121  < -> <=
+survived  src/effect/beam.c:123  >= -> >
+survived  src/effect/beam.c:127  < -> <=
+survived  src/effect/beam.c:129  >= -> >
+survived  src/effect/beam.c:142  <= -> <
+survived  src/effect/beam.c:152  2 -> 3
+survived  src/effect/beam.c:172  - -> +
+survived  src/effect/beam.c:172  - -> +
+survived  src/effect/beam.c:186  < -> <=
+survived  src/effect/beam.c:186  < -> <=
+survived  src/effect/beam.c:189  < -> <=
+survived  src/effect/beam.c:192  < -> <=
+survived  src/effect/beam.c:193  0 -> 1
+survived  src/effect/beam.c:194  0 -> 1
+survived  src/effect/beam.c:209  2 -> 3
+survived  src/effect/beam.c:229  2 -> 3
+survived  src/effect/beam.c:241  4 -> 5
+survived  src/effect/beam.c:248  0 -> 1
+survived  src/effect/beam.c:299  4 -> 5
+survived  src/effect/beam.c:306  0 -> 1
+src/effect/beam.c: 173 killed, 20 survived, 5 don't build, 0 equivalent: 89.6%

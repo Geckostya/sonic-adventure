@@ -1,0 +1,36 @@
+survived  src/draw/action.c:51  0 -> 1
+survived  src/draw/action.c:55  1 -> 2
+survived  src/draw/action.c:62  0 -> 1
+survived  src/draw/action.c:83  0 -> 1
+survived  src/draw/action.c:87  1 -> 2
+survived  src/draw/action.c:95  0 -> 1
+survived  src/draw/action.c:171  + -> -
+survived  src/draw/action.c:212  0 -> 1
+survived  src/draw/action.c:212  > -> >=
+survived  src/draw/action.c:268  - -> +
+survived  src/draw/action.c:269  - -> +
+survived  src/draw/action.c:270  0 -> 1
+survived  src/draw/action.c:278  * -> /
+survived  src/draw/action.c:278  + -> -
+survived  src/draw/action.c:278  0 -> 1
+survived  src/draw/action.c:280  * -> /
+survived  src/draw/action.c:280  * -> /
+survived  src/draw/action.c:280  + -> -
+survived  src/draw/action.c:295  3 -> 4
+survived  src/draw/action.c:320  3 -> 4
+survived  src/draw/action.c:335  + -> -
+survived  src/draw/action.c:335  1 -> 2
+survived  src/draw/action.c:345  3 -> 4
+survived  src/draw/action.c:370  3 -> 4
+survived  src/draw/action.c:385  + -> -
+survived  src/draw/action.c:385  1 -> 2
+survived  src/draw/action.c:410  0 -> 1
+survived  src/draw/action.c:410  > -> >=
+survived  src/draw/action.c:467  += -> -=
+survived  src/draw/action.c:479  > -> >=
+survived  src/draw/action.c:626  2 -> 3
+survived  src/draw/action.c:627  2 -> 3
+survived  src/draw/action.c:853  & -> |
+survived  src/draw/action.c:917  & -> |
+survived  src/draw/action.c:936  drop !
+src/draw/action.c: 172 killed, 35 survived, 80 don't build, 0 equivalent: 83.1%

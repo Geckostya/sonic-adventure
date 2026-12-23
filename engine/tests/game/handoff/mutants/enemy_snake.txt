@@ -1,0 +1,23 @@
+survived  src/enemy/snake.c:605  3 -> 4
+survived  src/enemy/snake.c:652  1 -> 2
+survived  src/enemy/snake.c:656  1 -> 2
+survived  src/enemy/snake.c:659  1 -> 2
+survived  src/enemy/snake.c:662  1 -> 2
+survived  src/enemy/snake.c:681  0x8000 -> 0x8001
+survived  src/enemy/snake.c:733  0 -> 1
+survived  src/enemy/snake.c:733  0 -> 1
+survived  src/enemy/snake.c:733  0 -> 1
+survived  src/enemy/snake.c:743  0x10000 -> 0x10001
+survived  src/enemy/snake.c:743  < -> <=
+survived  src/enemy/snake.c:812  < -> <=
+survived  src/enemy/snake.c:814  > -> >=
+survived  src/enemy/snake.c:832  - -> +
+survived  src/enemy/snake.c:884  < -> <=
+survived  src/enemy/snake.c:916  0 -> 1
+survived  src/enemy/snake.c:916  < -> <=
+survived  src/enemy/snake.c:953  0x4000 -> 0x4001
+survived  src/enemy/snake.c:1013  < -> <=
+survived  src/enemy/snake.c:1015  > -> >=
+survived  src/enemy/snake.c:1021  0xc000 -> 0xc001
+survived  src/enemy/snake.c:1037  0 -> 1
+src/enemy/snake.c: 117 killed, 22 survived, 25 don't build, 0 equivalent: 84.2%

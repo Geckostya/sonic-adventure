@@ -1,0 +1,7 @@
+survived  src/player/talk.c:152  1 -> 2
+survived  src/player/talk.c:198  0 -> 1
+survived  src/player/talk.c:202  0 -> 1
+survived  src/player/talk.c:203  < -> <=
+survived  src/player/talk.c:204  < -> <=
+survived  src/player/talk.c:207  + -> -
+src/player/talk.c: 52 killed, 6 survived, 16 don't build, 0 equivalent: 89.7%

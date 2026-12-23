@@ -1,0 +1,9 @@
+survived  src/chaos/ribbon.c:114  - -> +
+survived  src/chaos/ribbon.c:114  - -> +
+survived  src/chaos/ribbon.c:115  + -> -
+survived  src/chaos/ribbon.c:116  - -> +
+survived  src/chaos/ribbon.c:211  2 -> 3
+survived  src/chaos/ribbon.c:280  * -> /
+survived  src/chaos/ribbon.c:325  * -> /
+survived  src/chaos/ribbon.c:379  0 -> 1
+src/chaos/ribbon.c: 134 killed, 8 survived, 7 don't build, 0 equivalent: 94.4%

@@ -1,0 +1,27 @@
+survived  src/enemy/charger.c:72  1 -> 2
+survived  src/enemy/charger.c:75  0 -> 1
+survived  src/enemy/charger.c:76  0 -> 1
+survived  src/enemy/charger.c:92  > -> >=
+survived  src/enemy/charger.c:101  > -> >=
+survived  src/enemy/charger.c:109  < -> <=
+survived  src/enemy/charger.c:137  > -> >=
+survived  src/enemy/charger.c:150  3 -> 4
+survived  src/enemy/charger.c:162  0x4000 -> 0x4001
+survived  src/enemy/charger.c:162  1 -> 2
+survived  src/enemy/charger.c:162  > -> >=
+survived  src/enemy/charger.c:163  0x8000 -> 0x8001
+survived  src/enemy/charger.c:182  0 -> 1
+survived  src/enemy/charger.c:189  0 -> 1
+survived  src/enemy/charger.c:190  0 -> 1
+survived  src/enemy/charger.c:191  0 -> 1
+survived  src/enemy/charger.c:312  0x400 -> 0x401
+survived  src/enemy/charger.c:314  > -> >=
+survived  src/enemy/charger.c:315  < -> <=
+survived  src/enemy/charger.c:327  + -> -
+survived  src/enemy/charger.c:327  0x8000 -> 0x8001
+survived  src/enemy/charger.c:346  10 -> 11
+survived  src/enemy/charger.c:394  * -> /
+survived  src/enemy/charger.c:394  < -> <=
+survived  src/enemy/charger.c:397  > -> >=
+survived  src/enemy/charger.c:424  0 -> 1
+src/enemy/charger.c: 84 killed, 26 survived, 13 don't build, 0 equivalent: 76.4%

@@ -1,0 +1,2 @@
+survived  src/object/clear_trigger.c:84  2 -> 3
+src/object/clear_trigger.c: 12 killed, 1 survived, 4 don't build, 0 equivalent: 92.3%

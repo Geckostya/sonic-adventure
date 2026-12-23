@@ -1,0 +1,8 @@
+survived  src/effect/blast_dome.c:82  0 -> 1
+survived  src/effect/blast_dome.c:87  0 -> 1
+survived  src/effect/blast_dome.c:98  0 -> 1
+survived  src/effect/blast_dome.c:154  0 -> 1
+survived  src/effect/blast_dome.c:167  0 -> 1
+survived  src/effect/blast_dome.c:181  < -> <=
+survived  src/effect/blast_dome.c:183  > -> >=
+src/effect/blast_dome.c: 53 killed, 7 survived, 6 don't build, 0 equivalent: 88.3%

@@ -1,0 +1,14 @@
+survived  src/player/fishing_line.c:63  - -> +
+survived  src/player/fishing_line.c:63  1 -> 2
+survived  src/player/fishing_line.c:63  1 -> 2
+survived  src/player/fishing_line.c:75  != -> ==
+survived  src/player/fishing_line.c:75  - -> +
+survived  src/player/fishing_line.c:75  1 -> 2
+survived  src/player/fishing_line.c:110  < -> <=
+survived  src/player/fishing_line.c:163  > -> >=
+survived  src/player/fishing_line.c:207  <= -> <
+survived  src/player/fishing_line.c:224  - -> +
+survived  src/player/fishing_line.c:226  - -> +
+survived  src/player/fishing_line.c:234  > -> >=
+survived  src/player/fishing_line.c:237  < -> <=
+src/player/fishing_line.c: 65 killed, 13 survived, 6 don't build, 0 equivalent: 83.3%

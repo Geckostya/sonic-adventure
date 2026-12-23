@@ -1,0 +1,2 @@
+survived  src/player/amy_handle.c:38  > -> >=
+src/player/amy_handle.c: 20 killed, 1 survived, 3 don't build, 0 equivalent: 95.2%

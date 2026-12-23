@@ -1,0 +1,12 @@
+survived  src/object/panel.c:239  0 -> 1
+survived  src/object/panel.c:270  + -> -
+survived  src/object/panel.c:276  <= -> <
+survived  src/object/panel.c:284  + -> -
+survived  src/object/panel.c:285  + -> -
+survived  src/object/panel.c:328  0 -> 1
+survived  src/object/panel.c:354  1 -> 2
+survived  src/object/panel.c:358  1 -> 2
+survived  src/object/panel.c:374  < -> <=
+survived  src/object/panel.c:437  0 -> 1
+survived  src/object/panel.c:483  90 -> 91
+src/object/panel.c: 110 killed, 11 survived, 17 don't build, 0 equivalent: 90.9%

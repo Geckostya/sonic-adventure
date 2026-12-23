@@ -1,0 +1,9 @@
+survived  src/draw/inset.c:57  && -> ||
+survived  src/draw/inset.c:57  == -> !=
+survived  src/draw/inset.c:57  == -> !=
+survived  src/draw/inset.c:72  < -> <=
+survived  src/draw/inset.c:75  > -> >=
+survived  src/draw/inset.c:78  < -> <=
+survived  src/draw/inset.c:81  > -> >=
+survived  src/draw/inset.c:206  1 -> 2
+src/draw/inset.c: 73 killed, 8 survived, 3 don't build, 0 equivalent: 90.1%

@@ -1,0 +1,13 @@
+survived  src/object/dash_panel.c:63  + -> -
+survived  src/object/dash_panel.c:105  20 -> 21
+survived  src/object/dash_panel.c:106  20 -> 21
+survived  src/object/dash_panel.c:107  20 -> 21
+survived  src/object/dash_panel.c:108  25 -> 26
+survived  src/object/dash_panel.c:109  33 -> 34
+survived  src/object/dash_panel.c:110  20 -> 21
+survived  src/object/dash_panel.c:111  20 -> 21
+survived  src/object/dash_panel.c:112  20 -> 21
+survived  src/object/dash_panel.c:113  25 -> 26
+survived  src/object/dash_panel.c:114  33 -> 34
+survived  src/object/dash_panel.c:135  > -> >=
+src/object/dash_panel.c: 44 killed, 12 survived, 4 don't build, 0 equivalent: 78.6%

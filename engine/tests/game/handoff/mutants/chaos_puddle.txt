@@ -1,0 +1,6 @@
+survived  src/chaos/puddle.c:44  < -> <=
+survived  src/chaos/puddle.c:68  + -> -
+survived  src/chaos/puddle.c:90  > -> >=
+survived  src/chaos/puddle.c:112  > -> >=
+survived  src/chaos/puddle.c:223  - -> +
+src/chaos/puddle.c: 51 killed, 5 survived, 9 don't build, 0 equivalent: 91.1%

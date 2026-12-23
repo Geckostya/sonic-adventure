@@ -1,0 +1,2 @@
+survived  src/player/amy_drum.c:134  1 -> 2
+src/player/amy_drum.c: 26 killed, 1 survived, 7 don't build, 0 equivalent: 96.3%

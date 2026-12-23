@@ -1,0 +1,7 @@
+# Smoke cases AddressSanitizer stops, one a line: TEST::CASE  why. A run with
+# --asan counts each as one that can't run. Without it they run.
+#
+# The game's own (FINDINGS.md): drawn in the step that ends it, as the pause
+# menu can, it reads one past its frames:
+src/smoke/effect/sparkle::sparkle_create_glint_runs  glint_textures[7]
+modules/smoke/b_robo/effects::erobo_zap_create_runs  zap_frames[8]

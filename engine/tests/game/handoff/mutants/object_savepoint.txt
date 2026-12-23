@@ -1,0 +1,21 @@
+survived  src/object/savepoint.c:135  0 -> 1
+survived  src/object/savepoint.c:199  1 -> 2
+survived  src/object/savepoint.c:274  1 -> 2
+survived  src/object/savepoint.c:302  != -> ==
+survived  src/object/savepoint.c:308  0 -> 1
+survived  src/object/savepoint.c:319  0 -> 1
+survived  src/object/savepoint.c:320  1 -> 2
+survived  src/object/savepoint.c:320  2 -> 3
+survived  src/object/savepoint.c:342  2 -> 3
+survived  src/object/savepoint.c:352  0 -> 1
+survived  src/object/savepoint.c:401  3 -> 4
+survived  src/object/savepoint.c:402  3 -> 4
+survived  src/object/savepoint.c:427  < -> <=
+survived  src/object/savepoint.c:428  45 -> 46
+survived  src/object/savepoint.c:428  > -> >=
+survived  src/object/savepoint.c:436  - -> +
+survived  src/object/savepoint.c:451  5 -> 6
+survived  src/object/savepoint.c:494  90 -> 91
+survived  src/object/savepoint.c:495  90 -> 91
+survived  src/object/savepoint.c:495  > -> >=
+src/object/savepoint.c: 119 killed, 20 survived, 10 don't build, 0 equivalent: 85.6%

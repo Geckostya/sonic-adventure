@@ -1,0 +1,9 @@
+survived  src/object/ring_group.c:51  0 -> 1
+survived  src/object/ring_group.c:51  0 -> 1
+survived  src/object/ring_group.c:126  0 -> 1
+survived  src/object/ring_group.c:126  0 -> 1
+survived  src/object/ring_group.c:126  0 -> 1
+survived  src/object/ring_group.c:135  0 -> 1
+survived  src/object/ring_group.c:183  1 -> 2
+survived  src/object/ring_group.c:202  1 -> 2
+src/object/ring_group.c: 48 killed, 8 survived, 4 don't build, 0 equivalent: 85.7%

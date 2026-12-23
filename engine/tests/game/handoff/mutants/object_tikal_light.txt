@@ -1,0 +1,20 @@
+survived  src/object/tikal_light.c:195  6 -> 7
+survived  src/object/tikal_light.c:223  || -> &&
+survived  src/object/tikal_light.c:224  || -> &&
+survived  src/object/tikal_light.c:225  || -> &&
+survived  src/object/tikal_light.c:226  || -> &&
+survived  src/object/tikal_light.c:227  || -> &&
+survived  src/object/tikal_light.c:235  * -> /
+survived  src/object/tikal_light.c:235  - -> +
+survived  src/object/tikal_light.c:254  > -> >=
+survived  src/object/tikal_light.c:264  < -> <=
+survived  src/object/tikal_light.c:290  || -> &&
+survived  src/object/tikal_light.c:291  || -> &&
+survived  src/object/tikal_light.c:292  || -> &&
+survived  src/object/tikal_light.c:293  || -> &&
+survived  src/object/tikal_light.c:294  || -> &&
+survived  src/object/tikal_light.c:336  6 -> 7
+survived  src/object/tikal_light.c:342  6 -> 7
+survived  src/object/tikal_light.c:455  < -> <=
+survived  src/object/tikal_light.c:469  0 -> 1
+src/object/tikal_light.c: 88 killed, 19 survived, 16 don't build, 0 equivalent: 82.2%

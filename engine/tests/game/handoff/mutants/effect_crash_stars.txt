@@ -1,0 +1,2 @@
+survived  src/effect/crash_stars.c:170  1 -> 2
+src/effect/crash_stars.c: 34 killed, 1 survived, 5 don't build, 0 equivalent: 97.1%

@@ -1,0 +1,9 @@
+survived  src/object/spring_h.c:86  || -> &&
+survived  src/object/spring_h.c:87  || -> &&
+survived  src/object/spring_h.c:88  || -> &&
+survived  src/object/spring_h.c:89  || -> &&
+survived  src/object/spring_h.c:90  || -> &&
+survived  src/object/spring_h.c:97  1 -> 2
+survived  src/object/spring_h.c:167  3 -> 4
+survived  src/object/spring_h.c:178  0 -> 1
+src/object/spring_h.c: 61 killed, 8 survived, 10 don't build, 0 equivalent: 88.4%

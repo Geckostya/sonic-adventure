@@ -1,0 +1,25 @@
+survived  src/effect/particle.c:32  < -> <=
+survived  src/effect/particle.c:90  1 -> 2
+survived  src/effect/particle.c:97  0 -> 1
+survived  src/effect/particle.c:215  10 -> 11
+survived  src/effect/particle.c:215  30 -> 31
+survived  src/effect/particle.c:216  11 -> 12
+survived  src/effect/particle.c:216  30 -> 31
+survived  src/effect/particle.c:217  35 -> 36
+survived  src/effect/particle.c:217  4 -> 5
+survived  src/effect/particle.c:218  12 -> 13
+survived  src/effect/particle.c:218  30 -> 31
+survived  src/effect/particle.c:219  12 -> 13
+survived  src/effect/particle.c:219  35 -> 36
+survived  src/effect/particle.c:219  4 -> 5
+survived  src/effect/particle.c:220  13 -> 14
+survived  src/effect/particle.c:220  30 -> 31
+survived  src/effect/particle.c:221  13 -> 14
+survived  src/effect/particle.c:221  35 -> 36
+survived  src/effect/particle.c:221  4 -> 5
+survived  src/effect/particle.c:222  14 -> 15
+survived  src/effect/particle.c:222  30 -> 31
+survived  src/effect/particle.c:223  14 -> 15
+survived  src/effect/particle.c:223  35 -> 36
+survived  src/effect/particle.c:223  4 -> 5
+src/effect/particle.c: 57 killed, 24 survived, 17 don't build, 0 equivalent: 70.4%

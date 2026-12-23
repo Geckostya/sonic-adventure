@@ -1,0 +1,3 @@
+survived  src/effect/sprite_pool.c:62  0 -> 1
+survived  src/effect/sprite_pool.c:163  0 -> 1
+src/effect/sprite_pool.c: 29 killed, 2 survived, 12 don't build, 0 equivalent: 93.5%

@@ -1,0 +1,112 @@
+b_egm3/egg_viper.c:egg_viper_tree_matrices  # walks a tree its caller passes
+b_egm3/egg_viper.c:sprite_task_draw  # reads a sprite its creator sets
+b_egm2/jump.c:egg_walker_jump  # writes a record laid out for 32-bit pointers past its 64-bit place
+b_egm3/egg_viper.c:egg_viper_spline_init  # a spline of no points writes before its first
+stg07/path_camera.c:ruin_path_camera_0  # samples a path of no points past its room
+stg07/path_camera.c:ruin_path_camera_1  # samples a path of no points past its room
+movie/sdk/mwsfd.c:mwPlyFinishSofdec  # calls the sound library's code in the image
+movie/sdk/mwsfd.c:mwPlyInitSofdec  # calls the sound library's code in the image
+stg03/buyon.c:buyon_step  # writes a record laid out for 32-bit pointers past its 64-bit place
+stg06/cannon_s.c:cannon_s_step  # writes a record laid out for 32-bit pointers past its 64-bit place
+text_print  # writes to the store queues, which its own test maps
+text_print_front  # writes to the store queues, which its own test maps
+text_print_number  # writes to the store queues, which its own test maps
+text_print_binary  # writes to the store queues, which its own test maps
+text_print_hex  # writes to the store queues, which its own test maps
+text_print_float  # writes to the store queues, which its own test maps
+text_printf  # writes to the store queues, which its own test maps
+text_draw_cells  # writes to the store queues, which its own test maps
+particle_free_all  # src/effect/particle.c:33 writes at a wild address: `buffer[i].next = &buffer[i + 1];`
+sai_step  # its treads' models hold no uvs
+bridge_init  # copies a model of no points
+b_robo/eggmanrobo.c:erobo_blast_create  # divides by a zero
+b_robo/explosion.c:erobo_explosion_create  # divides by a zero
+crash_stars_step  # divides by a zero
+deform_free  # src/system/task.c:681 reads at a wild address: `if (before != NULL && (before->next != NULL || before->prev `
+draw_tree  # divides by a zero
+fun_8c010a9e  # never ends
+fun_8c010ae4  # never ends
+host_load_file  # never ends
+host_save_file  # never ends
+movie/movie.c:movie_main  # sdk/shinobi/ov_main.c:46 reads at a wild address: `OVS_LIBTBL *table = LIBTBL;`
+movie/sdk/gsc_gl.c:execServerVin  # divides by a zero
+movie/sdk/gsc_gl.c:getNextReqStm  # divides by a zero
+movie/sdk/gsc_gl.c:mwGscExecServerG  # divides by a zero
+movie/sdk/gsc_gl.c:prepRequest  # divides by a zero
+movie/sdk/gsc_gl.c:requestRead  # divides by a zero
+movie/sdk/gsc_if.c:mwGscInitOvl  # sdk/shinobi/ov_main.c:46 reads at a wild address: `OVS_LIBTBL *table = LIBTBL;`
+movie/sdk/mps_dec.c:mpsdec_DecPackHd  # modules/movie/sdk/mps_dec.c:262 reads at a wild address: `LOAD_WORD(cur);`
+movie/sdk/mps_dec.c:mpsdec_DecPketHd  # modules/movie/sdk/mps_dec.c:396 reads at a wild address: `LOAD_WORD(cur);`
+movie/sdk/mps_dec.c:mpsdec_DecSysHd  # modules/movie/sdk/mps_dec.c:330 reads at a wild address: `LOAD_WORD(cur);`
+movie/sdk/mwsfd.c:mwl_sfd_dec_thread  # never ends
+movie/sdk/sfd_buf.c:SFBUF_FixAringBuf  # divides by a zero
+movie/sdk/sfd_buf.c:SFBUF_InitHn  # divides by a zero
+movie/sdk/sjrbf_gl.c:getReadChunk  # divides by a zero
+movie/sdk/sjrbf_gl.c:getWriteChunk  # divides by a zero
+movie/sdk/sjrbf_gl.c:isGetReadChunk  # divides by a zero
+movie/sdk/sjrbf_gl.c:isGetWriteChunk  # divides by a zero
+movie/sdk/sjrbf_gl.c:satuLoopNumPtr  # divides by a zero
+movie/sdk/sjrbf_gl.c:satuLoopNumVal  # divides by a zero
+movie/sdk/sjrbf_if.c:mwSjRbfInitOvl  # sdk/shinobi/ov_main.c:46 reads at a wild address: `OVS_LIBTBL *table = LIBTBL;`
+object_collision_init  # engine/tests/game/src/smoke/smoke.h:82: object_collision_init_runs: record != NULL && copy != NULL
+pose_action  # never ends
+pose_draw_player  # never ends
+pose_draw_player_node  # never ends
+robo_init  # divides by a zero
+shooting/camera.c:shooting_camera_look_back  # modules/shooting/camera.c:123 reads at a wild address: `camera_state->target.x = shooting_path[behind].x;`
+shooting/reticle.c:lock_release  # never ends
+sprite_play_seek  # never ends
+stg02/tornado.c:windy_tornado_step  # what it moves is no longer finite
+stg04/heli.c:heli_route_step  # what it moves is no longer finite
+stg05/explosion.c:e100_explosion_create  # divides by a zero
+stg06/cannon_h.c:cannon_h_step  # modules/stg06/cannon_h.c:306 reads at a wild address: `work->collision->radius = CANNON_REACH;`
+stg07/boulder.c:ruin_path_boulder_step  # what it moves is no longer finite
+stg09/casino.c:casino_set_texture  # never ends
+stg09/route_egg.c:route_egg_lower_step  # what it moves is no longer finite
+stg09/route_egg.c:route_egg_upper_step  # what it moves is no longer finite
+uni_a_start  # divides by a zero
+uni_b_start  # divides by a zero
+al_garden01/garden.c:egg_carrier_garden_step  # divides by a zero
+al_garden02/garden.c:mystic_ruins_garden_step  # divides by a zero
+al_race/race_chao.c:race_chao_step  # modules/al_race/race_chao.c:2487 writes at a wild address: `racer->flags &= ~RACER_HELD;`
+b_chaos2/chandelier.c:chaos2_chandelier_step  # divides by a zero
+b_chaos6/sky.c:chaos6_sky_step  # divides by a zero
+b_e101_r/e101_r.c:e101_r_sky_step  # divides by a zero
+b_egm1/util.c:spline_free  # src/system/task.c:681 reads at a wild address: `if (before != NULL && (before->next != NULL || before->prev `
+b_egm1/util.c:spline_point  # modules/b_egm1/util.c:229 reads at a wild address: `width = knots[low + 1] - knots[low];`
+b_robo/eggmanrobo.c:eggmanrobo_sky_step  # divides by a zero
+movie/sdk/mwrnv.c:mwRnvStart  # never ends
+movie/sdk/rnv_disp.c:mwRnvDisp  # modules/movie/sdk/rnv_disp.c:476 reads at a wild address: `txfrm = *(struct rnv_txfrm *)ck.data;`
+movie/sdk/rnv_disp.c:mwRnvDraw  # modules/movie/sdk/rnv_disp.c:507 reads at a wild address: `txfrm = *(struct rnv_txfrm *)ck.data;`
+movie/sdk/rnv_tex.c:mwRnvLoadTexture  # modules/movie/sdk/rnv_tex.c:139 reads at a wild address: `srf = txfrm->srf;`
+movie/sdk/sjrbf_gl.c:mwSjRbfGetChunk  # divides by a zero
+movie/sdk/sjrbf_gl.c:mwSjRbfIsGetChunk  # divides by a zero
+stg01/frog.c:beach_frog_step  # divides by a zero
+stg02/wind.c:windy_path_leaf_step  # what it moves is no longer finite
+stg04/police.c:police_init  # modules/stg04/police.c:562 writes at a wild address: `record->flags |= ENEMY_SHADOW;`
+stg05/pulley.c:pulley_step  # what it moves is no longer finite
+stg07/turn_cube.c:turn_cube_step  # divides by a zero
+stg09/land_anim.c:land_anim_step  # divides by a zero
+stg10/path_camera.c:final_path_camera_0  # modules/stg10/path_camera.c:182 reads at a wild address: `*to++ = *from++;`
+stg10/path_camera.c:final_path_camera_1  # modules/stg10/path_camera.c:182 reads at a wild address: `*to++ = *from++;`
+stg10/path_camera.c:final_path_camera_2  # modules/stg10/path_camera.c:182 reads at a wild address: `*to++ = *from++;`
+stg10/path_camera.c:final_path_camera_3  # modules/stg10/path_camera.c:182 reads at a wild address: `*to++ = *from++;`
+stg12/missile.c:e105_missile_release  # src/system/task.c:691 writes at a wild address: `next->prev = prev;`
+adv00/shop1_sign.c:shop1_sign_step  # divides by a zero
+advertise/textures.c:textures_has  # walks a texture list to its end mark, which zeros never give
+advertise/textures.c:textures_load  # walks a texture list to its end mark, which zeros never give
+advertise/textures.c:textures_release  # walks a texture list to its end mark, which zeros never give
+sprite_bind  # walks its frames to their end mark, which zeros never give
+advertise/voice_save.c:voices_save  # waits for a card's save to end, which only the console's card server ends
+al_main/card.c:fun_0c90288c  # never ends (FINDINGS.md: card)
+advertise/bitmap_test.c:bitmap_test_create  # its destructor frees the bitmap that task_destroy frees again (FINDINGS.md)
+al_race/scoreboard.c:standings_index_of  # adds to its pointer as a 32-bit integer, which drops a 64-bit host's address (FINDINGS.md)
+al_main/chao.c:alife_chao_remove  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_main/egg.c:alife_egg_start  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_race/race_chao.c:race_chao_init  # takes the placed task's motion as a Chao's record, which its creator makes larger
+al_race/entrant_chao.c:entrant_chao_init  # takes the placed task's motion as a Chao's record and writes past it into the heap
+al_race/butterfly.c:butterfly_init  # takes the placed task's extra as its own record, which is larger, and writes past it into the heap
+b_e101_r/blast.c:e101_mk2_blast_create  # divides by a zero
+b_e101_r/defeat_blast.c:e101_mk2_defeat_blast_create  # divides by a zero
+b_egm3/blast.c:egg_viper_blast_create  # divides by a zero
+b_robo/blast.c:erobo_blast_create  # divides by a zero

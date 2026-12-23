@@ -1,0 +1,15 @@
+survived  src/object/knuckles_trigger.c:88  8 -> 9
+survived  src/object/knuckles_trigger.c:90  8 -> 9
+survived  src/object/knuckles_trigger.c:93  25 -> 26
+survived  src/object/knuckles_trigger.c:95  37 -> 38
+survived  src/object/knuckles_trigger.c:109  < -> <=
+survived  src/object/knuckles_trigger.c:111  > -> >=
+survived  src/object/knuckles_trigger.c:114  < -> <=
+survived  src/object/knuckles_trigger.c:116  > -> >=
+survived  src/object/knuckles_trigger.c:119  < -> <=
+survived  src/object/knuckles_trigger.c:121  > -> >=
+survived  src/object/knuckles_trigger.c:127  >= -> >
+survived  src/object/knuckles_trigger.c:132  0xf00 -> 0xf01
+survived  src/object/knuckles_trigger.c:132  1 -> 2
+survived  src/object/knuckles_trigger.c:132  > -> >=
+src/object/knuckles_trigger.c: 23 killed, 14 survived, 6 don't build, 0 equivalent: 62.2%

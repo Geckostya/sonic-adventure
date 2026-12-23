@@ -1,0 +1,1 @@
+src/draw/quad.c: 79 killed, 0 survived, 5 don't build, 10 equivalent: 100.0%

@@ -1,0 +1,22 @@
+survived  src/object/hint.c:186  || -> &&
+survived  src/object/hint.c:187  || -> &&
+survived  src/object/hint.c:188  || -> &&
+survived  src/object/hint.c:189  || -> &&
+survived  src/object/hint.c:190  || -> &&
+survived  src/object/hint.c:230  1 -> 2
+survived  src/object/hint.c:260  4 -> 5
+survived  src/object/hint.c:261  4 -> 5
+survived  src/object/hint.c:294  > -> >=
+survived  src/object/hint.c:298  > -> >=
+survived  src/object/hint.c:314  < -> <=
+survived  src/object/hint.c:318  < -> <=
+survived  src/object/hint.c:334  - -> +
+survived  src/object/hint.c:338  < -> <=
+survived  src/object/hint.c:338  < -> <=
+survived  src/object/hint.c:514  + -> -
+survived  src/object/hint.c:515  + -> -
+survived  src/object/hint.c:516  + -> -
+survived  src/object/hint.c:608  0 -> 1
+survived  src/object/hint.c:612  1 -> 2
+survived  src/object/hint.c:647  < -> <=
+src/object/hint.c: 105 killed, 21 survived, 44 don't build, 0 equivalent: 83.3%

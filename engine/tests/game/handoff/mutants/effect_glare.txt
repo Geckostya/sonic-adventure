@@ -1,0 +1,5 @@
+survived  src/effect/glare.c:32  - -> +
+survived  src/effect/glare.c:34  - -> +
+survived  src/effect/glare.c:39  < -> <=
+survived  src/effect/glare.c:58  - -> +
+src/effect/glare.c: 15 killed, 4 survived, 1 don't build, 0 equivalent: 78.9%

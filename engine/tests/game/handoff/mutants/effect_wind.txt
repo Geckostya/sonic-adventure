@@ -1,0 +1,3 @@
+survived  src/effect/wind.c:88  4 -> 5
+survived  src/effect/wind.c:115  > -> >=
+src/effect/wind.c: 27 killed, 2 survived, 7 don't build, 0 equivalent: 93.1%

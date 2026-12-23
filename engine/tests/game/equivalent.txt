@@ -1,0 +1,1431 @@
+# mutants that don't change what the code does, so no test can kill them: tools/game_mutate.py counts them apart.
+# path:line  change  # why
+
+# src/path/curve.c: align only ever holds 1, 2 or 4
+src/path/curve.c:44  2 -> 3  # align < 3 holds just where align < 2 does
+src/path/curve.c:44  < -> <=  # sets align to 2 where it is 2 already
+src/path/curve.c:73  4 -> 5  # align < 5 holds just where align < 4 does
+src/path/curve.c:73  < -> <=  # sets align to 4 where it is 4 already
+# path_curve_sample's locals: arrays one larger, and the redundant first zeroing
+src/path/curve.c:124  1 -> 2  # a larger offsets array
+src/path/curve.c:128  4 -> 5  # a larger weight array
+src/path/curve.c:133  0 -> 1  # records is set to 0 again before it is read
+src/path/curve.c:137  4 -> 5  # a larger part_to array
+src/path/curve.c:138  4 -> 5  # a larger rest_to array
+src/path/curve.c:184  < -> <=  # the extra field is format's terminating nul, which no case samples
+src/path/curve.c:240  < -> <=  # a distance of 0 returns stops[0] either way
+src/path/curve.c:252  > -> >=  # the span the run stops in has a length above 0, so its stops differ
+
+# src/camera/modes.c: camera_adjust_none's distance, which nothing reads
+src/camera/modes.c:4111  - -> +  # the difference feeds only the unread distance
+src/camera/modes.c:4112  - -> +  # the difference feeds only the unread distance
+src/camera/modes.c:4113  - -> +  # the difference feeds only the unread distance
+src/camera/modes.c:4116  * -> /  # the unread distance
+src/camera/modes.c:4116  + -> -  # the unread distance
+# src/camera/modes.c: the adjust steps
+src/camera/modes.c:4148  < -> <=  # a distance of 20 is held to 20
+src/camera/modes.c:4155  0 -> 1  # inside if (0)
+src/camera/modes.c:4156  0 -> 1  # inside if (0)
+src/camera/modes.c:4157  0 -> 1  # inside if (0)
+src/camera/modes.c:4158  0 -> 1  # inside if (0)
+src/camera/modes.c:4181  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:4209  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:4246  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:4368  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:4175  0 -> 1  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4175  < -> <=  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4242  0 -> 1  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4242  < -> <=  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4327  0 -> 1  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4327  < -> <=  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4357  0 -> 1  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4357  < -> <=  # diff, a turn past the dead zone, is never 0
+src/camera/modes.c:4185  > -> >=  # turn == limit takes the same value either way
+src/camera/modes.c:4251  > -> >=  # turn == limit takes the same value either way
+src/camera/modes.c:4329  > -> >=  # turn == limit takes the same value either way
+src/camera/modes.c:4359  > -> >=  # turn == limit takes the same value either way
+src/camera/modes.c:4213  < -> <=  # turn == limit takes the same value either way
+src/camera/modes.c:4267  < -> <=  # turn == limit takes the same value either way
+src/camera/modes.c:4338  < -> <=  # turn == limit takes the same value either way
+src/camera/modes.c:4380  < -> <=  # turn == limit takes the same value either way
+src/camera/modes.c:4190  0x100 -> 0x101  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4190  <= -> <  # a diff at the bound is held to the value it has
+src/camera/modes.c:4256  0x200 -> 0x201  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4256  <= -> <  # a diff at the bound is held to the value it has
+src/camera/modes.c:4373  0x200 -> 0x201  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4373  <= -> <  # a diff at the bound is held to the value it has
+src/camera/modes.c:4218  0x100 -> 0x101  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4218  >= -> >  # a diff at the bound is held to the value it has
+src/camera/modes.c:4272  0x200 -> 0x201  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4272  >= -> >  # a diff at the bound is held to the value it has
+src/camera/modes.c:4385  0x200 -> 0x201  # a diff at the old bound is held to that same bound
+src/camera/modes.c:4385  >= -> >  # a diff at the bound is held to the value it has
+src/camera/modes.c:4410  < -> <=  # a change of 0 lies inside the dead zone of 0.7
+src/camera/modes.c:4412  < -> <=  # move == step takes the same value either way
+src/camera/modes.c:4415  < -> <=  # -80 is held to -80
+src/camera/modes.c:4420  > -> >=  # move == step takes the same value either way
+src/camera/modes.c:4423  > -> >=  # 80 is held to 80
+src/camera/modes.c:4528  21 -> 22  # a 22nd entry, zeroed, that no mode reaches
+src/camera/modes.c:4587  < -> <=  # at steps == blend the blend lands on work's position either way
+src/camera/modes.c:4657  > -> >=  # approaching the aim by its own distance leaves the angle as it is
+src/camera/modes.c:4660  > -> >=  # approaching the aim by its own distance leaves the angle as it is
+# src/camera/modes.c: the path modes
+src/camera/modes.c:2153  - -> +  # the nearest point of a line is the same whichever way the line runs
+src/camera/modes.c:2154  - -> +  # the nearest point of a line is the same whichever way the line runs
+src/camera/modes.c:1986  5 -> 6  # case 5 shares the default's code
+src/camera/modes.c:1998  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:2048  < -> <=  # a distance of 2 is held to 2
+src/camera/modes.c:2169  > -> >=  # d1 == d2 puts the point mid-segment, where d1 + d2 > d0 fails
+src/camera/modes.c:2189  > -> >=  # d1 == d2 puts the point mid-segment, where d1 + d2 > d0 fails
+src/camera/modes.c:2266  0 -> 1  # the first step resets them before any read
+src/camera/modes.c:2267  0 -> 1  # the first step resets them before any read
+src/camera/modes.c:2268  0 -> 1  # the first step resets them before any read
+src/camera/modes.c:2325  1 -> 2  # reset is read only as true or false
+src/camera/modes.c:2332  > -> >=  # an empty test
+src/camera/modes.c:2352  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:2435  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:2693  0 -> 1  # if (1) runs only stores the next lines overwrite
+src/camera/modes.c:2353  & -> |  # inside if (0)
+src/camera/modes.c:2353  * -> /  # inside if (0)
+src/camera/modes.c:2354  & -> |  # inside if (0)
+src/camera/modes.c:2354  * -> /  # inside if (0)
+src/camera/modes.c:2355  & -> |  # inside if (0)
+src/camera/modes.c:2355  * -> /  # inside if (0)
+src/camera/modes.c:2465  < -> <=  # a scale of 0 is held to 0
+src/camera/modes.c:2481  & -> |  # KEEP_MOVE moves to position whole, as length > length never holds
+src/camera/modes.c:2497  * -> /  # an empty test
+src/camera/modes.c:2497  + -> -  # an empty test
+src/camera/modes.c:2497  < -> <=  # an empty test
+src/camera/modes.c:2498  * -> /  # an empty test
+src/camera/modes.c:2498  + -> -  # an empty test
+src/camera/modes.c:2499  * -> /  # an empty test
+src/camera/modes.c:2499  + -> -  # an empty test
+src/camera/modes.c:2500  * -> /  # an empty test
+src/camera/modes.c:2508  / -> *  # inside length > length, which never holds
+src/camera/modes.c:2581  * -> /  # dz is always 0: angles.z is camera_state's ang_z
+src/camera/modes.c:2696  0 -> 1  # inside if (0)
+src/camera/modes.c:2696  1 -> 2  # inside if (0)
+src/camera/modes.c:2712  > -> >=  # a turn at the bound is held to it
+src/camera/modes.c:2718  > -> >=  # a turn at the bound is held to it
+src/camera/modes.c:2714  < -> <=  # a turn at the bound is held to it
+src/camera/modes.c:2720  < -> <=  # a turn at the bound is held to it
+# src/camera/modes.c: the follow modes
+src/camera/modes.c:2805  > -> >=  # a pitch at the bound is held to it
+src/camera/modes.c:2807  < -> <=  # a pitch at the bound is held to it
+src/camera/modes.c:2869  > -> >=  # a pitch at the bound is held to it
+src/camera/modes.c:2871  < -> <=  # a pitch at the bound is held to it
+src/camera/modes.c:3029  2 -> 3  # inside view < 0, which a Uint8 view never is
+src/camera/modes.c:3238  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3238  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3238  < -> <=  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3238  > -> >=  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3239  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:3241  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3241  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3241  < -> <=  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3241  > -> >=  # the stick reads in multiples of 256, never 5000 or 5001, and a 1 in the dead zone turns 1 / 64, 0
+src/camera/modes.c:3242  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:3248  + -> -  # right, which nothing reads
+src/camera/modes.c:3248  0x8000 -> 0x8001  # right, which nothing reads
+src/camera/modes.c:3248  8 -> 9  # right, which nothing reads
+src/camera/modes.c:3248  << -> >>  # right, which nothing reads
+src/camera/modes.c:3249  + -> -  # left, which nothing reads
+src/camera/modes.c:3249  0x8000 -> 0x8001  # left, which nothing reads
+src/camera/modes.c:3249  8 -> 9  # left, which nothing reads
+src/camera/modes.c:3249  << -> >>  # left, which nothing reads
+src/camera/modes.c:3258  < -> <=  # a distance of 5 is held to 5
+src/camera/modes.c:3341  0 -> 1  # turn is read only past PITCH_SLACK, and -0 is 0
+src/camera/modes.c:3341  < -> <=  # turn is read only past PITCH_SLACK, and -0 is 0
+src/camera/modes.c:3348  * -> /  # the sine times 1 or over 1
+src/camera/modes.c:3369  > -> >=  # a distance at the bound is held to it
+src/camera/modes.c:3371  > -> >=  # a distance at the bound is held to it
+src/camera/modes.c:3387  < -> <=  # a way of exactly 3 moves the camera by its own length either way
+src/camera/modes.c:3401  < -> <=  # a distance of 20 is held to 20
+src/camera/modes.c:3416  < -> <=  # a squared distance of exactly 900 sits on the circle it is pushed to
+src/camera/modes.c:3658  0 -> 1  # diff is read only past its slack, and -0 is 0
+src/camera/modes.c:3658  < -> <=  # diff is read only past its slack, and -0 is 0
+src/camera/modes.c:3669  * -> /  # the sine times 1 or over 1
+src/camera/modes.c:3716  > -> >=  # a distance at the bound is held to it
+src/camera/modes.c:3718  > -> >=  # a distance at the bound is held to it
+src/camera/modes.c:3745  < -> <=  # a distance at the bound is held to it
+src/camera/modes.c:3755  < -> <=  # a squared distance at the bound sits on the circle it is pushed to
+src/camera/modes.c:3820  0 -> 1  # the drift runs only past DRIFT_SLACK from 0, where the difference is never 0 or 1
+src/camera/modes.c:3820  0 -> 1  # the drift runs only past DRIFT_SLACK from 0, where the difference is never 0 or 1
+src/camera/modes.c:3820  > -> >=  # the drift runs only past DRIFT_SLACK from 0, where the difference is never 0 or 1
+src/camera/modes.c:3840  0 -> 1  # camera_roll_with_gravity sets ang_z after it
+src/camera/modes.c:3987  < -> <=  # a distance at the bound is held to it
+src/camera/modes.c:3989  > -> >=  # a distance at the bound is held to it
+src/camera/modes.c:4006  <= -> <  # a height at the bound is held to it
+# src/camera/modes.c: the orbit modes
+src/camera/modes.c:193  - -> +  # look.y is set to 0 before it is read
+src/camera/modes.c:216  * -> /  # the #else of NONMATCHING, which no test build compiles
+src/camera/modes.c:216  + -> -  # the #else of NONMATCHING, which no test build compiles
+src/camera/modes.c:239  0 -> 1  # a store the next line overwrites
+src/camera/modes.c:241  0xffff0000 -> 0xffff0001  # the lean is at most a quarter turn, so the high bit never holds
+src/camera/modes.c:241  | -> &  # the lean is at most a quarter turn, so the high bit never holds
+src/camera/modes.c:242  >= -> >  # a cross of 0 puts the sight along the lean, whose scale is 0
+src/camera/modes.c:270  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:336  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:312  8 -> 9  # a stick shifted 9 is nonzero just where it is shifted 8
+src/camera/modes.c:355  2 -> 3  # a third vector that nothing uses
+src/camera/modes.c:424  2 -> 3  # a third vector that nothing uses
+src/camera/modes.c:544  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001
+src/camera/modes.c:544  < -> <=  # the stick reads in multiples of 256, never 5000
+src/camera/modes.c:544  > -> >=  # the stick reads in multiples of 256, never -5000
+src/camera/modes.c:547  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001
+src/camera/modes.c:547  < -> <=  # the stick reads in multiples of 256, never 5000
+src/camera/modes.c:547  > -> >=  # the stick reads in multiples of 256, never -5000
+src/camera/modes.c:605  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001
+src/camera/modes.c:605  < -> <=  # the stick reads in multiples of 256, never 5000
+src/camera/modes.c:605  > -> >=  # the stick reads in multiples of 256, never -5000
+src/camera/modes.c:608  5000 -> 5001  # the stick reads in multiples of 256, never 5000 or 5001
+src/camera/modes.c:608  < -> <=  # the stick reads in multiples of 256, never 5000
+src/camera/modes.c:608  > -> >=  # the stick reads in multiples of 256, never -5000
+src/camera/modes.c:545  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:548  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:606  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:609  0 -> 1  # 1 / 64 turns 0 as 0 does
+src/camera/modes.c:554  + -> -  # right and left, which nothing reads
+src/camera/modes.c:554  0 -> 1  # right and left, which nothing reads
+src/camera/modes.c:554  0x8000 -> 0x8001  # right and left, which nothing reads
+src/camera/modes.c:554  8 -> 9  # right and left, which nothing reads
+src/camera/modes.c:554  << -> >>  # right and left, which nothing reads
+src/camera/modes.c:555  + -> -  # right and left, which nothing reads
+src/camera/modes.c:555  0 -> 1  # right and left, which nothing reads
+src/camera/modes.c:555  0x8000 -> 0x8001  # right and left, which nothing reads
+src/camera/modes.c:555  8 -> 9  # right and left, which nothing reads
+src/camera/modes.c:555  << -> >>  # right and left, which nothing reads
+src/camera/modes.c:611  + -> -  # right and left, which nothing reads
+src/camera/modes.c:612  + -> -  # right and left, which nothing reads
+src/camera/modes.c:564  < -> <=  # a distance of 5 is held to 5
+src/camera/modes.c:622  < -> <=  # a distance of 5 is held to 5
+src/camera/modes.c:690  1 -> 2  # inside if (0)
+src/camera/modes.c:691  1 -> 2  # inside if (0)
+src/camera/modes.c:692  1 -> 2  # inside if (0)
+src/camera/modes.c:697  0 -> 1  # if (1) runs only an empty or unread test
+src/camera/modes.c:748  0 -> 1  # if (1) runs only an empty or unread test
+src/camera/modes.c:787  0 -> 1  # if (1) runs only an empty or unread test
+src/camera/modes.c:794  0 -> 1  # if (1) runs only an empty or unread test
+src/camera/modes.c:713  > -> >=  # a length of 40 eases to 40
+src/camera/modes.c:715  > -> >=  # a length of 70 is held to 70
+src/camera/modes.c:720  <= -> <  # a length of 0 means the camera at its lead, with no way to move along
+src/camera/modes.c:764  * -> /  # the offset, which nothing reads after
+src/camera/modes.c:764  + -> -  # the offset, which nothing reads after
+src/camera/modes.c:903  < -> <=  # a speed of 0.05 is held to 0.05
+src/camera/modes.c:906  > -> >=  # a speed of 1 is held to 1
+src/camera/modes.c:910  < -> <=  # a place of 0 is set to 0
+src/camera/modes.c:962  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:965  + -> -  # 0x8000 and -0x8000 are one angle
+# src/camera/modes.c: the board and boss modes
+src/camera/modes.c:1002  3 -> 4  # frame that nothing reads
+src/camera/modes.c:1133  6 -> 7  # frame that nothing reads
+src/camera/modes.c:1028  += -> -=  # inside if (0)
+src/camera/modes.c:1054  > -> >=  # a length of 22 is held to 22
+src/camera/modes.c:1056  < -> <=  # a length of 18 is held to 18
+src/camera/modes.c:1069  * -> /  # the slowness times 1 or over 1
+src/camera/modes.c:1070  < -> <=  # a slowness of 0 is held to 0
+src/camera/modes.c:1088  < -> <=  # a slowness of 0 is held to 0
+src/camera/modes.c:1208  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:1256  + -> -  # 0x8000 and -0x8000 are one angle
+src/camera/modes.c:1361  / -> *  # turn_z is the difference of ang_z from itself, 0
+src/camera/modes.c:1361  4 -> 5  # turn_z is the difference of ang_z from itself, 0
+src/camera/modes.c:1413  < -> <=  # a pitch of 0 stays 0
+src/camera/modes.c:834  0 -> 1  # player_motion[1] in place of [0] matters only when player_work[0] is null, and camera_step_tornade then reads through that null either way
+src/camera/modes.c:1413  0 -> 1  # pitch < 1 in place of pitch < 0 differs only at pitch 0, where both arms give 0
+src/camera/modes.c:2177  0 -> 1  # i > 1 in place of i > 0 differs only at i 1, where i - 1 is the 0 the other arm gives
+src/camera/modes.c:2200  0 -> 1  # i > 1 in place of i > 0 differs only at i 1, where i - 1 is the 0 the other arm gives
+src/collision/collision.c:3279  & -> |  # collide_target's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3279  == -> !=  # collide_target's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3281  & -> |  # every case of collide_target's rectangle arm only breaks, as its default does
+src/collision/collision.c:3421  & -> |  # collide_object's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3421  == -> !=  # collide_object's rectangle arm breaks on every kind, so missing it does what taking it does
+src/collision/collision.c:3423  & -> |  # every case of collide_object's rectangle arm only breaks, as its default does
+src/collision/collision.c:3590  0 -> 1  # the njMemCopy that never runs copies 0 bytes when it does
+src/collision/collision.c:3632  - -> +  # the extra outer passes start j at i + 1, past the last enemy, and run nothing
+src/collision/collision.c:3632  < -> <=  # the extra outer pass starts j at i + 1, past the last enemy, and runs nothing
+src/collision/collision.c:3656  - -> +  # the extra outer passes start j at i + 1, past the last object, and run nothing
+src/collision/collision.c:3656  < -> <=  # the extra outer pass starts j at i + 1, past the last object, and runs nothing
+src/hud/hud.c:2109  1 -> 2  # a times array one longer than the code reads
+src/hud/hud.c:3426  1 -> 2  # a scores array one longer than the code reads
+src/hud/hud.c:2116  > -> >=  # the skip sets wait to SKIP_WAIT, which a wait of SKIP_WAIT already is
+src/hud/hud.c:2117  > -> >=  # TRIAL_SAVE sets its own wait of 60 before anything reads the skip's
+src/hud/hud.c:2223  < -> <=  # swapping equal times leaves them as they were
+src/hud/hud.c:2229  > -> >=  # swapping equal times leaves them as they were
+src/hud/hud.c:2480  += -> -=  # the mission, run in the same step, writes its cleared over the tally's score
+src/hud/hud.c:2765  += -> -=  # the mission, run in the same step, writes its cleared over the tally's score
+src/hud/hud.c:1742  150 -> 151  # the minigame's SHOW sets timer to 150 and ends on ++timer > 150 at once; 151 ends it the same step
+src/hud/hud.c:1599  0 -> 1  # score_mission sets timer again before any step reads it
+src/hud/hud.c:2556  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2567  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2578  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3001  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3012  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3023  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3255  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3266  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:3277  < -> <=  # a bonus of exactly the step moves the same points either way, and the loop ends with no skip held
+src/hud/hud.c:2494  * -> /  # dividing by -1 flips the sign as multiplying does
+src/hud/hud.c:2597  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:3044  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:3299  & -> |  # wait | 7 is never 0, so the tick stays silent as it is
+src/hud/hud.c:2598  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3045  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3300  0 -> 1  # the count's tick never plays: the wait it tests is never a multiple of 8
+src/hud/hud.c:3044  7 -> 8  # the act's count holds wait at 60, and 60 & 8 is not 0 either
+src/hud/hud.c:2667  1000000 -> 1000001  # rings is a Sint16, far below either
+src/hud/hud.c:2707  == -> !=  # act_draw_bonus2_big draws just as act_draw_bonus2 does
+src/hud/hud.c:2979  == -> !=  # act_draw_bonus2_big draws just as act_draw_bonus2 does
+src/hud/hud.c:2477  < -> <=  # in MOLE_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3154  < -> <=  # in BOARD_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3433  < -> <=  # in SHOOT_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3625  < -> <=  # in CART_MISSION the wait is the mission shown or the mission's own, never above 10
+src/hud/hud.c:3433  > -> >=  # SHOOT_INIT's wait is 0 from the task's new work, never above 10
+src/hud/hud.c:3187  3 -> 4  # the record tests only that the rank is 0
+src/hud/hud.c:3471  < -> <=  # the read of a fourth score is overwritten by the run's before any use
+src/hud/hud.c:3476  < -> <=  # swapping equal scores leaves them as they were
+src/hud/hud.c:2910  < -> <=  # an E-102 time equal to the saved one writes the same minutes, seconds and frames
+src/hud/hud.c:2915  > -> >=  # a time equal to the saved one writes the same minutes, seconds and frames
+src/hud/hud.c:2922  < -> <=  # rings equal to the saved count write the same count
+src/hud/hud.c:3435  += -> -=  # sky chase never sets total, so the skip adds or takes 0 from a score it never reads
+src/hud/hud.c:536  > -> >=  # a value equal to the limit is clamped to itself
+src/hud/hud.c:733  > -> >=  # a combo equal to COMBO_MOST is clamped to itself
+src/hud/hud.c:923  60 -> 61  # any minute puts seconds past 10 at either factor; only minute 0 starts the beeps
+src/hud/hud.c:1162  < -> <=  # a bonus of 0 is set to 0
+src/hud/hud.c:3880  > -> >=  # a value equal to max is clamped to itself
+src/collision/collision.c:480  * -> /  # z, set and never read (a register hack)
+src/collision/collision.c:680  > -> >=  # a distance equal to the reach sets the reach to itself
+src/collision/collision.c:3794  > -> >=  # which equal to the count returns 0 on the next test anyway
+src/collision/collision.c:3810  0 -> 1  # the address of a shape in the array is never NULL
+src/collision/collision.c:3845  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3860  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3875  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:3941  + -> -  # the normal's y is 0: adding or taking its square is the same
+src/collision/collision.c:2015  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2015  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2015  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2016  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2017  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2023  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2024  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2025  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2072  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2073  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2074  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2080  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2081  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  + -> -  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2082  0 -> 1  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2018  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2018  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2019  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2019  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2020  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2020  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2026  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2026  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2027  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2027  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2028  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2028  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2075  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2075  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2076  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2076  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2077  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2077  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2083  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2083  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2084  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2084  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2085  * -> /  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:2085  - -> +  # the ends are never read: the function returns 100000 without them
+src/collision/collision.c:1629  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:1809  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2008  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2009  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2065  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2066  2 -> 3  # an array one longer, its last never touched
+src/collision/collision.c:2104  4 -> 5  # an array one longer, its last never touched
+src/collision/collision.c:2105  4 -> 5  # an array one longer, its last never touched
+src/collision/collision.c:2127  0 -> 1  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:2130  1 -> 2  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:2133  2 -> 3  # a corner's y: a turn about y never reads it, and the loop sets every y again
+src/collision/collision.c:465  1 -> 2  # the third dome pops to the base, and the last pop of 1 then fails at depth 1: the same depth and matrix
+src/collision/collision.c:1382  < -> <=  # gap is under 0 wherever the side check gets here: the shapes overlap
+src/hud/board.c:72  > -> >=  # at SCORE_MAX both keep the same value
+src/hud/boss_name.c:215  1 -> 2  # a larger calloc: the second record goes unread
+src/hud/boss_name.c:219  1 -> 2  # a byte more for the copy, never read
+src/hud/boss_name.c:223  < -> <=  # writes one letter past the calloc'd letters, into the host heap, and nothing reads it
+src/hud/boss_name.c:232  <= -> <  # '|' is square 63 by the letters' sum, which is LETTER_NONE: the same square either way
+src/hud/life_gauge.c:152  256 -> 257  # (28 - i) * 257 / 64 floors to (28 - i) * 4 for every i from 1 to 27
+src/hud/life_gauge.c:172  256 -> 257  # (16 - i) * 257 / 64 floors to (16 - i) * 4 for every i from 1 to 15
+src/hud/life_gauge.c:204  < -> <=  # equal, both pick the same value
+src/hud/life_gauge.c:212  > -> >=  # equal, both pick the same value
+src/hud/life_gauge.c:217  < -> <=  # equal, both pick the same value
+src/hud/menu.c:308  0xff000000 -> 0xff000001  # the | 0xffffff sets bit 0 again
+src/hud/menu.c:320  0xff000000 -> 0xff000001  # the | 0xffffff sets bit 0 again
+src/hud/menu.c:364  < -> <=  # writes two bytes past the list, into us_allowed, which menu_show then sets
+src/hud/menu.c:369  < -> <=  # writes one byte past the list, past the work's end on the host heap, and nothing reads it
+src/hud/menu.c:469  * -> /  # times or over 1.0F alike
+src/hud/menu.c:470  * -> /  # times or over 1.0F alike
+src/hud/overlay.c:974  4 -> 5  # an array a corner longer, never read past 4
+src/hud/overlay.c:992  4 -> 5  # an array a color longer, never read past 4
+src/hud/overlay.c:1043  4 -> 5  # an array a color longer, never read past 4
+src/hud/overlay.c:1072  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1082  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1092  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1102  2 -> 3  # the shadows' two colors are the same black
+src/hud/overlay.c:1114  2 -> 3  # the shadows' two colors are the same black
+
+# src/draw/quad.c: a clamp to the value it compares with
+src/draw/quad.c:44  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:46  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:79  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:81  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:84  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:86  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:89  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:91  > -> >=  # the bound itself is held to the bound
+src/draw/quad.c:94  < -> <=  # the bound itself is held to the bound
+src/draw/quad.c:96  > -> >=  # the bound itself is held to the bound
+
+# src/draw/pose.c
+src/draw/pose.c:99  < -> <=  # a sixth factor and a fifth both reach the case that hangs
+src/draw/pose.c:338  < -> <=  # pose_count never passes POSE_NODES
+src/draw/pose.c:356  > -> >=  # POSE_NODES is held to POSE_NODES
+src/draw/pose.c:387  > -> >=  # POSE_NODES is held to POSE_NODES
+
+# src/player/fishing.c (Linux, Dec 22)
+src/player/fishing.c:467  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:468  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:469  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:470  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:471  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:472  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:473  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:474  3 -> 4  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  1 -> 2  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  2 -> 3  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:477  3 -> 4  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:480  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:481  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:481  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:482  0x80ffffff -> 0x81000000  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:488  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:489  0x80ffffff -> 0x81000000  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:503  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:504  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:504  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:505  0x80ff0000 -> 0x80ff0001  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  0 -> 1  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  4 -> 5  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:511  < -> <=  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:512  0x80ff0000 -> 0x80ff0001  # the quad fishing_target_draw fills is never drawn
+src/player/fishing.c:552  0 -> 1  # the slope the sweep may fill goes only to fishing_steep, and a turn of 1 is as flat as 0
+src/player/fishing.c:565  + -> -  # move.y is always 0
+src/player/fishing.c:577  >= -> >  # at the bound both sides set the same height
+src/player/fishing.c:680  0xd500 -> 0xd501  # ang is the bearing less a Sint16 heading, so never below -0x7fff
+src/player/fishing.c:680  > -> >=  # ang is the bearing less a Sint16 heading, so never below -0x7fff
+src/player/fishing.c:899  1 -> 2  # fishing_hud_show returns earlier in a field, so this never runs
+src/player/fishing.c:900  1 -> 2  # fishing_hud_show returns earlier in a field, so this never runs
+src/player/fishing.c:1015  0 -> 1  # the gauge draws without NJD_SPRITE_ANGLE, so its angle isn't read
+src/player/fishing.c:1029  * -> /  # sprite.sy isn't read after: the polygon is the bar
+src/player/fishing.c:1035  4 -> 5  # njDrawPolygon2D takes its count from its argument, not num
+src/player/fishing.c:1176  > -> >=  # at the bound both sides set the same line out
+src/player/fishing.c:1179  <= -> <  # at the bound both sides set the same line out
+src/player/fishing.c:1361  0 -> 1  # fishing_lure_fly never reads the slope its sweep fills
+src/player/fishing.c:1429  > -> >=  # at 0 the step down and back up give 0 again
+src/player/fishing.c:1432  < -> <=  # at 0 the step up is undone by the stop below 0.1
+src/player/fishing.c:1435  < -> <=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1435  > -> >=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1438  > -> >=  # at 0 the step down and back up give 0 again
+src/player/fishing.c:1441  < -> <=  # at 0 the step up is undone by the stop below 0.1
+src/player/fishing.c:1444  < -> <=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1444  > -> >=  # no speed lands on 0.1 or -0.1 after the 0.05 step (checked over every float)
+src/player/fishing.c:1450  < -> <=  # rand() * RAND_SCALE is a multiple of 1/32768, which 0.8 isn't
+src/player/fishing.c:1458  < -> <=  # at -0.1 both sides leave -0.1
+src/player/fishing.c:1462  < -> <=  # at -0.05 both sides leave -0.05
+src/player/fishing.c:1498  0x8000 -> 0x8001  # the slow reel turns by 0x71c, which is even, so bit 0 never changes
+src/player/fishing.c:1624  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1649  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1661  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1668  >= -> >  # at 0.02 both sides leave 0.02
+src/player/fishing.c:1762  < -> <=  # at a pull of 0 both sides add 0 to the weight
+src/player/fishing.c:1765  += -> -=  # EASY_PULL is 0
+src/player/fishing.c:1806  < -> <=  # at 0 both sides leave 0
+src/player/fishing.c:2074  0x5800 -> 0x5801  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2074  < -> <=  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2077  0x5000 -> 0x5001  # ang is never below 0x5800 here
+src/player/fishing.c:2077  > -> >=  # ang is never below 0x5800 here
+src/player/fishing.c:2080  0xb000 -> 0xb001  # ang is never past 0xa800 here
+src/player/fishing.c:2080  < -> <=  # ang is never past 0xa800 here
+src/player/fishing.c:2092  > -> >=  # at 0x5800 both sides leave 0x5800
+src/player/fishing.c:2095  0x2000 -> 0x2001  # ang is never below 0x2800 here
+src/player/fishing.c:2095  > -> >=  # ang is never below 0x2800 here
+src/player/fishing.c:2098  0x6000 -> 0x6001  # ang is never past 0x5800 here
+src/player/fishing.c:2098  < -> <=  # ang is never past 0x5800 here
+src/player/fishing.c:2251  &= -> |=  # fishing_flags is set to 0 a few lines on, before any read
+
+# src/system/texture.c: larger locals, waits and unreached returns
+src/system/texture.c:836  64 -> 65  # a larger swapped array
+src/system/texture.c:837  64 -> 65  # a larger names array
+src/system/texture.c:845  0 -> 1  # an element's size, whichever it is
+src/system/texture.c:1280  0 -> 1  # 0 users is taken before
+src/system/texture.c:1280  < -> <=  # 0 users is taken before
+src/system/texture.c:1367  256 -> 257  # a larger path
+src/system/texture.c:1381  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1381  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1451  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1451  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1494  0 -> 1  # the wait between tries, which does nothing
+src/system/texture.c:1494  < -> <=  # the wait between tries, which does nothing
+src/system/texture.c:1396  - -> +  # unreached: loader_failed doesn't return
+src/system/texture.c:1396  1 -> 2  # unreached: loader_failed doesn't return
+src/system/texture.c:1508  - -> +  # unreached: loader_failed doesn't return
+src/system/texture.c:1508  1 -> 2  # unreached: loader_failed doesn't return
+
+# src/save/mail.c: larger locals, and loops the marks end
+src/save/mail.c:266  3 -> 4  # a larger rest array
+src/save/mail.c:281  0 -> 1  # rest[0] is always set after, and a 1 in rest[2] or rest[1] is below the bits kept
+src/save/mail.c:508  2 -> 3  # a larger union
+src/save/mail.c:1235  2 -> 3  # a larger union
+src/save/mail.c:619  1 -> 2  # either is true
+src/save/mail.c:1251  0 -> 1  # the count of a loop the mark ends
+src/save/mail.c:1251  < -> <=  # the count of a loop the mark ends
+src/save/mail.c:1263  0 -> 1  # the record's crc, written over it
+src/save/mail.c:1275  3600 -> 3601  # a product is 0 for the same minutes
+src/save/mail.c:1275  60 -> 61  # a product is 0 for the same seconds
+src/save/mail.c:638  16 -> 17  # a larger name
+src/save/mail.c:702  16 -> 17  # a larger name
+src/save/mail.c:766  16 -> 17  # a larger name
+src/save/mail.c:835  16 -> 17  # a larger name
+src/save/mail.c:900  16 -> 17  # a larger name
+src/save/mail.c:966  16 -> 17  # a larger name
+src/save/mail.c:1029  16 -> 17  # a larger name
+src/save/mail.c:1106  16 -> 17  # a larger name
+src/save/mail.c:650  < -> <=  # no mark starts at a page's end
+src/save/mail.c:714  < -> <=  # no mark starts at a page's end
+src/save/mail.c:783  < -> <=  # no mark starts at a page's end
+src/save/mail.c:847  < -> <=  # no mark starts at a page's end
+src/save/mail.c:915  < -> <=  # no mark starts at a page's end
+src/save/mail.c:981  < -> <=  # no mark starts at a page's end
+src/save/mail.c:1046  < -> <=  # no mark starts at a page's end
+src/save/mail.c:1121  < -> <=  # no mark starts at a page's end
+
+# src/debug/seq_editor.c: tests at a bound for the bound's own value
+src/debug/seq_editor.c:272  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:272  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:331  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:331  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:333  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:333  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:339  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:341  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:348  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:348  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:350  > -> >=  # a window held to the row it has
+src/debug/seq_editor.c:392  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:392  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:394  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:394  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:400  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:402  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:409  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:409  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:411  > -> >=  # a window held to the row it has
+src/debug/seq_editor.c:459  - -> +  # unreached: the enum is unsigned here
+src/debug/seq_editor.c:459  1 -> 2  # unreached: the enum is unsigned here
+src/debug/seq_editor.c:552  0 -> 1  # no move changes nothing
+src/debug/seq_editor.c:552  < -> <=  # no move changes nothing
+src/debug/seq_editor.c:554  0 -> 1  # a cursor held to the value it has
+src/debug/seq_editor.c:554  < -> <=  # a cursor held to the value it has
+src/debug/seq_editor.c:560  > -> >=  # no move changes nothing
+src/debug/seq_editor.c:562  > -> >=  # a cursor held to the value it has
+src/debug/seq_editor.c:569  > -> >=  # 14 sections leave the window at 0 either way
+src/debug/seq_editor.c:570  0 -> 1  # a window held to the row it has
+src/debug/seq_editor.c:570  < -> <=  # a window held to the row it has
+src/debug/seq_editor.c:572  > -> >=  # a window held to the row it has
+
+# src/chao/chao.c: bounds set to their own value, and bytes set again after
+src/chao/chao.c:229  < -> <=  # the skills' first byte, set after
+src/chao/chao.c:237  0 -> 1  # set to 0 again below
+src/chao/chao.c:243  < -> <=  # mark_a, set after
+src/chao/chao.c:328  < -> <=  # mark_a, set after
+src/chao/chao.c:329  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:359  > -> >=  # the most set to the most
+src/chao/chao.c:362  > -> >=  # the most set to the most
+src/chao/chao.c:365  > -> >=  # the most set to the most
+src/chao/chao.c:368  > -> >=  # the most set to the most
+src/chao/chao.c:390  > -> >=  # the most set to the most
+src/chao/chao.c:406  < -> <=  # the skills' first byte, set after
+src/chao/chao.c:436  < -> <=  # mark_a, set after
+src/chao/chao.c:452  > -> >=  # alike, either is the best
+src/chao/chao.c:458  > -> >=  # alike, either is the best
+src/chao/chao.c:464  > -> >=  # alike, either is the best
+src/chao/chao.c:470  > -> >=  # alike, either is the best
+src/chao/chao.c:488  > -> >=  # the most set to the most
+src/chao/chao.c:491  > -> >=  # the most set to the most
+src/chao/chao.c:494  > -> >=  # the most set to the most
+src/chao/chao.c:497  > -> >=  # the most set to the most
+src/chao/chao.c:500  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:522  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:524  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:526  < -> <=  # no draw is just the bound, which is no 32768th
+src/chao/chao.c:775  0 -> 1  # the block does nothing
+src/chao/chao.c:846  0 -> 1  # a count of 0 set to 0
+src/chao/chao.c:846  < -> <=  # a count of 0 set to 0
+src/chao/chao.c:847  0 -> 1  # unreached: the count is a byte
+src/chao/chao.c:914  0 -> 1  # the recount clears the first
+src/chao/chao.c:1022  < -> <=  # a scale of 1 set to 1
+src/chao/chao.c:1051  < -> <=  # a scale of 1 set to 1
+
+# src/animal/animal.c: bounds set to their own value, and reads of nothing
+src/animal/animal.c:333  1 -> 2  # room to spare
+src/animal/animal.c:461  1 -> 2  # collision_init reads no such argument
+src/animal/animal.c:469  1 -> 2  # collision_init reads no such argument
+src/animal/animal.c:576  > -> >=  # one slot more, ahead of the store, never the task's
+src/animal/animal.c:642  >= -> >  # no record lies right after the table
+src/animal/animal.c:761  > -> >=  # the most set to the most
+src/animal/animal.c:993  * -> /  # a sine of 0
+src/animal/animal.c:994  0 -> 1  # a cosine that rounds to 1
+src/animal/animal.c:1318  0 -> 1  # the loop sets it again
+src/animal/animal.c:1390  > -> >=  # a floor at NO_FLOOR is an edge anyhow
+src/animal/animal.c:1476  > -> >=  # a floor at NO_FLOOR is an edge anyhow
+src/animal/animal.c:1491  > -> >=  # the most set to the most
+src/animal/animal.c:1675  3 -> 4  # unused
+src/animal/animal.c:1688  > -> >=  # the most set to the most
+src/animal/animal.c:1691  > -> >=  # the most set to the most
+src/animal/animal.c:1694  > -> >=  # the most set to the most
+src/animal/animal.c:1697  < -> <=  # the least set to the least
+src/animal/animal.c:1700  < -> <=  # the least set to the least
+src/animal/animal.c:1703  < -> <=  # the least set to the least
+src/animal/animal.c:1745  1 -> 2  # room to spare
+
+# src/player/fishing.c: bounds set to their own value, and code no input reaches
+src/player/fishing.c:2251  &= -> |=  # the flags are cleared again below
+src/player/fishing.c:2359  0 -> 1  # every prize is a kind past 1, or -1
+src/player/fishing.c:2359  > -> >=  # every prize is a kind past 1, or -1
+src/player/fishing.c:2420  0 -> 1  # unreached: the stage is Hot Shelter
+src/player/fishing.c:2543  > -> >=  # the size set to the size
+src/player/fishing.c:2546  > -> >=  # the size set to the size
+src/player/fishing.c:2686  > -> >=  # the size set to the size
+src/player/fishing.c:2689  > -> >=  # the size set to the size
+src/player/fishing.c:2828  < -> <=  # 5 degrees off, the step lands on it too
+src/player/fishing.c:2873  <= -> <  # 0 set to 0
+src/player/fishing.c:2889  > -> >=  # the most set to the most
+src/player/fishing.c:2895  0xe800 -> 0xe801  # the least set to the least
+src/player/fishing.c:2895  < -> <=  # the least set to the least
+src/player/fishing.c:2910  <= -> <  # 0 set to 0
+src/player/fishing.c:2915  0 -> 1  # the action button alone reels as none
+src/player/fishing.c:2916  & -> |  # the action button alone reels as none
+src/player/fishing.c:2916  0 -> 1  # the action button alone reels as none
+src/player/fishing.c:3005  0x80 -> 0x81  # 0x80 off, the step lands on it too
+src/player/fishing.c:3005  < -> <=  # 0x80 off, the step lands on it too
+src/player/fishing.c:3005  > -> >=  # 0x80 off, the step lands on it too
+src/player/fishing.c:3133  < -> <=  # 30 out set to 30 out
+src/player/fishing.c:3279  < -> <=  # a move of 20 cut to 20
+src/player/fishing.c:3289  < -> <=  # the height set to itself
+src/player/fishing.c:3474  > -> >=  # the least set to itself
+src/player/fishing.c:3504  > -> >=  # no draw is just a sum of the chances
+src/player/fishing.c:3633  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3634  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3635  0 -> 1  # each hit sets the offset
+src/player/fishing.c:3733  > -> >=  # the most set to the most
+src/player/fishing.c:3881  0 -> 1  # unreached
+src/player/fishing.c:3897  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3905  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3910  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3914  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3918  < -> <=  # a score alike, put above or below its like
+src/player/fishing.c:3921  < -> <=  # a score alike, put above or below its like
+
+# src/debug/fog_editor.c: flags and signs, bounds set to their own value, and code that never runs
+src/debug/fog_editor.c:194  < -> <=  # a scale of 0 set to 0
+src/debug/fog_editor.c:196  > -> >=  # a scale of 1 set to 1
+src/debug/fog_editor.c:239  0 -> 1  # only -1 is told apart
+src/debug/fog_editor.c:251  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:253  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:263  0 -> 1  # 0 is asked before, and 1 is not below 1
+src/debug/fog_editor.c:263  < -> <=  # 0 is asked before, and 1 is not below 1
+src/debug/fog_editor.c:360  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:366  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:369  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:371  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:379  1 -> 2  # a flag
+src/debug/fog_editor.c:396  1 -> 2  # a flag
+src/debug/fog_editor.c:412  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:412  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:414  > -> >=  # the most set to the most
+src/debug/fog_editor.c:421  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:439  1 -> 2  # a flag
+src/debug/fog_editor.c:448  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:464  < -> <=  # the two differ
+src/debug/fog_editor.c:473  < -> <=  # the end set to its own level
+src/debug/fog_editor.c:503  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:505  1 -> 2  # only its sign is read
+src/debug/fog_editor.c:538  1 -> 2  # a flag
+src/debug/fog_editor.c:544  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:544  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:546  > -> >=  # the most set to the most
+src/debug/fog_editor.c:552  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:552  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:554  > -> >=  # the most set to the most
+src/debug/fog_editor.c:560  0 -> 1  # 0 set to 0
+src/debug/fog_editor.c:560  < -> <=  # 0 set to 0
+src/debug/fog_editor.c:562  > -> >=  # the most set to the most
+src/debug/fog_editor.c:569  0 -> 1  # a wait of 1 is over at once too
+src/debug/fog_editor.c:642  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:643  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:643  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:646  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:649  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:666  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:771  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:776  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:779  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:782  + -> -  # in an if (0)
+src/debug/fog_editor.c:782  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:823  3 -> 4  # in an if (0)
+src/debug/fog_editor.c:874  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:875  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:875  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:882  0xffc0c0c0 -> 0xffc0c0c1  # in an if (0)
+src/debug/fog_editor.c:889  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:910  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:970  0 -> 1  # in an if (0)
+src/debug/fog_editor.c:977  0 -> 1  # in an if (0)
+src/debug/fog_editor.c:1049  0 -> 1  # what it holds changes nothing
+src/debug/fog_editor.c:1058  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:1064  0xffbfbfbf -> 0xffbfbfc0  # in an if (0)
+src/debug/fog_editor.c:1071  + -> -  # in an if (0)
+src/debug/fog_editor.c:1071  1 -> 2  # in an if (0)
+src/debug/fog_editor.c:1116  <= -> <  # it is a power of ten
+src/debug/fog_editor.c:1129  && -> ||  # only 100 comes here
+src/debug/fog_editor.c:1129  / -> *  # only 100 comes here
+src/debug/fog_editor.c:1129  < -> <=  # only 100 comes here
+src/debug/fog_editor.c:1129  > -> >=  # only 100 comes here
+src/debug/fog_editor.c:1213  * -> /  # the cosine's color replaces it
+src/debug/fog_editor.c:1213  + -> -  # the cosine's color replaces it
+src/debug/fog_editor.c:1213  0xc0 -> 0xc1  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  0xffff0000 -> 0xffff0001  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  8 -> 9  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  << -> >>  # the cosine's color replaces it
+src/debug/fog_editor.c:1220  | -> &  # the cosine's color replaces it
+
+# src/enemy/zero.c: bounds set to themselves, and what nothing reads
+src/enemy/zero.c:566  0 -> 1  # it has returned already without her
+src/enemy/zero.c:768  * -> /  # by 1
+src/enemy/zero.c:786  > -> >=  # the bound set to itself
+src/enemy/zero.c:944  > -> >=  # the bound set to itself
+src/enemy/zero.c:956  > -> >=  # the bound set to itself
+src/enemy/zero.c:1036  < -> <=  # 0 set to 0
+src/enemy/zero.c:1039  < -> <=  # frame 30 is no eighth
+src/enemy/zero.c:1057  > -> >=  # 60 set to 60
+src/enemy/zero.c:1091  < -> <=  # 0 set to 0
+src/enemy/zero.c:1223  > -> >=  # the bound set to itself
+src/enemy/zero.c:1292  < -> <=  # only a touch to the last bit tells them apart
+src/enemy/zero.c:1302  > -> >=  # the bound set to itself
+src/enemy/zero.c:1306  < -> <=  # the bound set to itself
+src/enemy/zero.c:1316  < -> <=  # no roll of 32768 is just 0.05
+src/enemy/zero.c:1682  * -> /  # by 1
+src/enemy/zero.c:1804  > -> >=  # the bound set to itself
+src/enemy/zero.c:1824  > -> >=  # the bound set to itself
+src/enemy/zero.c:1828  < -> <=  # the bound set to itself
+src/enemy/zero.c:1833  > -> >=  # the bound set to itself
+src/enemy/zero.c:1837  < -> <=  # the bound set to itself
+src/enemy/zero.c:1842  > -> >=  # the bound set to itself
+src/enemy/zero.c:1846  < -> <=  # the bound set to itself
+src/enemy/zero.c:1953  += -> -=  # nothing reads it
+src/enemy/zero.c:2090  0 -> 1  # each mode sets them
+src/enemy/zero.c:2108  < -> <=  # the bound set to itself
+src/enemy/zero.c:2309  4 -> 5  # room for one more
+src/enemy/zero.c:2364  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2365  < -> <=  # moved to where it is
+src/enemy/zero.c:2368  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2369  < -> <=  # moved to where it is
+src/enemy/zero.c:2372  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2373  < -> <=  # moved to where it is
+src/enemy/zero.c:2376  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2377  < -> <=  # moved to where it is
+src/enemy/zero.c:2380  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2381  < -> <=  # moved to where it is
+src/enemy/zero.c:2384  && -> ||  # a side not found has no level to go by
+src/enemy/zero.c:2385  < -> <=  # moved to where it is
+src/enemy/zero.c:2452  0 -> 1  # read and dropped
+src/enemy/zero.c:2491  4 -> 5  # room for one more
+src/enemy/zero.c:2560  + -> -  # a whole turn apart
+src/enemy/zero.c:3152  > -> >=  # the bound set to itself
+src/enemy/zero.c:3174  < -> <=  # the other way sets the same speed
+src/enemy/zero.c:3176  > -> >=  # the other way sets the same speed
+src/enemy/zero.c:3207  == -> !=  # the step's end sets the phase back
+src/enemy/zero.c:3216  0 -> 1  # the step's end sets the phase back
+src/enemy/zero.c:3216  == -> !=  # the step's end sets the phase back
+src/enemy/zero.c:3240  < -> <=  # the bound set to itself
+
+# src/enemy/spina.c: bounds set to themselves, and halves that round alike
+src/enemy/spina.c:386  > -> >=  # the bound set to itself
+src/enemy/spina.c:388  < -> <=  # the bound set to itself
+src/enemy/spina.c:396  > -> >=  # the bound set to itself
+src/enemy/spina.c:398  < -> <=  # the bound set to itself
+src/enemy/spina.c:521  0x340 -> 0x341  # half of it is the same
+src/enemy/spina.c:522  0x240 -> 0x241  # half of it is the same
+src/enemy/spina.c:523  0x300 -> 0x301  # half of it is the same
+src/enemy/spina.c:524  0x3000 -> 0x3001  # half of it is the same
+src/enemy/spina.c:563  > -> >=  # the bound set to itself
+src/enemy/spina.c:847  0 -> 1  # read and dropped
+src/enemy/spina.c:934  0 -> 1  # read and dropped
+
+# src/enemy/saru.c: bounds set to themselves, and what no draw shows
+src/enemy/saru.c:2224  < -> <=  # 0 set to 0
+src/enemy/saru.c:2264  2 -> 3  # nothing draws in the flash
+src/enemy/saru.c:2368  > -> >=  # the bound set to itself
+src/enemy/saru.c:2486  <= -> <  # 1 set to 1
+src/enemy/saru.c:2505  0xff00 -> 0xff01  # the shift drops it
+src/enemy/saru.c:2719  > -> >=  # the bound set to itself
+src/enemy/saru.c:2727  * -> /  # by 1
+src/enemy/saru.c:3170  120 -> 121  # saru_react has turned it from one so near already
+src/enemy/saru.c:3170  > -> >=  # saru_react has turned it from one so near already
+src/enemy/saru.c:3171  * -> /  # saru_react has turned it from one so near already
+src/enemy/saru.c:3206  120 -> 121  # saru_react has turned it from one so near already
+src/enemy/saru.c:3206  > -> >=  # saru_react has turned it from one so near already
+src/enemy/saru.c:3207  * -> /  # saru_react has turned it from one so near already
+
+# src/enemy/leon.c: bounds set to themselves, half turns, and what adds 0
+src/enemy/leon.c:1576  + -> -  # across is 0
+src/enemy/leon.c:1578  + -> -  # across is 0
+src/enemy/leon.c:1723  + -> -  # half a turn either way
+src/enemy/leon.c:1724  0x8000 -> 0x8001  # the bound set to itself
+src/enemy/leon.c:1724  < -> <=  # the bound set to itself
+src/enemy/leon.c:1726  > -> >=  # the bound set to itself
+src/enemy/leon.c:1729  + -> -  # half a turn either way
+src/enemy/leon.c:1734  + -> -  # half a turn either way
+src/enemy/leon.c:1735  0x8000 -> 0x8001  # the bound set to itself
+src/enemy/leon.c:1735  < -> <=  # the bound set to itself
+src/enemy/leon.c:1737  > -> >=  # the bound set to itself
+src/enemy/leon.c:1740  + -> -  # half a turn either way
+src/enemy/leon.c:1862  >= -> >  # the frame's fraction is 0, so the next pose has no share
+src/enemy/leon.c:1937  + -> -  # half a turn either way
+src/enemy/leon.c:1945  + -> -  # half a turn either way
+src/enemy/leon.c:1964  < -> <=  # the bound set to itself
+src/enemy/leon.c:1968  < -> <=  # the bound set to itself
+src/enemy/leon.c:1975  > -> >=  # the bound set to itself
+src/enemy/leon.c:1979  > -> >=  # the bound set to itself
+src/enemy/leon.c:2123  + -> -  # half a turn either way
+src/enemy/leon.c:2126  + -> -  # half a turn either way
+src/enemy/leon.c:2145  < -> <=  # the bound set to itself
+src/enemy/leon.c:2149  < -> <=  # the bound set to itself
+src/enemy/leon.c:2154  > -> >=  # the bound set to itself
+src/enemy/leon.c:2158  > -> >=  # the bound set to itself
+src/enemy/leon.c:2178  0 -> 1  # yaw is never 1, and a turn of 0 turns nothing
+src/enemy/leon.c:2214  < -> <=  # the bound set to itself
+src/enemy/leon.c:2223  > -> >=  # the bound set to itself
+src/enemy/leon.c:2501  0 -> 1  # read and dropped
+
+# src/enemy/robo.c: bounds set to themselves, half turns, and what's never read
+src/enemy/robo.c:1151  0xe0 -> 0xe1  # set again below
+src/enemy/robo.c:1268  * -> /  # cleared below, unread
+src/enemy/robo.c:1268  += -> -=  # cleared below, unread
+src/enemy/robo.c:1364  > -> >=  # the bound set to itself
+src/enemy/robo.c:1369  < -> <=  # the bound set to itself
+src/enemy/robo.c:1533  0 -> 1  # read and dropped
+src/enemy/robo.c:1544  0 -> 1  # never runs
+src/enemy/robo.c:1600  6 -> 7  # only more room
+src/enemy/robo.c:1671  3 -> 4  # only more room
+src/enemy/robo.c:2187  + -> -  # half a turn either way
+src/enemy/robo.c:2194  < -> <=  # the bound set to itself
+src/enemy/robo.c:2308  + -> -  # half a turn either way
+src/enemy/robo.c:2309  + -> -  # half a turn either way
+src/enemy/robo.c:2367  + -> -  # half a turn either way
+src/enemy/robo.c:2367  > -> >=  # the bound set to itself
+src/enemy/robo.c:2402  + -> -  # half a turn either way
+src/enemy/robo.c:2402  < -> <=  # the bound set to itself
+src/enemy/robo.c:2449  0 -> 1  # read and dropped
+src/enemy/robo.c:2461  0 -> 1  # never runs
+
+# src/enemy/uni.c: halves that round alike, and what's never read
+src/enemy/uni.c:427  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:428  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:449  1 -> 2  # only more room
+src/enemy/uni.c:531  0 -> 1  # read and dropped
+src/enemy/uni.c:650  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:651  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:787  0 -> 1  # read and dropped
+src/enemy/uni.c:933  0x200 -> 0x201  # half of it is the same
+src/enemy/uni.c:934  0x300 -> 0x301  # half of it is the same
+src/enemy/uni.c:1189  0 -> 1  # read and dropped
+src/enemy/uni.c:1671  0 -> 1  # read and dropped
+src/enemy/uni.c:1726  3 -> 4  # never used
+src/enemy/uni.c:1810  0 -> 1  # read and dropped
+src/enemy/uni.c:1862  3 -> 4  # never used
+src/enemy/uni.c:1931  0 -> 1  # read and dropped
+src/enemy/uni.c:1976  3 -> 4  # never used
+
+# src/enemy/hiyoko.c: bounds set to themselves, and what's never read or run
+src/enemy/hiyoko.c:250  > -> >=  # set to the bound it equals
+src/enemy/hiyoko.c:252  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:403  > -> >=  # a floor is never at itself plus 4
+src/enemy/hiyoko.c:439  0 -> 1  # draws nothing, or never runs
+src/enemy/hiyoko.c:696  0 -> 1  # read and dropped
+src/enemy/hiyoko.c:813  += -> -=  # the speed is set to HOP_SPEED just after
+src/enemy/hiyoko.c:821  > -> >=  # set to the bound it equals
+src/enemy/hiyoko.c:823  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:1129  < -> <=  # set to the bound it equals
+src/enemy/hiyoko.c:1142  0 -> 1  # read and dropped
+src/enemy/hiyoko.c:1153  0 -> 1  # draws nothing, or never runs
+
+# src/enemy/sai.c: a test that always passes, clamps, and a loop whose result is dropped
+src/enemy/sai.c:207  - -> +  # every angle passes the test
+src/enemy/sai.c:208  * -> /  # every angle passes the test
+src/enemy/sai.c:208  - -> +  # every angle passes the test
+src/enemy/sai.c:209  - -> +  # every angle passes the test
+src/enemy/sai.c:210  90 -> 91  # every angle passes the test
+src/enemy/sai.c:216  80 -> 81  # every angle passes the test
+src/enemy/sai.c:216  < -> <=  # every angle passes the test
+src/enemy/sai.c:216  > -> >=  # every angle passes the test
+src/enemy/sai.c:222  < -> <=  # never reached
+src/enemy/sai.c:334  > -> >=  # a signed byte never gets there
+src/enemy/sai.c:343  < -> <=  # set to the bound it equals
+src/enemy/sai.c:390  > -> >=  # set to the bound it equals
+src/enemy/sai.c:703  + -> -  # the point is dropped
+
+# src/object/iron_ball.c: bounds set to themselves, and a dropped value
+src/object/iron_ball.c:246  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:249  < -> <=  # set to the bound it equals
+src/object/iron_ball.c:253  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:256  0x10000 -> 0x10001  # set to the bound it equals
+src/object/iron_ball.c:256  < -> <=  # set to the bound it equals
+src/object/iron_ball.c:416  0 -> 1  # dropped
+src/object/iron_ball.c:651  > -> >=  # set to the bound it equals
+src/object/iron_ball.c:822  0x10000 -> 0x10001  # divides the same by any count above 1
+
+# src/object/toge_bubble.c: checks of the views' layout, counts that agree, and bounds set to themselves
+src/object/toge_bubble.c:202  1 -> 2  # 1 gives 1 either way
+src/object/toge_bubble.c:202  < -> <=  # 1 gives 1 either way
+src/object/toge_bubble.c:203  1 -> 2  # 1 gives 1 either way
+src/object/toge_bubble.c:203  < -> <=  # 1 gives 1 either way
+src/object/toge_bubble.c:499  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:500  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:501  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:502  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:503  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:525  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:526  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:527  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:528  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:529  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:587  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:588  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:589  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:590  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:591  || -> &&  # the views agree, so every part is false
+src/object/toge_bubble.c:746  && -> ||  # the count and the list run out together
+src/object/toge_bubble.c:769  && -> ||  # the count and the list run out together
+src/object/toge_bubble.c:769  > -> >=  # the list has run out by then
+src/object/toge_bubble.c:1143  >= -> >  # equal scales are the same
+src/object/toge_bubble.c:1144  > -> >=  # equal scales are the same
+src/object/toge_bubble.c:1218  * -> /  # RAND_SCALE times half a turn is 1 where rand has 15 bits
+
+# src/object/ring.c: bounds set to themselves, and dropped values
+src/object/ring.c:312  3 -> 4  # only more room
+src/object/ring.c:377  > -> >=  # set to the bound it equals
+src/object/ring.c:504  0 -> 1  # dropped
+src/object/ring.c:505  0 -> 1  # dropped
+src/object/ring.c:812  > -> >=  # set to the bound it equals
+src/object/ring.c:817  > -> >=  # set to the bound it equals
+src/object/ring.c:819  < -> <=  # set to the bound it equals
+
+# src/object/rocket.c: a step that never blinks
+src/object/rocket.c:787  > -> >=  # step 30 isn't a fourth step
+
+# src/object/level_item.c: ties, and what the next line sets again
+src/object/level_item.c:580  != -> ==  # the branch is empty
+src/object/level_item.c:587  0 -> 1  # byte 0 is the flags', set by the caller right after
+src/object/level_item.c:745  < -> <=  # at the half both arms give 1
+src/object/level_item.c:762  < -> <=  # at the half the fade is 1 already
+src/object/level_item.c:800  < -> <=  # the frame past the last is the first fade, set again right after
+src/object/level_item.c:808  < -> <=  # at 6 both arms give 0
+src/object/level_item.c:811  > -> >=  # at the end's start both arms give 0
+src/object/level_item.c:877  < -> <=  # no rand gives just a tenth
+src/object/level_item.c:916  0 -> 1  # the first wave is at 0 and -1 from the start
+src/object/level_item.c:940  > -> >=  # four is set to four
+src/object/level_item.c:952  < -> <=  # the half is the arm before
+
+# src/object/spring.c: limits set to themselves, and what nothing reads
+src/object/spring.c:146  > -> >=  # the limit is set to itself
+src/object/spring.c:203  - -> +  # nothing reads dy
+src/object/spring.c:237  3 -> 4  # more room
+src/object/spring.c:245  <= -> <  # 0 is set to 0
+src/object/spring.c:256  3 -> 4  # more room
+src/object/spring.c:264  <= -> <  # 0 is set to 0
+src/object/spring.c:279  3 -> 4  # more room
+src/object/spring.c:284  <= -> <  # 0 is set to 0
+src/object/spring.c:393  > -> >=  # the limit is set to itself
+src/object/spring.c:401  1 -> 2  # any but 0 is true
+
+# src/object/common.c: limits set to themselves, and arms that can't differ
+src/object/common.c:106  0 -> 1  # each name's size is the same
+src/object/common.c:152  1 -> 2  # any but 0 is true
+src/object/common.c:312  > -> >=  # the limit is set to itself
+src/object/common.c:314  < -> <=  # the limit is set to itself
+src/object/common.c:330  & -> |  # without walls, the other arm takes any hit
+src/object/common.c:343  & -> |  # without walls, a hit has landed already
+src/object/common.c:405  > -> >=  # the limit is set to itself
+src/object/common.c:407  < -> <=  # the limit is set to itself
+src/object/common.c:424  & -> |  # without walls, the other arm takes any hit
+src/object/common.c:437  & -> |  # without walls, a hit has landed already
+src/object/common.c:1014  <= -> <  # the limit is set to itself
+src/object/common.c:1017  <= -> <  # the limit is set to itself
+src/object/common.c:1020  <= -> <  # the limit is set to itself
+
+# src/object/switch.c: ties that give the same, and flags
+src/object/switch.c:193  > -> >=  # the limit is set to itself
+src/object/switch.c:345  1 -> 2  # any but 0 is held
+src/object/switch.c:420  > -> >=  # 5 gives the least, 5
+src/object/switch.c:433  0 -> 1  # 1 or no step rounds to the same blink
+src/object/switch.c:433  > -> >=  # 1 or no step rounds to the same blink
+src/object/switch.c:469  50 -> 51  # 50 less 30 is 20 too
+src/object/switch.c:469  >= -> >  # 50 less 30 is 20 too
+
+# src/object/capsule.c: the checks of the host's own layout, and more room
+src/object/capsule.c:216  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:217  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:218  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:219  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:220  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/capsule.c:412  < -> <=  # the mode is set to itself
+src/object/capsule.c:494  3 -> 4  # more room
+src/object/capsule.c:496  1 -> 2  # no texture has either number
+src/object/capsule.c:646  3 -> 4  # past the points are uv and texture, set right after
+
+# src/object/dash_panel.c: half a turn either way
+src/object/dash_panel.c:63  + -> -  # half a turn is the same either way
+
+# src/object/dash_ring.c: values that can't come up
+src/object/dash_ring.c:142  > -> >=  # the limit is set to itself
+src/object/dash_ring.c:179  0 -> 1  # each number players_near gives sets it
+src/object/dash_ring.c:263  90 -> 91  # the phase goes by 512 and passes both in one step
+
+# src/object/knuckles_hint.c: the host's layout, and limits set to themselves
+src/object/knuckles_hint.c:134  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:135  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:136  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:137  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:138  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/knuckles_hint.c:175  < -> <=  # the limit is set to itself
+src/object/knuckles_hint.c:180  > -> >=  # the limit is set to itself
+
+# src/object/knuckles_trigger.c: limits set to themselves
+src/object/knuckles_trigger.c:109  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:111  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:114  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:116  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:119  < -> <=  # the limit is set to itself
+src/object/knuckles_trigger.c:121  > -> >=  # the limit is set to itself
+src/object/knuckles_trigger.c:127  >= -> >  # the limit is set to itself
+src/object/knuckles_trigger.c:132  0xf00 -> 0xf01  # the low bit is shifted off, and 1 is set to 1
+src/object/knuckles_trigger.c:132  > -> >=  # the low bit is shifted off, and 1 is set to 1
+
+# src/object/kusa.c: ties
+src/object/kusa.c:114  0 -> 1  # neither no toucher nor Sonic alone cuts it
+src/object/kusa.c:193  < -> <=  # the limit is set to itself
+src/object/kusa.c:217  < -> <=  # 0 turned round is 0
+src/object/kusa.c:225  < -> <=  # 0 turned round is 0
+
+# src/object/line_ring.c: limits set to themselves, and an arm never taken
+src/object/line_ring.c:237  < -> <=  # the limit is set to itself
+src/object/line_ring.c:252  <= -> <  # the space is 2 or more by here
+src/object/line_ring.c:253  1 -> 2  # the space is 2 or more by here
+src/object/line_ring.c:256  >= -> >  # the limit is set to itself
+
+# src/object/item_box_air.c: limits set to themselves, and a test to no effect
+src/object/item_box_air.c:238  1 -> 2  # more room
+src/object/item_box_air.c:374  != -> ==  # the test has no effect
+src/object/item_box_air.c:572  > -> >=  # the limit is set to itself
+src/object/item_box_air.c:588  > -> >=  # the limit is set to itself
+src/object/item_box_air.c:739  >= -> >  # a blast of no size reaches nothing
+
+# src/object/line_ring_v.c: limits set to themselves
+src/object/line_ring_v.c:294  < -> <=  # the limit is set to itself
+src/object/line_ring_v.c:297  < -> <=  # the limit is set to itself
+src/object/line_ring_v.c:300  < -> <=  # the limit is set to itself
+
+# src/object/item_box_air.c: a byte never read
+src/object/item_box_air.c:380  0 -> 1  # the first byte is never read
+
+# src/object/panel.c: 0 kept as 0
+src/object/panel.c:328  0 -> 1  # panel 0 left gives 0, as none does
+src/object/panel.c:374  < -> <=  # the limit is set to itself
+
+# src/object/bridge.c: the middle's own wait, padding, and limits set to themselves
+src/object/bridge.c:275  < -> <=  # the middle plank is 0 away by either arm
+src/object/bridge.c:352  4 -> 5  # a fifth corner lies in padding
+src/object/bridge.c:352  < -> <=  # a fifth corner lies in padding
+src/object/bridge.c:355  < -> <=  # the last two are set after
+src/object/bridge.c:747  < -> <=  # the limit is set to itself
+
+# src/object/helpers.c: more room, and a plane by any of its corners
+src/object/helpers.c:317  3 -> 4  # more room
+src/object/helpers.c:338  3 -> 4  # more room
+src/object/helpers.c:412  8 -> 9  # more room
+src/object/helpers.c:613  0 -> 1  # each corner is on the plane
+
+# src/object/hint.c: the host's layout, and more room
+src/object/hint.c:186  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:187  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:188  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:189  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:190  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/hint.c:230  1 -> 2  # more room
+src/object/hint.c:612  1 -> 2  # more room
+
+# src/object/hint.c: a center at 0
+src/object/hint.c:516  + -> -  # the shape's center is at z 0
+
+# src/object/ring_group.c: a truth value
+src/object/ring_group.c:183  1 -> 2  # only its truth is read
+src/object/ring_group.c:202  1 -> 2  # only its truth is read
+
+# src/object/spring_h.c: the host's layout, and more room
+src/object/spring_h.c:86  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:87  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:88  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:89  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:90  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/spring_h.c:167  3 -> 4  # more room
+
+# src/object/target.c: a value not read
+src/object/target.c:115  0 -> 1  # the value is dropped
+
+# src/object/savepoint.c: more room, and what nothing reads
+src/object/savepoint.c:302  != -> ==  # the test has no effect
+src/object/savepoint.c:308  0 -> 1  # the first byte is never read
+src/object/savepoint.c:342  2 -> 3  # more room
+src/object/savepoint.c:401  3 -> 4  # more room
+src/object/savepoint.c:402  3 -> 4  # more room
+
+# src/object/zero_trigger.c: limits set to themselves
+src/object/zero_trigger.c:180  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:182  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:185  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:187  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:190  < -> <=  # the limit is set to itself
+src/object/zero_trigger.c:192  > -> >=  # the limit is set to itself
+src/object/zero_trigger.c:199  >= -> >  # the limit is set to itself
+
+# src/object/piece.c: ties that can't be, and what nothing reads
+src/object/piece.c:301  0x200 -> 0x201  # half of either is 0x100
+src/object/piece.c:345  < -> <=  # no rand gives just a tenth
+src/object/piece.c:347  < -> <=  # no rand gives just a tenth
+src/object/piece.c:543  > -> >=  # step 60 has no bit 2
+src/object/piece.c:595  >= -> >  # no angle's sine is just a half
+src/object/piece.c:609  * -> /  # nothing reads it
+
+# src/object/placement.c: values set again, and a cap set to itself
+src/object/placement.c:297  0 -> 1  # load_act sets it at once
+src/object/placement.c:298  0 -> 1  # load_act sets it at once
+src/object/placement.c:999  > -> >=  # the cap is the sum itself
+src/object/placement.c:1158  < -> <=  # only one just past the array differs, and none is there
+
+# src/object/tikal.c: the host's layout, and a place set again
+src/object/tikal.c:132  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:133  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:134  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:135  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:136  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:183  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:184  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:185  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:186  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:187  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal.c:200  0 -> 1  # tikal_place sets the place at once
+
+# src/object/tikal_light.c: the host's layout
+src/object/tikal_light.c:223  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:224  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:225  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:226  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:227  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:290  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:291  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:292  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:293  || -> &&  # the host's fields all keep their places or, in the test, none does
+src/object/tikal_light.c:294  || -> &&  # the host's fields all keep their places or, in the test, none does
+
+# src/object/download.c: values set to themselves, and an empty test
+src/object/download.c:634  > -> >=  # the count is set to itself
+src/object/download.c:970  > -> >=  # the time is set to itself
+src/object/download.c:1046  == -> !=  # neither arm does anything
+src/object/download.c:1126  1 -> 2  # the array's length isn't used
+
+# src/draw/helpers.c: limits set to themselves
+src/draw/helpers.c:76  > -> >=  # njUnitVector gives NaN, never 0, where there is no way
+src/draw/helpers.c:121  > -> >=  # half round is half round either way
+src/draw/helpers.c:179  <= -> <  # 0 is set to itself
+src/draw/helpers.c:187  > -> >=  # the limit is set to itself
+
+# src/draw/fade.c: limits set to themselves
+src/draw/fade.c:120  1 -> 2  # only its truth is read
+src/draw/fade.c:220  > -> >=  # 255 is set to itself
+src/draw/fade.c:223  > -> >=  # 255 is set to itself
+src/draw/fade.c:298  255 -> 256  # a level of 249 goes to 255 on either way
+src/draw/fade.c:298  < -> <=  # a level of 249 goes to 255 on either way
+
+# src/draw/action.c: spans of one, more room, and what is set again
+src/draw/action.c:51  0 -> 1  # a type of 1 has neither morph's bit
+src/draw/action.c:55  1 -> 2  # only its truth is read
+src/draw/action.c:62  0 -> 1  # each node's step sets the factor first
+src/draw/action.c:87  1 -> 2  # only its truth is read
+src/draw/action.c:95  0 -> 1  # each node's step sets the factor first
+src/draw/action.c:212  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:270  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:295  3 -> 4  # more room
+src/draw/action.c:320  3 -> 4  # more room
+src/draw/action.c:335  + -> -  # the scale is a node's last factor
+src/draw/action.c:335  1 -> 2  # the scale is a node's last factor
+src/draw/action.c:345  3 -> 4  # more room
+src/draw/action.c:370  3 -> 4  # more room
+src/draw/action.c:410  0 -> 1  # a span of 1 divides by 1
+src/draw/action.c:626  2 -> 3  # more room
+src/draw/action.c:627  2 -> 3  # more room
+
+# src/draw/inset.c: limits set to themselves, and what isn't read
+src/draw/inset.c:57  && -> ||  # both point at this file's screens
+src/draw/inset.c:57  == -> !=  # both point at this file's screens
+src/draw/inset.c:72  < -> <=  # the edge is set to itself
+src/draw/inset.c:75  > -> >=  # the edge is set to itself
+src/draw/inset.c:78  < -> <=  # the edge is set to itself
+src/draw/inset.c:81  > -> >=  # the edge is set to itself
+src/draw/inset.c:206  1 -> 2  # look_down doesn't read the motion
+
+# src/draw/motion.c: more room, what is worked out again, and keys met exactly
+src/draw/motion.c:75  1 -> 2  # more room
+src/draw/motion.c:252  & -> |  # motion_blend_make works the factors out again
+src/draw/motion.c:257  & -> |  # motion_blend_make works the factors out again
+src/draw/motion.c:265  == -> !=  # both ways make the blend alike
+src/draw/motion.c:265  || -> &&  # both ways make the blend alike
+src/draw/motion.c:342  < -> <=  # end isn't start here
+src/draw/motion.c:389  > -> >=  # a frame on a key gives that key from either side
+src/draw/motion.c:403  < -> <=  # end isn't start here
+src/draw/motion.c:450  0 -> 1  # angle_unwrap narrows the difference itself
+src/draw/motion.c:451  1 -> 2  # angle_unwrap narrows the difference itself
+src/draw/motion.c:489  > -> >=  # a frame on a key gives that key from either side
+src/draw/motion.c:503  < -> <=  # end isn't start here
+src/draw/motion.c:626  6 -> 7  # never read
+
+# src/draw/screen.c: more room, and what never shows
+src/draw/screen.c:590  0 -> 1  # the default is the same
+src/draw/screen.c:650  3 -> 4  # more room
+src/draw/screen.c:789  4 -> 5  # more room
+src/draw/screen.c:842  4 -> 5  # more room
+src/draw/screen.c:850  > -> >=  # 255 is set to itself
+src/draw/screen.c:912  4 -> 5  # more room
+src/draw/screen.c:915  4 -> 5  # more room
+src/draw/screen.c:922  0xc0808080 -> 0xc0808081  # every corner's color is set again
+src/draw/screen.c:925  0 -> 1  # the mode's switch has only a default
+src/draw/screen.c:926  0 -> 1  # the mode's switch has only a default
+src/draw/screen.c:930  | -> &  # both are 0
+src/draw/screen.c:951  4 -> 5  # more room
+src/draw/screen.c:952  2 -> 3  # more room
+
+# src/draw/text.c: more room, and a point that is always there
+src/draw/text.c:380  -= -> +=  # the units' digit takes the rest by 10
+src/draw/text.c:470  20 -> 21  # more room
+src/draw/text.c:492  0 -> 1  # a digit comes before the point, and the point is always there
+src/draw/text.c:492  < -> <=  # a digit comes before the point, and the point is always there
+src/draw/text.c:519  128 -> 129  # more room
+
+# src/effect/blast_dome.c: limits set to themselves
+src/effect/blast_dome.c:181  < -> <=  # the limit is set to itself
+src/effect/blast_dome.c:183  > -> >=  # the limit is set to itself
+
+# src/effect/effect.c: rolls that can't be made, and more room
+src/effect/effect.c:138  > -> >=  # no rand() gives just 0.7
+src/effect/effect.c:165  > -> >=  # a half is set to itself
+src/effect/effect.c:184  4 -> 5  # more room
+src/effect/effect.c:265  > -> >=  # no rand() gives just 0.7
+src/effect/effect.c:409  > -> >=  # no rand() gives just 0.7
+
+# src/effect/lens.c: limits that give what they meet
+src/effect/lens.c:127  > -> >=  # the glow is 0 there
+src/effect/lens.c:143  < -> <=  # 0 is set to itself
+src/effect/lens.c:246  > -> >=  # the glow is 0 there
+src/effect/lens.c:261  < -> <=  # 0 is set to itself
+
+# src/effect/sparkle.c: a size of 1
+src/effect/sparkle.c:83  * -> /  # SPARKLE_SIZE is 1
+
+# src/effect/sprite.c: more room
+src/effect/sprite.c:151  1 -> 2  # more room
+src/effect/sprite.c:203  4 -> 5  # more room
+
+# src/effect/wind.c: the default, and a limit set to itself
+src/effect/wind.c:88  4 -> 5  # the default is the same
+src/effect/wind.c:115  > -> >=  # the limit is set to itself
+
+# src/effect/beam.c: limits set to themselves, and more room
+src/effect/beam.c:123  >= -> >  # 1 is set to itself
+src/effect/beam.c:127  < -> <=  # a fade of 1 goes back to 1
+src/effect/beam.c:129  >= -> >  # 1 is set to itself
+src/effect/beam.c:152  2 -> 3  # more room
+src/effect/beam.c:189  < -> <=  # a point on the clip is cut by none
+src/effect/beam.c:192  < -> <=  # a point on the clip is cut by none
+src/effect/beam.c:209  2 -> 3  # more room
+src/effect/beam.c:229  2 -> 3  # more room
+src/effect/beam.c:241  4 -> 5  # more room
+src/effect/beam.c:299  4 -> 5  # more room
+
+# src/effect/particle.c: a link set again, and more room
+src/effect/particle.c:32  < -> <=  # the last one's next is set after the loop
+src/effect/particle.c:90  1 -> 2  # more room
+
+# src/player/e102_countdown.c: a minute is past the last seconds either way
+src/player/e102_countdown.c:95  60 -> 61  # any whole minute is past the last seconds
+
+# src/player/e102_getsec.c: half a turn either way
+src/player/e102_getsec.c:78  + -> -  # half a turn is the same either way
+
+# src/player/fishing_line.c: a step of 0, and limits set to themselves
+src/player/fishing_line.c:63  - -> +  # the whole number quotient is 0 anyway
+src/player/fishing_line.c:63  1 -> 2  # the whole number quotient is 0 anyway
+src/player/fishing_line.c:75  != -> ==  # the step is 0
+src/player/fishing_line.c:75  - -> +  # the step is 0
+src/player/fishing_line.c:75  1 -> 2  # the step is 0
+src/player/fishing_line.c:234  > -> >=  # the limit is set to itself
+src/player/fishing_line.c:237  < -> <=  # the limit is set to itself
+
+# src/player/talk.c: bearings that aren't asked for, and what isn't read
+src/player/talk.c:152  1 -> 2  # never read
+src/player/talk.c:198  0 -> 1  # a bearing of 1 lies in the arc too
+src/player/talk.c:202  0 -> 1  # a bearing of 1 lies in the arc too
+
+# src/player/amy_handle.c: a push that can't be made
+src/player/amy_handle.c:38  > -> >=  # no whole stick lies just that far out
+
+# src/chaos/effect.c: chaos/effect.c
+src/chaos/effect.c:616  < -> <=  # the limit set to itself
+
+# src/chaos/chaos.c: chaos/chaos.c
+src/chaos/chaos.c:155  1 -> 2  # the length of a cast array of which only the first is read
+src/chaos/chaos.c:157  1 -> 2  # the length of a cast array of which only the first is read
+src/chaos/chaos.c:204  < -> <=  # the lowest set to itself
+src/chaos/chaos.c:208  > -> >=  # the highest set to itself
+src/chaos/chaos.c:268  0 -> 1  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:268  < -> <=  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:269  >= -> >  # at a quarter turn the index is 0 either way
+src/chaos/chaos.c:388  0 -> 1  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:388  < -> <=  # an angle of 0 alone, whose negative is 0
+src/chaos/chaos.c:389  >= -> >  # at a quarter turn the index is 0 either way
+src/chaos/chaos.c:469  6 -> 7  # more room
+src/chaos/chaos.c:587  2 -> 3  # a case that does nothing, as the default does
+src/chaos/chaos.c:648  > -> >=  # the ground set to itself
+
+# src/chaos/deform.c: chaos/deform.c
+src/chaos/deform.c:201  > -> >=  # the limit set to itself
+src/chaos/deform.c:222  || -> &&  # a node has points just when it has a model
+src/chaos/deform.c:247  1 -> 2  # more room
+src/chaos/deform.c:299  0x400 -> 0x401  # overwritten two lines on
+
+# src/chaos/emeralds.c: chaos/emeralds.c
+src/chaos/emeralds.c:145  < -> <=  # the limit set to itself
+src/chaos/emeralds.c:175  < -> <=  # the limit set to itself
+
+# src/chaos/puddle.c: chaos/puddle.c
+src/chaos/puddle.c:44  < -> <=  # the limit set to itself
+src/chaos/puddle.c:90  > -> >=  # 0 set to itself
+src/chaos/puddle.c:112  > -> >=  # 0 set to itself
+
+# src/chaos/ribbon.c: chaos/ribbon.c
+src/chaos/ribbon.c:211  2 -> 3  # the third knot is then the last point either way
+
+# src/animal/kinds.c: animal/kinds.c
+src/animal/kinds.c:69  < -> <=  # no roll gives just 0.1
+
+# src/animal/sparks.c: animal/sparks.c
+src/animal/sparks.c:179  < -> <=  # the sign of 0
+src/animal/sparks.c:251  < -> <=  # the limit set to itself
+src/animal/sparks.c:300  < -> <=  # the limit set to itself
+src/animal/sparks.c:344  > -> >=  # the last frame set to itself
+src/animal/sparks.c:368  < -> <=  # the limit set to itself
+src/animal/sparks.c:403  > -> >=  # the last frame set to itself
+src/animal/sparks.c:414  < -> <=  # the limit set to itself
+
+# src/stage/stage.c: stage/stage.c
+src/stage/stage.c:1030  0 -> 1  # stage_begin sets it next
+src/stage/stage.c:1156  <= -> <  # the bosses' arm gives the same group
+src/stage/stage.c:1487  > -> >=  # a trial fades the same for every stage
+src/stage/stage.c:1488  <= -> <  # a trial fades the same for every stage
+src/stage/stage.c:2078  > -> >=  # a trial fades the same for every stage
+src/stage/stage.c:2079  <= -> <  # a trial fades the same for every stage
+src/stage/stage.c:3572  0 -> 1  # a read that is dropped
+src/stage/stage.c:3710  256 -> 257  # a byte is always below 256
+src/stage/stage.c:3710  < -> <=  # a byte is always below 256
+src/stage/stage.c:4335  60 -> 61  # only a time under a minute is told apart
+src/stage/stage.c:4369  0xffff -> 0x10000  # no byte equals either
+
+# src/enemy/amenbo.c: enemy/amenbo.c
+src/enemy/amenbo.c:1665  0 -> 1  # a read that is dropped
+
+# src/enemy/charger.c: enemy/charger.c
+src/enemy/charger.c:92  > -> >=  # the limit set to itself
+src/enemy/charger.c:101  > -> >=  # the limit set to itself
+src/enemy/charger.c:109  < -> <=  # the limit set to itself
+src/enemy/charger.c:150  3 -> 4  # more room
+src/enemy/charger.c:182  0 -> 1  # read only by what is dropped
+src/enemy/charger.c:190  0 -> 1  # stores that never run
+src/enemy/charger.c:191  0 -> 1  # stores that never run
+src/enemy/charger.c:327  + -> -  # half a turn either way
+src/enemy/charger.c:424  0 -> 1  # read only by what is dropped
+
+# src/enemy/enemy.c: enemy/enemy.c
+src/enemy/enemy.c:87  | -> &  # the record comes cleared
+src/enemy/enemy.c:507  + -> -  # each spot's y is 0
+src/enemy/enemy.c:522  < -> <=  # the sign of 0
+src/enemy/enemy.c:664  0 -> 1  # stores of a variable never set, which the compiler drops
+src/enemy/enemy.c:764  > -> >=  # the limit set to itself
+src/enemy/enemy.c:766  < -> <=  # the limit set to itself
+
+# src/enemy/snake.c: enemy/snake.c
+src/enemy/snake.c:812  < -> <=  # the limit set to itself
+src/enemy/snake.c:814  > -> >=  # the limit set to itself
+src/enemy/snake.c:884  < -> <=  # no roll gives just 0.15
+src/enemy/snake.c:916  0 -> 1  # a distance of 0, whose negative is 0
+src/enemy/snake.c:916  < -> <=  # a distance of 0, whose negative is 0
+src/enemy/snake.c:1013  < -> <=  # the limit set to itself
+src/enemy/snake.c:1015  > -> >=  # the limit set to itself
+src/enemy/snake.c:1037  0 -> 1  # enemy_ignore reads nothing
+
+# src/draw/action_link.c: draw/action_link.c
+src/draw/action_link.c:114  0 -> 1  # the mask's bits are 0x40 or more
+src/draw/action_link.c:129  0 -> 1  # overwritten two lines on
+src/draw/action_link.c:238  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:291  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:439  0 -> 1  # dividing by a span of 1 changes nothing
+src/draw/action_link.c:697  4 -> 5  # more room
+src/draw/action_link.c:698  4 -> 5  # more room
+src/draw/action_link.c:933  3 -> 4  # more room
+src/draw/action_link.c:934  3 -> 4  # more room
+src/draw/action_link.c:935  3 -> 4  # more room

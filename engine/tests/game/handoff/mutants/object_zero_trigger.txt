@@ -1,0 +1,18 @@
+survived  src/object/zero_trigger.c:141  1 -> 2
+survived  src/object/zero_trigger.c:158  8 -> 9
+survived  src/object/zero_trigger.c:160  8 -> 9
+survived  src/object/zero_trigger.c:163  25 -> 26
+survived  src/object/zero_trigger.c:180  < -> <=
+survived  src/object/zero_trigger.c:182  > -> >=
+survived  src/object/zero_trigger.c:185  < -> <=
+survived  src/object/zero_trigger.c:187  > -> >=
+survived  src/object/zero_trigger.c:190  < -> <=
+survived  src/object/zero_trigger.c:192  > -> >=
+survived  src/object/zero_trigger.c:199  >= -> >
+survived  src/object/zero_trigger.c:267  > -> >=
+survived  src/object/zero_trigger.c:274  > -> >=
+survived  src/object/zero_trigger.c:277  > -> >=
+survived  src/object/zero_trigger.c:286  < -> <=
+survived  src/object/zero_trigger.c:292  < -> <=
+survived  src/object/zero_trigger.c:315  + -> -
+src/object/zero_trigger.c: 89 killed, 17 survived, 12 don't build, 0 equivalent: 84.0%

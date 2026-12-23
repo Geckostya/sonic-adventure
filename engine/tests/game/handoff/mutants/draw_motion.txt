@@ -1,0 +1,15 @@
+survived  src/draw/motion.c:75  1 -> 2
+survived  src/draw/motion.c:252  & -> |
+survived  src/draw/motion.c:257  & -> |
+survived  src/draw/motion.c:265  == -> !=
+survived  src/draw/motion.c:265  == -> !=
+survived  src/draw/motion.c:265  || -> &&
+survived  src/draw/motion.c:342  < -> <=
+survived  src/draw/motion.c:389  > -> >=
+survived  src/draw/motion.c:403  < -> <=
+survived  src/draw/motion.c:450  0 -> 1
+survived  src/draw/motion.c:451  1 -> 2
+survived  src/draw/motion.c:489  > -> >=
+survived  src/draw/motion.c:503  < -> <=
+survived  src/draw/motion.c:626  6 -> 7
+src/draw/motion.c: 425 killed, 14 survived, 47 don't build, 0 equivalent: 96.8%

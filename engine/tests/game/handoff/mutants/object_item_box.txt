@@ -1,0 +1,9 @@
+survived  src/object/item_box.c:141  3 -> 4
+survived  src/object/item_box.c:163  || -> &&
+survived  src/object/item_box.c:163  || -> &&
+survived  src/object/item_box.c:166  == -> !=
+survived  src/object/item_box.c:170  0 -> 1
+survived  src/object/item_box.c:170  < -> <=
+survived  src/object/item_box.c:212  || -> &&
+survived  src/object/item_box.c:232  >= -> >
+src/object/item_box.c: 192 killed, 8 survived, 14 don't build, 0 equivalent: 96.0%

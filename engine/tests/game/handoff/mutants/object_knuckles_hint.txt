@@ -1,0 +1,8 @@
+survived  src/object/knuckles_hint.c:134  || -> &&
+survived  src/object/knuckles_hint.c:135  || -> &&
+survived  src/object/knuckles_hint.c:136  || -> &&
+survived  src/object/knuckles_hint.c:137  || -> &&
+survived  src/object/knuckles_hint.c:138  || -> &&
+survived  src/object/knuckles_hint.c:175  < -> <=
+survived  src/object/knuckles_hint.c:180  > -> >=
+src/object/knuckles_hint.c: 32 killed, 7 survived, 7 don't build, 0 equivalent: 82.1%

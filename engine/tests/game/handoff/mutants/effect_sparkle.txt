@@ -1,0 +1,2 @@
+survived  src/effect/sparkle.c:83  * -> /
+src/effect/sparkle.c: 24 killed, 1 survived, 6 don't build, 0 equivalent: 96.0%

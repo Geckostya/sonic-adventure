@@ -1,0 +1,9 @@
+survived  src/effect/lens.c:109  > -> >=
+survived  src/effect/lens.c:117  > -> >=
+survived  src/effect/lens.c:127  > -> >=
+survived  src/effect/lens.c:143  < -> <=
+survived  src/effect/lens.c:229  > -> >=
+survived  src/effect/lens.c:236  > -> >=
+survived  src/effect/lens.c:246  > -> >=
+survived  src/effect/lens.c:261  < -> <=
+src/effect/lens.c: 55 killed, 8 survived, 6 don't build, 0 equivalent: 87.3%

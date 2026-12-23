@@ -1,0 +1,19 @@
+survived  src/animal/sparks.c:102  < -> <=
+survived  src/animal/sparks.c:179  < -> <=
+survived  src/animal/sparks.c:228  >= -> >
+survived  src/animal/sparks.c:251  < -> <=
+survived  src/animal/sparks.c:271  1 -> 2
+survived  src/animal/sparks.c:291  >= -> >
+survived  src/animal/sparks.c:300  < -> <=
+survived  src/animal/sparks.c:320  1 -> 2
+survived  src/animal/sparks.c:338  > -> >=
+survived  src/animal/sparks.c:344  > -> >=
+survived  src/animal/sparks.c:348  >= -> >
+survived  src/animal/sparks.c:368  < -> <=
+survived  src/animal/sparks.c:379  1 -> 2
+survived  src/animal/sparks.c:397  > -> >=
+survived  src/animal/sparks.c:403  > -> >=
+survived  src/animal/sparks.c:407  >= -> >
+survived  src/animal/sparks.c:414  < -> <=
+survived  src/animal/sparks.c:425  1 -> 2
+src/animal/sparks.c: 53 killed, 18 survived, 24 don't build, 0 equivalent: 74.6%

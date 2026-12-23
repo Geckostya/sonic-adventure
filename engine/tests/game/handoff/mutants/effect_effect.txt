@@ -1,0 +1,9 @@
+survived  src/effect/effect.c:138  > -> >=
+survived  src/effect/effect.c:165  > -> >=
+survived  src/effect/effect.c:184  4 -> 5
+survived  src/effect/effect.c:210  1 -> 2
+survived  src/effect/effect.c:238  1 -> 2
+survived  src/effect/effect.c:265  > -> >=
+survived  src/effect/effect.c:409  * -> /
+survived  src/effect/effect.c:409  > -> >=
+src/effect/effect.c: 113 killed, 8 survived, 23 don't build, 0 equivalent: 93.4%

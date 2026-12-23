@@ -1,0 +1,7 @@
+survived  src/chaos/emeralds.c:145  < -> <=
+survived  src/chaos/emeralds.c:158  < -> <=
+survived  src/chaos/emeralds.c:165  <= -> <
+survived  src/chaos/emeralds.c:175  < -> <=
+survived  src/chaos/emeralds.c:187  0 -> 1
+survived  src/chaos/emeralds.c:219  0 -> 1
+src/chaos/emeralds.c: 54 killed, 6 survived, 7 don't build, 0 equivalent: 90.0%

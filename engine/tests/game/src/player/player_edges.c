@@ -1,0 +1,756 @@
+/* src/player/player.c's tests of the modes' accelerations at the edges:
+ * every mode swept at each of the character's speed thresholds exactly, and
+ * the run and top speeds backward, under a straight and a tilted gravity,
+ * rolled up in a ball or not. player_accel.c sweeps between the thresholds;
+ * these catch a comparison that changes only at one */
+#include "check.h"
+
+#include "player/player.c"
+
+#include "player_fakes.h"
+#include "player_sweep.h"
+
+#define EDGES 14
+
+static Float edge_speed(const struct player *record, int e)
+{
+    const struct character_constants *k = &record->consts;
+
+    switch (e) {
+    case 0:
+        return k->trot_speed;
+    case 1:
+        return k->running_speed;
+    case 2:
+        return k->sprint_speed;
+    case 3:
+        return k->crash_speed;
+    case 4:
+        return k->full_speed;
+    case 5:
+        return k->top_speed;
+    case 6:
+        return k->push_speed;
+    case 7:
+        return k->slide_speed;
+    case 8:
+        return k->launch_speed;
+    case 9:
+        return k->jump_hold_speed;
+    case 10:
+        return k->speed_limit;
+    case 11:
+        return -k->running_speed;
+    case 12:
+        return -k->top_speed;
+    default:
+        return 2.0F;
+    }
+}
+
+static const Float edge_levels[] = {-0.4F, -0.1F, 0.0F,  0.5F,
+                                    0.7F,  0.87F, 0.94F, 1.0F};
+#define EDGE_LEVELS (int)(sizeof edge_levels / sizeof edge_levels[0])
+
+static void edge_sweep(accel_fn *fn, Uint32 *out)
+{
+    static const Angle angs[] = {0, 0x2400};
+    static const Float sides[] = {0.0F, 0.7F};
+    int c;
+    int e;
+
+    for (c = 0; c < CHARACTERS; c++) {
+        for (e = 0; e < EDGES; e++) {
+            Uint32 hash = 2166136261U;
+            int l;
+
+            for (l = 0; l < EDGE_LEVELS; l++) {
+                int k;
+
+                for (k = 0; k < STICKS; k++) {
+                    int g;
+
+                    for (g = 0; g < GROUNDS; g++) {
+                        int a;
+
+                        for (a = 0; a < 16; a++) {
+                            struct player *record = sweep_start(
+                                characters[c], 0.0F, edge_levels[l], k,
+                                grounds[g], angs[a & 1], sides[(a >> 1) & 1]);
+                            Float speed = edge_speed(record, e);
+
+                            record->speed.x = speed;
+                            motion.speed.x = speed;
+                            if (e == EDGES - 1) {
+                                /* the gravity's own pull, the speed between */
+                                motion.gravity = 0.5F;
+                            }
+                            if (a & 4) {
+                                world_gravity.x = 0.3F;
+                                world_gravity.y = -0.9F;
+                                world_gravity.z = 0.2F;
+                            }
+                            if (a & 8) {
+                                work.flags |= PLAYER_BALL;
+                            }
+                            fn(&work, &motion, record);
+                            hash = fold_step(hash, record);
+                        }
+                    }
+                }
+            }
+            out[(c * EDGES) + e] = hash;
+        }
+    }
+}
+
+static __attribute__((unused)) void print_edges(const char *name, accel_fn *fn)
+{
+    Uint32 got[CHARACTERS * EDGES];
+    int i;
+
+    edge_sweep(fn, got);
+    printf("%s:", name);
+    for (i = 0; i < CHARACTERS * EDGES; i++) {
+        printf(" 0x%08x,", (unsigned)got[i]);
+    }
+    printf("\n");
+}
+
+static __attribute__((unused)) void check_edges(accel_fn *fn,
+                                                const Uint32 *pinned)
+{
+    Uint32 got[CHARACTERS * EDGES];
+    Bool same = TRUE;
+    int i;
+
+    edge_sweep(fn, got);
+    for (i = 0; i < CHARACTERS * EDGES; i++) {
+        if (got[i] != pinned[i]) {
+            printf("character %d at edge %d: 0x%08x, pinned 0x%08x\n",
+                   characters[i / EDGES], i % EDGES, (unsigned)got[i],
+                   (unsigned)pinned[i]);
+            same = FALSE;
+        }
+    }
+    if (!same) {
+        printf("all:");
+        for (i = 0; i < CHARACTERS * EDGES; i++) {
+            printf(" 0x%08x,", (unsigned)got[i]);
+        }
+        printf("\n");
+    }
+    CHECK_INT(same, TRUE);
+}
+
+TEST(the_ground_on_path_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xba5ed2ad, 0x0b869a59, 0xcbcf35d1, 0x831f47c5, 0x68ad90e5, 0xa64b2739,
+        0x074ac91d, 0x5a173b0d, 0xa64b2739, 0x0acc18ad, 0x68b1b959, 0x9285a361,
+        0xf6308269, 0xa89d3709, 0x9d4fde39, 0xb48217f9, 0xa32ba19d, 0x15ad1111,
+        0xe46ddb25, 0x926329dd, 0xdb1d1af9, 0x16da1629, 0xb4335ca9, 0xf89dafdd,
+        0xaac44ced, 0x50e42df1, 0xd1177e61, 0xd2252605, 0x36990ecd, 0x08aa494d,
+        0x3ead63d1, 0x678e844d, 0xb1b98261, 0x15db43b5, 0x0dd172bd, 0xb013ed2d,
+        0xb04b16c1, 0xeaa4fd9d, 0x4d370d5d, 0x5a4e9825, 0x267d13fd, 0xbe399509,
+    };
+
+    check_edges(ground_on_path, pinned);
+}
+
+TEST(the_stick_on_path_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x47b4bb85, 0xe2806205, 0x0bfd5785, 0xb37069c5, 0xbf35b3c5, 0xa5231345,
+        0x67164285, 0x8c0178d5, 0xa5231345, 0x46eace45, 0x93b8ac45, 0x4adc41c5,
+        0xeb78af55, 0x272299d5, 0x47b4bb85, 0xe2806205, 0x0bfd5785, 0xb37069c5,
+        0xbf35b3c5, 0x7ed72095, 0x018bc7b5, 0x8c0178d5, 0xa5231345, 0xa6bed885,
+        0x93b8ac45, 0x4adc41c5, 0xfc808205, 0x272299d5, 0xac2d11a5, 0xe2806205,
+        0x0bfd5785, 0xb37069c5, 0xbf35b3c5, 0x54806445, 0xe94351e5, 0x8c0178d5,
+        0xa5231345, 0x17a29c05, 0xb811ca25, 0x4adc41c5, 0xefa298f5, 0x272299d5,
+    };
+
+    check_edges(stick_on_path, pinned);
+}
+
+TEST(the_path_accel_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x8228cb45, 0xe3f55d85, 0xff6e18c5, 0xec52b045, 0x92b8b085, 0x38adbc05,
+        0xce15fe45, 0xfaf660c5, 0x38adbc05, 0x5f6e3445, 0x0c36a8c5, 0x9cee7cc5,
+        0x11d6a845, 0x7799e045, 0x915e7545, 0x47846585, 0x52eddc05, 0x05d355c5,
+        0x21bb1e05, 0x1089de05, 0x6c027185, 0x9cd77bc5, 0x3a44be05, 0xf1b2f405,
+        0x51208245, 0xcab27f45, 0x476966c5, 0x859ede85, 0x82ea0b85, 0x1da51f05,
+        0xd1f57ac5, 0x4988f7c5, 0x6fba6405, 0xf5d393c5, 0xc445de45, 0x804fac85,
+        0x5bc0cf85, 0xcdb3e405, 0x50a807c5, 0x8cd5bb45, 0xa5632145, 0xb3717f85,
+    };
+
+    check_edges(path_accel, pinned);
+}
+
+TEST(the_path_apply_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x26d5d1c5, 0x78fe55c5, 0xbfa1e5c5, 0x5aff01c5, 0x2f1b4dc5, 0xffde65c5,
+        0x26e779c5, 0xbc6af1c5, 0xffde65c5, 0x87e509c5, 0x433f35c5, 0x29268dc5,
+        0x0fca31c5, 0x227815c5, 0x26d5d1c5, 0x78fe55c5, 0xbfa1e5c5, 0x5aff01c5,
+        0x2f1b4dc5, 0x71bef5c5, 0x50f0e1c5, 0xbc6af1c5, 0xffde65c5, 0x7c3861c5,
+        0x433f35c5, 0x29268dc5, 0x13e015c5, 0x227815c5, 0xa4d441c5, 0x78fe55c5,
+        0xbfa1e5c5, 0x5aff01c5, 0x24726dc5, 0x9f6ac5c5, 0x3c8951c5, 0xbc6af1c5,
+        0xffde65c5, 0xc5a4bdc5, 0x1050e5c5, 0x29268dc5, 0xa6947dc5, 0x227815c5,
+    };
+
+    check_edges(path_apply, pinned);
+}
+
+TEST(the_ground_cling_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xfaa69add, 0x8a60ca0d, 0x17ee4e65, 0x4de1b985, 0x88ef9bdd, 0xfd8b5ff5,
+        0x319658c5, 0x035f680d, 0xfd8b5ff5, 0x541c7605, 0x9f4ccccd, 0xbc1469dd,
+        0x1224ec1d, 0x9d9c47a5, 0x3b85ed4d, 0xce5e6315, 0xfc99348d, 0x8be0c76d,
+        0x7fa41365, 0x51ac773d, 0xb098f82d, 0x8eabc2a5, 0x6011a12d, 0x02f9ea9d,
+        0xbe898bf5, 0xebed5e75, 0x9d01be95, 0x362e88ad, 0x46dd732d, 0xc2269f1d,
+        0x71c57aa5, 0xf5092fed, 0xc23a7b65, 0x81e66c85, 0xb522719d, 0x341fe815,
+        0x597a3c1d, 0xb8b87d3d, 0x4144aa3d, 0xa4cbfb75, 0x06839c4d, 0xd7165795,
+    };
+
+    check_edges(ground_cling, pinned);
+}
+
+TEST(the_stick_cling_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xe36820c5, 0x64b5a7cd, 0xac0c128d, 0x027c4ced, 0xc75a0ccd, 0x20ed19b5,
+        0x33782455, 0xb059649d, 0x20ed19b5, 0xe6a4811d, 0x16837025, 0x4d8656fd,
+        0x41336afd, 0xd033617d, 0xe36820c5, 0x64b5a7cd, 0xac0c128d, 0x027c4ced,
+        0xc75a0ccd, 0x542485dd, 0xfdd57c55, 0xb059649d, 0x20ed19b5, 0x1418ab6d,
+        0x16837025, 0x4d8656fd, 0x2c7760d5, 0xd033617d, 0xba7ed845, 0x64b5a7cd,
+        0xac0c128d, 0x027c4ced, 0xc75a0ccd, 0x53b3bce5, 0xfea70bfd, 0xb059649d,
+        0x20ed19b5, 0x7c7d2525, 0x5242c9dd, 0x4d8656fd, 0xb67f0cb5, 0xd033617d,
+    };
+
+    check_edges(stick_cling, pinned);
+}
+
+TEST(the_ground_level_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xce8067cd, 0xce365c35, 0x528ec8e5, 0x9370f0ed, 0x2b663a3d, 0x8209c225,
+        0x331f6d35, 0x22cad7cd, 0x8209c225, 0x5726f7f5, 0x04d85b15, 0xaffa6ad5,
+        0xf08be53d, 0xc120e6c5, 0x532d174d, 0x158d03d5, 0xb6eb4f95, 0x46d0deed,
+        0xbd27061d, 0x56523ecd, 0x2ff28b45, 0x099a8865, 0x50616e2d, 0x05a8935d,
+        0xbace909d, 0x921919d5, 0xc8974991, 0x5915c7a5, 0x299e9a85, 0x9030e185,
+        0xe3c5c6ed, 0xa5dfd37d, 0xb23d1b35, 0x1a9b3bed, 0xe7120b25, 0x53ecf14d,
+        0xeafb23ed, 0xbc0af31d, 0x318eda0d, 0x48f9eccd, 0x78eb4905, 0x37817fc5,
+    };
+
+    check_edges(ground_level, pinned);
+}
+
+TEST(the_ground_event_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xd11ceac5, 0x392983c5, 0xff829cc5, 0xb29f63c5, 0x536ac745, 0x93b316c5,
+        0xd19c15c5, 0xa2528ec5, 0x93b316c5, 0x28dfe2c5, 0x2c58a7c5, 0x6bdadbc5,
+        0xcffae1c5, 0x990ea4c5, 0xb176a5c5, 0xb19663c5, 0xb02b20c5, 0xc85e1745,
+        0x5d63dbc5, 0xf983f545, 0xaf2ef5c5, 0x250a80c5, 0xc137f845, 0x2cfec845,
+        0xeadeb745, 0x1d4c7d45, 0x6e055745, 0x663e6545, 0x5a97d745, 0x52609245,
+        0x7cf18645, 0x126211c5, 0x3af57cc5, 0x44e1e2c5, 0x00562c45, 0x0b26a145,
+        0xa29e46c5, 0x8b5d3f45, 0xf30aabc5, 0x9e4e4bc5, 0x8f19eac5, 0xe2f06dc5,
+    };
+
+    check_edges(ground_event, pinned);
+}
+
+TEST(the_air_event_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x323aeac5, 0xd26616c5, 0xff5bb445, 0xedcadb45, 0x2b73fc45, 0x48f77145,
+        0xbe5f6cc5, 0x8296f945, 0x48f77145, 0x25726345, 0xe9673945, 0xcafa1b45,
+        0x3e274745, 0x608f8fc5, 0x01aebe45, 0xa3e3f945, 0xcc0071c5, 0x2e4061c5,
+        0x86d7d4c5, 0x60f174c5, 0xc0cdbe45, 0xcd53dfc5, 0x4d452fc5, 0x9fa7a7c5,
+        0x1b520bc5, 0x274977c5, 0x10911ec5, 0x5ad719c5, 0x557f39c5, 0xc2d07dc5,
+        0xd3465145, 0xfc3ad1c5, 0xf1fdd3c5, 0x2ccc7a45, 0x4a5162c5, 0x5b1270c5,
+        0x57b893c5, 0x857b27c5, 0x0e78a2c5, 0x5be62dc5, 0x3b61dcc5, 0x5513cd45,
+    };
+
+    check_edges(air_event, pinned);
+}
+
+TEST(the_board_slow_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x1561fc85, 0xba5737c5, 0x048abe45, 0xe0e525c5, 0x7f2270c5, 0x065deec5,
+        0x091d37c5, 0x1730c2c5, 0x065deec5, 0x4b4beb85, 0x97d040c5, 0x7f6eeb85,
+        0xfc1d0485, 0xb5f6e9c5, 0x0f0ec885, 0xb5411a45, 0xcdb4a545, 0x4dcb2745,
+        0x16904c45, 0xf15514c5, 0xa8b51745, 0x44f22785, 0xf9d32945, 0x8de4ad45,
+        0x7d927d45, 0xf79565c5, 0x0ef406c5, 0xf54ad4c5, 0xdd3c2005, 0x5b50e3c5,
+        0x3cb39e45, 0xa2a092c5, 0x80cf1845, 0x0cff8845, 0x2a559e05, 0x67cd0385,
+        0xcfbe3145, 0xf91738c5, 0xc1050e45, 0xf0c09105, 0xc08227c5, 0xce3179c5,
+    };
+
+    check_edges(board_slow, pinned);
+}
+
+TEST(the_board_fast_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x1561fc85, 0xba5737c5, 0x10e11645, 0x14c34d45, 0x7f2270c5, 0x1432f8c5,
+        0x091d37c5, 0x1730c2c5, 0x1432f8c5, 0x4b4beb85, 0x97d040c5, 0x7f6eeb85,
+        0xfc1d0485, 0xb5f6e9c5, 0x0f0ec885, 0xb5411a45, 0x3a686a45, 0x57c9be45,
+        0x16904c45, 0xf15514c5, 0xa8b51745, 0x44f22785, 0xa5b283c5, 0x8de4ad45,
+        0x7d927d45, 0xf79565c5, 0x0ef406c5, 0xf54ad4c5, 0xdd3c2005, 0x5b50e3c5,
+        0x0cca04c5, 0xa702e645, 0x80cf1845, 0x0cff8845, 0x2a559e05, 0x67cd0385,
+        0x2cf09b45, 0xf91738c5, 0x8df23345, 0xf0c09105, 0xc08227c5, 0xce3179c5,
+    };
+
+    check_edges(board_fast, pinned);
+}
+
+TEST(the_air_off_ground_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x844b89c5, 0x8d929e45, 0x129a7745, 0xcdea8a05, 0xbb852825, 0xb8eb25e5,
+        0xb32767a5, 0xdcf1f031, 0xb8eb25e5, 0x72bd59d1, 0x363ced45, 0x809830c5,
+        0x5f2d39a5, 0xb81c4085, 0xa2d0b845, 0xf84333e5, 0xd81309a5, 0x41ca36a5,
+        0x21ef90e5, 0xeb733859, 0xd58c3085, 0x84396621, 0x4540c625, 0x3f949dc9,
+        0xf6884b65, 0xf98a9c25, 0xbb19d289, 0xee2edea5, 0x7223df65, 0xb284e2c5,
+        0x46202fe5, 0x0a89f0c5, 0x6774d065, 0x9fe1d645, 0xea2fe3ad, 0xbf45655d,
+        0xb59d1c65, 0xb9cc1b19, 0xe8fcb445, 0xd5408ca5, 0x923dc285, 0x05729565,
+    };
+
+    check_edges(air_off_ground, pinned);
+}
+
+TEST(the_accel_ground_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xaa4a7b8d, 0x432739bd, 0xe1f6b64d, 0x71baedb1, 0xaf68d0f1, 0x861fe7cd,
+        0xbf612d4d, 0x3e8561c1, 0x861fe7cd, 0x8da6d24d, 0x6afd97cd, 0x889ba89d,
+        0xd7b13825, 0xccc7cda5, 0x07ecc689, 0xa3b702c9, 0xfc3e243d, 0xf76d9aa9,
+        0xe6fd5069, 0x5425f04d, 0xefe00815, 0xfbe318f1, 0xc7591491, 0xdac738f1,
+        0x686cd4f1, 0x4ba75675, 0xccb20df1, 0x14a8aa99, 0x88ba2f61, 0x9a140735,
+        0x1b9dfbbd, 0x28a2bc55, 0x9a754fe5, 0x606396f1, 0x156e1949, 0x4c75ab21,
+        0x36885e4d, 0x3b016fc1, 0x3df367e1, 0x83c10b85, 0x5f0aa8f9, 0x00a4c0d5,
+    };
+
+    check_edges(player_accel_ground, pinned);
+}
+
+TEST(the_accel_air_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x64c1f07d, 0xc06eac55, 0xbbe3e315, 0xffd98915, 0x11ba803d, 0x9b96e15d,
+        0xe5168fdd, 0x33eaa8dd, 0x9b96e15d, 0xdfd4df65, 0x76347455, 0x3cf0bead,
+        0xb6a5dd25, 0xf357957d, 0xdc0f6add, 0x086c3e55, 0xa975006d, 0x5de67a35,
+        0x253d7cc5, 0x2d8234d5, 0x80ed693d, 0x2f687305, 0x046e875d, 0x4ef2c84d,
+        0xdee9ef2d, 0xecd6172d, 0x9c640c85, 0x3f6cdb75, 0x141b9f3d, 0xce93476d,
+        0xa9258515, 0x039ad215, 0xfd8e4d6d, 0xc9a7bff5, 0xd5f6c635, 0xf311f16d,
+        0x1e1bda15, 0x82403055, 0x85bec585, 0x4b36d88d, 0xcb9cad45, 0xe9b4a515,
+    };
+
+    check_edges(player_accel_air, pinned);
+}
+
+TEST(the_accel_push_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x63347085, 0x46550005, 0x04f43505, 0x0c995e85, 0xf2937ec5, 0xa308dbc5,
+        0x2c75a945, 0x4c636dc5, 0xa308dbc5, 0x1138edc5, 0x869defc5, 0x43b43185,
+        0xf4bdb885, 0x3cda5245, 0x06f36cc5, 0x5cf45cc5, 0xf476bc05, 0x14e9ae05,
+        0x8904e105, 0x1c9bb485, 0x97277545, 0x884fbb05, 0x923dea45, 0xde37bd05,
+        0x61daac85, 0xda113385, 0xaf74fac5, 0xbac81485, 0x969dbc05, 0x57356805,
+        0x9ac7e705, 0x045f50c5, 0xd7bdcec5, 0xefcbc405, 0x292b99c5, 0x906bd105,
+        0x8bf0bac5, 0x7a239385, 0x52e60145, 0x50343405, 0x16466185, 0x4a445cc5,
+    };
+
+    check_edges(player_accel_push, pinned);
+}
+
+TEST(the_accel_fly_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xc174902d, 0xe4a326c5, 0xa8ca896d, 0xaab61cf5, 0x9f07978d, 0x39d2cc85,
+        0xee23fbb5, 0x2b97524d, 0x39d2cc85, 0x9d1401bd, 0x75ccbf85, 0x12ab6c95,
+        0xb7d84e45, 0xddf3a365, 0x48219645, 0x970fe73d, 0xec1216e5, 0x5621c28d,
+        0xc6cb77cd, 0xeafd351d, 0xe3e76825, 0xe2beeb6d, 0xe199d70d, 0xf5cab45d,
+        0xce984fb5, 0xad31ebd5, 0x8c73800d, 0x2e92b895, 0xddf0c82d, 0x524cfdad,
+        0x29a00e05, 0x3c380cbd, 0x60fe2c2d, 0x176821bd, 0x136a53b5, 0x9d3c85d5,
+        0xf61b2acd, 0x39f4d09d, 0xf9cee0d5, 0x85a2757d, 0x84aa9e7d, 0x0bb69fe5,
+    };
+
+    check_edges(player_accel_fly, pinned);
+}
+
+TEST(the_accel_drive_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x3457c545, 0x0ff9b145, 0xb14ac945, 0xa37d89c5, 0xc3cd0185, 0xaf28f2c5,
+        0xe8cc6145, 0x83c815c5, 0xaf28f2c5, 0x04951445, 0xedc2e2c5, 0xc355a385,
+        0x64714045, 0x1a97d045, 0xe25b1405, 0x851720c5, 0x409cfa45, 0x3d24a5c5,
+        0x5d3adf45, 0x337fa105, 0x4e6946c5, 0x776474c5, 0x7e6b4645, 0x6d822945,
+        0x8df67885, 0x0cfe8345, 0x95540185, 0x086f4e85, 0xd44ea505, 0xdab87205,
+        0xe342ce05, 0x1dcf4e05, 0x33781cc5, 0xbdac4fc5, 0x9c0e76c5, 0xf0bb0a85,
+        0xfcad8405, 0xc2b6cb05, 0x3363d5c5, 0xd2dcf745, 0xee28e805, 0x6edc2045,
+    };
+
+    check_edges(player_accel_drive, pinned);
+}
+
+TEST(the_accel_glide_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x631aa4ad, 0x6332757d, 0x083020ed, 0x7f88583d, 0xe7834e6d, 0xf60aec55,
+        0xc7648285, 0x1299e535, 0xf60aec55, 0x043acdd5, 0xbb2f7d75, 0xec733bb5,
+        0xd87d9f9d, 0x422c8f45, 0x1a67452d, 0x84f1747d, 0xe94cd525, 0x7ec079ed,
+        0x2d104c25, 0x5938e60d, 0x38adacfd, 0x9c91364d, 0x8e9797a5, 0xec915e0d,
+        0x5b3f88b5, 0x8299bdfd, 0xef91fbad, 0x4ca56095, 0x409a8d75, 0x6ef28f2d,
+        0x5aadc345, 0x18c5f73d, 0x83d7a28d, 0xabb0f895, 0x84b49d6d, 0x588c5a75,
+        0x3960daf5, 0xa5c26895, 0x211c1c75, 0x824a0bf5, 0xc4af427d, 0xb539074d,
+    };
+
+    check_edges(player_accel_glide, pinned);
+}
+
+TEST(the_accel_climb_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x500fa445, 0xe5bbe845, 0x1a66ef45, 0xe7932d45, 0x50287e45, 0xa7fb4f45,
+        0x4e350945, 0xccee9545, 0xa7fb4f45, 0x78bb9545, 0xe8a1ae45, 0x4b552245,
+        0x3ba7d245, 0x20628745, 0x500fa445, 0xe5bbe845, 0x1a66ef45, 0xe7932d45,
+        0x50287e45, 0xcf3b1f45, 0x5312c745, 0xccee9545, 0xa7fb4f45, 0x6f4ba745,
+        0xe8a1ae45, 0x4b552245, 0x0b0c8d45, 0x20628745, 0xe6ce7e45, 0xe5bbe845,
+        0x1a66ef45, 0xe7932d45, 0x50287e45, 0x9705b145, 0x2ea7f645, 0xccee9545,
+        0xa7fb4f45, 0x4c724d45, 0x737e4e45, 0x4b552245, 0x5547f145, 0x20628745,
+    };
+
+    check_edges(player_accel_climb, pinned);
+}
+
+TEST(the_accel_wall_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xb41d61b5, 0x44c0f475, 0x0ad7940d, 0xdeb02de5, 0xd7cc636d, 0x407f3e15,
+        0x068d551d, 0x6aeab1d5, 0x407f3e15, 0x7e6903dd, 0x9d0a3395, 0x1f5b8c15,
+        0x9e50c5ed, 0xe3c2ec8d, 0x1a171cb1, 0x0cf5516d, 0x1625ffed, 0xd76d280d,
+        0xa735915d, 0x63169ef5, 0x48989455, 0x9c7b7909, 0xc4eed595, 0xc75bbd55,
+        0x4c3d78fd, 0x6a0371ad, 0x4a13e78d, 0xd5585365, 0xa19e321d, 0x7c5607f5,
+        0x84f6e9dd, 0x622a9ddd, 0xf08ca185, 0x8d3127dd, 0xacbe120d, 0xd119489d,
+        0x6af2034d, 0x32bcbcfd, 0xbe2e178d, 0x8c14cc75, 0x25d59605, 0x5f20a76d,
+    };
+
+    check_edges(player_accel_wall, pinned);
+}
+
+TEST(the_accel_wall_idle_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x55a893c5, 0xc1e3cdc5, 0x2047edc5, 0x2768a5c5, 0x7b21a5c5, 0xfdbdc9c5,
+        0x70e7e3c5, 0xb135f7c5, 0xfdbdc9c5, 0x712b59c5, 0xb11eadc5, 0xfcf9a7c5,
+        0xbf6af9c5, 0x2908e7c5, 0xcdf64fc5, 0xe3cbc9c5, 0x36537dc5, 0x339541c5,
+        0xfa578dc5, 0x21f71dc5, 0xbb7431c5, 0x602e67c5, 0x183511c5, 0x5a35b7c5,
+        0x61e059c5, 0x86e837c5, 0xf47c23c5, 0x1382e7c5, 0x896135c5, 0x2ab929c5,
+        0xcb9d89c5, 0x4f2003c5, 0x74bac7c5, 0x0af83fc5, 0xffe2e5c5, 0xb15e91c5,
+        0x8c2b07c5, 0x19ff29c5, 0x3bbdf5c5, 0xb294f7c5, 0x26b253c5, 0x1ba919c5,
+    };
+
+    check_edges(player_accel_wall_idle, pinned);
+}
+
+TEST(the_accel_board_air_edges_keep_their_fingerprints)
+{
+#ifdef SA_US
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xcbdadc8d, 0xefa0f2fd, 0x975308fd, 0x36c712d5, 0xc9af44c5, 0xc69f2fbd,
+        0x2704dd3d, 0x27a74ba5, 0xc69f2fbd, 0x41ceca15, 0x2aa9859d, 0x8539565d,
+        0xb2f6fecd, 0x81019dfd, 0x3a950d2d, 0x8380b61d, 0xae60165d, 0x38715d55,
+        0xda8ddb45, 0xddd688fd, 0x06e989f5, 0xab5ea2e5, 0xb2eddbfd, 0xcdd70eed,
+        0x6f8a7a7d, 0x6bf3eb3d, 0x37e25805, 0xdc482d1d, 0xe5aefa15, 0x1134d2fd,
+        0x973b3e55, 0x29a77485, 0xa1c4aafd, 0x32f8f895, 0xd0034c85, 0xb3fbcf65,
+        0x74aacb05, 0xf5850c2d, 0xcf7616ad, 0x38f2c74d, 0xc0d01d9d, 0x79d4e42d,
+    };
+#else
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x9ca337cd, 0xefa0f2fd, 0x975308fd, 0x36c712d5, 0xc9af44c5, 0xc69f2fbd,
+        0x2704dd3d, 0xe7fc6c25, 0xc69f2fbd, 0x944c3695, 0x2aa9859d, 0x2ac9285d,
+        0xa07f838d, 0x81019dfd, 0xc8896e2d, 0x8380b61d, 0xae60165d, 0x38715d55,
+        0xda8ddb45, 0x5101b6fd, 0x06e989f5, 0xce61d065, 0xb2eddbfd, 0x6275aa6d,
+        0x6f8a7a7d, 0x2a4da17d, 0xb0e63585, 0xdc482d1d, 0x41676d15, 0x1134d2fd,
+        0x973b3e55, 0x29a77485, 0xa1c4aafd, 0x32f8f895, 0x8c3aa885, 0x059c8c65,
+        0x74aacb05, 0x7b2874ed, 0xcf7616ad, 0xc253a34d, 0xc5145b9d, 0x79d4e42d,
+    };
+#endif
+
+    check_edges(player_accel_board_air, pinned);
+}
+
+TEST(the_accel_board_trick_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x7f6a4a8d, 0x477fb8e5, 0x471767f5, 0x1e7874b5, 0x5707d4a5, 0x52a70e2d,
+        0x3d26bed5, 0x9c73f035, 0x52a70e2d, 0x76434e2d, 0xb7ff7015, 0xaf7881b5,
+        0x0c2dafad, 0x7c520c7d, 0x654df61d, 0x40fc4455, 0x291fc4cd, 0x65482345,
+        0xd8d975ad, 0xe5f66a7d, 0x1a99d8bd, 0xaf00dcdd, 0xa27894b5, 0x833421b5,
+        0x6004a7ed, 0xe05b2f15, 0xbc59dd95, 0x5511162d, 0xb3d859c5, 0x1330921d,
+        0xe46e41cd, 0xecd7ddcd, 0xc17d7ba5, 0x30b6f1b5, 0x8c0c6a9d, 0x7135074d,
+        0xba732205, 0xffe360cd, 0x1844dfcd, 0xae1e504d, 0x880bfd75, 0xb88e32ad,
+    };
+
+    check_edges(player_accel_board_trick, pinned);
+}
+
+TEST(the_accel_board_brake_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x9abee745, 0x08d87305, 0xe0b9f345, 0x3b02dd45, 0xaa1b4205, 0x84763cc5,
+        0x505b09c5, 0xbeda00c5, 0x84763cc5, 0x1d784f45, 0xe8108485, 0xae2d40c5,
+        0x1cddd105, 0x8d921e85, 0xe8d67485, 0xa61dac05, 0x63173f45, 0x378d7e85,
+        0x9dec1dc5, 0x28e89d85, 0xeec14b45, 0x7b067185, 0x2bffce05, 0x95a08d85,
+        0x3c1b4785, 0xd8f49685, 0x1429e7c5, 0x486e8545, 0xf17c0305, 0x00246945,
+        0x49739ec5, 0x9b5a5545, 0xb8096985, 0xd347b1c5, 0xe5894305, 0x1906c345,
+        0xb4e53cc5, 0x0a0615c5, 0x650ede85, 0x8f06f185, 0xa83293c5, 0x2e22a2c5,
+    };
+
+    check_edges(player_accel_board_brake, pinned);
+}
+
+TEST(the_accel_brake_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xf8e12b1d, 0x4c2c7d5d, 0x0bb38715, 0x14a8bdb5, 0x1b0f51a5, 0x1f87199d,
+        0xa001d005, 0xdbeb6e1d, 0x1f87199d, 0xdad0b1c5, 0x13961bf5, 0x272a5d3d,
+        0xedc4d975, 0xd2a7072d, 0x13269b5d, 0xcfff367d, 0xed7fd2d5, 0xa815625d,
+        0x065205f5, 0x446c748d, 0x5a02adbd, 0xd4d440ed, 0x9c10182d, 0x61efb1c5,
+        0xba5908f5, 0x5ee17165, 0x92c6f6ed, 0x69eeaccd, 0xcd78c925, 0x4dd94ac5,
+        0xf5709b1d, 0x8faa262d, 0x692cabd5, 0x724e9675, 0xc81749f5, 0xbedda04d,
+        0xb3c8c735, 0xca4bba8d, 0x129b1e35, 0xd0da115d, 0x0c7de1fd, 0x53254e6d,
+    };
+
+    check_edges(player_accel_brake, pinned);
+}
+
+TEST(the_accel_launched_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x238117c5, 0x078f26c5, 0x3081abc5, 0x3c2138c5, 0xc01c3dc5, 0x58e6a9c5,
+        0xcaded3c5, 0xfb4835c5, 0x58e6a9c5, 0xc2ecadc5, 0x1f632bc5, 0x771f15c5,
+        0x6be1c3c5, 0x39510fc5, 0x8ff53ac5, 0xe54265c5, 0xb2d6ccc5, 0x412c42c5,
+        0xdfc281c5, 0xffd18bc5, 0x8359abc5, 0x1204e1c5, 0xcc956ac5, 0x024b87c5,
+        0x2b30dbc5, 0x4d46dfc5, 0x6c38cec5, 0x740085c5, 0xea95a8c5, 0x52fd67c5,
+        0x501439c5, 0x19397fc5, 0x29b5d7c5, 0xd13a76c5, 0xb130d1c5, 0x56b079c5,
+        0x8305bbc5, 0x61c5a1c5, 0x560259c5, 0xebfd53c5, 0xd3cd61c5, 0xa227a4c5,
+    };
+
+    check_edges(player_accel_launched, pinned);
+}
+
+TEST(the_accel_roll_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x95982245, 0xed722e25, 0x36f54485, 0x630a06a5, 0x0c62b0e5, 0x3e8d06a5,
+        0xc4955b05, 0xeb879fc5, 0x3e8d06a5, 0x51605da5, 0xc1278625, 0x168032c5,
+        0x099aab65, 0x1fa04ce5, 0x3e349725, 0x6d7bc245, 0xa08ba2a5, 0x18894ee5,
+        0x55478725, 0x98f4c885, 0xf2aacdc5, 0x43814f65, 0x43679645, 0xdd414425,
+        0x1f5c31a5, 0x339f8985, 0xa4c8bae5, 0xa48a16a5, 0x29ce6665, 0x55681c85,
+        0xb438c4e5, 0xf9d58225, 0x05e3e2e5, 0x0898c585, 0x104d2585, 0xa8b4c045,
+        0xb2f38d25, 0x58ad7be5, 0x98b2c5c5, 0x8b116c45, 0x19eb3005, 0x95cb2d85,
+    };
+
+    check_edges(player_accel_roll, pinned);
+}
+
+TEST(the_accel_gravity_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x44d12dc5, 0x822be9c5, 0x4bfee5c5, 0xe7193dc5, 0xa702a9c5, 0x896ba1c5,
+        0x36bd41c5, 0x9ab049c5, 0x896ba1c5, 0x1c40f5c5, 0x8c019dc5, 0x04e68dc5,
+        0x77d569c5, 0x0868edc5, 0x301bd3c5, 0x00e947c5, 0xe6c2b3c5, 0x02dc5bc5,
+        0x09ce0fc5, 0xb00bd3c5, 0x95dbd3c5, 0x9ed08bc5, 0x3e1ca7c5, 0x40eb97c5,
+        0x802c4bc5, 0xea6c8bc5, 0x786113c5, 0x624903c5, 0x92eb0bc5, 0x916b1fc5,
+        0x6f6173c5, 0xa1f5ebc5, 0x24340bc5, 0xe2a19fc5, 0xc94ed3c5, 0xa47b73c5,
+        0xccdf9bc5, 0x5b2643c5, 0xef8cffc5, 0x6c1d1bc5, 0x818bb3c5, 0xddb433c5,
+    };
+
+    check_edges(player_accel_gravity, pinned);
+}
+
+TEST(the_accel_slope_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xcbbd4d09, 0xa8362fa9, 0x34a98de9, 0xda0643c1, 0x8e85d149, 0x043ef509,
+        0xaf6f3bc9, 0xbcdd0a31, 0x043ef509, 0xb85c56c1, 0x84b1bdf1, 0x035965a9,
+        0xd8b2b201, 0xb79580f9, 0x5f2e0c19, 0x15c29f51, 0xa70ddcd9, 0x692577c1,
+        0xc02e8551, 0x76727199, 0xc0f976b1, 0x2192d799, 0x229b8b09, 0x92882601,
+        0x4730e291, 0xfa124f49, 0x077d1491, 0x9678bf01, 0xdfd70cd1, 0x60fd54a1,
+        0xf9eeff29, 0x53b5b9b1, 0x4cbd7a89, 0xc2b2d771, 0xe6fba8c1, 0x7d4f1369,
+        0xa770af01, 0x348cd381, 0xb27b8ab1, 0x4411ae99, 0x2aca1949, 0xbceb9189,
+    };
+
+    check_edges(player_accel_slope, pinned);
+}
+
+TEST(the_turn_upright_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x85d553c5, 0x18cbf7c5, 0x364eb7c5, 0x591377c5, 0x83518bc5, 0x0d797bc5,
+        0x962e3fc5, 0xc3b80fc5, 0x0d797bc5, 0xa0d33bc5, 0x25be3fc5, 0xbf713fc5,
+        0xbf47c3c5, 0x397d2fc5, 0x85d553c5, 0x18cbf7c5, 0x364eb7c5, 0x591377c5,
+        0x83518bc5, 0xe86553c5, 0x36b553c5, 0xc3b80fc5, 0x0d797bc5, 0xdbb34bc5,
+        0x25be3fc5, 0xbf713fc5, 0x68d4bbc5, 0x397d2fc5, 0x62733bc5, 0x18cbf7c5,
+        0x364eb7c5, 0x591377c5, 0x83518bc5, 0x2c218fc5, 0xb2859bc5, 0xc3b80fc5,
+        0x0d797bc5, 0xc26b97c5, 0xe0bc6bc5, 0xbf713fc5, 0xf1635fc5, 0x397d2fc5,
+    };
+
+    check_edges(player_turn_upright, pinned);
+}
+
+TEST(the_turn_to_wall_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0xb758dfc5, 0xb727a1c5, 0xae8095c5, 0x21e975c5, 0x092ac3c5, 0x9588cbc5,
+        0x26393dc5, 0xa2c387c5, 0x9588cbc5, 0x8ae425c5, 0x25be3fc5, 0xc69a5bc5,
+        0xfa4065c5, 0x4e3d83c5, 0xb758dfc5, 0xb727a1c5, 0xae8095c5, 0x21e975c5,
+        0x092ac3c5, 0xb84c33c5, 0x9e019fc5, 0xa2c387c5, 0x9588cbc5, 0xb782bfc5,
+        0x25be3fc5, 0xc69a5bc5, 0x9d6e57c5, 0x4e3d83c5, 0x642507c5, 0xb727a1c5,
+        0xae8095c5, 0x21e975c5, 0x092ac3c5, 0x532ee7c5, 0xb81c29c5, 0xa2c387c5,
+        0x9588cbc5, 0xfd2045c5, 0xe4153bc5, 0xc69a5bc5, 0x016edbc5, 0x4e3d83c5,
+    };
+
+    check_edges(player_turn_to_wall, pinned);
+}
+
+TEST(the_turn_to_stick_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x31ee7d55, 0x7725ecad, 0x6a8a539d, 0x6034cd95, 0xf1c02545, 0x99ca7f8d,
+        0xd78f0be5, 0x7b292ee5, 0x99ca7f8d, 0x0c09c8a5, 0x2cdeb385, 0xa460b42d,
+        0xb4a6a195, 0xb06288d5, 0x31ee7d55, 0x7725ecad, 0x6a8a539d, 0x6034cd95,
+        0xf1c02545, 0x33868a3d, 0x1f2ba0ed, 0x7b292ee5, 0x99ca7f8d, 0x9049620d,
+        0x2cdeb385, 0xa460b42d, 0x9bcd6a4d, 0xb06288d5, 0x8c53943d, 0x7725ecad,
+        0x6a8a539d, 0x6034cd95, 0xf1c02545, 0x5ee165bd, 0x6c6aac15, 0x7b292ee5,
+        0x99ca7f8d, 0xedd6c08d, 0xd4e48e3d, 0xa460b42d, 0x65ab8555, 0xb06288d5,
+    };
+
+    check_edges(player_turn_to_stick, pinned);
+}
+
+TEST(the_turn_to_target_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x31ee7d55, 0x7725ecad, 0x6a8a539d, 0x6034cd95, 0xf1c02545, 0x99ca7f8d,
+        0xd78f0be5, 0x7b292ee5, 0x99ca7f8d, 0x0c09c8a5, 0x2cdeb385, 0xa460b42d,
+        0xb4a6a195, 0xb06288d5, 0x31ee7d55, 0x7725ecad, 0x6a8a539d, 0x6034cd95,
+        0xf1c02545, 0x33868a3d, 0x1f2ba0ed, 0x7b292ee5, 0x99ca7f8d, 0x9049620d,
+        0x2cdeb385, 0xa460b42d, 0x9bcd6a4d, 0xb06288d5, 0x8c53943d, 0x7725ecad,
+        0x6a8a539d, 0x6034cd95, 0xf1c02545, 0x5ee165bd, 0x6c6aac15, 0x7b292ee5,
+        0x99ca7f8d, 0xedd6c08d, 0xd4e48e3d, 0xa460b42d, 0x65ab8555, 0xb06288d5,
+    };
+
+    check_edges(player_turn_to_target, pinned);
+}
+
+TEST(the_apply_accel_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x4b0af1c5, 0x694e6fc5, 0x65cd07c5, 0x9f78e5c5, 0x402529c5, 0x370429c5,
+        0xbdd511c5, 0x40e66bdd, 0x370429c5, 0x2e6f8e3d, 0x082f07c5, 0x57d4b9c5,
+        0xa84f81c5, 0x828bd3c5, 0x4b0af1c5, 0x694e6fc5, 0x65cd07c5, 0x9f78e5c5,
+        0x402529c5, 0xe2568085, 0xa837fdc5, 0x40e66bdd, 0x370429c5, 0xfbfd5ba5,
+        0x082f07c5, 0x57d4b9c5, 0x563aa805, 0x828bd3c5, 0x6c02bfc5, 0x694e6fc5,
+        0x65cd07c5, 0x9f78e5c5, 0x057035c5, 0x359921c5, 0xbb9f25c5, 0x1d7b2fc5,
+        0x370429c5, 0xdf989325, 0xceb061c5, 0x57d4b9c5, 0x908939c5, 0x828bd3c5,
+    };
+
+    check_edges(player_apply_accel, pinned);
+}
+
+TEST(the_apply_push_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x596e5bc5, 0x584d35c5, 0x584d35c5, 0x584d35c5, 0x584d35c5, 0x584d35c5,
+        0x584d35c5, 0xb15d5fc5, 0x584d35c5, 0x77e679c5, 0x584d35c5, 0x68fd3dc5,
+        0x68fd3dc5, 0x584d35c5, 0xff9b3bc5, 0xff9b3bc5, 0xff9b3bc5, 0xff9b3bc5,
+        0xff9b3bc5, 0xb70ee1c5, 0xff9b3bc5, 0xb15d5fc5, 0xff9b3bc5, 0x20907bc5,
+        0xff9b3bc5, 0x931fb3c5, 0x137c87c5, 0xff9b3bc5, 0x9277b3c5, 0x9277b3c5,
+        0x9277b3c5, 0x9277b3c5, 0x9277b3c5, 0x9277b3c5, 0x9277b3c5, 0x9277b3c5,
+        0x9277b3c5, 0xdf52cfc5, 0x9277b3c5, 0xc58481c5, 0xc58481c5, 0x9277b3c5,
+    };
+
+    check_edges(player_apply_push, pinned);
+}
+
+TEST(the_apply_climb_accel_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+        0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5, 0x65f381c5,
+    };
+
+    check_edges(player_apply_climb_accel, pinned);
+}
+
+TEST(the_apply_glide_accel_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x72aac9c5, 0xb86621c5, 0x65cd07c5, 0x00703fc5, 0x00703fc5, 0x370429c5,
+        0x631af7c5, 0x9b5dbbc5, 0x370429c5, 0xbe1badc5, 0x00703fc5, 0x0dc269c5,
+        0x0dc269c5, 0x828bd3c5, 0x72aac9c5, 0xb86621c5, 0x65cd07c5, 0x00703fc5,
+        0x00703fc5, 0xbb9f25c5, 0x3ab74fc5, 0x9b5dbbc5, 0x370429c5, 0x311d3fc5,
+        0x00703fc5, 0x0dc269c5, 0x09b0a1c5, 0x828bd3c5, 0xb8f78bc5, 0xb86621c5,
+        0x65cd07c5, 0x00703fc5, 0x00703fc5, 0xf82bbbc5, 0x8957d9c5, 0x9b5dbbc5,
+        0x370429c5, 0x59604dc5, 0x00703fc5, 0x0dc269c5, 0x0dc269c5, 0x828bd3c5,
+    };
+
+    check_edges(player_apply_glide_accel, pinned);
+}
+
+TEST(the_take_speed_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x07aa15c5, 0x509c83c5, 0xb3499dc5, 0xe07f71c5, 0x98d435c5, 0x390d51c5,
+        0xa1208fc5, 0xad7bdfc5, 0x390d51c5, 0x904f69c5, 0x60a321c5, 0xe4f051c5,
+        0x32f62fc5, 0x602e09c5, 0x07aa15c5, 0x509c83c5, 0xb3499dc5, 0xe07f71c5,
+        0x98d435c5, 0x9379f5c5, 0xdc50a5c5, 0xad7bdfc5, 0x390d51c5, 0xd37a33c5,
+        0x60a321c5, 0xe4f051c5, 0xf67533c5, 0x602e09c5, 0x5b6445c5, 0x509c83c5,
+        0xb3499dc5, 0xe07f71c5, 0x98d435c5, 0x89ada9c5, 0x988099c5, 0xad7bdfc5,
+        0x390d51c5, 0xf7d2fdc5, 0x49590dc5, 0xe4f051c5, 0x448b9fc5, 0x602e09c5,
+    };
+
+    check_edges(player_take_speed, pinned);
+}
+
+TEST(the_take_push_speed_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x0afdadc5, 0x477d8bc5, 0x86fed5c5, 0x06f7b9c5, 0x7cf491c5, 0x3f5509c5,
+        0xfd98d7c5, 0x6da33bc5, 0x3f5509c5, 0xc582c1c5, 0xc6981dc5, 0xb88c55c5,
+        0x7c9ae3c5, 0x977f39c5, 0x0afdadc5, 0x477d8bc5, 0x86fed5c5, 0x06f7b9c5,
+        0x7cf491c5, 0x4c9585c5, 0xf025adc5, 0x6da33bc5, 0x3f5509c5, 0x473ee9c5,
+        0xc6981dc5, 0xb88c55c5, 0x8e9aedc5, 0x977f39c5, 0x9eaeb1c5, 0x477d8bc5,
+        0x86fed5c5, 0x06f7b9c5, 0x7cf491c5, 0xa57015c5, 0x80b161c5, 0x6da33bc5,
+        0x3f5509c5, 0x1ca28dc5, 0x617b2dc5, 0xb88c55c5, 0x024f27c5, 0x977f39c5,
+    };
+
+    check_edges(player_take_push_speed, pinned);
+}
+
+TEST(the_take_wall_speed_edges_keep_their_fingerprints)
+{
+    static const Uint32 pinned[CHARACTERS * EDGES] = {
+        0x07aa15c5, 0x509c83c5, 0xb3499dc5, 0xe07f71c5, 0x98d435c5, 0x390d51c5,
+        0x81b63bc5, 0xad7bdfc5, 0x390d51c5, 0x904f69c5, 0x60a321c5, 0xe4f051c5,
+        0x32f62fc5, 0x602e09c5, 0x07aa15c5, 0x509c83c5, 0xb3499dc5, 0xe07f71c5,
+        0x98d435c5, 0xc0da69c5, 0xdc50a5c5, 0xad7bdfc5, 0x390d51c5, 0xa4d1fdc5,
+        0x60a321c5, 0xe4f051c5, 0xe6b055c5, 0x602e09c5, 0x5b6445c5, 0x509c83c5,
+        0xb3499dc5, 0xe07f71c5, 0x98d435c5, 0x89ada9c5, 0x988099c5, 0xad7bdfc5,
+        0x390d51c5, 0xf7d2fdc5, 0x49590dc5, 0xe4f051c5, 0x448b9fc5, 0x602e09c5,
+    };
+
+    check_edges(player_take_wall_speed, pinned);
+}
