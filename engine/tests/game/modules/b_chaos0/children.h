@@ -55,6 +55,8 @@ struct task *task_create(Uint16 flags, int level,
     return &child->task;
 }
 
+/* a test whose records are larger defines OWN_HEAP_CALLOC and its own */
+#ifndef OWN_HEAP_CALLOC
 void *heap_calloc(int count, int size)
 {
     if (no_memory) {
@@ -64,6 +66,7 @@ void *heap_calloc(int count, int size)
     CHECK(count * size <= (int)sizeof children[0].record);
     return &children[records++].record;
 }
+#endif
 
 void task_kill(struct task *task)
 {
